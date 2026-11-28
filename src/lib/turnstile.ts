@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { TURNSTILE_ERROR_MESSAGE } from "@/lib/turnstile-shared";
 import { withServerRequestTimeout } from "@/lib/server-request-timeout";
 import { normalizeRemoteIp } from "@/lib/trusted-proxy-ip";
@@ -13,13 +14,18 @@ const maximumGlobalChecksPerWindow = 600;
 const maximumConcurrentChecks = 16;
 const maximumRateLimitBuckets = 1024;
 const maximumTokenLength = 2048;
+const providerTokenLifetimeMs = 5 * 60 * 1000;
 const turnstileSiteverifyUrl = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const turnstileVerificationTimeoutMs = 5000;
+// Cover the retention window, provider timeout and two partial quota windows.
+const maximumTokenDigests = maximumGlobalChecksPerWindow *
+  (Math.ceil((providerTokenLifetimeMs + turnstileVerificationTimeoutMs) / rateLimitWindowMs) + 1);
 
 type TurnstileRateLimitState = {
   buckets: Map<string, { count: number; resetAt: number }>;
   globalWindow: { count: number; resetAt: number };
   inFlight: number;
+  tokenDigests: Map<string, number>;
 };
 
 // Route bundles and development reloads must share one process-wide budget.
@@ -29,6 +35,7 @@ const rateLimitState = runtime.__blizhniyTurnstileRateLimit ??= {
   buckets: new Map(),
   globalWindow: { count: 0, resetAt: 0 },
   inFlight: 0,
+  tokenDigests: new Map(),
 };
 
 type TurnstileSiteverifyResponse = {
@@ -145,15 +152,30 @@ export async function verifyTurnstileToken(token: unknown, remoteIp?: string): P
       return false;
     }
 
+    // Siteverify propagates successful redemptions asynchronously. Reserve the
+    // digest before I/O and share it across routes in this web process.
+    const { tokenDigests } = rateLimitState;
+    const now = performance.now();
+    for (const [digest, expiresAt] of tokenDigests) {
+      if (expiresAt <= now) tokenDigests.delete(digest);
+    }
+    const digest = createHash("sha256").update(cleanToken).digest("hex");
+    if (tokenDigests.has(digest) || tokenDigests.size >= maximumTokenDigests) {
+      return false;
+    }
+    tokenDigests.set(digest, Infinity);
     rateLimitState.inFlight += 1;
 
     try {
-      return await verifyCloudflareTurnstileToken(cleanToken, secret, trustedIp);
+      if (!await verifyCloudflareTurnstileToken(cleanToken, secret, trustedIp)) return false;
+      tokenDigests.set(digest, performance.now() + providerTokenLifetimeMs);
+      return true;
     } catch {
       // Captcha verification is an authorization boundary: an unavailable
       // provider must reject the request rather than let it continue.
       return false;
     } finally {
+      if (tokenDigests.get(digest) === Infinity) tokenDigests.delete(digest);
       rateLimitState.inFlight -= 1;
     }
   }

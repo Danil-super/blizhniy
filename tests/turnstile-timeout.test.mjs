@@ -13,8 +13,10 @@ const js = ts.transpileModule(source, {
 function loadTurnstile({ environment = {}, withServerRequestTimeout }) {
   const module = { exports: {} };
 
-  new Function("require", "module", "exports", "process", js)(
+  new Function("require", "module", "exports", "process", "globalThis", js)(
     (id) => {
+      if (id === "node:crypto") return require(id);
+
       if (id === "@/lib/server-request-timeout") {
         return { withServerRequestTimeout };
       }
@@ -38,6 +40,7 @@ function loadTurnstile({ environment = {}, withServerRequestTimeout }) {
     module,
     module.exports,
     { env: environment },
+    {},
   );
 
   return module.exports;
