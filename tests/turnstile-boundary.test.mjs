@@ -7,15 +7,19 @@ const require = createRequire(import.meta.url);
 const ts = require("typescript");
 const projectRoot = new URL("../", import.meta.url);
 const token = "synthetic-captcha-token";
+let fixtureSequence = 0;
+const freshToken = () => `${token}-${++fixtureSequence}`;
 const success = () => ({ ok: true, json: async () => ({ success: true }) });
 const testIp = (index) => `198.18.${Math.floor(index / 256)}.${index % 256}`;
 
 // Execute the complete production modules, with only I/O, clock and environment
 // replaced. No .env file, database, real provider or process-global fetch is used.
-function makeHarness({ environment, fetchImpl } = {}) {
+function makeHarness({ environment, fetchImpl, distinctProviderTokens = false } = {}) {
   let now = 1_800_000_000_000;
+  let elapsed = 0;
   const requests = [];
   const maps = [];
+  const digestMaps = new Set();
   const timers = new Map();
   const createdApplications = [];
   const cache = new Map();
@@ -30,6 +34,7 @@ function makeHarness({ environment, fetchImpl } = {}) {
       maps.push(this);
     }
     set(key, value) {
+      if (typeof value === "number") digestMaps.add(this);
       super.set(key, value);
       this.peakSize = Math.max(this.peakSize ?? 0, this.size);
       return this;
@@ -70,7 +75,7 @@ function makeHarness({ environment, fetchImpl } = {}) {
     const js = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
-    new Function("require", "module", "exports", "process", "fetch", "Date", "Map", "globalThis", js)(
+    new Function("require", "module", "exports", "process", "fetch", "Date", "Map", "globalThis", "performance", js)(
       (id) => {
         if (Object.hasOwn(mocks, id)) return mocks[id];
         if (id === "@/lib/legacy-request-body") return require("../src/lib/legacy-request-body.ts");
@@ -81,20 +86,25 @@ function makeHarness({ environment, fetchImpl } = {}) {
       async (url, init) => {
         requests.push({ url, init });
         return fetchImpl ? fetchImpl(url, init) : success();
-      }, Clock, ObservedMap, fakeGlobals,
+      }, Clock, ObservedMap, fakeGlobals, { now: () => elapsed },
     );
     return module.exports;
   }
   return {
-    load, requests, maps, timers, createdApplications,
+    load, requests, timers, createdApplications,
+    get maps() { return maps.filter((map) => !digestMaps.has(map)); },
+    get digestMaps() { return [...digestMaps]; },
     reloadTurnstile: () => { cache.delete("src/lib/turnstile.ts"); return load("src/lib/turnstile.ts"); },
-    advance: (milliseconds) => { now += milliseconds; },
+    advance: (milliseconds) => { now += milliseconds; elapsed += milliseconds; },
+    advanceWall: (milliseconds) => { now += milliseconds; },
     now: () => now,
-    verify: (...args) => load("src/lib/turnstile.ts").verifyTurnstileToken(...args),
+    verify: (value, ...args) => load("src/lib/turnstile.ts").verifyTurnstileToken(
+      distinctProviderTokens ? freshToken() : value, ...args,
+    ),
   };
 }
 
-function requestFor(route, ip, captchaToken = token, extraHeaders = {}) {
+function requestFor(route, ip, captchaToken = freshToken(), extraHeaders = {}) {
   const body = route === "fair" ? {
     participantName: "Test participant", city: "Краснодар", category: "Test",
     description: "A valid synthetic fair application description.",
@@ -110,14 +120,14 @@ const routePath = (route) => route === "fair" ? "src/app/api/fair-applications/r
 test("10,000 rotating addresses cannot grow state or exceed the independent global quota", async () => {
   const harness = makeHarness();
   let admitted = 0;
-  for (let index = 0; index < 10_000; index += 1) admitted += Number(await harness.verify(token, testIp(index)));
+  for (let index = 0; index < 10_000; index += 1) admitted += Number(await harness.verify(freshToken(), testIp(index)));
   assert.equal(admitted, 600);
   assert.equal(harness.requests.length, 600);
   assert.ok(harness.maps[0].peakSize <= 1024);
 });
 
 test("per-address 40/minute fairness survives unrelated users and resets exactly at expiry", async () => {
-  const harness = makeHarness();
+  const harness = makeHarness({ distinctProviderTokens: true });
   for (let index = 0; index < 40; index += 1) assert.equal(await harness.verify(token, "203.0.113.10"), true);
   assert.equal(await harness.verify(token, "203.0.113.10"), false);
   assert.equal(await harness.verify(token, "203.0.113.11"), true);
@@ -128,7 +138,7 @@ test("per-address 40/minute fairness survives unrelated users and resets exactly
 });
 
 test("full live map rejects new identities without evicting exhausted identities; expiry frees memory", async () => {
-  const harness = makeHarness();
+  const harness = makeHarness({ distinctProviderTokens: true });
   assert.equal(await harness.verify(token, testIp(0)), true);
   harness.advance(59_999);
   for (let index = 1; index <= 599; index += 1) assert.equal(await harness.verify(token, testIp(index)), true);
@@ -145,7 +155,7 @@ test("full live map rejects new identities without evicting exhausted identities
 });
 
 test("global quota recovers only at its 60-second boundary", async () => {
-  const harness = makeHarness();
+  const harness = makeHarness({ distinctProviderTokens: true });
   for (let index = 0; index < 600; index += 1) assert.equal(await harness.verify(token, testIp(index)), true);
   assert.equal(await harness.verify(token, testIp(600)), false);
   harness.advance(59_999);
@@ -158,16 +168,16 @@ test("global quota recovers only at its 60-second boundary", async () => {
 test("provider concurrency is independently capped at 16 and released after completion", async () => {
   const pending = [];
   const harness = makeHarness({ fetchImpl: () => new Promise((resolve) => pending.push(resolve)) });
-  const checks = Array.from({ length: 16 }, (_, index) => harness.verify(token, testIp(index)));
+  const checks = Array.from({ length: 16 }, (_, index) => harness.verify(freshToken(), testIp(index)));
   assert.equal(harness.requests.length, 16);
-  const rejected = harness.verify(token, testIp(16));
+  const rejected = harness.verify(freshToken(), testIp(16));
   // Resolve every dispatched request so a broken unlimited implementation also
   // terminates and fails an assertion instead of hanging the test runner.
   pending.splice(0).forEach((resolve) => resolve(success()));
   assert.equal(await rejected, false);
   assert.deepEqual(await Promise.all(checks), Array(16).fill(true));
   assert.equal(harness.requests.length, 16);
-  const recovered = harness.verify(token, testIp(17));
+  const recovered = harness.verify(freshToken(), testIp(17));
   pending.splice(0).forEach((resolve) => resolve(success()));
   assert.equal(await recovered, true);
 });
@@ -177,7 +187,7 @@ test("the real timeout aborts requests and releases every concurrency slot on fa
   const harness = makeHarness({ fetchImpl: (_url, init) => shouldHold ? new Promise((_resolve, reject) => {
     init.signal.addEventListener("abort", () => reject(new DOMException("synthetic timeout", "AbortError")), { once: true });
   }) : Promise.resolve(success()) });
-  const checks = Array.from({ length: 16 }, (_, index) => harness.verify(token, testIp(index)));
+  const checks = Array.from({ length: 16 }, (_, index) => harness.verify(freshToken(), testIp(index)));
   assert.equal(harness.timers.size, 16);
   for (const { callback, delay } of [...harness.timers.values()]) {
     assert.equal(delay, 5000);
@@ -201,10 +211,63 @@ test("provider exceptions do not leak slots, and negative provider results fail 
   assert.equal(harness.requests.length, 21);
 });
 
+test("a provider confirmation is reserved once and remains used across module reloads", async () => {
+  const pending = [];
+  const harness = makeHarness({ fetchImpl: () => new Promise((resolve) => pending.push(resolve)) });
+  const first = harness.verify(token, testIp(1));
+  const duplicate = harness.reloadTurnstile().verifyTurnstileToken(token, testIp(2));
+  pending.splice(0).forEach((resolve) => resolve(success()));
+  assert.deepEqual(await Promise.all([first, duplicate]), [true, false]);
+  const later = harness.verify(token, testIp(1));
+  pending.splice(0).forEach((resolve) => resolve(success()));
+  assert.equal(await later, false);
+  assert.equal(harness.requests.length, 1);
+  assert.equal(harness.digestMaps.length, 1);
+});
+
+test("a prior confirmation cannot authorize a second operation through another route", async () => {
+  const harness = makeHarness();
+  const verifyRoute = harness.load(routePath("verify"));
+  const fairRoute = harness.load(routePath("fair"));
+  assert.equal((await verifyRoute.POST(requestFor("verify", "203.0.113.12", token))).status, 200);
+  assert.equal((await fairRoute.POST(requestFor("fair", "203.0.113.12", token))).status, 400);
+  assert.equal(harness.requests.length, 1);
+  assert.equal(harness.createdApplications.length, 0);
+});
+
+test("expired confirmation digests leave validity to the provider", async () => {
+  let accepted = true;
+  const harness = makeHarness({ fetchImpl: async () => ({ ok: true, json: async () => ({ success: accepted }) }) });
+  assert.equal(await harness.verify(token, testIp(1)), true);
+  accepted = false;
+  harness.advance(299_999);
+  assert.equal(await harness.verify(token, testIp(1)), false);
+  assert.equal(harness.requests.length, 1);
+  harness.advance(1);
+  assert.equal(await harness.verify(token, testIp(1)), false);
+  assert.equal(harness.requests.length, 2);
+});
+
+test("confirmation digests stay bounded when the wall clock moves ahead", async () => {
+  const harness = makeHarness();
+  for (let window = 0; window < 7; window += 1) {
+    for (let index = 0; index < 600; index += 1) {
+      assert.equal(await harness.verify(freshToken(), testIp(index)), true);
+    }
+    harness.advanceWall(60_000);
+  }
+  assert.equal(await harness.verify(freshToken(), testIp(1)), false);
+  assert.equal(harness.digestMaps[0].peakSize, 4200);
+  assert.equal(harness.requests.length, 4200);
+  harness.advance(300_000);
+  assert.equal(await harness.verify(freshToken(), testIp(1)), true);
+  assert.equal(harness.digestMaps[0].size, 1);
+});
+
 test("Siteverify accepts only an explicit boolean success in an OK response", async () => {
   let payload;
   let ok = true;
-  const harness = makeHarness({ fetchImpl: async () => ({ ok, json: async () => payload }) });
+  const harness = makeHarness({ distinctProviderTokens: true, fetchImpl: async () => ({ ok, json: async () => payload }) });
   for (payload of [null, {}, { success: "false" }, { success: 1 }, { success: {} }]) {
     assert.equal(await harness.verify(token, testIp(1)), false);
   }
@@ -212,6 +275,7 @@ test("Siteverify accepts only an explicit boolean success in an OK response", as
   assert.equal(await harness.verify(token, testIp(1)), true);
   ok = false;
   assert.equal(await harness.verify(token, testIp(1)), false);
+  assert.equal(harness.requests.length, 7);
 });
 
 test("missing and malformed production identities fail before allocation or provider I/O", async () => {
@@ -224,7 +288,7 @@ test("missing and malformed production identities fail before allocation or prov
 });
 
 test("canonical IPv6 and IPv4-mapped aliases share the same per-address quota", async () => {
-  const harness = makeHarness();
+  const harness = makeHarness({ distinctProviderTokens: true });
   for (let index = 0; index < 40; index += 1) assert.equal(await harness.verify(token, "2001:DB8:0:0:0:0:0:1"), true);
   assert.equal(await harness.verify(token, "2001:db8::1"), false);
   for (let index = 0; index < 40; index += 1) assert.equal(await harness.verify(token, "203.0.113.9"), true);
@@ -248,7 +312,7 @@ for (const route of ["verify", "fair"]) {
     const harness = makeHarness();
     const handler = harness.load(routePath(route));
     for (let index = 0; index < 45; index += 1) {
-      const result = await handler.POST(requestFor(route, "203.0.113.10", token, {
+      const result = await handler.POST(requestFor(route, "203.0.113.10", freshToken(), {
         "CF-Connecting-IP": testIp(index), "X-Forwarded-For": testIp(index + 100),
       }));
       assert.equal(result.status, index < 40 ? (route === "fair" ? 201 : 200) : 400);
@@ -283,7 +347,7 @@ for (const route of ["verify", "fair"]) {
 }
 
 test("separately bundled module instances cannot reset the process-wide quota", async () => {
-  const harness = makeHarness();
+  const harness = makeHarness({ distinctProviderTokens: true });
   for (let index = 0; index < 40; index += 1) assert.equal(await harness.verify(token, "203.0.113.12"), true);
   const reloaded = harness.reloadTurnstile();
   assert.equal(await reloaded.verifyTurnstileToken(token, "203.0.113.12"), false);

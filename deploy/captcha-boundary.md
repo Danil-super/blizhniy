@@ -59,6 +59,13 @@ The process singleton is shared across route bundles and development reloads, bu
 does not survive restart. General request/body-size and ingress DDoS protection
 remain separate from CAPTCHA admission.
 
+The same singleton reserves a SHA-256 digest while Siteverify is in progress and
+rejects another use of a confirmed token for five minutes. It holds at most 4200
+digests under the existing request budgets. Failed validations release their
+reservation, and expired digests are cleared on the next admitted request. After
+a web-process restart, Cloudflare still validates the token. Keep this topology
+single-process until there is a shared redemption store.
+
 For local development only, with no Turnstile secret and non-production
 `NODE_ENV`, the existing `quiet` token simulator remains available. Requests
 without proxy identity use one shared `development:unknown` bucket under the same
@@ -71,7 +78,7 @@ even development requires a valid IP. The two existing server actions now forwar
 - [Caddy reverse_proxy header_up semantics](https://caddyserver.com/docs/caddyfile/directives/reverse_proxy): setting a header replaces incoming values; `-` deletes it.
 - [Caddy remote_host placeholder](https://caddyserver.com/docs/caddyfile/concepts): the request's remote socket host, not a client-supplied header.
 - [Next start hostname option](https://nextjs.org/docs/app/api-reference/cli/next#next-start-options): `-H` selects the listening host; the default is public `0.0.0.0`.
-- [Turnstile server-side validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/): the token maximum is 2048 characters; provider token validity/reuse checks remain authoritative.
+- [Turnstile server-side validation](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/) documents the maximum token length, expiration and propagation of redemption state.
 
 ### Static files during a release switch
 
