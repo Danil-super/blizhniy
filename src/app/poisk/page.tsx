@@ -211,7 +211,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
       <SiteHeader />
       <main className="page-container py-6 sm:py-10">
         <section>
-          <p className="text-sm font-bold uppercase tracking-wide text-[#0aa337]">Поиск</p>
+          <p className="text-sm font-bold uppercase tracking-wide text-[#087f2b]">Поиск</p>
           <h1 className="mt-2 text-2xl font-bold text-[#060b27] sm:mt-3 sm:text-3xl">{query ? `Результаты: ${query}` : "Поиск по площадке"}</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 sm:mt-3 sm:text-base sm:leading-7">
             Поиск работает по объявлениям, вакансиям, специалистам, категориям и классификатору профессий.

@@ -345,6 +345,23 @@
   }
 }
 
+@media (max-width: 767px) {
+  :where([data-category-index]) [data-category-theme="instrumenty"] > [data-hero-copy] > div:first-child {
+    position: relative;
+    z-index: 10;
+  }
+
+  :where([data-category-index]) [data-category-theme="instrumenty"] > [data-hero-copy] > div:first-child::before {
+    position: absolute;
+    inset: -0.5rem -0.625rem;
+    z-index: -1;
+    border-radius: 0.75rem;
+    background: rgba(8, 27, 22, 0.82);
+    pointer-events: none;
+    content: "";
+  }
+}
+
 @media (max-width: 639px) {
   [data-image-hero="true"] [data-hero-copy],
   [data-image-hero="true"] [data-hero-actions] {
