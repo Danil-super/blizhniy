@@ -26,7 +26,7 @@ const refund=(patch={})=>({id:providerRefundId,payment_id:payment.providerPaymen
 const result={operationId,paymentIntentId:payment.id,providerRefundId,providerPaymentId:payment.providerPaymentId,amount:payment.amount,currency:'RUB',status:'pending',createdAt};
 function setup(t,options={}){
  const trace=[],calls=[],ids=new Set();let candidateId=options.candidateId??null,attempted=options.attempted??false,number=0;
- const initial={request:{...request},payment:{...payment},paymentCapturedAt};
+ const initial={request:{...request},payment:{...payment},paymentCapturedAt,originalReceipt:options.originalReceipt??false};
  const known=()=>({...initial,candidateId,attempted});
  const restore=[];
  function patch(type,name,fn){const previous=type.prototype[name];type.prototype[name]=fn;restore.push(()=>{type.prototype[name]=previous;});}
@@ -52,10 +52,11 @@ function setup(t,options={}){
    assert.equal(trace.at(-2),'permission');return options.post?options.post(calls.filter(c=>c.init.method==='POST').length):Response.json(refund());
   }
   assert.equal(init.method,'GET');assert.equal(init.body,undefined);assert.equal(init.headers['Idempotence-Key'],undefined);
+  if(String(url).endsWith('/me'))return Response.json({account_id:merchant.shopId,test:true,status:'enabled',fiscalization:{enabled:true,provider:options.cashbox??'kit_invest'}});
   if(String(url).includes('refunds?'))return Response.json({type:'list',items:[]});return Response.json({...paid(),...options.paymentPatch});
  };
  const db={transaction:async()=>{throw Error('mocked store must not issue SQL');}};
- return {trace,calls,ids,known,dispatcher:createPrimaryRefundDispatcher(db,merchant,fetcher),permission:async()=>{trace.push('permission');if(options.permission)await options.permission();}};
+ return {trace,calls,ids,known,dispatcher:createPrimaryRefundDispatcher(db,{...merchant,...options.merchant},fetcher),permission:async()=>{trace.push('permission');if(options.permission)await options.permission();}};
 }
 
 test('fresh dispatcher brackets inspection before durable authorization and persists POST candidate before journal',async t=>{
@@ -69,6 +70,34 @@ test('known candidate goes directly to journal without HTTP POST or callback',as
 
 test('unknown prior send skips balance inspection and retries only original immutable operation',async t=>{
  const x=setup(t,{attempted:true});await x.dispatcher.dispatch(operationId,x.permission);assert.deepEqual(x.trace,['load','authorize','permission','POST','bind','reconcile']);
+});
+
+test('automatic receipt mode checks the TEST cashbox, the saved receipt and provider registration before POST',async t=>{
+ const x=setup(t,{merchant:{refundFiscalMode:'kit-invest-automatic-full'},originalReceipt:true,paymentPatch:{receipt_registration:'succeeded'}});
+ assert.deepEqual(await x.dispatcher.dispatch(operationId,x.permission),result);
+ assert.deepEqual(x.trace,['load','GET','GET','GET','GET','authorize','permission','POST','bind','reconcile']);
+ assert.equal(x.calls[0].url,'https://api.yookassa.ru/v3/me');
+});
+
+for(const [label,options] of [
+ ['missing saved receipt',{originalReceipt:false}],
+ ['wrong cashbox',{cashbox:'other'}],
+ ['unregistered receipt',{paymentPatch:{receipt_registration:'pending'}}],
+ ['receipt without a reported status',{paymentPatch:{}}],
+ ])test('automatic receipt mode refuses '+label+' before a durable send attempt',async t=>{
+  const x=setup(t,{merchant:{refundFiscalMode:'kit-invest-automatic-full'},originalReceipt:true,paymentPatch:{receipt_registration:'succeeded'},...options});
+  await assert.rejects(x.dispatcher.dispatch(operationId,x.permission));
+  assert.equal(x.ids.size,0);
+  assert.ok(x.calls.every(call=>call.init.method==='GET'));
+ });
+
+test('automatic receipt mode rechecks source after an unknown send and retries the original key even when payment is no longer refundable',async t=>{
+ const x=setup(t,{merchant:{refundFiscalMode:'kit-invest-automatic-full'},originalReceipt:true,attempted:true,
+  paymentPatch:{receipt_registration:'succeeded',refundable:false,refunded_amount:{value:payment.amount,currency:'RUB'}}});
+ assert.deepEqual(await x.dispatcher.dispatch(operationId,x.permission),result);
+ assert.deepEqual(x.trace,['load','GET','GET','authorize','permission','POST','bind','reconcile']);
+ assert.equal(x.calls[0].url,'https://api.yookassa.ru/v3/me');
+ assert.equal(x.calls.at(-1).init.headers['Idempotence-Key'],request.idempotenceKey);
 });
 
 test('503 retries each authorize freshly while preserving one shared POST budget and exact bytes',async t=>{

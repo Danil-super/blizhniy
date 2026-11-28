@@ -3,6 +3,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const states=new Set(['idle','lost','completed','deferred','blocked']);
 const codes=new Set(['provider_pending','provider_canceled','source_unavailable','processing_unavailable','attempts_exhausted']);
+const receiptStatuses=new Set(['pending','succeeded','canceled','unconfirmed']);
 const pause=(ms,signal)=>delay(ms,undefined,{signal});
 
 /** Explicit private orchestration only. Never adopts HTTP credentials or starts on import.
@@ -30,8 +31,11 @@ export async function runRefundWorkerService({mode,createRuntime,signal,report,w
      stage='delivery';const tickStarted=performance.now();
      const result=kind==='placement'?await runtime.placement.tick():(await runtime.application.sweep())?.processing;
      if(!states.has(result?.state)||(['deferred','blocked'].includes(result.state)?!codes.has(result.code):result.code!==undefined))throw Error();
+     const receiptRegistration=result.receiptRegistration;
+     if(receiptRegistration!==undefined&&(result.state!=='completed'||!receiptStatuses.has(receiptRegistration)))throw Error();
      const key=kind+':'+result.state;outcomes[key]=(outcomes[key]??0)+1;
-     await emit({status:'tick',kind,state:result.state,...(result.code?{code:result.code}:{}),tickDurationMs:Math.round(performance.now()-tickStarted)});
+     await emit({status:'tick',kind,state:result.state,...(result.code?{code:result.code}:{}),
+      ...(receiptRegistration?{receiptRegistration}:{}),tickDurationMs:Math.round(performance.now()-tickStarted)});
      // Existing consumers collapse processor/COMMIT uncertainty into this code.
      if(result.code==='processing_unavailable')throw Error();
      kind=kind==='placement'?'application':'placement';

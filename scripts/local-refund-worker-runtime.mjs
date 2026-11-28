@@ -33,12 +33,14 @@ async function createRuntime(environment,options,database,certificate,hosted=fal
  try{
   const {loadModules=loadCompiledModules,fetcher=globalThis.fetch}=options;
   const env={...environment};
+  const refundFiscalMode=env.BLIZHNIY_REFUND_FISCAL_MODE;
   const specialistRefunds=hosted||env.BLIZHNIY_REFUND_WORKER==='hosted-specialist-schema-local-test';
   const marqueeRefunds=specialistRefunds||env.BLIZHNIY_REFUND_WORKER==='hosted-marquee-schema-local-test';
   const hostedRefunds=hosted||(env.BLIZHNIY_REFUND_WORKER==='hosted-schema-local-test'||marqueeRefunds)&&database==='blizhniy_test'&&certificate===undefined;
   const validTarget=hosted?env.BLIZHNIY_REFUND_WORKER==='hosted-test-v1'&&isHostedRefundDatabase(env):
    (env.BLIZHNIY_REFUND_WORKER==='local-test'||hostedRefunds)&&env.BLIZHNIY_DB_HOST==='127.0.0.1';
   if(typeof window!=='undefined'||env.NODE_ENV!=='production'||!validTarget||env.BLIZHNIY_PAYMENT_MODE!=='test'||
+   (refundFiscalMode!==undefined&&(!hosted||refundFiscalMode!=='kit-invest-automatic-full'))||
    env.BLIZHNIY_DB_NAME!==database||env.BLIZHNIY_DB_USER!=='blizhniy_refund_worker'||
    !/^\d{1,5}$/.test(env.BLIZHNIY_DB_PORT??'')||Number(env.BLIZHNIY_DB_PORT)<1||Number(env.BLIZHNIY_DB_PORT)>65535||!env.BLIZHNIY_DB_PASSWORD||
    env.BLIZHNIY_DB_SSL_MODE!=='verify-full'||!env.BLIZHNIY_DB_CA_FILE||!isAbsolute(env.BLIZHNIY_DB_CA_FILE)||
@@ -47,6 +49,7 @@ async function createRuntime(environment,options,database,certificate,hosted=fal
    !env.BLIZHNIY_PAYMENT_SECRET_KEY.startsWith('test_')||env.BLIZHNIY_PAYMENT_SECRET_KEY.length>2048||/[\s\u0000-\u001f\u007f]/.test(env.BLIZHNIY_PAYMENT_SECRET_KEY)||
    typeof fetcher!=='function')throw Error();
   const merchant=Object.freeze({shopId:env.BLIZHNIY_PAYMENT_SHOP_ID,secretKey:env.BLIZHNIY_PAYMENT_SECRET_KEY,isTest:true,
+   ...(refundFiscalMode?{refundFiscalMode}:{}),
    ...(hostedRefunds?{marqueeRefunds,specialistRefunds}:{})});
   const modules=loadModules(),config=modules.readPostgresConfig(env);
   if(certificate!==undefined)assertLocalPrimaryRefundTrust(config,certificate);

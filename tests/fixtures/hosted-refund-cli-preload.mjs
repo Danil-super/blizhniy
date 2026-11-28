@@ -13,16 +13,22 @@ Socket.prototype.connect=function(service,destination,...args){
 };
 const {provider}=await import('../refund-worker-role-cases.mjs');
 const fake=provider(item,approvalId,merchant);
+const fiscal=process.env.BLIZHNIY_REFUND_FISCAL_MODE==='kit-invest-automatic-full';
 globalThis.fetch=async(url,init)=>{
  if(String(url)==='https://api.yookassa.ru/v3/me'){
   assert.equal(init.method,'GET');
   assert.equal(init.headers.Authorization,'Basic '+Buffer.from(merchant.shopId+':'+merchant.secretKey).toString('base64'));
   appendFileSync(log,'merchant\n');
-  return Response.json({account_id:merchant.shopId,test:acceptStore,status:'enabled',fiscalization:{enabled:false}});
+  return Response.json({account_id:merchant.shopId,test:acceptStore,status:'enabled',
+   fiscalization:fiscal?{enabled:true,provider:'kit_invest'}:{enabled:false}});
  }
  const response=await fake.fetcher(url,init);
  const step=init.method==='POST'?'dispatch':String(url).includes('/v3/refunds/')?'verify':'inspect';
  appendFileSync(log,step+'\n');
+ if(fiscal&&init.method==='GET'&&(step==='verify'||String(url).includes('/v3/payments/'))){
+  const body=await response.json();
+  return Response.json({...body,receipt_registration:'succeeded'});
+ }
  return response;
 };
 if(stopAfterTick){

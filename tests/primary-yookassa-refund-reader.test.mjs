@@ -22,6 +22,33 @@ test('refund verification uses two authoritative GETs and strips unrelated provi
  assert.equal(calls[0].init.signal,calls[1].init.signal);
 });
 
+test('bound refund readback keeps the receipt outcome independent from the refund outcome',async()=>{
+ const operationId='10000000-0000-4000-8000-000000000003';
+ const expected={...binding(),operationId};
+ for(const [status,receipt_registration,receiptRegistration] of [
+  ['succeeded','pending','pending'],
+  ['succeeded','canceled','canceled'],
+  ['succeeded','succeeded','succeeded'],
+  ['succeeded',undefined,undefined],
+  ['succeeded','private provider value',undefined],
+  ['succeeded',{value:'succeeded'},undefined],
+  ['pending','succeeded','succeeded'],
+ ]){
+  const calls=[];
+  const reader=createPrimaryYooKassaRefundReader(merchant,async(url,init)=>{
+   calls.push(init.method);
+   return Response.json(url.includes('/payments/')?{...paid(),receipt_registration:'succeeded'}:{
+    ...refund(status),receipt_registration,metadata:{localRefundId:operationId,localPaymentId:payment.id},
+   });
+  });
+  const observed=await reader.read(expected);
+  assert.equal(observed.status,status);
+  assert.equal(observed.receiptRegistration,receiptRegistration);
+  assert.equal(Object.hasOwn(observed,'receiptRegistration'),receiptRegistration!==undefined);
+  assert.deepEqual(calls,['GET','GET']);
+ }
+});
+
 test('invalid refund/payment bindings and merchant changes fail before any network request',async()=>{
  let calls=0;const reader=createPrimaryYooKassaRefundReader(merchant,async()=>{calls++;return Response.json(paid());});
  for(const patch of [{providerRefundId:undefined},{providerRefundId:'../../payments'},{providerRefundId:'a'.repeat(10000)},{amount:'0.00'},{amount:99.99},{amount:'99.990'},{amount:'1e2'},{amount:'200.00'},{amount:'NaN'},{amount:'099.99'}])await assert.rejects(reader.read({...binding(),...patch}));

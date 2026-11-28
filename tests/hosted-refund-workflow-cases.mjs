@@ -219,13 +219,13 @@ async function hostedRefundActor(admin,load,role){
   return{id,token};
  }
 
-export async function seedHostedRefundCommand(admin,load,merchant){
+export async function seedHostedRefundCommand(admin,load,merchant,{phone='+79995550158',subject='hosted-refund-cli'}={}){
  const payer=await hostedRefundActor(admin,load,'user'),reviewer=await hostedRefundActor(admin,load,'admin');
  const city=(await admin.query("select id from app.cities where slug='hosted-refund-city'")).rows[0].id;
  const profession=(await admin.query("select id from app.specialist_categories where slug='hosted-refund-work'")).rows[0].id;
- const phone='+79995550158',targetId=randomUUID(),origin=process.env.BLIZHNIY_AUTH_ORIGIN;
+ const targetId=randomUUID(),origin=process.env.BLIZHNIY_AUTH_ORIGIN;
  await admin.query('insert into app.cabinet_profiles(user_id,profile) values($1,$2)',[payer.id,{name:'Стендовый работодатель',phone}]);
- await admin.query("insert into app.telegram_phone_bindings(user_id,phone,telegram_subject) values($1,$2,'hosted-refund-cli')",[payer.id,phone]);
+ await admin.query('insert into app.telegram_phone_bindings(user_id,phone,telegram_subject) values($1,$2,$3)',[payer.id,phone,subject]);
  const form=load('work-publication-contract').parseWorkPublicationForm('vacancy',{
   title:'Синтетическая проверка запуска возврата',description:'Вакансия для проверки установленной TEST-службы.',
   cityName:'Стендовый город',professionName:'Стендовая профессия',professionId:profession,employerType:'person',

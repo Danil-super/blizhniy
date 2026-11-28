@@ -31,3 +31,22 @@ test('current fiscalization object is supported; conflicting legacy/current sett
   {fiscalization:{enabled:'false'}},{fiscalization:{enabled:true},fiscalization_enabled:false},{fiscalization:{enabled:false},fiscalization_enabled:true}])
   await assert.rejects(createRefundMerchantPreflight(merchant,async()=>Response.json({...base,...fiscal}))(),{message:'Refund merchant preflight failed'});
 });
+
+test('automatic full receipt mode requires explicit selection and the connected KIT Invest TEST cashbox',async()=>{
+ const config={...merchant,refundFiscalMode:'kit-invest-automatic-full'};
+ const base={account_id:merchant.shopId,test:true,status:'enabled'};
+ const cashbox={enabled:true,provider:'kit_invest'};
+ const probe=(payload,settings=config)=>createRefundMerchantPreflight(settings,async()=>Response.json(payload))();
+ await probe({...base,fiscalization:cashbox});
+ await probe({...base,fiscalization:cashbox,fiscalization_enabled:true});
+ for(const payload of [
+  {...base,fiscalization_enabled:true},
+  {...base,fiscalization:{enabled:true}},
+  {...base,fiscalization:{enabled:true,provider:'unreviewed'}},
+  {...base,fiscalization:{...cashbox,enabled:false}},
+  {...base,fiscalization:cashbox,fiscalization_enabled:false},
+  {...base,fiscalization:cashbox,test:false},
+ ])await assert.rejects(probe(payload));
+ await assert.rejects(probe({...base,fiscalization:cashbox},merchant));
+ assert.throws(()=>createRefundMerchantPreflight({...config,refundFiscalMode:'unknown'}));
+});

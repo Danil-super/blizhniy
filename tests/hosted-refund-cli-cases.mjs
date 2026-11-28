@@ -30,9 +30,9 @@ export async function testHostedRefundCli({admin,config,load,docker,container,di
   assert.equal(receipt.amount,item.amount);
   const payment=async()=>(await owner.query('select status from app.payment_orders where id=$1',[item.id])).rows[0].status;
   const providerLog=join(directory,'provider-requests.log'),caseFile=join(directory,'hosted-refund-command.json');
-  async function command(entry,mode,{acceptStore=true,change={},expectedStatus=0}={}){
+  async function command(entry,mode,{acceptStore=true,change={},expectedStatus=0,source=item,operationId=approvalId}={}){
    await writeFile(providerLog,'',{mode:0o600});
-   await writeFile(caseFile,JSON.stringify({host,port:config.port,item,approvalId,merchant,acceptStore,stopAfterTick:mode==='--run',log:providerLog}),{mode:0o600});
+   await writeFile(caseFile,JSON.stringify({host,port:config.port,item:source,approvalId:operationId,merchant,acceptStore,stopAfterTick:mode==='--run',log:providerLog}),{mode:0o600});
    const env={PATH:process.env.PATH,NODE_ENV:'production',BLIZHNIY_PAYMENT_MODE:'test',
     ['BLIZHNIY_REFUND_'+entry.kind.toUpperCase()]:'hosted-test-v1',BLIZHNIY_DB_HOST:host,BLIZHNIY_DB_PORT:'5432',
     BLIZHNIY_DB_NAME:database,BLIZHNIY_DB_USER:entry.role,BLIZHNIY_DB_PASSWORD:entry.password,
@@ -85,6 +85,19 @@ export async function testHostedRefundCli({admin,config,load,docker,container,di
   assert.deepEqual(restarted.providerSteps,['merchant']);
   assert.equal((await owner.query('select count(*)::int as count from app.payment_refund_effects where operation_id=$1',[approvalId])).rows[0].count,1);
   assert.equal((await owner.query('select count(*)::int as count from app.notifications where event_key=$1',['placement_refund:'+item.id])).rows[0].count,1);
+  const fiscal=await seedHostedRefundCommand(owner,load,merchant,{phone:'+79995550157',subject:'hosted-refund-fiscal-cli'});
+  const fiscalApproval=randomUUID();
+  await approvals.approve(fiscal.reviewer.token,fiscal.reviewer.id,{
+   id:fiscalApproval,paymentIntentId:fiscal.item.id,reason:'Синтетический полный возврат с чеком.',
+  });
+  const fiscalRun=await command(worker,'--run',{
+   source:fiscal.item,operationId:fiscalApproval,change:{BLIZHNIY_REFUND_FISCAL_MODE:'kit-invest-automatic-full'},
+  });
+  const completed=fiscalRun.events.find(event=>event.status==='tick');
+  assert.equal(completed.state,'completed');
+  assert.equal(completed.receiptRegistration,'succeeded');
+  assert.deepEqual(fiscalRun.providerSteps,['merchant','merchant','inspect','inspect','inspect','dispatch','inspect','verify']);
+  assert.equal((await owner.query('select status from app.payment_orders where id=$1',[fiscal.item.id])).rows[0].status,'refunded');
   await checkPaymentStartup({owner,port:config.port,directory,cert,paymentArtifact,paymentPassword});
  }finally{
   await operatorDb.close();await owner.end();

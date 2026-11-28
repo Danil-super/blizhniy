@@ -191,3 +191,22 @@ test('guarded hosted refunds require confirmation before merchant admission or a
   assert.deepEqual(f.calls.at(-5)[1],{action:'recover',expectedAdminId:actor,input:repair});
  }finally{await runtime.close();}
 });
+
+test('KIT Invest receipt mode is limited to the passkey-guarded hosted TEST operator',async()=>{
+ const {createHostedRefundOperatorRuntime}=await import('../scripts/local-refund-operator-runtime.mjs');
+ const fiscal='kit-invest-automatic-full';
+ const local={...env,BLIZHNIY_REFUND_FISCAL_MODE:fiscal};
+ const hosted={...local,BLIZHNIY_REFUND_OPERATOR:'hosted-test-v1',BLIZHNIY_DB_NAME:'blizhniy_prod',BLIZHNIY_DB_PLACEMENT:'same-host'};
+ const f=fixture(),admit=f.modules.createRefundMerchantPreflight;
+ f.modules.authorizeRefundPasskey=async()=>assert.fail('No operation in this test');
+ f.modules.createRefundMerchantPreflight=scope=>{assert.equal(scope.refundFiscalMode,fiscal);return admit(scope);};
+ const options={loadModules:()=>f.modules};
+ await assert.rejects(createLocalRefundOperatorRuntime(local,options));
+ await assert.rejects(createHostedRefundOperatorRuntime(hosted,options));
+ assert.equal(f.calls.length,0);
+ const guarded={...hosted,BLIZHNIY_REFUND_OPERATOR:'hosted-passkey-test-v1',BLIZHNIY_ADMIN_PASSKEYS:'hosted-v1'};
+ await assert.rejects(createHostedRefundOperatorRuntime({...guarded,BLIZHNIY_REFUND_FISCAL_MODE:'unknown'},options));
+ const runtime=await createHostedRefundOperatorRuntime(guarded,options);
+ try{await runtime.preflight();assert.ok(f.calls.some(([kind])=>kind==='merchant'));}
+ finally{await runtime.close();}
+});

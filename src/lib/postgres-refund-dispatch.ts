@@ -11,7 +11,7 @@ export class RefundDispatchError extends Error {
 const uuid = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
 function fail(): never { throw new RefundDispatchError(); }
 export function refundDispatchSourceKey(source: RefundDispatchSource): string {
-  return createHash('sha256').update(JSON.stringify([source.request, source.payment, source.paymentCapturedAt])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([source.request, source.payment, source.paymentCapturedAt, source.originalReceipt])).digest('hex');
 }
 type Merchant = ConstructorParameters<typeof PostgresRefundRequestStore>[1];
 /** Private TEST send history. An attempt is durable UNKNOWN, not proof of HTTP delivery.
