@@ -63,7 +63,8 @@ export class PostgresRefundRequestStore{
    const paymentCapturedAt=await this.captured(tx,state.purchase.id,state.purchase.providerPaymentId,state.order.status,true);
    const p=state.purchase;
    return {request:state.request(state.saved),payment:{id:p.id,targetId:p.targetId,targetType:p.targetType,tariffId:p.tariffId,
-    amount:p.amount,providerPaymentId:p.providerPaymentId,shopId:p.shopId,isTest:p.isTest},paymentCapturedAt};
+    amount:p.amount,providerPaymentId:p.providerPaymentId,shopId:p.shopId,isTest:p.isTest},paymentCapturedAt,
+    originalReceipt:Object.hasOwn(JSON.parse(p.requestBody),'receipt')};
   });
  }
  async prepare(value:unknown):Promise<PreparedRefundRequest>{

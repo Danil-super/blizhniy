@@ -35,7 +35,7 @@ function txDatabase(client) { return {transaction: async work => { await client.
 async function begin(client) { await client.query('begin'); transactions.add(client); }
 async function commit(client) { await client.query('commit'); transactions.delete(client); }
 async function blocked(pid) { const deadline = Date.now() + 4000; for (;;) { if ((await admin.query('select cardinality(pg_blocking_pids($1))>0 as waiting', [pid])).rows[0].waiting) return; assert.ok(Date.now() < deadline, 'Expected PostgreSQL row-lock barrier'); await new Promise(resolve => setTimeout(resolve, 15)); } }
-async function fixture({kind = 'listing', orderStatus = 'succeeded', old = false} = {}) {
+async function fixture({kind = 'listing', orderStatus = 'succeeded', old = false, receipt = false} = {}) {
   const ownerId = (await admin.query('insert into app.users(email,password_hash,email_verified_at) values($1,$2,clock_timestamp()) returning id',
     ['composition-' + randomUUID() + '@example.invalid', `scrypt$131072$8$1$${'a'.repeat(32)}$${'b'.repeat(128)}`])).rows[0].id;
   const phone = '+7999' + String(++phoneSequence).padStart(7, '0');
@@ -60,7 +60,10 @@ async function fixture({kind = 'listing', orderStatus = 'succeeded', old = false
   const id = randomUUID(), providerPaymentId = randomUUID();
   const binding = {id, ownerId, targetType: kind, targetId, targetRevision: '1', tariffId: kind === 'listing' ? 'listing-publication' : kind === 'vacancy' ? 'vacancy-publication' : 'work-request-publication', amount: '199.00', durationDays: 30, shopId: merchant.shopId, isTest: true};
   const metadata = {localPaymentId: id, targetId, targetType: kind, tariffId: binding.tariffId};
-  const requestBody = JSON.stringify({amount: {value: binding.amount, currency: 'RUB'}, capture: true, confirmation: {type: 'redirect', return_url: 'https://fixture.example.invalid/return'}, metadata});
+  const amount={value:binding.amount,currency:'RUB'};
+  const requestBody = JSON.stringify({amount, capture: true, confirmation: {type: 'redirect', return_url: 'https://fixture.example.invalid/return'}, metadata,
+    ...(receipt ? {receipt:{customer:{email:'buyer@example.invalid'},internet:true,items:[{amount,description:'TEST service',
+      payment_mode:'full_payment',payment_subject:'service',quantity:1,vat_code:1}]}} : {})});
   await txDatabase(admin).transaction(async tx => {
     await new PostgresPaymentIntentStore(txDatabase(admin)).persistInTransaction(tx, {...binding, requestBody});
     await tx.query('insert into app.payment_orders(id,owner_id,creation_key,target_type,target_id,target_revision) values($1,$2,$3,$4,$5,1)', [id, ownerId, randomUUID(), kind, targetId]);
@@ -95,6 +98,9 @@ function provider(item, options = {}) {
       if(options.post) return options.post(posts,refund());return Response.json(refund());
     }
     assert.equal(init.method,'GET');assert.equal(init.body,undefined);assert.equal(init.headers['Idempotence-Key'],undefined);
+    if(url==='https://api.yookassa.ru/v3/me'&&options.fiscal)return Response.json({
+      account_id:merchant.shopId,test:true,status:'enabled',fiscalization:{enabled:true,provider:'kit_invest'},
+    });
     if(url==='https://api.yookassa.ru/v3/payments/'+item.providerPaymentId)return Response.json(payment());
     if(url==='https://api.yookassa.ru/v3/refunds?payment_id='+item.providerPaymentId+'&limit=100')return Response.json({type:'list',items:[]});
     assert.equal(url,'https://api.yookassa.ru/v3/refunds/'+item.providerRefundId);
@@ -102,7 +108,11 @@ function provider(item, options = {}) {
     return Response.json(refund());
   }};
 }
-function store(item,options={},storage=db){const fake=provider(item,options);return {fake,dispatcher:createPrimaryRefundDispatcher(storage,merchant,fake.fetch)};}
+function store(item,options={},storage=db){
+ const fake=provider(item,options);
+ const config=options.fiscal?{...merchant,refundFiscalMode:'kit-invest-automatic-full'}:merchant;
+ return {fake,dispatcher:createPrimaryRefundDispatcher(storage,config,fake.fetch)};
+}
 async function preparedOnly(options={}){const item=await fixture(options);await new PostgresRefundRequestStore(ownerDb,merchant).prepare(item.operationId);return item;}
 async function dispatchRows(item){return (await admin.query(`select (select count(*)::integer from app.payment_refund_send_attempts where operation_id=$1) as attempts,(select count(*)::integer from app.payment_refund_candidates where operation_id=$1) as candidates,(select count(*)::integer from app.payment_refund_dispatch_anchors where operation_id=$1) as anchors`,[item.operationId])).rows[0];}
 async function rows(item) { return {links: (await admin.query('select * from app.payment_refund_provider_links where operation_id=$1', [item.operationId])).rows, observations: (await admin.query('select * from app.payment_refund_observations where operation_id=$1 order by status', [item.operationId])).rows}; }
@@ -169,6 +179,24 @@ try {
       {...expected(item,'succeeded'),receiptRegistration:'succeeded'});
     assert.deepEqual(second.fake.calls.map(call=>call.init.method),['GET','GET']);
     assert.deepEqual(await rows(item),saved);
+  });
+  await check('KIT Invest full refund requires a saved receipt and two matching provider receipt observations',async()=>{
+    const missing=await preparedOnly(), withoutReceipt=store(missing,{fiscal:true});
+    await assert.rejects(withoutReceipt.dispatcher.dispatch(missing.operationId,async()=>{}));
+    assert.equal(withoutReceipt.fake.calls.length,0);
+    assert.deepEqual(await dispatchRows(missing),{attempts:0,candidates:0,anchors:0});
+    const item=await preparedOnly({receipt:true}), before=await financial(item);
+    const pending=store(item,{fiscal:true,paymentPatch:{receipt_registration:'pending'}});
+    await assert.rejects(pending.dispatcher.dispatch(item.operationId,async()=>{}));
+    assert.ok(pending.fake.calls.every(call=>call.init.method==='GET'));
+    assert.deepEqual(await dispatchRows(item),{attempts:0,candidates:0,anchors:0});
+    const registered=store(item,{fiscal:true,paymentPatch:{receipt_registration:'succeeded'},
+      status:'succeeded',refundPatch:{receipt_registration:'succeeded'}});
+    assert.deepEqual(await registered.dispatcher.dispatch(item.operationId,async()=>{}),
+      {...expected(item,'succeeded'),receiptRegistration:'succeeded'});
+    assert.equal(registered.fake.calls.filter(call=>call.init.method==='POST').length,1);
+    assert.deepEqual(await dispatchRows(item),{attempts:1,candidates:1,anchors:1});
+    assert.deepEqual(await financial(item),before);
   });
   await check('unknown network outcome consumes three durable attempts; next dispatch skips balance inspection and keeps exact original key and bytes',async()=>{
     const item=await preparedOnly(),before=await financial(item),first=store(item,{post:()=>{throw Error('synthetic private transport error');}});let authorization=0;

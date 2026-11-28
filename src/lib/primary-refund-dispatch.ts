@@ -4,6 +4,7 @@ import {PostgresRefundDispatchStore, RefundDispatchError, refundDispatchSourceKe
 import {PostgresRefundJournalStore} from './postgres-refund-journal.ts';
 import {createYooKassaTransport} from './yookassa-transport.ts';
 import {validatePrimaryYooKassaRefund} from './yookassa-refund-contract.ts';
+import {createRefundMerchantPreflight} from './refund-merchant-preflight.ts';
 import type {PostgresDatabase} from './postgres.ts';
 import type {RefundTransactionAdmission} from './postgres-refund-dispatch.ts';
 type Merchant = Parameters<typeof createPrimaryYooKassaRefundInspection>[0];
@@ -15,6 +16,7 @@ class CandidateDiscovered extends Error {}
  */
 export function createPrimaryRefundDispatcher(db: Pick<PostgresDatabase, 'transaction'>, config: Merchant, fetcher: typeof fetch = globalThis.fetch) {
   const merchant = {...config};
+  const fiscalPreflight = merchant.refundFiscalMode === undefined ? undefined : createRefundMerchantPreflight(merchant, fetcher);
   const inspection = createPrimaryYooKassaRefundInspection(merchant, fetcher);
   const store = new PostgresRefundDispatchStore(db, merchant), journal = new PostgresRefundJournalStore(db, merchant, fetcher);
   const transport = createYooKassaTransport({fetch: fetcher, monotonicNow: () => performance.now(), setTimeout, clearTimeout});
@@ -23,9 +25,15 @@ export function createPrimaryRefundDispatcher(db: Pick<PostgresDatabase, 'transa
       if (typeof authorizeRefund !== 'function' || (assertActive !== undefined && typeof assertActive !== 'function')) throw new RefundDispatchError();
       const original = await store.load(operationId);
       if (original.candidateId) return journal.reconcile(original.request.operationId, original.candidateId);
+      const payment = {...original.payment, paymentCapturedAt: original.paymentCapturedAt};
+      if (fiscalPreflight) {
+        if (!original.originalReceipt) throw new RefundDispatchError();
+        await fiscalPreflight();
+        if (original.attempted) await inspection.confirmOriginalReceipt(payment);
+      }
       // Do not treat our own unresolved attempt as a new purchase/refund. A retry
       // must recover the SAME key/bytes, even if the original send is now pending.
-      if (!original.attempted) await (original.payment.targetType === 'application' ? inspection.inspectCompensation : inspection.inspect)({...original.payment, paymentCapturedAt: original.paymentCapturedAt});
+      if (!original.attempted) await (payment.targetType === 'application' ? inspection.inspectCompensation : inspection.inspect)(payment);
       const key = refundDispatchSourceKey(original);
       let attemptId: string | undefined;
       let payload: unknown;

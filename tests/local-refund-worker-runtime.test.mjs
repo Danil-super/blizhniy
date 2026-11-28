@@ -122,3 +122,19 @@ test('hosted TEST refund worker can use the approved PostgreSQL on the same serv
  try{ await runtime.preflight(); }
  finally{ await runtime.close(); }
 });
+
+test('only the hosted TEST worker can opt in to the reviewed KIT Invest receipt mode',async()=>{
+ const {createHostedRefundWorkerRuntime}=await import('../scripts/local-refund-worker-runtime.mjs');
+ const fiscal='kit-invest-automatic-full';
+ const local={...env,BLIZHNIY_REFUND_FISCAL_MODE:fiscal};
+ const hosted={...local,BLIZHNIY_REFUND_WORKER:'hosted-test-v1',BLIZHNIY_DB_NAME:'blizhniy_prod',BLIZHNIY_DB_PLACEMENT:'same-host'};
+ const f=fixture(),admit=f.modules.createRefundMerchantPreflight;
+ const options={loadModules:()=>f.modules};
+ f.modules.createRefundMerchantPreflight=scope=>{assert.equal(scope.refundFiscalMode,fiscal);return admit(scope);};
+ await assert.rejects(createLocalRefundWorkerRuntime(local,options));
+ await assert.rejects(createHostedRefundWorkerRuntime({...hosted,BLIZHNIY_REFUND_FISCAL_MODE:'unknown'},options));
+ assert.equal(f.calls.length,0);
+ const runtime=await createHostedRefundWorkerRuntime(hosted,options);
+ try{await runtime.preflight();await runtime.placement.tick();assert.equal(f.calls.at(-1)[1].refundFiscalMode,fiscal);}
+ finally{await runtime.close();}
+});

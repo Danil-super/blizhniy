@@ -3,7 +3,7 @@ import {createApprovedPlacementRefundProcessor} from './primary-approved-placeme
 import {PostgresRefundJournalStore} from './postgres-refund-journal.ts';
 import type {PostgresDatabase} from './postgres.ts';
 
-type Result={state:'idle'|'lost'|'completed'}|{state:'deferred'|'blocked';code:PlacementRefundJobCode};
+type Result={state:'idle'|'lost'}|{state:'completed';receiptRegistration?:'pending'|'succeeded'|'canceled'|'unconfirmed'}|{state:'deferred'|'blocked';code:PlacementRefundJobCode};
 /** One explicit TEST tick. No startup, ambient credentials, replacement keys or SQL retry. */
 export function createPlacementRefundWorker(
  db:Pick<PostgresDatabase,'transaction'>,
@@ -23,12 +23,16 @@ export function createPlacementRefundWorker(
   };
   const processor=createApprovedPlacementRefundProcessor(db,merchant,leasedFetch);
   let state:'completed'|'retry'|'blocked'='retry',code:PlacementRefundJobCode|null='processing_unavailable';
+  let receiptRegistration:'pending'|'succeeded'|'canceled'|'unconfirmed'|undefined;
   try{
    const result=await processor.process(claim.approvalId,async tx=>{
     const started=performance.now(),remaining=await queue.assertActive(claim,tx);
     deadline=started+remaining;
    });
-   if(result.state==='applied'){state='completed';code=null;}
+   if(result.state==='applied'){
+    state='completed';code=null;
+    if(merchant.refundFiscalMode)receiptRegistration=result.verification.receiptRegistration??'unconfirmed';
+   }
    else if(result.state==='pending')code='provider_pending';
    else if(result.state==='canceled'){state='blocked';code='provider_canceled';}
    else{state='blocked';code='source_unavailable';}
@@ -37,6 +41,6 @@ export function createPlacementRefundWorker(
    if(!await queue.owns(claim))return{state:'lost'};
   }
   if(!await queue.finish(claim,state,code))return{state:'lost'};
-  return state==='completed'?{state:'completed'}:{state:state==='retry'?'deferred':'blocked',code:code!};
+  return state==='completed'?{state:'completed',...(receiptRegistration?{receiptRegistration}:{})}:{state:state==='retry'?'deferred':'blocked',code:code!};
  }};
 }

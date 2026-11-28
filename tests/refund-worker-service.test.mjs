@@ -31,6 +31,20 @@ test('refund loop serially alternates both consumers, observes pacing and exclud
  assert.equal(new Set(f.events.map(e=>e.runId)).size,1);
 });
 
+test('fiscal receipt registration is reported separately and only for completed financial jobs',async()=>{
+ for(const receiptRegistration of ['succeeded','pending','canceled','unconfirmed']){
+  const f=fixture();
+  f.runtime.placement.tick=async()=>{f.controller.abort();return{state:'completed',receiptRegistration};};
+  assert.equal(await f.run(),0);
+  assert.equal(f.events.find(e=>e.status==='tick').receiptRegistration,receiptRegistration);
+ }
+ for(const result of [{state:'completed',receiptRegistration:'private consumer detail'},{state:'idle',receiptRegistration:'succeeded'}]){
+  const f=fixture();f.runtime.placement.tick=async()=>result;
+  assert.equal(await f.run(),1);
+  assert.equal(f.events.some(e=>Object.hasOwn(e,'receiptRegistration')),false);
+ }
+});
+
 test('abort drains the current financial tick and closes once without starting the other consumer',async()=>{
  const f=fixture();let enter,release;
  const entered=new Promise(r=>enter=r),gate=new Promise(r=>release=r);
