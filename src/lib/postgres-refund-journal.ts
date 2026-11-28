@@ -3,7 +3,7 @@ import {applicationRefundAdmitted} from './postgres-refund-requests.ts';
 import {createHash} from 'node:crypto';
 import {PostgresPaymentIntentStore, PaymentIntentError} from './postgres-payment-intents.ts';
 import {buildPlacementRefundRequest} from './refund-request-contract.ts';
-import {createPrimaryYooKassaRefundReader} from './primary-yookassa-refund-reader.ts';
+import {createPrimaryYooKassaRefundReader, type YooKassaRefundReadback} from './primary-yookassa-refund-reader.ts';
 import {validatePrimaryYooKassaRefund, mergeRefundVerification, type VerifiedYooKassaRefund} from './yookassa-refund-contract.ts';
 import type {PostgresDatabase, PostgresQueries} from './postgres.ts';
 
@@ -89,7 +89,7 @@ export class PostgresRefundJournalStore {
       return known.previous ? this.result(operationId, known.purchase.id, known.previous) : null;
     });
   }
-  async reconcile(operationId: unknown, candidate?: unknown): Promise<StoredRefundVerification> {
+  async reconcile(operationId: unknown, candidate?: unknown): Promise<StoredRefundVerification & Pick<YooKassaRefundReadback, 'receiptRegistration'>> {
     if (!uuid(operationId) || (candidate !== undefined && !uuid(candidate))) fail();
     const original = await this.db.transaction(tx => this.known(tx, operationId));
     const providerRefundId = candidate ?? original.link?.id;
@@ -110,7 +110,9 @@ export class PostgresRefundJournalStore {
         await tx.query(`insert into app.payment_refund_observations(operation_id,provider_refund_id,status,provider_created_at)
           values($1,$2,$3,$4)`, [operationId, providerRefundId, merged.status, merged.createdAt]);
       }
-      return this.result(operationId, current.purchase.id, merged);
+      const result = this.result(operationId, current.purchase.id, merged);
+      // Receipt registration can change after the financial observation is recorded.
+      return verified.receiptRegistration === undefined ? result : {...result, receiptRegistration: verified.receiptRegistration};
     });
   }
 }

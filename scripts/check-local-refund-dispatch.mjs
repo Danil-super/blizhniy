@@ -157,6 +157,19 @@ try {
     assert.deepEqual(await store(item,{status:'succeeded'}).dispatcher.dispatch(item.operationId,async()=>{throw Error('recovery must not request POST authorization');}),expected(item,'succeeded'));
     assert.equal((await rows(item)).observations.length,2);assert.deepEqual(await financial(item),before);
   });
+  await check('refund receipt follows authoritative GET independently of the immutable financial journal',async()=>{
+    const item=await prepared();
+    const first=store(item,{status:'succeeded',refundPatch:{receipt_registration:'pending'},
+      post:(_attempt,refund)=>Response.json({...refund,receipt_registration:'succeeded'})});
+    assert.deepEqual(await first.dispatcher.dispatch(item.operationId,async()=>{}),
+      {...expected(item,'succeeded'),receiptRegistration:'pending'});
+    const saved=await rows(item);
+    const second=store(item,{status:'succeeded',refundPatch:{receipt_registration:'succeeded'}});
+    assert.deepEqual(await second.dispatcher.dispatch(item.operationId,async()=>{throw Error('Unexpected authorization');}),
+      {...expected(item,'succeeded'),receiptRegistration:'succeeded'});
+    assert.deepEqual(second.fake.calls.map(call=>call.init.method),['GET','GET']);
+    assert.deepEqual(await rows(item),saved);
+  });
   await check('unknown network outcome consumes three durable attempts; next dispatch skips balance inspection and keeps exact original key and bytes',async()=>{
     const item=await preparedOnly(),before=await financial(item),first=store(item,{post:()=>{throw Error('synthetic private transport error');}});let authorization=0;
     await assert.rejects(first.dispatcher.dispatch(item.operationId,async()=>{authorization++;}));assert.equal(authorization,3);
