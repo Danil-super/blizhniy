@@ -199,6 +199,45 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
    assert.deepEqual((await owner.query(withdrawalLedger)).rows,withdrawals);
    await check(restored);
    await verifyPasskey(restored);
+   const publication=randomUUID();
+   const subject=(await owner.query('select id from app.users order by id limit 1')).rows[0].id;
+   const args=[publication,subject];
+   const receipt=async()=> (await owner.query(`select to_jsonb(c) as value from app_publication_privacy.publication_consents c
+    where c.publication_id=$1 order by id`,[publication])).rows;
+   const recordConsent=()=>owner.query(`insert into app_publication_privacy.publication_consents(
+    kind,publication_id,category,subject_id,subject_name,subject_email,fingerprint,offer,notice,terms,value,accepted_at,expires_at)
+    select 'listing',$1,'location',$2,'Синтетический пользователь','fixture@example.invalid',
+     app_publication_privacy.publication_consent_fingerprint(notice,'{}'::jsonb),
+     repeat('a',64),notice,'view-only','{}'::jsonb,clock_timestamp(),clock_timestamp()+interval '1 day'
+    from app_publication_privacy.publication_consent_notice('listing',$1,'location') notice`,args);
+   const currentTerms=async()=> (await owner.query(`select app_publication_privacy.publication_allowed_terms(
+    'listing',$1,$2,'location','{}'::jsonb) as terms`,args)).rows[0].terms;
+   const noticeFunction=async()=> (await owner.query(`select oid,proowner,proacl,provolatile,proconfig,prosecdef from pg_proc
+    where oid='app_publication_privacy.publication_consent_notice(text,uuid,text)'::regprocedure`)).rows[0];
+   const notices=async()=> (await owner.query(`select category,app_publication_privacy.publication_consent_notice('listing',$1,category) as notice
+    from unnest(array['location','phone','messenger','name','avatar','photo:00000000-0000-4000-8000-000000000010','link','text-field:title']) category`,
+   [publication])).rows;
+   await recordConsent();
+   const previousReceipt=await receipt(), previousNotices=await notices(), previousFunction=await noticeFunction();
+   assert.equal(await currentTerms(),'view-only');
+   const addressChange=await readFile(new URL('../database/candidates/0098-publication-consent-operator-address.sql',import.meta.url),'utf8');
+   await owner.query(addressChange);
+   assert.deepEqual(await noticeFunction(),previousFunction);
+   assert.deepEqual(await receipt(),previousReceipt);
+   assert.equal(await currentTerms(),null);
+   const {registeredCompanyAddress}=load('legal-documents');
+   assert.deepEqual(await notices(),previousNotices.map(({category,notice})=>({category,notice:{
+    ...notice,version:notice.version.replace(/-v2$/,'-v3'),
+    operator:'ООО «БЛИЖНИЙ», ИНН 2370010092, ОГРН 1202300009746, '+registeredCompanyAddress,
+   }})));
+   await assert.rejects(owner.query(addressChange),{code:'55000'});
+   await owner.query('rollback');
+   await recordConsent();
+   assert.equal(await currentTerms(),'view-only');
+   assert.deepEqual((await receipt()).slice(0,1),previousReceipt);
+   await check(restored);
+   await verifyPasskey(restored);
+
    const renameSubjectKey=(from,to)=>owner.query('alter table app_publication_privacy.publication_consents rename constraint '+from+' to '+to);
    const subjectKey='publication_consents_subject_id_fkey',driftedKey='fixture_drifted_consent_subject_fkey';
    await renameSubjectKey(subjectKey,driftedKey);
