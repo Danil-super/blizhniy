@@ -8,7 +8,6 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import pg from 'pg';
 import {chromium} from 'playwright';
 import ts from 'typescript';
-import {buildRefundOperator} from '../scripts/build-refund-operator.mjs';
 import {buildAdminPasskeyOperator} from '../scripts/build-admin-passkey-operator.mjs';
 import {startAdminPasskeyOperator} from '../scripts/admin-passkey-operator.mjs';
 import {createAdminPasskeyHandler} from '../src/lib/admin-passkey-http.ts';
@@ -65,7 +64,7 @@ export async function testHostedRefundPasskey({admin,config,load,directory,Postg
    refund:createAdminRefundPasskey(new AdminPasskeyStore(verifierDb,origin))},async()=>{});
   const check=(token,input)=>callLocalAdminPasskey(verifier.socketPath,token,input);
   const artifact=join(directory,'refund-operator');
-  buildRefundOperator(artifact,{schema:87});
+  profiles.find(profile=>profile.kind==='operator').build(artifact,{schema:87});
   await symlink(fileURLToPath(new URL('../node_modules',import.meta.url)),join(artifact,'node_modules'),'dir');
   const script=name=>import(pathToFileURL(join(artifact,'scripts',name)).href);
   const {createHostedRefundOperatorRuntime}=await script('local-refund-operator-runtime.mjs');
