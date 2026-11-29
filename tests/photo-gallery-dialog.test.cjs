@@ -36,3 +36,12 @@ test('a gallery without photos renders its placeholder without a button',()=>{
  const filled=nodes(fixture(['/one.webp']).tree);
  assert.ok(filled.some(node=>node.type==='button'&&node.props['aria-label']==='Открыть фото: Синтетическая галерея'));
 });
+
+test('decorative gallery icons leave only named controls and photos for assistive technology',()=>{
+ const icons=nodes(fixture().tree).filter(node=>['left','right','close'].includes(node.type));
+ assert.equal(icons.length,5);
+ for(const icon of icons) assert.equal(icon.props['aria-hidden'],'true');
+ const fallbackIcon={type:'decoration',props:{}};
+ const placeholder=nodes(fixture([],fallbackIcon).tree).find(node=>node.props.children===fallbackIcon);
+ assert.equal(placeholder.props['aria-hidden'],'true');
+});
