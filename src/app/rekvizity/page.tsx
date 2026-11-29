@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { renderBrandText } from "@/components/BrandName";
 import { SiteHeader } from "@/components/SiteHeader";
+import { registeredCompanyAddress } from "@/lib/legal-documents";
 
 export const metadata: Metadata = {
   title: "Реквизиты",
@@ -16,7 +17,7 @@ const requisites = [
   { label: "ОГРН", value: "1202300009746" },
   {
     label: "Юридический адрес",
-    value: "353584, Краснодарский край, Славянский район, п. Целинный, ул. Зеленая, д. 24, оф. 6",
+    value: registeredCompanyAddress,
   },
 ];
 
@@ -61,7 +62,7 @@ export default function Page() {
               </a>
               <span className="inline-flex items-start gap-2 leading-6">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0875d1]" />
-                353584, Краснодарский край, Славянский район, п. Целинный, ул. Зеленая, д. 24, оф. 6
+                {registeredCompanyAddress}
               </span>
             </div>
           </div>
