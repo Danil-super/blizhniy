@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),{test}=require('node:test'),{readFileSync}=require('node:fs'),{resolve}=require('node:path'),ts=require('typescript');
-function fixture(images=['/one.webp','/two.webp']){
+function fixture(images=['/one.webp','/two.webp'],fallbackIcon=null){
  const state=[[],0,true],effects=[];let cursor=0;const out={},jsx=(type,props)=>({type,props});
  const deps={
   react:{useState:initial=>{const index=cursor++;if(!(index in state))state[index]=initial;return[state[index],value=>{state[index]=typeof value==='function'?value(state[index]):value;}];},useRef:initial=>({current:initial}),useEffect:callback=>effects.push(callback)},
@@ -9,7 +9,7 @@ function fixture(images=['/one.webp','/two.webp']){
  };
  const source=readFileSync(resolve(__dirname,'../src/components/DetailImageGallery.tsx'),'utf8');
  new Function('require','exports',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText)(name=>{assert.ok(Object.hasOwn(deps,name));return deps[name];},out);
- return{state,effects,tree:out.DetailImageGallery({images,title:'Синтетическая галерея',fallbackIcon:null})};
+ return{state,effects,tree:out.DetailImageGallery({images,title:'Синтетическая галерея',fallbackIcon})};
 }
 const nodes=value=>value&&typeof value==='object'?[value,...[value.props?.children].flat(Infinity).flatMap(nodes)]:[];
 test('public photo dialog opens in the top layer and closes its captured node during unmount',()=>{
@@ -26,4 +26,13 @@ test('photo navigation is local to the modal, bounded, announced and cancelable'
 });
 test('removing all photos while the viewer is open closes its state without leaving a stale key listener',()=>{
  const f=fixture([]);assert.equal(nodes(f.tree).some(node=>node.type==='dialog'),false);f.effects.at(-1)();assert.equal(f.state[2],false);assert.equal(f.state[1],0);
+});
+
+test('a gallery without photos renders its placeholder without a button',()=>{
+ const fallbackIcon={type:'decoration',props:{'aria-hidden':true}};
+ const empty=nodes(fixture([],fallbackIcon).tree);
+ assert.ok(empty.includes(fallbackIcon));
+ assert.equal(empty.some(node=>node.type==='button'),false);
+ const filled=nodes(fixture(['/one.webp']).tree);
+ assert.ok(filled.some(node=>node.type==='button'&&node.props['aria-label']==='Открыть фото: Синтетическая галерея'));
 });

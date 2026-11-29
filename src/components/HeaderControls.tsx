@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, MapPin, Search } from "lucide-react";
 import { cities, cityPreferenceKey, region } from "@/lib/data";
 
@@ -20,6 +20,9 @@ export function HeaderControls({ placement = "desktop" }: { placement?: "desktop
   const [selectedCity, setSelectedCity] = useState(region.slug);
   const [cityMenuOpen, setCityMenuOpen] = useState(false);
   const [cityQuery, setCityQuery] = useState("");
+  const cityMenuId = useId();
+  const citySearchId = useId();
+  const cityTriggerRef = useRef<HTMLButtonElement>(null);
   const cityMenuRef = useRef<HTMLDivElement>(null);
   const citySearchInputRef = useRef<HTMLInputElement>(null);
   const selectedCityName = cityOptions.find((item) => item.slug === selectedCity)?.name ?? region.name;
@@ -81,29 +84,50 @@ export function HeaderControls({ placement = "desktop" }: { placement?: "desktop
     return () => document.removeEventListener("mousedown", handleDocumentClick);
   }, []);
 
+  function closeCityMenu() {
+    setCityMenuOpen(false);
+    cityTriggerRef.current?.focus();
+  }
+
   function handleRegionChange(citySlug: string) {
     writeCityCookie(citySlug);
     try { localStorage.setItem(cityPreferenceKey, citySlug); } catch { /* The cookie still stores the preference. */ }
     window.dispatchEvent(new Event(cityPreferenceKey));
     setCityQuery("");
-    setCityMenuOpen(false);
+    closeCityMenu();
   }
 
   const mobile = placement === "mobile";
 
   return (
-    <div className={`relative ${mobile ? "block lg:hidden" : "hidden lg:block"}`} ref={cityMenuRef}>
+    <div
+      className={`relative ${mobile ? "block lg:hidden" : "hidden lg:block"}`}
+      ref={cityMenuRef}
+      onKeyDown={(event) => {
+        if (cityMenuOpen && event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeCityMenu();
+        }
+      }}
+      onBlur={(event) => {
+        if (cityMenuOpen && !event.currentTarget.contains(event.relatedTarget)) {
+          setCityMenuOpen(false);
+        }
+      }}
+    >
       <button
         type="button"
+        ref={cityTriggerRef}
         onClick={() => {
           setCityQuery("");
           setCityMenuOpen((current) => !current);
         }}
-        className={`relative z-20 flex min-h-11 items-center gap-2 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 px-2 text-left text-[13px] text-slate-950 shadow-sm transition hover:border-emerald-200 hover:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-100 md:min-h-11 md:text-sm ${
+        className={`relative z-20 flex min-h-11 items-center gap-2 overflow-hidden rounded-xl border border-slate-200 bg-slate-50 px-2 text-left text-[13px] text-slate-950 shadow-sm transition hover:border-emerald-200 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 md:min-h-11 md:text-sm ${
           mobile ? "w-full" : "w-44 xl:w-48"
         }`}
         aria-expanded={cityMenuOpen}
-        aria-haspopup="listbox"
+        aria-controls={cityMenuOpen ? cityMenuId : undefined}
       >
         <span className="flex min-w-0 flex-1 items-center gap-2">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-[#2f8f12] shadow-sm md:h-9 md:w-9">
@@ -119,15 +143,19 @@ export function HeaderControls({ placement = "desktop" }: { placement?: "desktop
           className={`absolute top-[calc(100%+8px)] z-[120] max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-900/10 ${
             mobile ? "left-0 right-0 w-full" : "right-0 w-72"
           }`}
-          role="listbox"
+          id={cityMenuId}
+          role="group"
+          aria-label="Выбор региона"
         >
           <div className="mb-2 flex h-10 items-center rounded-lg border border-slate-200 bg-white px-3 text-slate-500 focus-within:border-[#0875d1]">
             <Search className="h-4 w-4 shrink-0" />
+            <label className="sr-only" htmlFor={citySearchId}>Поиск города</label>
             <input
+              id={citySearchId}
               ref={citySearchInputRef}
               value={cityQuery}
               onChange={(event) => setCityQuery(event.target.value)}
-              className="min-w-0 flex-1 border-0 bg-transparent px-2 text-sm font-semibold text-slate-900 outline-none placeholder:text-slate-400"
+              className="min-w-0 flex-1 border-0 bg-transparent px-2 text-sm font-semibold text-slate-900 outline-none placeholder:text-slate-600"
               placeholder="Введите город"
               autoComplete="off"
             />
@@ -136,10 +164,9 @@ export function HeaderControls({ placement = "desktop" }: { placement?: "desktop
             type="button"
             onClick={() => handleRegionChange(region.slug)}
             className={`flex h-10 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition ${
-              selectedCity === region.slug ? "bg-blue-50 text-[#0875d1]" : "text-slate-700 hover:bg-slate-50 hover:text-[#0875d1]"
+              selectedCity === region.slug ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-50 hover:text-blue-800"
             }`}
-            role="option"
-            aria-selected={selectedCity === region.slug}
+            aria-current={selectedCity === region.slug || undefined}
           >
             <span>Во всех регионах</span>
             {selectedCity === region.slug ? <span className="h-2 w-2 rounded-full bg-[#0875d1]" /> : null}
@@ -155,10 +182,9 @@ export function HeaderControls({ placement = "desktop" }: { placement?: "desktop
                     type="button"
                     onClick={() => handleRegionChange(city.slug)}
                     className={`flex h-10 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition ${
-                      active ? "bg-blue-50 text-[#0875d1]" : "text-slate-700 hover:bg-slate-50 hover:text-[#0875d1]"
+                      active ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-50 hover:text-blue-800"
                     }`}
-                    role="option"
-                    aria-selected={active}
+                    aria-current={active || undefined}
                   >
                     <span>{city.name}</span>
                     {active ? <span className="h-2 w-2 rounded-full bg-[#0875d1]" /> : null}

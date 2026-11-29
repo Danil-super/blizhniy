@@ -30,7 +30,7 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
   const activeImage = validImages[safeActiveIndex];
   const hasActiveImage=Boolean(activeImage);
   const hasMultiple = validImages.length > 1;
-  const frameClassName = compactMobile ? "aspect-[4/3] sm:aspect-square" : "aspect-square";
+  const frameClassName = `flex w-full items-center justify-center overflow-hidden bg-slate-100 ${compactMobile ? "aspect-[4/3] sm:aspect-square" : "aspect-square"}`;
 
   useEffect(() => {
     if (!clientFallbackContentEnabled || !localPublicationId) {
@@ -122,24 +122,21 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
-          <button
-            type="button"
-            onClick={() => {
-              if (didSwipeRef.current) {
-                didSwipeRef.current = false;
-                return;
-              }
+          {activeImage ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (didSwipeRef.current) {
+                  didSwipeRef.current = false;
+                  return;
+                }
 
-              if (activeImage) {
                 setOpen(true);
-              }
-            }}
-            disabled={!activeImage}
-            className="block w-full disabled:cursor-default"
-            aria-label={activeImage ? `Открыть фото: ${title}` : undefined}
-          >
-            <span className={`flex w-full items-center justify-center overflow-hidden bg-slate-100 ${frameClassName}`}>
-              {validImages.length ? (
+              }}
+              className="block w-full"
+              aria-label={`Открыть фото: ${title}`}
+            >
+              <span className={frameClassName}>
                 <span
                   className="flex h-full w-full transition-transform duration-300 ease-out motion-reduce:transition-none"
                   style={{ transform: safeActiveIndex === 0 ? undefined : `translateX(-${safeActiveIndex * 100}%)` }}
@@ -155,11 +152,11 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
                     </span>
                   ))}
                 </span>
-              ) : (
-                fallbackIcon
-              )}
-            </span>
-          </button>
+              </span>
+            </button>
+          ) : (
+            <span className={frameClassName}>{fallbackIcon}</span>
+          )}
           {hasMultiple ? (
             <>
               <button
