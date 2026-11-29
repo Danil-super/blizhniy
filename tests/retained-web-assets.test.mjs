@@ -61,6 +61,16 @@ test('both Next build manifests remain available across a release switch', () =>
   assert.equal(versioned.test(`/_next/static/${build}/other.js`), false);
 });
 
+test('Caddy retains hashed AVIF and WebP images across release switches', () => {
+  const template = readFileSync(new URL('../deploy/Caddyfile.example', import.meta.url), 'utf8');
+  const versioned = new RegExp(template.match(/path_regexp versioned (.+)/)[1]);
+  const media = '/_next/static/media/';
+  assert.ok(versioned.test(media + 'home-hero-640.a1b2c3d4.avif'));
+  assert.ok(versioned.test(media + 'home-hero.a1b2c3d4.webp'));
+  assert.equal(versioned.test(media + 'home-hero-640.avif'), false);
+  assert.equal(versioned.test(media + 'home-hero.a1b2c3d4.png'), false);
+});
+
 test('Caddy limits the public image resource policy to successful image-route reads', () => {
   const template = readFileSync(new URL('../deploy/Caddyfile.example', import.meta.url), 'utf8');
   assert.match(template, /@public_images \{\s+method GET HEAD\s+path \/_next\/image \/images\/\*\s+\}/);
