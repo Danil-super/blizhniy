@@ -1,22 +1,26 @@
 import assert from 'node:assert/strict';
-import {lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {closeSync, constants, fstatSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {buildRefundOperator, createRefundOperatorBuilder} from '../scripts/build-refund-operator.mjs';
 import {buildRefundWorker, createRefundWorkerBuilder} from '../scripts/build-refund-worker.mjs';
 
-function comparePackages(fresh, batched) {
-  const names = readdirSync(fresh, {recursive: true}).sort();
-  assert.deepEqual(readdirSync(batched, {recursive: true}).sort(), names);
-  for (const name of names) {
-    const original = join(fresh, name), reused = join(batched, name);
-    const file = lstatSync(original);
-    const actual = lstatSync(reused);
-    assert.equal(actual.isDirectory(), file.isDirectory(), name);
-    assert.equal(actual.mode & 0o777, file.mode & 0o777, name);
-    if (file.isFile()) assert.deepEqual(readFileSync(reused), readFileSync(original), name);
-  }
+function packageContents(root) {
+  return readdirSync(root, {recursive: true}).sort().map(name => {
+    const handle = openSync(join(root, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const info = fstatSync(handle);
+      const mode = info.mode & 0o777;
+      if (info.isDirectory()) return {name, mode, directory: true};
+      assert.equal(info.isFile(), true, name);
+      const sha256 = createHash('sha256').update(readFileSync(handle)).digest('hex');
+      return {name, mode, sha256};
+    } finally {
+      closeSync(handle);
+    }
+  });
 }
 
 for (const [name, buildFresh, createBuilder] of [
@@ -34,7 +38,7 @@ for (const [name, buildFresh, createBuilder] of [
       const fresh = join(directory, 'fresh');
       assert.equal(later.schema, 95);
       assert.deepEqual(later, buildFresh(fresh, {schema: 95}));
-      comparePackages(fresh, batched);
+      assert.deepEqual(packageContents(batched), packageContents(fresh));
     } finally {
       rmSync(directory, {recursive: true, force: true});
     }
