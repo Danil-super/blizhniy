@@ -29,6 +29,11 @@ test('missing category documents use the same backend as the original lookup',()
  assert.match(file,/reverse_proxy @category_document \{http\.reverse_proxy\.upstream\.address\}\s*\{\s*rewrite \/_not-found\?\s*import origin_headers\s*\}\s*copy_response/);
 });
 
+test('missing vacancies and orders have a server-rendered 404 document', () => {
+ const file=readFileSync(new URL('../deploy/Caddyfile.example',import.meta.url),'utf8');
+ assert.match(file, /@category_document\s*\{[^}]*\bpath \/rabota\/vakansii \/rabota\/zakazy\s*\}/);
+});
+
 test('Caddy supplies a default media type only to permanent redirects carrying a location', () => {
  const file=readFileSync(new URL('../deploy/Caddyfile.example',import.meta.url),'utf8');
  assert.match(file, /@permanent_redirect\s*\{\s*status 308\s*header Location \*\s*\}/);

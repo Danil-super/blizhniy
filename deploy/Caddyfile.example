@@ -73,7 +73,7 @@ example.com {
             copy_response
         }
 
-        # A missing dynamic category needs the server-rendered 404 document.
+        # Missing public catalogue pages need the server-rendered 404 document.
         @missing_html {
             status 404
             header Content-Type text/html*
@@ -83,6 +83,7 @@ example.com {
                 method GET HEAD
                 path /katalog/*
                 not header RSC 1
+                path /rabota/vakansii /rabota/zakazy
             }
             route {
                 reverse_proxy @category_document {http.reverse_proxy.upstream.address} {
