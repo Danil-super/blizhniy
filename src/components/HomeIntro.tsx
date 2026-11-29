@@ -3,6 +3,15 @@ import { getImageProps } from "next/image";
 import { ArrowRight, BriefcaseBusiness, MapPinned, PlusCircle } from "lucide-react";
 import mobileHero from "../../public/images/categories/home-hero-main.webp";
 import desktopHero from "../../public/images/categories/home-hero-desktop.webp";
+import mobileHero640 from "../../public/images/categories/previews/home-hero-640.avif";
+import mobileHero750 from "../../public/images/categories/previews/home-hero-750.avif";
+import mobileHero828 from "../../public/images/categories/previews/home-hero-828.avif";
+import mobileHero1080 from "../../public/images/categories/previews/home-hero-1080.avif";
+import mobileHero1200 from "../../public/images/categories/previews/home-hero-1200.avif";
+import mobileHero1672 from "../../public/images/categories/previews/home-hero-1672.avif";
+
+const mobileAvif = [mobileHero640, mobileHero750, mobileHero828, mobileHero1080, mobileHero1200, mobileHero1672]
+  .map(image => `${image.src} ${image.width}w`).join(", ");
 
 export function HomeIntro() {
   const { props: mobile } = getImageProps({ src: mobileHero, alt: "", fill: true, quality: 60, sizes: "(max-width: 359px) 800px, (max-width: 379px) 680px, (max-width: 639px) 640px, 100vw" });
@@ -12,6 +21,7 @@ export function HomeIntro() {
       <div className="relative isolate overflow-hidden rounded-[28px] border border-emerald-100/80 bg-[#fbfdf9] shadow-[0_22px_70px_rgba(15,23,42,0.08)] ring-1 ring-white">
         <picture className="pointer-events-none absolute inset-0 z-[1] lg:left-auto lg:w-[72%] lg:[mask-image:linear-gradient(to_right,transparent_0%,black_45%,black_100%)] lg:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_45%,black_100%)]">
           <source media="(min-width: 1024px)" srcSet={desktop.srcSet} sizes={desktop.sizes} />
+          <source type="image/avif" srcSet={mobileAvif} sizes={mobile.sizes} />
           {/* Native picture selects one composition before scripts; text remains server-rendered. */}
           <img alt="" srcSet={mobile.srcSet} sizes={mobile.sizes} src={mobile.src} loading="eager" fetchPriority="high" decoding="async" className="absolute inset-0 h-full w-full text-transparent object-cover object-[62%_center] lg:object-right" />
         </picture>

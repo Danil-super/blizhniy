@@ -21,7 +21,7 @@ export async function reconciliationAlertFixture(t, { admin, config, load, shop 
   const directory = await mkdtemp(join(tmpdir(), 'blizhniy-paid-alert-smtp-'));
   t.after(() => rm(directory, { recursive: true }));
 
-  const messages = [], recipient = 'responsible@example.invalid';
+  const wireMessages = [], messages = [], recoveries = [], recipient = 'responsible@example.invalid';
   const sockets = new Set();
   const server = createServer(socket => {
     sockets.add(socket);
@@ -35,7 +35,7 @@ export async function reconciliationAlertFixture(t, { admin, config, load, shop 
         const line = buffer.slice(0, newline);
         buffer = buffer.slice(newline + 2);
         if (data && line === '.') {
-          messages.push({ to, raw: data.join('\r\n') });
+          wireMessages.push({ to, raw: data.join('\r\n') });
           data = null;
           socket.write('250 message received\r\n');
         } else if (data) data.push(line);
@@ -76,5 +76,12 @@ export async function reconciliationAlertFixture(t, { admin, config, load, shop 
   await assert.rejects(db.query('select app.payment_reconciliation_alert_needed($1)', ['ошибка']), { code: '22023' });
   const otherShop = await db.query("select app.payment_reconciliation_alert_needed('synthetic-other-shop') as blocked");
   assert.equal(otherShop.rows[0].blocked, false);
-  return { run: () => runPaymentReconciliationAlert({ db, shop, directory, recipient, mailer }), messages, recipient };
+  const recordDelivery = { async send(message) {
+    const previous = wireMessages.length;
+    await mailer.send(message);
+    assert.equal(wireMessages.length, previous + 1);
+    const destination = message.subject === 'БЛИЖНИЙ — блокировка сверки TEST-платежей снята' ? recoveries : messages;
+    destination.push(wireMessages[previous]);
+  } };
+  return { run: () => runPaymentReconciliationAlert({ db, shop, directory, recipient, mailer: recordDelivery }), messages, recoveries, recipient };
 }

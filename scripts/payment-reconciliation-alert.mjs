@@ -28,6 +28,14 @@ export async function runPaymentReconciliationAlert({ db, shop, directory, recip
         text: reasons[reason],
       });
     },
+    sendResolved(id) {
+      return mailer.send({
+        id,
+        to: recipient,
+        subject: 'БЛИЖНИЙ — блокировка сверки TEST-платежей снята',
+        text: 'В очереди сверки TEST-платежей больше нет заблокированных заданий.',
+      });
+    },
   }, reasons);
   return { result, delivery };
 }

@@ -1,5 +1,7 @@
 # Atomic ad-marquee queue
 
+Для действующего PostgreSQL см. [приёмку рекламной строки в TEST](#приёмка-рекламной-строки-в-test-на-рабочем-postgresql). Описание до этого раздела относится к прежнему контуру Supabase.
+
 The service has five simultaneous placements. Payment settlement and queue
 activation are separate transactions: financial fulfillment binds the approved,
 owner-matching placement and marks it `paid`; queue reconciliation subsequently
@@ -213,3 +215,12 @@ approval checks. A startup/hook error is not considered a killed mutation.
 Primary references: [PostgreSQL explicit locking](https://www.postgresql.org/docs/17/explicit-locking.html),
 [Read Committed semantics](https://www.postgresql.org/docs/17/transaction-iso.html),
 [Supabase database functions and permissions](https://supabase.com/docs/guides/database/functions).
+
+## Приёмка рекламной строки в TEST на рабочем PostgreSQL
+
+1. Перед включением сверить `BUILD_ID`, отпечатки миграций 0083 и 0084 в журнале, действующий тариф `ad-marquee` и пакет финансовой службы. Выполнить её штатный `--check` под ролью `blizhniy_payment_reconciler`. Веб и служба должны использовать одного TEST-владельца и один TEST-магазин. Для владельца подтвердить действующий аккаунт, почту и телефон, если политика требует телефон. [Схема допуска](../database/candidates/0083-hosted-marquee-admission.sql) · [Схема очереди](../database/candidates/0084-hosted-marquee-queue.sql)
+2. После отдельного допуска включить `BLIZHNIY_MARQUEE_PAYMENT=account-publication-test` для веба и оформить запись в `app.marquee_test_enrollment` для согласованного владельца и магазина. Если в прогон входит отмена до отправки провайдеру, проверить отдельную запись `ad_marquee` в `app.checkout_cancellation_test_enrollment`. Общий `BLIZHNIY_SERVICE_CHECKOUT` оставлять выключенным. [Конфигурация](../src/lib/service-checkout-config.ts) · [Отмена](../src/lib/checkout-cancellation-policy.ts)
+3. Подготовить одну нейтральную TEST-строку и пройти её модерацию до оплаты. Убедиться, что до подтверждения оплаты строка скрыта. Провести одну оплату через ЮKassa TEST и сверить одно исполнение, период в кабинете и публичную пометку «ТЕСТ». Повторный возврат из оплаты должен показать тот же заказ и период. Конкуренцию за пять мест проверять на стенде. [Исполнение](../src/lib/postgres-service-payment-fulfillment.ts) · [Стендовый сценарий очереди](../tests/hosted-refund-workflow-cases.mjs)
+4. Заранее выбрать штатное завершение TEST-размещения. Снимать допуск и выключать веб-режим после сверки состояния заказа. Само выключение скрывает веб-путь оплаты и **не снимает** уже оплаченный показ. При прерывании сначала сверить незавершённый заказ у провайдера и в БД. Сохранять зафиксированные допуски на уже созданные заказы, квитанции и сроки. [Маршрут оплаты](../src/app/api/account/marquee-checkout/route.ts) · [Публичная выдача](../src/lib/postgres-public-service.ts)
+
+Коммерческий допуск рассматривается отдельно. Для него нужны выбранный ОРД, правила публичной маркировки и подтверждённый порядок передачи сведений. Технический прогон ЮKassa TEST не подтверждает выполнение этих условий. [Требования к идентификатору рекламы](https://publication.pravo.gov.ru/document/0001202504140029)

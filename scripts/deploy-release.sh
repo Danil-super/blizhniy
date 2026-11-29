@@ -16,6 +16,7 @@ READY_URL="${READY_URL:-http://127.0.0.1:${PORT}/api/ready}"
 KEEP_RELEASES="${KEEP_RELEASES:-5}"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 ROLLBACK_CHECK="${SCRIPT_DIR}/check-rollback-readiness.mjs"
+PM2_RECOVERY="${SCRIPT_DIR}/deploy-pm2-recovery.mjs"
 
 BASE_DIR="$(dirname "$APP_DIR")"
 RELEASES_DIR="${RELEASES_DIR:-${BASE_DIR}/blizhniy-releases}"
@@ -30,6 +31,7 @@ fi
 RELEASE_DIR="${RELEASES_DIR}/${TIMESTAMP}-${SHORT_SHA}"
 PREVIOUS_RELEASE=""
 SERVICE_REPLACED=false
+RECOVERY_PREPARED=false
 
 log() {
   printf '[deploy] %s\n' "$*"
@@ -102,7 +104,14 @@ rollback() {
 on_deploy_error() {
   trap - ERR
   log "deploy failed"
-  rollback || log "automatic rollback also failed; intervention required"
+  if rollback; then
+    if [[ "$RECOVERY_PREPARED" == true ]]; then
+      APP_DIR="$APP_DIR" RELEASES_DIR="$RELEASES_DIR" APP_NAME="$APP_NAME" node "$PM2_RECOVERY" cancel "$RELEASE_DIR" ||
+        log "saved deployment state could not be cleared; intervention required"
+    fi
+  else
+    log "automatic rollback also failed; intervention required"
+  fi
 }
 
 trap on_deploy_error ERR
@@ -183,6 +192,24 @@ fi
 log "preparing managed web runtime permissions"
 node "$RELEASE_DIR/scripts/web-runtime.cjs" --prepare "$RELEASE_DIR"
 
+if [[ "$PREBUILT_RELEASE" == true && -n "${DEPLOY_RECORD:-}" ]]; then
+  cmp -s -- "$PM2_RECOVERY" "$RELEASE_DIR/scripts/deploy-pm2-recovery.mjs"
+  if [[ "$APP_DIR" == /var/www/blizhniy ]]; then
+    installed=/usr/local/lib/blizhniy/deploy-pm2-recovery.mjs
+    startup="/usr/bin/flock -w 30 /var/www/.blizhniy-release.lock /opt/blizhniy-node22/bin/node $installed recover"
+    if [[ "$RELEASES_DIR" != /var/www/blizhniy-releases || "$APP_NAME" != blizhniy || "${PM2_HOME:-/root/.pm2}" != /root/.pm2 ||
+          -n "${RELEASE_LOCK_FILE:-}" ]] ||
+       ! cmp -s -- "$installed" "$PM2_RECOVERY" ||
+       ! systemctl is-active --quiet pm2-root.service ||
+       ! systemctl show pm2-root.service --value -p ExecStartPre | grep -Fq -- "$startup"; then
+      log "install and verify the PM2 boot recovery hook before deploying"
+      false
+    fi
+  fi
+  APP_DIR="$APP_DIR" RELEASES_DIR="$RELEASES_DIR" APP_NAME="$APP_NAME" node "$PM2_RECOVERY" prepare "$RELEASE_DIR"
+  RECOVERY_PREPARED=true
+fi
+
 if [[ -e "${APP_DIR}-static" || -L "${APP_DIR}-static" ]]; then
   node "$RELEASE_DIR/scripts/retain-web-assets.mjs" "${APP_DIR}-static" "$PREVIOUS_RELEASE" "$RELEASE_DIR"
 fi
@@ -216,6 +243,9 @@ chmod 600 "${RELEASE_DIR}/.previous-release"
 ln -sfn "$RELEASE_DIR" "${APP_DIR}.next"
 mv -Tf "${APP_DIR}.next" "$APP_DIR"
 pm2 save </dev/null
+if [[ "$RECOVERY_PREPARED" == true ]]; then
+  sync -f "$RELEASE_DIR"
+fi
 
 log "pruning old releases"
 find "$RELEASES_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%T@ %p\n' |

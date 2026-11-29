@@ -22,7 +22,14 @@ try{
    const info=await image.evaluate(i=>{const r=i.getBoundingClientRect();return{src:i.currentSrc,x:r.x,y:r.y,width:r.width,height:r.height,position:getComputedStyle(i).objectPosition,overflow:document.documentElement.scrollWidth>innerWidth};});
    const resource=await context.request.get(info.src,{headers:{Origin:state.origin,Accept:'image/webp'}});assert.equal(resource.status(),200);
    const received=await sharp(await resource.body()).metadata(),source=await sharp(width>=1024?'public/images/categories/home-hero-desktop.webp':'public/images/categories/home-hero-main.webp').metadata();
-   assert.ok(received.width&&received.height&&source.width&&source.height);assert.equal(received.format,'webp');
+   assert.ok(received.width&&received.height&&source.width&&source.height);
+   const isAvif=new URL(info.src).pathname.endsWith('.avif');
+   assert.equal(received.format,isAvif?'heif':'webp');
+   if(isAvif){
+    assert.ok(width<1024);
+    assert.equal(received.compression,'av1');
+    assert.match(new URL(info.src).pathname,/^\/_next\/static\/media\//);
+   }
    const coverWidth=Math.max(info.width,info.height*source.width/source.height),needed=Math.min(source.width,coverWidth*dpr),ratio=received.width/needed;
    results.push({viewport:width,dpr,...info,pixels:received.width,needed,ratio});
   }finally{await context.close();}

@@ -574,7 +574,7 @@ test("primary account browser forms use the new cookie API without remote traffi
     await run("organization editor persists on the existing cabinet route using the same cookie-owned profile", async ({ page, state }) => {
       await login(page); await page.goto(`${origin}/cabinet/organization`);
       await page.getByLabel("Название организации или ИП", { exact: true }).fill("Синтетическая организация");
-      await page.getByLabel("ИНН", { exact: true }).fill("1234567890");
+      await page.getByLabel("ИНН", { exact: true }).fill("9900000017");
       await page.getByRole("button", { name: "Сохранить профиль организации", exact: true }).click();
       await page.getByText("Профиль организации сохранен.", { exact: true }).waitFor();
       assert.equal(state.profiles.get(state.active.id).organizationName, "Синтетическая организация");

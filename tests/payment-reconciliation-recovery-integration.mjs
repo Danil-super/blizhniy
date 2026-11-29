@@ -132,6 +132,10 @@ export async function testPaymentReconciliationRecovery(suite,{admin,config,owne
    assert.deepEqual((await admin.query('select to_jsonb(f) as value from app.payment_fulfillments f where intent_id=$1',[order.id])).rows,[{value:receipt}]);
    assert.deepEqual(await alert.run(),{result:'healthy',delivery:'healthy'});
    assert.equal(alert.messages.length,1);
+   assert.equal(alert.recoveries.length,1);
+   assert.equal(alert.recoveries[0].to,'RCPT TO:<'+alert.recipient+'>');
+   assert.equal(alert.recoveries[0].raw.includes(order.id),false);
+   assert.equal(alert.recoveries[0].raw.includes(providerId),false);
    assert.deepEqual(await recover(false,winner),record);
    await admin.query('update app.users set auth_version=auth_version+1 where id=$1',[winner[1]]);
    await assert.rejects(recover(false,winner),{code:'42501'});
@@ -177,8 +181,12 @@ export async function testPaymentReconciliationRecovery(suite,{admin,config,owne
     assert.deepEqual(await alert.run(),{result:'reconciliation-blocked',delivery:'accepted'});
     assert.deepEqual(await alert.run(),{result:'reconciliation-blocked',delivery:'accepted'});
     assert.equal(alert.messages.length,2);
+    assert.equal(alert.recoveries.length,1);
     const messageIds=alert.messages.map(message=>message.raw.match(/Message-ID:\s+(<[^>]+>)/i)?.[1]);
     assert.ok(messageIds.every(Boolean));assert.notEqual(messageIds[0],messageIds[1]);
+    const recoveryId=alert.recoveries[0].raw.match(/Message-ID:\s+(<[^>]+>)/i)?.[1];
+    assert.ok(recoveryId);
+    assert.ok(!messageIds.includes(recoveryId));
     const {original,queue}=await blockOrder('budget');
     const bounded=[...loser.slice(0,2),randomUUID(),original.id,original.shopId,loser[5]];
     const scheduled=await command(activeAdmin,bounded,'schedule');

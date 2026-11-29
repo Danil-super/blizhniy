@@ -11,6 +11,10 @@ function load(name){
  const module={exports:{}};
  new Function('require','module','exports',js)(id=>{
   if(id.endsWith('.webp'))return{src:'/_next/static/media/'+basename(id),width:1672,height:941};
+  if(id.endsWith('.avif')){
+   const width=Number(basename(id,'.avif').split('-').at(-1));
+   return{src:'/_next/static/media/'+basename(id),width,height:Math.round(width*9/16)};
+  }
   if(id==='@/lib/category-store')return{getPublicCategories:async()=>[{slug:'zhivotnye',name:'Животные'},{slug:'sad-i-rasteniya',name:'Сад'},{slug:'uslugi-dlya-doma',name:'Услуги'}]};
   return require(id);
  },module,module.exports);return module.exports;
@@ -23,6 +27,17 @@ test('hero text is rendered before scripts and one responsive picture loads eage
  assert.match(html,/media="\(min-width: 1024px\)"/);assert.match(html,/srcSet=/i);
  assert.doesNotMatch(html,/home-hero-(?:main|desktop)\.png|background-image/);
 });
+test('mobile hero prefers responsive AVIF after the desktop source and keeps the WebP fallback',()=>{
+ const html=renderToStaticMarkup(load('HomeIntro').HomeIntro());
+ const [desktop,mobile]=html.match(/<source [^>]+>/g)??[];
+ assert.match(desktop,/media="\(min-width: 1024px\)"/);
+ assert.match(mobile??'',/type="image\/avif"/);
+ const sources=mobile.match(/srcSet="([^"]+)"/i)[1].split(', ');
+ assert.deepEqual(sources.map(source=>Number(source.split(' ').at(-1).slice(0,-1))),[640,750,828,1080,1200,1672]);
+ for(const source of sources)assert.match(source,/^\/_next\/static\/media\/home-hero-\d+\.avif \d+w$/);
+ assert.match(html.match(/<img [^>]+>/)[0],/home-hero-main\.webp/);
+});
+
 test('every category including the final odd card is lazy and uses responsive WebP sources',async()=>{
  const html=renderToStaticMarkup(await load('CategoryGrid').CategoryGrid({}));
  assert.doesNotMatch(html,/\sstyle=/i,'Homepage markup must work with inline styles disabled');
