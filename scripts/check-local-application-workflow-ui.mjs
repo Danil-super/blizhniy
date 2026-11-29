@@ -76,7 +76,10 @@ try{
  const editor=applicant.page.getByRole('region',{name:'Редактирование отклика'});await editor.getByRole('button',{name:'Сохранить изменения',exact:true}).waitFor({state:'visible'});
  await editor.getByLabel('Сообщение',{exact:true}).fill('После уточнения готова приступить завтра.');
  const editResponse=applicant.page.waitForResponse(response=>response.url()===origin+'/api/account/applications'&&response.request().method()==='PUT');
- await editor.getByRole('button',{name:'Сохранить изменения',exact:true}).click();assert.equal((await editResponse).status(),200);
+ await editor.getByRole('button',{name:'Сохранить изменения',exact:true}).click();
+ const edited=await editResponse;assert.equal(edited.status(),200);
+ assert.equal((await edited.json()).message,'После уточнения готова приступить завтра.');
+ await editor.waitFor({state:'hidden'});
  await details.getByText('После уточнения готова приступить завтра.',{exact:true}).waitFor();
  const pay=applicant.page.getByRole('region',{name:'Локальная TEST-оплата отклика'});
  await pay.getByRole('button',{name:'Оплатить отклик (локальная TEST)',exact:true}).click();await applicant.page.waitForURL(/\/oplata\/[a-f0-9-]{36}\?type=application$/);
@@ -121,9 +124,20 @@ try{
  await directRow.getByRole('button',{name:'Подробнее',exact:true}).click();const directDetails=employer.page.getByRole('region',{name:'Детали отклика'});await directDetails.getByText('Просмотрен',{exact:true}).waitFor();
  assert.equal(await directDetails.locator('a[href="tel:+79992223344"]').count(),1);assert.equal(await directDetails.locator('a[href="mailto:specialist%40example.invalid"]').count(),1);
  assert.equal(await directDetails.getByRole('button',{name:'Проверить отклик',exact:true}).count(),0);
- // Hold the actual runtime decision transaction before COMMIT. A provider
- // mutation starts while the committed order is still open and waits behind it.
- // Only a separate fresh read after acquiring the work lock observes closure.
+ const current=await employer.api('/api/account/applications',{action:'read',applicationId:direct.id});
+ const selection={action:'decide',applicationId:direct.id,expectedRevision:current.revision,state:'selected'};
+ const denied=await employer.api('/api/account/applications',selection,'put',409);
+ assert.deepEqual(denied,{error:{code:'RESPONSE_PAYMENT_PENDING'}});
+ assert.equal((await employer.api('/api/account/applications',{action:'read',applicationId:direct.id})).revision,current.revision);
+ const cancellation=await applicant.api('/api/account/checkout-cancellation',{paymentId:raceOrder.id,targetType:'application'},'put');
+ assert.equal(cancellation.state,'cancelled');
+ const {rows:[cancelledOrder]}=await db.query(`select status,
+  exists(select 1 from app.payment_dispatch_anchors where intent_id=$1) as dispatched
+  from app.payment_orders where id=$1`,[raceOrder.id]);
+ assert.deepEqual(cancelledOrder,{status:'failed',dispatched:false});
+
+ // Keep the selection transaction uncommitted while the stale order tries to
+ // enter the simulator. The work lock must expose the committed selection.
  const locker=new pg.Client(localPrimaryDatabaseConfig(state,'owner')),waiting=new pg.Client(localPrimaryDatabaseConfig(state,'owner'));await locker.connect();await waiting.connect();
  let releaseChoice;const permitCommit=new Promise(resolve=>{releaseChoice=resolve;});
  try{
@@ -132,14 +146,15 @@ try{
   const sessionToken=(await employer.context.cookies(origin)).find(cookie=>cookie.name==='__Host-blizhniy_session')?.value;assert.ok(sessionToken);
   let decisionReady;const ready=new Promise(resolve=>{decisionReady=resolve;});
   const decisionDb={transaction:async work=>{await locker.query('begin');await locker.query('set local role blizhniy_runtime');try{const result=await work({query:(sql,values)=>locker.query(sql,values)});decisionReady();await permitCommit;await locker.query('commit');return result;}catch(error){await locker.query('rollback');throw error;}}};
-  const current=await employer.api('/api/account/applications',{action:'read',applicationId:direct.id});
   const choosing=new(load('postgres-applications').PostgresApplicationStore)(decisionDb,{vacancyPostmoderation:true,specialistApplicationReady:true,localActions:true}).decide(sessionToken,employer.id,direct.id,current.revision,'selected');
   await Promise.race([ready,choosing.then(()=>{throw Error('Decision must wait for the commit barrier');}),new Promise((_,reject)=>setTimeout(()=>reject(Error('Decision did not reach commit barrier')),3000))]);
   await waiting.query('begin');await waiting.query("set local lock_timeout='5s'");
   let settled=false;const blocked=lockLocalPaymentTarget({query:(sql,values)=>waiting.query(sql,values)},raceOrder.id).then(()=>{settled=true;return null;},error=>{settled=true;return error;});
   const deadline=Date.now()+2000;let lockObserved=false;
   while(Date.now()<deadline&&!lockObserved){lockObserved=(await db.query("select wait_event_type='Lock' as waiting from pg_stat_activity where pid=$1",[waiting.processID])).rows[0]?.waiting===true;if(!lockObserved)await new Promise(resolve=>setTimeout(resolve,20));}
-  assert.equal(lockObserved,true);assert.equal(settled,false);releaseChoice();assert.equal((await choosing).status,'selected');assert.ok(await blocked);await waiting.query('rollback');
+  assert.equal(lockObserved,true);assert.equal(settled,false);releaseChoice();assert.equal((await choosing).status,'selected');
+  assert.match((await blocked)?.message??'',/Local work request already assigned/);
+  await waiting.query('rollback');
  }finally{releaseChoice();await locker.end();await waiting.end();}
  assert.equal((await db.query('select count(*)::int as n from app.notifications where user_id=$1 and event_key=$2',[applicant.id,`application_other_selected:${peer.id}`])).rows[0].n,1);
  assert.equal((await employer.context.request.get(origin+'/rabota/zakazy/'+directWork.id)).status(),404);
@@ -171,6 +186,20 @@ try{
  await withdrawal.getByRole('button',{name:'Отозвать отклик',exact:true}).click();await applicant.page.getByRole('button',{name:'Подтвердить отзыв',exact:true}).click();await withdrawal.getByText('Отозван',{exact:true}).waitFor();
  assert.equal((await applicant.api('/api/account/applications',{action:'read',applicationId:withdrawn.id})).withdrawn,true);
  await employer.api('/api/account/applications',{action:'read',applicationId:withdrawn.id},'post',404);
+
+ const vacancyResponse=await application(otherApplicant,vacancy,'vacancy');
+ const vacancyQuote=await otherApplicant.api('/api/account/application-checkout',{action:'preview',applicationId:vacancyResponse.id,expectedRevision:vacancyResponse.revision});
+ const vacancyPayment=await otherApplicant.api('/api/account/application-checkout',{applicationId:vacancyResponse.id,expectedRevision:vacancyResponse.revision,
+  creationKey:randomUUID(),expectedTariffId:vacancyQuote.tariff.id,expectedAmount:vacancyQuote.tariff.amount},'put');
+ await otherApplicant.api('/api/account/application-checkout',{action:'dispatch',paymentId:vacancyPayment.id});
+ assert.equal((await otherApplicant.context.request.post(origin+`/__local/payment?intent=${vacancyPayment.id}&type=application`,{headers:{Origin:origin,'Sec-Fetch-Site':'same-origin'},form:{action:'succeed'}})).status(),200);
+ const vacancyDelivered=await employer.api('/api/account/applications',{action:'read',applicationId:vacancyResponse.id});
+ assert.ok(vacancyDelivered.paid&&vacancyDelivered.sentAt);
+ await applicant.api('/api/account/applications',{action:'read',applicationId:vacancyResponse.id},'post',404);
+ assert.equal((await db.query('select count(*)::int as n from local_primary.application_deliveries where intent_id=$1',[vacancyPayment.id])).rows[0].n,1);
+ const vacancySelected=await employer.api('/api/account/applications',{action:'decide',applicationId:vacancyResponse.id,expectedRevision:vacancyDelivered.revision,state:'selected'},'put');
+ assert.equal(vacancySelected.status,'selected');
+ assert.equal((await employer.context.request.get(origin+'/vakansiya/'+vacancy.id)).status(),200);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log(JSON.stringify({status:'passed',accounts:3,edit:true,withdrawal:true,directPayment:true,messageLimit:500,phoneFullyEditable:true,noDistrict:true,noAuthorLabel:true,clickableContacts:true,realEmployerRowLock:true,verifiedCaptureRetry:true,decisionNotification:true,otherApplicantNotification:true,closedOrder404:true,responsive:[320,768,1024,1440],axeSeriousCritical:0,productionTouched:false,realProviderCalls:false}));
+ console.log(JSON.stringify({status:'passed',accounts:3,edit:true,withdrawal:true,directPayment:true,messageLimit:500,phoneFullyEditable:true,noDistrict:true,noAuthorLabel:true,clickableContacts:true,realEmployerRowLock:true,verifiedCaptureRetry:true,openCheckoutBlocksSelection:true,cancellationUnblocksSelection:true,paidVacancyResponse:true,privateVacancyResponse:true,vacancyStaysPublic:true,decisionNotification:true,otherApplicantNotification:true,closedOrder404:true,responsive:[320,768,1024,1440],axeSeriousCritical:0,productionTouched:false,realProviderCalls:false}));
 }finally{await db.end();for(const context of contexts)await context.close();await browser.close();}
