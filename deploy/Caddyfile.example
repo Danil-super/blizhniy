@@ -85,7 +85,16 @@ example.com {
                 not header RSC 1
                 path /rabota/vakansii /rabota/zakazy
             }
+            @public_detail_document {
+                method GET HEAD
+                path_regexp public_detail_document ^/(?:obyavlenie|vakansiya|rabota/zakazy|specialist)/[^/]+$
+                not header RSC 1
+            }
             route {
+                reverse_proxy @public_detail_document {http.reverse_proxy.upstream.address} {
+                    rewrite /_not-found?
+                    import origin_headers
+                }
                 reverse_proxy @category_document {http.reverse_proxy.upstream.address} {
                     rewrite /_not-found?
                     import origin_headers
