@@ -39,7 +39,7 @@ function mount(application,{noCancellation=false,hosted=false}={}){const instanc
  async function settle(){for(let i=0;i<10;i++){await new Promise(resolve=>setImmediate(resolve));if(dirty)render();}}
  function button(label){const n=walk(tree).find(n=>n.type==='button'&&text(n)===label);assert.ok(n,'Missing button '+label);return n;}
  function pauseStatusRead(){let resume;statusRead=new Promise(resolve=>resume=resolve);return resume;}
- render();return{calls,settle,button,pauseStatusRead,loseWriteAck:()=>rejectWrite(new ClientError('UNKNOWN')),auth:value=>{auth=value;render();},commit:()=>{applied=true;resolveWrite({paymentId:payment,targetType:application?'application':'listing',state:'cancelled'});},get tree(){return tree;}};
+ render();return{calls,settle,button,pauseStatusRead,loseWriteAck:()=>rejectWrite(new ClientError('UNKNOWN')),rejectStarted:()=>rejectWrite(new ClientError('CHECKOUT_STARTED')),auth:value=>{auth=value;render();},commit:()=>{applied=true;resolveWrite({paymentId:payment,targetType:application?'application':'listing',state:'cancelled'});},get tree(){return tree;}};
 }
 for(const application of [false,true])test(`${application?'application':'placement'} cancellation survives same-owner auth revalidation and ignores the late write acknowledgement`,async()=>{
  const h=mount(application);await h.settle();assert.equal(h.calls.filter(c=>c==='payment.read').length,1);
@@ -114,4 +114,23 @@ test('hosted application return shows payment history after confirmed loss of TE
  h.commit();
  await h.settle();
  assert.deepEqual(h.calls,['payment.read','cancel.write']);
+});
+
+for(const application of [false,true])test(`${application?'application':'placement'} keeps status available after the server fences cancellation`,async()=>{
+ const h=mount(application,{hosted:true});
+ await h.settle();
+ h.button('Отменить подготовку оплаты').props.onClick();
+ await h.settle();
+ h.rejectStarted();
+ await h.settle();
+ const action=h.button('Отмена недоступна');
+ assert.equal(action.props['aria-disabled'],true);
+ assert.ok(walk(h.tree).some(node=>node.props.role==='alert'));
+ action.props.onClick();
+ await h.settle();
+ assert.equal(h.button('Проверить статус').props.disabled,false);
+ h.button('Проверить статус').props.onClick();
+ await h.settle();
+ assert.equal(h.button('Отмена недоступна').props['aria-disabled'],true);
+ assert.deepEqual(h.calls,['payment.read','cancel.write','payment.read','payment.read']);
 });
