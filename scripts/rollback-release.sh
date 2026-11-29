@@ -63,4 +63,9 @@ if [[ "$(readlink -f "$APP_DIR")" != "$PREVIOUS_RELEASE" ]]; then
   exit 5
 fi
 pm2 save </dev/null
+pm2_state="${PM2_HOME:-$HOME/.pm2}/.blizhniy-release-pending.json"
+if [[ -e "$pm2_state" || -L "$pm2_state" ]]; then
+  APP_DIR="$APP_DIR" RELEASES_DIR="$RELEASES_DIR" APP_NAME="$APP_NAME" \
+    node "$SCRIPT_DIR/deploy-pm2-recovery.mjs" cancel "$CURRENT_RELEASE"
+fi
 echo "[rollback] previous release is healthy"

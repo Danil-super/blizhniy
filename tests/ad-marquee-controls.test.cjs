@@ -62,3 +62,25 @@ test('terms for a paid marquee entry are available outside the moving control',a
  assert.match(html.slice(notice),/Условия распространения данных · Тестовая строка/);
  assert.match(html.slice(notice),/Разрешён только просмотр/);
 });
+
+test('published marquee links stay reachable outside the pause button',async()=>{
+ const {loadLocalPrimaryModule}=require('../scripts/local-primary-modules.cjs');
+ const {mapPublicServicePublication}=loadLocalPrimaryModule('public-service-publications');
+ const row={
+  id:'12345678-1234-4321-8765-123456789abc',kind:'marquee',status:'published',paid:true,mediaIds:[],testPublication:true,
+  createdAt:'2026-11-22T12:00:00Z',publishedAt:'2026-11-23T01:23:45Z',expiresAt:'2026-11-30T01:23:45Z',
+  form:{title:'Переход к мастерской',href:'https://example.invalid/workshop?a=1&b=2',placementRightConfirmed:true},
+ };
+ const now=Date.parse('2026-11-28T12:00:00Z');
+ const visible=mapPublicServicePublication(row,now);
+ const hidden=mapPublicServicePublication({...row,id:'22345678-1234-4321-8765-123456789abc',linkHidden:true,
+  form:{...row.form,title:'Ссылка скрыта',href:'https://example.invalid/withdrawn'}},now);
+ assert.ok(visible&&hidden);
+ const html=await markup([visible,hidden]);
+ assert.ok(html.indexOf('</button>')>=0);
+ assert.equal((html.match(/<a\b/g)||[]).length,1);
+ assert.doesNotMatch(html.slice(0,html.indexOf('</button>')),/<a\b/);
+ assert.match(html,/<a[^>]*href="https:\/\/example\.invalid\/workshop\?a=1&amp;b=2"[^>]*rel="[^"]*noreferrer[^"]*"[^>]*>ТЕСТ · Переход к мастерской<\/a>/);
+ assert.match(html,/ТЕСТ · Ссылка скрыта/);
+ assert.doesNotMatch(html,/example\.invalid\/withdrawn/);
+});

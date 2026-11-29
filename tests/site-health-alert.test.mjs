@@ -61,11 +61,14 @@ test('an ambiguous acceptance or a crash after reservation cannot resend an aler
   }
 });
 
-test('the reconciliation monitor sends once per blocked period and retains the incident after a database error', async t => {
+test('the reconciliation monitor retains the incident after a database error and retries its recovery once', async t => {
   const { runPaymentReconciliationAlert } = await import('../scripts/payment-reconciliation-alert.mjs');
   const directory = await mkdtemp(join(tmpdir(), 'blizhniy-reconciliation-alert-'));
   t.after(() => rm(directory, { recursive: true }));
   const messages = [];
+  const recoveries = [];
+  const recoveryAttempts = [];
+  let rejectRecovery = false;
   let blocked = true;
   const db = { readTransaction: async read => read({
     query: async (_sql, parameters) => {
@@ -76,7 +79,18 @@ test('the reconciliation monitor sends once per blocked period and retains the i
   }) };
   const run = () => runPaymentReconciliationAlert({
     db, shop: 'synthetic-shop', directory, recipient: 'operator@example.invalid',
-    mailer: { send: async message => messages.push(message) },
+    mailer: { send: async message => {
+      if (message.subject === 'БЛИЖНИЙ — блокировка сверки TEST-платежей снята') {
+        recoveryAttempts.push(message.id);
+        if (rejectRecovery) {
+          rejectRecovery = false;
+          throw Object.assign(new Error('synthetic SMTP refusal'), { code: 'TEMPORARY' });
+        }
+        recoveries.push(message);
+        return;
+      }
+      messages.push(message);
+    } },
   });
   assert.deepEqual(await run(), { result: 'reconciliation-blocked', delivery: 'accepted' });
   blocked = undefined;
@@ -85,11 +99,18 @@ test('the reconciliation monitor sends once per blocked period and retains the i
   assert.deepEqual(await run(), { result: 'reconciliation-blocked', delivery: 'accepted' });
   assert.equal(messages.length, 1);
   blocked = false;
+  rejectRecovery = true;
+  assert.deepEqual(await run(), { result: 'healthy', delivery: 'retry' });
+  assert.equal(messages.length, 1);
   assert.deepEqual(await run(), { result: 'healthy', delivery: 'healthy' });
+  assert.deepEqual(await run(), { result: 'healthy', delivery: 'healthy' });
+  assert.equal(recoveries.length, 1);
+  assert.deepEqual(recoveryAttempts, [recoveries[0].id, recoveries[0].id]);
   blocked = true;
   assert.deepEqual(await run(), { result: 'reconciliation-blocked', delivery: 'accepted' });
   assert.equal(messages.length, 2);
   assert.notEqual(messages[0].id, messages[1].id);
+  assert.equal(new Set([...messages, ...recoveries].map(message => message.id)).size, 3);
 });
 
 test('the reconciliation timer uses a separate protected oneshot and valid systemd units', async t => {

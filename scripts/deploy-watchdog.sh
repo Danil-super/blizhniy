@@ -66,8 +66,16 @@ while (( $(date +%s) < deadline )); do
   fi
   if [[ -f "$REMOTE_CONFIRMED" ]]; then
     if ! owns_release; then printf 'release_changed\n' > "$REMOTE_RESULT"; exit 1; fi
-    printf 'confirmed\n' > "$REMOTE_RESULT"
-    exit 0
+    release="$(readlink -f "$APP_DIR")"
+    recovery="$release/scripts/deploy-pm2-recovery.mjs"
+    pm2_state="${PM2_HOME:-$HOME/.pm2}/.blizhniy-release-pending.json"
+    if [[ ! -f "$recovery" && ! -e "$pm2_state" && ! -L "$pm2_state" ]] ||
+       APP_DIR="$APP_DIR" node "$recovery" confirm "$release"; then
+      printf 'confirmed\n' > "$REMOTE_RESULT"
+      exit 0
+    fi
+    printf '[deploy] Failed to commit the saved release; attempting rollback.\n' >&2
+    break
   fi
   sleep "$POLL_INTERVAL_SECONDS"
 done
