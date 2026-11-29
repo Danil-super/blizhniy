@@ -32,7 +32,7 @@ example.com {
 
     @versioned_assets {
         method GET HEAD
-        path_regexp versioned ^/_next/static/(chunks/.+[-.][a-f0-9]{16}\.js|css/[a-f0-9]{16}\.css|media/[^/]+\.[a-f0-9]{8}\.webp|[a-f0-9]{40}/_(buildManifest|ssgManifest)\.js)$
+        path_regexp versioned ^/_next/static/(chunks/.+[-.][a-f0-9]{16}\.js|css/[a-f0-9]{16}\.css|media/[^/]+\.[a-f0-9]{8}\.(?:webp|avif)|[a-f0-9]{40}/_(buildManifest|ssgManifest)\.js)$
     }
     route @versioned_assets {
         uri strip_prefix /_next/static
@@ -73,7 +73,7 @@ example.com {
             copy_response
         }
 
-        # A missing dynamic category needs the server-rendered 404 document.
+        # Missing public catalogue pages need the server-rendered 404 document.
         @missing_html {
             status 404
             header Content-Type text/html*
@@ -83,8 +83,18 @@ example.com {
                 method GET HEAD
                 path /katalog/*
                 not header RSC 1
+                path /rabota/vakansii /rabota/zakazy
+            }
+            @public_detail_document {
+                method GET HEAD
+                path_regexp public_detail_document ^/(?:obyavlenie|vakansiya|rabota/zakazy|specialist)/[^/]+$
+                not header RSC 1
             }
             route {
+                reverse_proxy @public_detail_document {http.reverse_proxy.upstream.address} {
+                    rewrite /_not-found?
+                    import origin_headers
+                }
                 reverse_proxy @category_document {http.reverse_proxy.upstream.address} {
                     rewrite /_not-found?
                     import origin_headers
