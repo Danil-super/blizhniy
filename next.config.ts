@@ -68,6 +68,10 @@ const nextConfig: NextConfig = {
         source: "/_next/static/:path*",
         headers: [{ key: "Cross-Origin-Resource-Policy", value: "same-origin" }],
       },
+      {
+        source: "/api/listings",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
       ...["/robots.txt", "/sitemap.xml"].map((source) => ({
         source,
         headers: [

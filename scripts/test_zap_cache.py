@@ -21,6 +21,8 @@ def responses():
             if headers == {"If-None-Match": '"123"'}:
                 return 304, static, b""
             return 200, static, b"body{}"
+        if path == "/api/listings":
+            return 405, {"Cache-Control": "no-store"}, b""
         if path in DISCOVERY:
             mime = "text/plain" if path == "/robots.txt" else "application/xml"
             return 200, {"Cache-Control": "no-store, no-cache, must-revalidate", "Content-Type": mime}, b"document"
@@ -82,6 +84,37 @@ class CacheTests(unittest.TestCase):
         for alerts, code in [([ALERT, ALERT], 2), ([], 2), ([ALERT], 0), ([ALERT], 1), ([ALERT], 3)]:
             with self.subTest(code=code), self.assertRaises(ValueError):
                 verify_scan(self.report(alerts), LOG, code)
+
+    def test_reviewed_listing_method_not_allowed(self):
+        extra = dict(uri=ORIGIN + "/api/listings", method="GET", evidence="no-store")
+        known = ITEMS + [dict(uri=ORIGIN + SERVICE_REDIRECT, method="GET", evidence="308")]
+
+        def verify(instances):
+            count = str(len(instances))
+            scan = {**ALERT, "count": count, "instances": instances}
+            verify_scan(self.report([scan]), LOG.replace("x 5", "x " + count), 2)
+
+        verify(known[:5] + [extra])
+        verify(known + [extra])
+        for invalid in (known[:4] + [extra], known[:5] + [extra, extra],
+                        known[:5] + [{**extra, "uri": extra["uri"] + "/"}],
+                        known[:5] + [{**extra, "method": "HEAD"}],
+                        known[:5] + [{**extra, "evidence": "private"}]):
+            with self.subTest(instances=invalid), self.assertRaises(ValueError):
+                verify(invalid)
+
+    def test_listing_rejection_cache_policy(self):
+        for status, fields, body in [(200, {"Cache-Control": "no-store"}, b""),
+                                     (405, {}, b""),
+                                     (405, {"Cache-Control": "no-store", "Set-Cookie": "x=1"}, b""),
+                                     (405, {"Cache-Control": "no-store"}, b"response")]:
+            original = responses()
+
+            def changed(path, headers=None):
+                return (status, fields, body) if path == "/api/listings" else original(path, headers)
+
+            with self.subTest(status=status, fields=fields, body=body), self.assertRaisesRegex(ValueError, "/api/listings"):
+                check_policy(changed)
 
     def test_report_provenance(self):
         for bad_log in ["", SUMMARY, LOG.replace("x 5", "x 6"), LOG.replace("IGNORE: 0", "IGNORE: 1"),
