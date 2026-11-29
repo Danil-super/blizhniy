@@ -30,7 +30,7 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
   const activeImage = validImages[safeActiveIndex];
   const hasActiveImage=Boolean(activeImage);
   const hasMultiple = validImages.length > 1;
-  const frameClassName = compactMobile ? "aspect-[4/3] sm:aspect-square" : "aspect-square";
+  const frameClassName = `flex w-full items-center justify-center overflow-hidden bg-slate-100 ${compactMobile ? "aspect-[4/3] sm:aspect-square" : "aspect-square"}`;
 
   useEffect(() => {
     if (!clientFallbackContentEnabled || !localPublicationId) {
@@ -122,24 +122,21 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
           onTouchStart={handleTouchStart}
           onTouchEnd={handleTouchEnd}
         >
-          <button
-            type="button"
-            onClick={() => {
-              if (didSwipeRef.current) {
-                didSwipeRef.current = false;
-                return;
-              }
+          {activeImage ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (didSwipeRef.current) {
+                  didSwipeRef.current = false;
+                  return;
+                }
 
-              if (activeImage) {
                 setOpen(true);
-              }
-            }}
-            disabled={!activeImage}
-            className="block w-full disabled:cursor-default"
-            aria-label={activeImage ? `Открыть фото: ${title}` : undefined}
-          >
-            <span className={`flex w-full items-center justify-center overflow-hidden bg-slate-100 ${frameClassName}`}>
-              {validImages.length ? (
+              }}
+              className="block w-full"
+              aria-label={`Открыть фото: ${title}`}
+            >
+              <span className={frameClassName}>
                 <span
                   className="flex h-full w-full transition-transform duration-300 ease-out motion-reduce:transition-none"
                   style={{ transform: safeActiveIndex === 0 ? undefined : `translateX(-${safeActiveIndex * 100}%)` }}
@@ -155,11 +152,11 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
                     </span>
                   ))}
                 </span>
-              ) : (
-                fallbackIcon
-              )}
-            </span>
-          </button>
+              </span>
+            </button>
+          ) : (
+            <span className={frameClassName} aria-hidden="true">{fallbackIcon}</span>
+          )}
           {hasMultiple ? (
             <>
               <button
@@ -168,7 +165,7 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
                 className="absolute left-3 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/92 text-slate-800 shadow-md ring-1 ring-slate-200 transition hover:bg-white hover:text-[#0875d1] sm:inline-flex"
                 aria-label="Предыдущее фото"
               >
-                <ChevronLeft className="h-6 w-6" />
+                <ChevronLeft aria-hidden="true" className="h-6 w-6" />
               </button>
               <button
                 type="button"
@@ -176,7 +173,7 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
                 className="absolute right-3 top-1/2 hidden h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/92 text-slate-800 shadow-md ring-1 ring-slate-200 transition hover:bg-white hover:text-[#0875d1] sm:inline-flex"
                 aria-label="Следующее фото"
               >
-                <ChevronRight className="h-6 w-6" />
+                <ChevronRight aria-hidden="true" className="h-6 w-6" />
               </button>
               <span className="absolute bottom-3 right-3 rounded-full bg-slate-950/70 px-3 py-1 text-xs font-bold text-white shadow-sm">
                 {safeActiveIndex + 1} / {validImages.length}
@@ -219,11 +216,11 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
           onTouchEnd={handleTouchEnd}
         >
           <button type="button" onClick={() => setOpen(false)} className="absolute right-3 top-3 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-slate-900 shadow-lg sm:right-5 sm:top-5" aria-label="Закрыть фото">
-            <X className="h-5 w-5" />
+            <X aria-hidden="true" className="h-5 w-5" />
           </button>
           {hasMultiple ? (
             <button type="button" onClick={showPrevious} className="absolute left-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-slate-900 shadow-lg sm:left-5" aria-label="Предыдущее фото">
-              <ChevronLeft className="h-6 w-6" />
+              <ChevronLeft aria-hidden="true" className="h-6 w-6" />
             </button>
           ) : null}
           <div className="flex max-h-[88vh] w-full max-w-5xl items-center justify-center">
@@ -231,7 +228,7 @@ export function DetailImageGallery({ compactMobile = false, fallbackIcon, images
           </div>
           {hasMultiple ? (
             <button type="button" onClick={showNext} className="absolute right-3 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-slate-900 shadow-lg sm:right-5" aria-label="Следующее фото">
-              <ChevronRight className="h-6 w-6" />
+              <ChevronRight aria-hidden="true" className="h-6 w-6" />
             </button>
           ) : null}
           {hasMultiple ? <p aria-live="polite" aria-atomic="true" className="absolute bottom-4 rounded-full bg-white/95 px-3 py-1 text-sm font-bold text-slate-700">{safeActiveIndex + 1} / {validImages.length}</p> : null}

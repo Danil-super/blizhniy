@@ -19,8 +19,8 @@ import {inspectAccountDeletionCase} from '../src/lib/account-deletion-preflight.
 import {listingViewDigest} from '../src/lib/listing-view-history.ts';
 import {testAdminPaymentJournal} from './admin-payment-journal-integration.mjs';
 import {getHostedRefundMigrationPlan,getHostedRefundMigrationSql,getHostedRefundUpgradeSql,getHostedMarqueeRefundUpgradeSql,getHostedMarqueeRefundRecoveryMigration,getHostedPlacementRefundProofUpgradeSql,getHostedPlacementRefundProofMigration,getUndeliveredResponseCompensationMigration} from '../scripts/publication-test-release-plan.mjs';
-import {buildRefundOperator} from '../scripts/build-refund-operator.mjs';
-import {buildRefundWorker} from '../scripts/build-refund-worker.mjs';
+import {createRefundOperatorBuilder} from '../scripts/build-refund-operator.mjs';
+import {createRefundWorkerBuilder} from '../scripts/build-refund-worker.mjs';
 import {getHostedMarqueeQueueMigration,getHostedMarqueeQueueUpgradeSql,getHostedMarqueeAdmissionMigration,getHostedMarqueeAdmissionUpgradeSql,getHostedPlacementRenewalMigration,getHostedPlacementRenewalUpgradeSql,getHostedSpecialistRepeatMigration,getHostedSpecialistRepeatUpgradeSql,getHostedSpecialistRefundMigration,getHostedSpecialistRefundUpgradeSql} from '../scripts/publication-test-release-plan.mjs';
 import {testHostedMarqueeRefund,testHostedPlacementRefundWithReceipt,testHostedRefundWorkflow,testHostedSpecialistRefund,testHostedSpecialistRepeat,testHostedPlacementRenewals,testHostedMarqueeAdmission} from './hosted-refund-workflow-cases.mjs';
 import {testHostedUndeliveredCompensation} from './hosted-undelivered-compensation-cases.mjs';
@@ -483,8 +483,8 @@ for(const {name:layout,specialistTerms,inbox,account} of layouts)test((account?'
    if(inbox)await suite.test('separate hosted TEST refund artifacts admit only their own restricted database roles',async t=>{
     const PostgresDatabase=load('postgres').PostgresDatabase;
     const entries=[
-     {kind:'operator',build:buildRefundOperator,plan:'getRefundOperatorRolePlan',verify:'verifyRefundOperatorDatabase'},
-     {kind:'worker',build:buildRefundWorker,plan:'getRefundWorkerRolePlan',verify:'verifyRefundWorkerDatabase'},
+     {kind:'operator',build:createRefundOperatorBuilder(),plan:'getRefundOperatorRolePlan',verify:'verifyRefundOperatorDatabase'},
+     {kind:'worker',build:createRefundWorkerBuilder(),plan:'getRefundWorkerRolePlan',verify:'verifyRefundWorkerDatabase'},
     ];
     try{
      for(const entry of entries){

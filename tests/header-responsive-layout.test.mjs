@@ -138,7 +138,7 @@ test('Header notification and both responsive region triggers have 44px hit area
   const buttons = elements(renderHeader(), 'button');
   const bell = buttons.find(button => button.attributes['aria-label'] === 'Уведомления');
   assert.equal(rem(computed(bell, 320).width), 44); assert.equal(rem(computed(bell, 320).height), 44);
-  const regions = buttons.filter(button => button.attributes['aria-haspopup'] === 'listbox');
+  const regions = buttons.filter(button => button.attributes['aria-expanded'] === 'false' && button.contents.includes('>Регион</span>'));
   assert.equal(regions.length, 2);
   for (const trigger of regions) assert.ok(rem(computed(trigger, 320)['min-height']) >= 44);
 });

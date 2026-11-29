@@ -9,8 +9,6 @@ import pg from 'pg';
 import {getAdminPasskeyMigrations} from '../scripts/admin-user-access-release.mjs';
 import {verifyAdminPasskeyDatabase} from '../scripts/admin-passkey-verifier-role.mjs';
 import {buildUserAccessOperator} from '../scripts/build-user-access-operator.mjs';
-import {buildRefundWorker} from '../scripts/build-refund-worker.mjs';
-import {buildRefundOperator} from '../scripts/build-refund-operator.mjs';
 import {buildPublicationRestrictionOperator} from '../scripts/build-publication-restriction-operator.mjs';
 import {getHostedPublicationRestrictionUpgradeSql,getHostedRefundReleasePlan} from '../scripts/publication-test-release-plan.mjs';
 
@@ -126,14 +124,15 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
   const restore='blizhniy_prod';
   const options={hostedRefunds:true,merchant:{shopId:'900000001',isTest:true,marqueeRefunds:true,specialistRefunds:true}};
   const extended=[profiles[0]];
-  for(const [kind,build,verify] of [
-   ['worker',buildRefundWorker,'verifyRefundWorkerDatabase'],
-   ['operator',buildRefundOperator,'verifyRefundOperatorDatabase'],
+  for(const [kind,verify] of [
+   ['worker','verifyRefundWorkerDatabase'],
+   ['operator','verifyRefundOperatorDatabase'],
   ]){
+   const profile=profiles.find(profile=>profile.kind===kind),build=profile.build;
    const destination=join(directory,'publication-restriction-'+kind);
    assert.equal(build(destination,{schema:95}).schema,95);
    const api=await import(pathToFileURL(join(destination,'scripts/refund-'+kind+'-role.mjs')).href);
-   extended.push({...profiles.find(profile=>profile.kind===kind),verify:(db,database)=>api[verify](db,{...options,database})});
+   extended.push({...profile,verify:(db,database)=>api[verify](db,{...options,database})});
   }
   const api=await import(pathToFileURL(join(output,'scripts/user-access-role.mjs')).href);
   extended.push({role,password:operatorPassword,verify:(db,database)=>api.verifyUserAccessDatabase(db,{database,hosted})});
