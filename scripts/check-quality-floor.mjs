@@ -219,18 +219,27 @@ const reviewedListingArtifacts = [
     "file": "tests/cookie-notice-ui.test.mjs",
     "before": "0b215d70b469218c359b9289818716cc2904f729e1c99f0acf136aaa87c90983",
     "after": "45704c9b6c9123ca99ce4bccd7e2795952a832461e904b6c2786632ed3309ec0"
+  },
+  {
+    "file": "tests/cookie-notice-ui.test.mjs",
+    "before": "45704c9b6c9123ca99ce4bccd7e2795952a832461e904b6c2786632ed3309ec0",
+    "after": "a7c6980c5bfb461be17fec44d54f5e7b24c7a54254032602f8c22abbc361cbd0"
   }
 ];
 const reviewedArtifactCache = new Map();
 function reviewedListingArtifact(file) {
   if (reviewedArtifactCache.has(file)) return reviewedArtifactCache.get(file);
-  const pair = reviewedListingArtifacts.find(item => item.file === file);
+  const pairs = reviewedListingArtifacts.filter(item => item.file === file);
   let approved = false;
-  if (pair) {
+  if (pairs.length) {
     const hash = value => createHash('sha256').update(value).digest('hex');
     const before = hash(git(['show', `${mergeBase}:${file}`]));
-    if (before === pair.before || before === pair.alternateBefore) {
-      try {approved = hash(readFileSync(file)) === pair.after;} catch {bail();}
+    const matches = pairs.filter(pair => before === pair.before || before === pair.alternateBefore);
+    if (matches.length) {
+      try {
+        const after = hash(readFileSync(file));
+        approved = matches.some(pair => after === pair.after);
+      } catch {bail();}
     }
   }
   reviewedArtifactCache.set(file, approved);

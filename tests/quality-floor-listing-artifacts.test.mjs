@@ -5,7 +5,8 @@ import {createHash} from 'node:crypto';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';import {join,dirname} from 'node:path';
 const guardSource=readFileSync(new URL('../scripts/check-quality-floor.mjs',import.meta.url),'utf8');
-const pairs=JSON.parse(guardSource.match(/const reviewedListingArtifacts = (\[[\s\S]*?\n\]);/)[1]);
+const artifactList=guardSource.match(/const reviewedListingArtifacts = (\[[\s\S]*?\n\]);/)[1];
+const pairs=JSON.parse(artifactList);
 const hash=value=>createHash('sha256').update(value).digest('hex');
 for(const pair of pairs)test('reviewed listing test artifact is exact and cannot conceal changes: '+pair.file,t=>{
  const outer=mkdtempSync(join(tmpdir(),'blizhniy-listing-floor-'));t.after(()=>rmSync(outer,{recursive:true,force:true}));
@@ -15,7 +16,8 @@ for(const pair of pairs)test('reviewed listing test artifact is exact and cannot
  const before='assert.equal(value, 1);\n',after='assert.equal(value, 2);\n';
  git('init','-q');git('config','user.email','fixture@example.invalid');git('config','user.name','Guard fixture');
  put(pair.file,before);put('tests/foreign.test.mjs','assert.ok(true);\n');git('add','.');git('commit','-qm','owned baseline');
- const patched=guardSource.replace(pair.before,hash(before)).replace(pair.after,hash(after)),candidate=join(outer,'guard.mjs');writeFileSync(candidate,patched);
+ const fixturePairs=pairs.map(item=>item===pair?{...item,before:hash(before),after:hash(after)}:item);
+ const patched=guardSource.replace(artifactList,JSON.stringify(fixturePairs,null,2)),candidate=join(outer,'guard.mjs');writeFileSync(candidate,patched);
  const run=()=>spawnSync(process.execPath,[candidate,'--base','HEAD'],{cwd:repo,encoding:'utf8'});
  put(pair.file,after);assert.equal(run().status,0);
  for(const changed of [after+'// unreviewed byte\n','\n',after.replace('assert.equal(value, 2);','assert.ok(true);')]){

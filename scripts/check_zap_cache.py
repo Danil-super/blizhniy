@@ -11,6 +11,7 @@ ORIGIN = "https://" + HOST
 DISCOVERY = ("/robots.txt", "/sitemap.xml")
 REDIRECTS = ("/api/listings/*/photos/", "/api/work-publications/*/photos/")
 SERVICE_REDIRECT = "/api/service-publications/*/photos/"
+LISTINGS_CREATE = "/api/listings"
 
 
 def require(condition, reason):
@@ -41,8 +42,12 @@ def verify_scan(report, log, code):
     expected = {ORIGIN + path: "no-store" for path in ("", *DISCOVERY)}
     expected.update({ORIGIN + path: "308" for path in (*REDIRECTS, SERVICE_REDIRECT)})
     count = len(instances)
-    require(len(expected) - 1 <= count <= len(expected) and int(alert["count"]) == count,
+    listing_uri = ORIGIN + LISTINGS_CREATE
+    # The POST-only endpoint cannot substitute for any original observation.
+    original_count = count - int(any(item["uri"] == listing_uri for item in instances))
+    require(len(expected) - 1 <= original_count <= len(expected) and int(alert["count"]) == count,
             "Unexpected or missing cache observations")
+    expected[listing_uri] = "no-store"
     require(warnings == [f"WARN-NEW: Non-Storable Content [10049] x {count}"],
             "Baseline warning does not match the report")
     for item in instances:
@@ -112,6 +117,9 @@ def check_policy(get=fetch):
         status, headers, _ = get(path)
         require(status == 308 and headers.get("Location") == path[:-1] and
                 "Set-Cookie" not in headers and "Cache-Control" not in headers, path)
+    status, headers, body = get(LISTINGS_CREATE)
+    require(status == 405 and not body and directives(headers) == ["no-store"] and
+            "Set-Cookie" not in headers, LISTINGS_CREATE)
     status, headers, body = get(css)
     static_cache = ["immutable", "max-age=31536000", "public"]
     require(status == 200 and body and sorted(directives(headers)) == static_cache and

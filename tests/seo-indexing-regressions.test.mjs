@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
+import {registeredCompanyAddress} from '../src/lib/legal-documents.ts';
 
 const require=createRequire(import.meta.url),ts=require('typescript');
 function load(path,modules={}){
@@ -14,7 +15,9 @@ function load(path,modules={}){
 }
 
 test('requisites declare their own canonical rather than leaving Google to choose a duplicate',()=>{
- const page=load('src/app/rekvizity/page.tsx',{'@/components/BrandName':{},'@/components/SiteHeader':{}});
+ const page=load('src/app/rekvizity/page.tsx',{
+  '@/components/BrandName':{},'@/components/SiteHeader':{},'@/lib/legal-documents':{registeredCompanyAddress},
+ });
  assert.equal(page.metadata.alternates?.canonical,'/rekvizity');
 });
 
