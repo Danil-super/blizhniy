@@ -78,5 +78,7 @@ try{
  const reduced=await open({viewport:{width:320,height:800},reducedMotion:'reduce'});
  assert.equal(await reduced.region.locator('svg').count(),0);await staticState(reduced.region,320);
  await desktop.page.emulateMedia({reducedMotion:'reduce'});await staticState(desktop.region,1440);
+ const serverRendered=await open({viewport:{width:320,height:800},javaScriptEnabled:false});
+ await staticState(serverRendered.region,320);
  console.log('Local marquee passed: continuous loop, keyboard and touch stop/start, whole-strip control without side icons, reduced motion, readable stationary text at 320px.');
 }finally{await Promise.allSettled(contexts.map(context=>context.close()));await browser.close();}

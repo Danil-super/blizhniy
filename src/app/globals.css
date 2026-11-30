@@ -157,13 +157,10 @@ body:has(.cookie-notice-floating) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .marquee[data-paused="false"] .marquee-track {
+  .marquee-track:has(.marquee-group + .marquee-group) {
     width: max-content;
     flex-wrap: nowrap;
     gap: 0;
-  }
-
-  .marquee-track:has(.marquee-group + .marquee-group) {
     animation: marquee-scroll 34s linear infinite;
     will-change: transform;
   }
@@ -172,7 +169,7 @@ body:has(.cookie-notice-floating) {
     animation-play-state: paused;
   }
 
-  .marquee[data-paused="false"] .marquee-group {
+  .marquee-track:has(.marquee-group + .marquee-group) .marquee-group {
     display: flex;
     flex: none;
     align-items: center;
@@ -182,7 +179,7 @@ body:has(.cookie-notice-floating) {
     padding-inline-end: 2rem;
   }
 
-  .marquee[data-paused="false"] .marquee-item {
+  .marquee-track:has(.marquee-group + .marquee-group) .marquee-item {
     max-width: none;
     white-space: nowrap;
   }
