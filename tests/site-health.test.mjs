@@ -147,6 +147,31 @@ test('a scheduled worker must have an active repeating timer and a successful co
   assert.equal(await check(timerState+'LoadState=loaded\n',serviceState), 'worker-unavailable');
 });
 
+test('a configured financial TEST worker must have a running main process without using a timer', async () => {
+  const { checkMonitoredWorker, parseWorkerTimers } = await import('../scripts/check-site-health.mjs');
+  const name = 'blizhniy-payment-account-test';
+  const running = {
+    LoadState: 'loaded', ActiveState: 'active', SubState: 'running',
+    Type: 'exec', Result: 'success', MainPID: '16189',
+  };
+  const check = changes => checkMonitoredWorker(name, async (unit, properties) => {
+    assert.equal(unit, name + '.service');
+    const snapshot = { ...running, ...changes };
+    assert.deepEqual(new Set(properties), new Set(Object.keys(snapshot)));
+    return Object.entries(snapshot).map(([field, value]) => field + '=' + value).join('\n');
+  });
+  assert.deepEqual(parseWorkerTimers('blizhniy-auth-mail,' + name), ['blizhniy-auth-mail', name]);
+  assert.throws(() => parseWorkerTimers('blizhniy-payment-worker'));
+  assert.equal(await check({}), 'healthy');
+  assert.equal(await check({ ActiveState: 'inactive', SubState: 'dead', MainPID: '0' }), 'worker-stopped');
+  assert.equal(await check({ SubState: 'exited', MainPID: '0' }), 'worker-stopped');
+  assert.equal(await check({ MainPID: '0' }), 'worker-stopped');
+  assert.equal(await check({ ActiveState: 'failed', SubState: 'failed', Result: 'exit-code', MainPID: '0' }), 'worker-failed');
+  assert.equal(await check({ Type: 'oneshot' }), 'worker-failed');
+  assert.equal(await check({ LoadState: 'not-found' }), 'worker-unavailable');
+  assert.equal(await checkMonitoredWorker(name, async () => { throw Error('systemd unavailable'); }), 'worker-unavailable');
+});
+
 test('backup monitoring uses a bounded receipt and ages the snapshot rather than its verification', async t => {
   const { mkdtemp, writeFile, symlink, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');

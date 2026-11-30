@@ -79,9 +79,14 @@ export class PostgresPhoneVerificationStore {
       if (!attempt?.candidatePhone) throw new PhoneVerificationError('INVALID_ATTEMPT');
       const row = (await tx.query<{ profile: Record<string, unknown> }>('select profile from app.cabinet_profiles where user_id=$1', [user])).rows[0];
       const currentPhone = typeof row?.profile.phone === 'string' ? row.profile.phone : '';
-      if(attempt.state==='confirmed'){
-        const binding=(await tx.query<{phone:string}>('select phone from app.telegram_phone_bindings where user_id=$1',[user])).rows[0];
-        if(binding?.phone!==attempt.candidatePhone||normalizeProfilePhone(currentPhone)!==binding.phone)throw new PhoneVerificationError('INVALID_ATTEMPT');
+      if (attempt.state === 'confirmed') {
+        const binding = (await tx.query<{phone: string}>(
+          'select phone from app.telegram_phone_bindings where user_id=$1 and telegram_subject=$2',
+          [user, attempt.candidateSubject],
+        )).rows[0];
+        if (binding?.phone !== attempt.candidatePhone || normalizeProfilePhone(currentPhone) !== binding.phone) {
+          throw new PhoneVerificationError('INVALID_ATTEMPT');
+        }
       }
       return { id, phone: attempt.candidatePhone, currentPhone, replaceRequired: Boolean(currentPhone && normalizeProfilePhone(currentPhone) !== attempt.candidatePhone),
         profileRevision: row ? revision(row.profile) : null, confirmed: attempt.state === 'confirmed', returnTo: phoneReturnPath(attempt.returnPath) };

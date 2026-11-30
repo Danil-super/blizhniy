@@ -323,6 +323,47 @@ test("primary account browser forms use the new cookie API without remote traffi
       await page.goto(`${origin}/auth`);
       await page.getByText(email, { exact: true }).waitFor();
     };
+    await run("phone disclosure describes Telegram data before opening the provider", async ({ page, state }) => {
+      const owner = user("owner@example.invalid"), phone = "+79995550123";
+      state.profiles.set(owner.id, { ...createDefaultCabinetProfile({ name: "Синтетический", email: owner.email }), phone });
+      let available = false;
+      await page.route("**/api/account/phone/status", route => {
+        assert.equal(new URL(route.request().url()).origin, origin);
+        assert.deepEqual(route.request().postDataJSON(), { expectedOwnerId: owner.id });
+        return route.fulfill({ json: { available, required: true, verified: available, phone, verifiedPhone: available ? phone : null } });
+      });
+      const openSettings = async () => {
+        await page.goto(origin + "/cabinet");
+        await page.getByRole("button", { name: "Настройки", exact: true }).click();
+        return page.getByRole("region", { name: "Настройки аккаунта", exact: true });
+      };
+      await login(page);
+      let settings = await openSettings();
+      const unavailable = settings.getByText("Подтверждение через Telegram пока не настроено.", { exact: false });
+      await unavailable.waitFor();
+      const disabled = settings.getByRole("button", { name: "Подтвердить через Telegram", exact: true });
+      assert.equal(await disabled.isDisabled(), true);
+      assert.equal(await disabled.getAttribute("aria-describedby"), await unavailable.getAttribute("id"));
+      assert.equal(await settings.getByText(/идентификатор аккаунта/).count(), 0);
+
+      available = true;
+      settings = await openSettings();
+      const control = settings.getByRole("button", { name: "Изменить номер", exact: true });
+      await control.waitFor();
+      const disclosure = settings.getByText(/Telegram передаст БЛИЖНЕМУ подтверждённый номер и идентификатор аккаунта/);
+      assert.equal(await disclosure.isVisible(), true);
+      const accessibility = await settings.ariaSnapshot();
+      const disclosureIndex = accessibility.indexOf("Telegram передаст БЛИЖНЕМУ");
+      assert.ok(disclosureIndex >= 0 && disclosureIndex < accessibility.indexOf('button "Изменить номер"'));
+      await page.setViewportSize({ width: 320, height: 900 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      const dialog = page.waitForEvent("dialog");
+      const unlink = settings.getByRole("button", { name: "Отвязать подтверждение", exact: true }).click();
+      const prompt = await dialog;
+      await prompt.dismiss();
+      await unlink;
+      assert.match(prompt.message(), /Номер останется в профиле/);
+    });
     await run('private draft photos upload once, survive reload, preserve core edits and recover a lost association acknowledgement',async({page,state})=>{
       await login(page);await page.goto(origin+'/cabinet/chernoviki');
       await page.getByRole('button',{name:'Новый черновик',exact:true}).click();

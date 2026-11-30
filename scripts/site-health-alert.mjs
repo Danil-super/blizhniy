@@ -3,7 +3,7 @@ import { open, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
-import { checkBackupReceipt, checkPublicPageSignals, checkSiteCertificate, checkSiteDisk, checkSiteHealth, checkWorkerTimer, parseWorkerTimers, readCaddyTraffic } from './check-site-health.mjs';
+import { checkBackupReceipt, checkMonitoredWorker, checkPublicPageSignals, checkSiteCertificate, checkSiteDisk, checkSiteHealth, parseWorkerTimers, readCaddyTraffic } from './check-site-health.mjs';
 
 const reasons = {
   'site-unavailable': 'Сайт не прошёл внешнюю проверку доступности.',
@@ -16,7 +16,7 @@ const reasons = {
   'tls-unavailable': 'Проверка TLS-соединения с сайтом не прошла.',
   'disk-low': 'На диске приложения осталось не больше 15% доступных блоков или inode.',
   'disk-unavailable': 'Монитор не смог проверить файловую систему приложения.',
-  'worker-stopped': 'Таймер фоновой службы остановлен или не планирует запуск.',
+  'worker-stopped': 'Фоновая служба остановлена или её таймер не планирует запуск.',
   'worker-failed': 'Последний запуск фоновой службы не прошёл.',
   'worker-unavailable': 'Монитор не получил состояние фоновой службы.',
   'backup-stale': 'Проверенная резервная копия старше одного часа.',
@@ -34,7 +34,7 @@ const recoveryMessages = {
   'tls-unavailable': 'TLS-соединение с сайтом снова проходит проверку.',
   'disk-low': 'На диске приложения снова больше 15% доступных блоков и inode.',
   'disk-unavailable': 'Монитор снова может проверить диск приложения.',
-  'worker-stopped': 'Таймер фоновой службы снова планирует запуск.',
+  'worker-stopped': 'Фоновая служба снова проходит проверку.',
   'worker-failed': 'Фоновая служба снова проходит проверку.',
   'worker-unavailable': 'Монитор снова видит состояние фоновой службы.',
   'backup-stale': 'Монитор получил подтверждение свежей резервной копии.',
@@ -186,7 +186,7 @@ async function migratePublicPageState(directory) {
 
 export async function runSiteHealthAlert({
   directory, recipient, notify, site = checkSiteHealth, certificate = checkSiteCertificate,
-  storage, backup, publicPages, traffic, now = Date.now, workerTimers = [], worker = checkWorkerTimer, waitForConfirm = () => wait(10000),
+  storage, backup, publicPages, traffic, now = Date.now, workerTimers = [], worker = checkMonitoredWorker, waitForConfirm = () => wait(10000),
 }) {
   const confirm = async probe => {
     if (!probe) return null;
