@@ -137,6 +137,40 @@ try{
   }finally{resumeHydration();}
   await clean(f,[page]);checks.push('enabled consent buttons have full opacity immediately');
  }
+ for(const [width,height] of [[320,568],[768,610]]){
+  const f=await context(),page=await f.ctx.newPage();
+  await page.setViewportSize({width,height});
+  await page.goto(fixture.origin+'/o-proekte');
+  await ready(page);
+  await notice(page).getByRole('button',{name:'Только необходимые',exact:true}).click();
+  const opener=page.getByRole('button',{name:'Настройки cookie',exact:true});
+  const closeButton=notice(page).getByRole('button',{name:'Закрыть настройки',exact:true});
+  async function openWithKeyboard(){
+   await opener.focus();
+   await page.keyboard.press('Enter');
+   await until(()=>notice(page).evaluate(panel=>document.activeElement===panel),'keyboard focus returns to settings when opened');
+  }
+  await openWithKeyboard();
+  assert.equal(await notice(page).evaluate(panel=>getComputedStyle(panel).position),'fixed');
+  await closeButton.focus();
+  await page.keyboard.press('Tab');
+  await until(()=>notice(page).evaluate(panel=>!panel.contains(document.activeElement)&&
+   getComputedStyle(panel).position==='static'),'manually opened notice clears the page focus',3000);
+  await closeButton.focus();
+  await until(()=>closeButton.evaluate(button=>{
+   const box=button.getBoundingClientRect();
+   return button.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2));
+  }),'docked setting stays above the mobile navigation');
+  await openWithKeyboard();
+  assert.equal(await notice(page).evaluate(panel=>getComputedStyle(panel).position),'fixed');
+  await closeButton.focus();
+  await page.keyboard.press('Enter');
+  await notice(page).waitFor({state:'hidden'});
+  assert.ok(await opener.evaluate(button=>document.activeElement===button));
+  assert.equal(f.requests.length,0,'keyboard navigation does not grant analytics consent');
+  await clean(f,[page]);
+ }
+ checks.push('cookie settings preserve visible focus when leaving or reopening');
  {
   const f=await context({cookies:[{name:'__Host-blizhniy_cookie_notice',value:'v1'}]}),page=await f.ctx.newPage();
   const response=await page.goto(fixture.origin+'/o-proekte?q=private-query-sentinel#private-fragment');await ready(page);
