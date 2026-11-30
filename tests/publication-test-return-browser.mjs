@@ -74,14 +74,16 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
    await page.getByText('199,99 ₽',{exact:true}).waitFor();
    await page.getByText('30 дн.',{exact:true}).waitFor();
    await page.getByText('Размещение ещё не подтверждено. Не оплачивайте повторно; проверьте статус позже.',{exact:true}).waitFor();
-   assert.equal(await page.getByText('Возвращаем в личный кабинет…',{exact:true}).count(),0);
+   assert.equal(await page.getByRole('link',{name:'Перейти в личный кабинет',exact:true}).count(),0);
    await page.waitForTimeout(2300);assert.equal(page.url(),url,'a provider success cannot masquerade as publication');
    snapshot={...snapshot,fulfillment:{publishedAt:order.createdAt,expiresAt:'2026-11-18T12:00:00.123456Z'}};
    await page.getByRole('button',{name:'Проверить статус',exact:true}).click();
    await page.getByRole('heading',{name:'Размещение выполнено',exact:true}).waitFor();
    await page.getByText('Тестовый платёж · Без списания денег',{exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:'Проверить статус',exact:true}).count(),0);
-   assert.equal(await page.getByRole('link',{name:'Вернуться на сайт',exact:true}).getAttribute('href'),'/cabinet/'+cabinet);
+   const finish = page.getByRole('link',{name:'Перейти в личный кабинет',exact:true});
+   assert.equal(await finish.getAttribute('href'),'/cabinet/'+cabinet);
+   await finish.press('Enter');
    await page.waitForURL(origin+'/cabinet/'+cabinet);
    const receipt = page.getByRole('heading',{name:'Размещение выполнено',exact:true});
    const receiptHeading = await receipt.elementHandle();
@@ -91,6 +93,7 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
   endpoint='/api/account/listing-checkout';
   snapshot={order:{...order,status:'succeeded'},fulfillment:{publishedAt:order.createdAt,expiresAt:'2026-11-18T12:00:00.123456Z'},testPublication:true,testOnly:true};
   await page.goto(origin+`/oplata/${id}`,{waitUntil:'domcontentloaded'});
+  await page.getByRole('link',{name:'Перейти в личный кабинет',exact:true}).press('Enter');
   await page.waitForURL(origin+'/cabinet/obyavleniya');
   const mobileReceipt = page.getByRole('heading',{name:'Размещение выполнено',exact:true});
   const mobileHeading = await mobileReceipt.elementHandle();
@@ -109,6 +112,7 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
   endpoint='/api/account/listing-checkout';snapshot={order:{...order,status:'succeeded'},fulfillment:null,testOnly:true};
   await page.goto(origin+`/oplata/${id}`,{waitUntil:'domcontentloaded'});
   await page.getByText('TEST-платёж успешно проверен. Реальные деньги не списывались. Объявление не публикуется за тестовую оплату.',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Перейти в личный кабинет',exact:true}).press('Enter');
   await page.waitForURL(origin+'/cabinet/obyavleniya');
   endpoint='/api/account/work-request-checkout';snapshot={order,fulfillment:null,testOnly:true,testPublication:true};
   await page.goto(origin+`/oplata/${id}?type=workRequest`,{waitUntil:'domcontentloaded'});
