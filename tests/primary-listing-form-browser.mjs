@@ -243,10 +243,12 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.getByText('Поля доступны для исправления. Изменения ещё не сохранены.',{exact:true}).waitFor();
   await answerLeave(page,()=>page.getByRole('link',{name:'Назад',exact:true}).click());
   assert.equal(await page.locator('input[name="title"]').isDisabled(),false);assert.equal(writes.length,2);assert.equal(intents.length,2);
+  await page.locator('input[name="placementRightsAccepted"]').uncheck();
   await page.locator('input[name="title"]').fill('Исправленное объявление');lose=true;
   await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
   await page.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).click();await page.waitForURL(origin+'/cabinet/obyavleniya');
   assert.equal(writes.length,3);assert.equal(creates,1);assert.equal(intents.length,2);
+  assert.equal(writes.at(-1).draftOnly,true);
   assert.equal(saved.form.cityName,'Сочи');assert.equal(saved.form.booking.priceWeekday,1250.5);assert.equal(saved.form.booking.extraGuestPrice,0);
   assert.equal(saved.form.booking.availableFrom,'2026-01-01');assert.deepEqual(saved.form.booking.blockedDates,['2026-01-02']);
   assert.equal(saved.form.price,'199.99');assert.equal(saved.form.contactMethod,'messenger');assert.equal(saved.form.district,'Мой район');
@@ -340,6 +342,12 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.getByRole('button',{name:/Город и регион/}).click();
   await page.getByRole('option',{name:'Краснодар, Краснодарский край',exact:true}).click();
   await page.locator('input[name="phone"]').fill('+79990000000');
+  const placementRights=page.locator('input[name="placementRightsAccepted"]');
+  await placementRights.uncheck();
+  await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();
+  await page.getByRole('alert').filter({hasText:'Подтвердите право размещать объявление и фотографии.'}).waitFor();
+  assert.equal(writes.length,beforeInitialWrites);assert.equal(submissions,beforeInitialSubmissions);
+  await placementRights.check();
   loseSubmission=true;
   await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();
   await page.getByRole('button',{name:'Проверить отправку',exact:true}).waitFor();

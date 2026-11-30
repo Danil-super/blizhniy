@@ -61,13 +61,14 @@ export class PostgresListingFormStore{
    from app.tariffs where action='listing_publication' limit 1`)).rows[0]??null;
   return {snapshot,check:checkListingPublication(snapshot,category?.active===true,offer,checkBookingDates?bookingTodayKey():undefined)};
  }
- async update(token:string,owner:string,listingId:unknown,expectedRevision:unknown,input:unknown){
+ async update(token:string,owner:string,listingId:unknown,expectedRevision:unknown,input:unknown,draftOnly=false){
   try{return await withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==owner)throw new ListingDraftAccessError();
    const id=parseListingDraftId(listingId),revision=parseListingDraftRevision(expectedRevision),form=parseListingFormDraft(input);
    if(form.contactMethod==='messenger'&&!this.contactMethod)throw new ListingDraftInputError();
    const current=(await tx.query<{revision:string;status:string}>(`select l.revision::text as revision,l.status from app.listings l where l.id=$1 and l.author_id=$2 and ${this.editableStatus} for update`,[id,owner])).rows[0];
    if(!current)throw new ListingDraftAccessError();if(current.revision!==revision||revision==='9223372036854775807')throw new ListingDraftConflictError();
+   if(draftOnly&&current.status!=='draft')throw new ListingDraftConflictError();
    if(current.status!=='draft'&&checkListingFormContent(form,true).length)throw new ListingDraftInputError();
    let categoryId:string|null=null,cityId:string|null=null;
    if(form.categorySlug){
