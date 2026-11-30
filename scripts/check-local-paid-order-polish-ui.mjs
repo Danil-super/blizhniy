@@ -43,6 +43,37 @@ async function resize(width){
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  });
 }
+async function layoutBoxes(...locators){
+ const elements=await Promise.all(locators.map(locator=>locator.elementHandle()));
+ try{
+  // Compare viewport-relative coordinates from the same browser task.
+  return await page.evaluate(nodes=>nodes.map(node=>{
+   const {x,y,width,height}=node.getBoundingClientRect();
+   if(!node.isConnected||!width||!height||getComputedStyle(node).visibility!=='visible')return null;
+   return {x,y,width,height};
+  }),elements);
+ }finally{await Promise.all(elements.map(element=>element.dispose()));}
+}
+async function savePublication(button){
+ const endpoint=origin+'/api/account/work-publications';
+ let body;
+ const capture=async route=>{
+  if(route.request().method()!=='PUT')return route.fallback();
+  const response=await route.fetch({maxRedirects:0});
+  // Read the body before delivering the response that triggers navigation.
+  body=await response.body();
+  await route.fulfill({response});
+ };
+ await page.route(endpoint,capture);
+ try{
+  const [response]=await Promise.all([
+   page.waitForResponse(reply=>reply.url()===endpoint&&reply.request().method()==='PUT'),button.click(),
+  ]);
+  assert.equal(response.status(),200);
+  assert.ok(body);
+  return JSON.parse(body);
+ }finally{await page.unroute(endpoint,capture);}
+}
 async function responsive(label){
  for(const width of widths){
   await resize(width);
@@ -84,9 +115,7 @@ try{
  await page.locator('input[name=photos]').setInputFiles([{name:'portrait.png',mimeType:'image/png',buffer:portrait},{name:'landscape.png',mimeType:'image/png',buffer:landscape}]);
  for(const checkbox of await page.locator('form input[type=checkbox]').all())await checkbox.check();
  await page.getByRole('button',{name:'Оплатить',exact:true}).waitFor();
- const createReply=page.waitForResponse(response=>response.url()===origin+'/api/account/work-publications'&&response.request().method()==='PUT');
- await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
- const created=await createReply;assert.equal(created.status(),200);const draft=await created.json();
+ const draft=await savePublication(page.getByRole('button',{name:'Сохранить черновик',exact:true}));
  assert.equal(draft.form.budget,'3576.00');assert.equal(draft.form.photoIds.length,2);assert.equal(draft.paid,false);
  await page.waitForURL(origin+'/cabinet/zakazy');
  await page.goto(origin+'/rabota/zakazy/'+draft.id+'/edit');await field('title').waitFor();
@@ -116,7 +145,7 @@ try{
   assert.equal(imageStyle.fit,'contain','Full image, not cropped, must be shown in the editor');
   assert.ok(imageStyle.naturalWidth>0&&imageStyle.naturalHeight>0);
   for(const button of await figure.getByRole('button').all()){
-   const imageBox=await image.boundingBox(),buttonBox=await button.boundingBox();assert.ok(imageBox&&buttonBox);
+   const [imageBox,buttonBox]=await layoutBoxes(image,button);assert.ok(imageBox&&buttonBox);
    assert.ok(buttonBox.y>=imageBox.y+imageBox.height-1,'Controls must be below, not obscure, the image');
   }
  }
@@ -125,9 +154,7 @@ try{
 
  let checkoutRequests=0;page.on('request',request=>{if(new URL(request.url()).pathname==='/api/account/work-request-checkout')checkoutRequests++;});
  const edited=title+' — обновлён';await field('title').fill(edited);await field('budget').fill('3576,50');
- const saveReply=page.waitForResponse(response=>response.url()===origin+'/api/account/work-publications'&&response.request().method()==='PUT');
- await page.getByRole('button',{name:'Сохранить изменения',exact:true}).click();
- const savedResponse=await saveReply;assert.equal(savedResponse.status(),200);const saved=await savedResponse.json();
+ const saved=await savePublication(page.getByRole('button',{name:'Сохранить изменения',exact:true}));
  assert.equal(saved.form.budget,'3576.50');assert.equal(saved.paid,true);assert.equal(saved.status,'published');
  assert.equal(saved.publishedAt,paid.publishedAt);assert.equal(saved.expiresAt,paid.expiresAt);assert.deepEqual(saved.form.photoIds,paid.form.photoIds);
  await page.waitForURL(origin+'/cabinet/zakazy');assert.equal(checkoutRequests,0,'Paid edits must not start or preview a second payment');
@@ -140,9 +167,11 @@ try{
  assert.ok(Date.parse(await dates.locator('time').nth(1).getAttribute('datetime'))>Date.parse(paid.publishedAt));
  await dates.getByText('Размещено',{exact:true}).waitFor();await dates.getByText('Обновлено',{exact:true}).waitFor();
  const publicImage=article.locator(`img[src*="/api/work-publications/${draft.id}/photos/"]`).first();await completeImage(publicImage);
+ const publicProfession=article.getByText('Сантехник',{exact:true});
+ const publicHeading=page.getByRole('heading',{name:edited,exact:true});
  for(const width of widths){
   await resize(width);
-  const headingBox=await page.getByRole('heading',{name:edited,exact:true}).boundingBox(),photoBox=await publicImage.boundingBox(),professionBox=await article.getByText('Сантехник',{exact:true}).boundingBox();
+  const [headingBox,photoBox,professionBox]=await layoutBoxes(publicHeading,publicImage,publicProfession);
   assert.ok(headingBox&&photoBox&&professionBox);assert.ok(headingBox.y+headingBox.height<=photoBox.y+1,'Order title must be above the gallery');
   assert.ok(professionBox.y>=headingBox.y+headingBox.height-1,`Profession must follow, not precede, the title: ${JSON.stringify({width,headingBox,professionBox,photoBox})}`);
  }
