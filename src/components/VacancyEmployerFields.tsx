@@ -1,11 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { Building2, IdCard, UserRound } from "lucide-react";
 import { Field } from "@/components/FormPanel";
 import type { VacancyEmployerDefaults, VacancyEmployerPrefill } from "@/lib/vacancy-employer-defaults";
 import type { VacancyEmployerType as EmployerType } from "@/lib/vacancy-requisites";
+
+export function useVacancyStepFocus(step: 1 | 2) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previousStep = useRef(step);
+
+  useEffect(() => {
+    if (previousStep.current === step) return;
+    previousStep.current = step;
+    const target = heading.current;
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => {
+      if (target.ownerDocument.activeElement === target) {
+        target.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [step]);
+
+  return heading;
+}
 
 export function VacancyEmployerField({profileValue,...props}: ComponentProps<typeof Field> & {profileValue?:string}) {
   const [edited,setEdited]=useState(false);
@@ -110,6 +131,7 @@ export function VacancyEmployerFields({
   const initialEmployerType = normalizeEmployerType(defaults?.employerType);
   const [employerType, setEmployerType] = useState<EmployerType | "">(initialEmployerType);
   const [step, setStep] = useState<1 | 2>(initialEmployerType ? 2 : 1);
+  const stepHeading = useVacancyStepFocus(step);
   const isPrivatePerson = employerType === "person";
   const saved = employerType ? prefill?.[employerType] : undefined;
   const canContinue = Boolean(employerType);
@@ -120,7 +142,7 @@ export function VacancyEmployerFields({
         <section className="vacancy-employer-step grid gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-2.5 sm:gap-3 sm:p-4">
           <div>
             <p className="text-xs font-bold uppercase text-[#0875d1]">Шаг 1 из 2</p>
-            <h2 className="mt-1 text-lg font-bold leading-tight text-[#060b27] sm:text-xl">Кто размещает вакансию?</h2>
+            <h2 ref={stepHeading} tabIndex={-1} className="mt-1 scroll-mt-24 text-lg font-bold leading-tight text-[#060b27] sm:text-xl">Кто размещает вакансию?</h2>
             <p className="mt-1 max-w-3xl text-sm leading-5 text-slate-600 sm:leading-6">
               Сначала выберите тип работодателя. Потом откроются только нужные поля для проверки и связи.
             </p>
@@ -154,7 +176,7 @@ export function VacancyEmployerFields({
           <section className="vacancy-employer-step grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-2.5 sm:p-4">
             <div>
               <p className="text-xs font-bold uppercase text-[#0875d1]">Шаг 2 из 2</p>
-              <h2 className="mt-1 text-base font-bold text-[#060b27] sm:text-lg">Данные работодателя</h2>
+              <h2 ref={stepHeading} tabIndex={-1} className="mt-1 scroll-mt-24 text-base font-bold text-[#060b27] sm:text-lg">Данные работодателя</h2>
               <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm sm:leading-6">
                 {isPrivatePerson
                   ? "Для частного работодателя достаточно имени, телефона и мессенджера. Контакты не показываются публично. Документы здесь не запрашиваем."

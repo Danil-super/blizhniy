@@ -503,6 +503,22 @@ test('work publication production pages preserve complete forms and use Russian 
     assert.equal(state.workCalls.length,0);
    }finally{gate.resolve();}
   });
+  await run('the premoderation vacancy form keeps keyboard focus in its active step','vacancy',async({page})=>{
+   await page.goto(origin+chosen.vacancy.path);
+   const typeHeading=page.getByRole('heading',{name:'Кто размещает вакансию?',exact:true});
+   await typeHeading.waitFor();
+   assert.equal(await typeHeading.evaluate(heading=>heading===document.activeElement),false);
+   await page.getByRole('button',{name:/^Частное лицо/}).press('Enter');
+   await page.getByRole('button',{name:'Продолжить',exact:true}).press('Enter');
+   const detailsHeading=page.getByRole('heading',{name:'Данные работодателя',exact:true});
+   await detailsHeading.waitFor();
+   await render(page);
+   assert.equal(await detailsHeading.evaluate(heading=>heading===document.activeElement),true);
+   await page.getByRole('button',{name:'Изменить',exact:true}).press('Enter');
+   await typeHeading.waitFor();
+   await render(page);
+   assert.equal(await typeHeading.evaluate(heading=>heading===document.activeElement),true);
+  });
   process.kill(-app.pid,'SIGTERM');await once(app,'exit');
   app=launch('postmoderation');
   app.stdout.resume();app.stderr.resume();
@@ -531,7 +547,16 @@ test('work publication production pages preserve complete forms and use Russian 
    await field('organization').fill('Название для этой вакансии');
    await employer.getByRole('button',{name:'Продолжить к вакансии',exact:true}).click();
    await employerField(page,'title').waitFor();
+   const vacancyHeading=page.getByRole('heading',{name:'Организация · Вакансия',exact:true});
+   await render(page);
+   assert.equal(await vacancyHeading.evaluate(heading=>heading===document.activeElement),true);
+   await page.keyboard.press('Tab');
+   assert.equal(await page.getByRole('button',{name:'Изменить работодателя',exact:true})
+    .evaluate(button=>button===document.activeElement),true);
    await page.getByRole('button',{name:'Изменить работодателя',exact:true}).click();
+   const employerHeading=employer.getByRole('heading',{name:'Кто размещает вакансию?',exact:true});
+   await render(page);
+   assert.equal(await employerHeading.evaluate(heading=>heading===document.activeElement),true);
    assert.equal(await field('organization').inputValue(),'Название для этой вакансии');
    assert.equal(state.workCalls.length,0);
   });
