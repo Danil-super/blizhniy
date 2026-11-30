@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePrimaryAccountAuth } from '@/components/auth/AccountAuthProvider';
 import { refundButton, useAdminRefundActions } from './AdminRefundActions';
 import { loadAdminPaymentJournal } from '@/lib/client-admin-payment-journal';
@@ -52,10 +52,13 @@ function JournalEntry({ row, actions }: { row: AdminPaymentJournalItem; actions?
 function Journal({ actor, refundActions, refundPasskey }: { actor: string; refundActions:boolean; refundPasskey:boolean }) {
  const [query, setQuery] = useState<AdminPaymentJournalQuery>({ expectedAdminId:actor, kind:null, status:null, after:null });
  const [completed, setCompleted] = useState<{ query:AdminPaymentJournalQuery; page?:AdminPaymentJournalPage; error?:string } | null>(null);
+ const results = useRef<HTMLDivElement>(null);
  const view = completed?.query === query ? completed : null;
  const actions = useAdminRefundActions(actor, refundActions, () => setQuery(current => ({ ...current })), false, refundPasskey);
- function navigate(next:AdminPaymentJournalQuery) {
+ function navigate(next:AdminPaymentJournalQuery, focusTarget?:HTMLDivElement|null) {
   if (actions.working.current) return;
+  focusTarget?.focus({preventScroll:true});
+  focusTarget?.scrollIntoView({block:'start',behavior:'instant'});
   actions.select(null);
   actions.clearFeedback();
   setQuery(next);
@@ -82,7 +85,8 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
    <button type="button" className={control + ' self-end'} disabled={actions.busy} onClick={() => navigate({ ...query, after:null })}>Обновить журнал</button>
   </div>
   {actions.feedback}
-  <div aria-busy={!view || actions.busy}>
+  <div ref={results} role="region" aria-label="Результаты журнала TEST-платежей" tabIndex={-1}
+   aria-busy={!view || actions.busy} className="scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
   {!view && !actions.hasFeedback && <p role="status" className="mt-4 text-sm text-slate-600">Загружаем журнал…</p>}
   {view?.error && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{view.error}</p>}
   {view?.page && actions.panel}
@@ -98,7 +102,7 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
     return <JournalEntry key={row.id} row={row} actions={button}/>;
    })}</ul>)}
   {view?.page?.nextAfter && <button type="button" className={control + ' mt-4'} disabled={actions.busy}
-   onClick={() => navigate({ ...query, after:view.page!.nextAfter })}>Следующие платежи</button>}
+   onClick={() => navigate({ ...query, after:view.page!.nextAfter },results.current)}>Следующие платежи</button>}
   </div>
  </section>;
 }
