@@ -3,6 +3,7 @@ import {parseListingFormDraft,type ListingFormDraft,type ListingFormSnapshot} fr
 import {parseListingDraftId,parseListingDraftRevision} from './listing-draft-contract.ts';
 import {parseUploadedImage} from './media-upload-contract.ts';
 type Options={signal?:AbortSignal};
+type SaveOptions=Options&{draftOnly?:boolean};
 export class ListingFormClientError extends Error{
  readonly code:string;
  constructor(code:string){super(code==='INVALID_INPUT'?'Проверьте поля формы: категорию, город, контакты и параметры аренды.':code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':
@@ -18,12 +19,12 @@ export function parseListingFormSnapshot(value:unknown,expectedId:string):Listin
  if(photos.map(item=>item.id).join()!==form.photoIds.join())throw new ListingFormClientError('UNKNOWN');
  return{id:row.id,revision:parseListingDraftRevision(row.revision),form,photos};
 }
-async function request(owner:string,id:string,revision:string|null,form:ListingFormDraft|null,options:Options={}):Promise<ListingFormSnapshot>{
+async function request(owner:string,id:string,revision:string|null,form:ListingFormDraft|null,options:SaveOptions={}):Promise<ListingFormSnapshot>{
  try{
   options.signal?.throwIfAborted();parseListingDraftId(owner);parseListingDraftId(id);
   const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
   const response=await fetch('/api/account/listing-form',{method:form?'PUT':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-   headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1'},body:JSON.stringify({expectedOwnerId:owner,listingId:id,...(form?{expectedRevision:parseListingDraftRevision(revision),form:parseListingFormDraft(form)}:{})})});
+   headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1'},body:JSON.stringify({expectedOwnerId:owner,listingId:id,...(form?{expectedRevision:parseListingDraftRevision(revision),form:parseListingFormDraft(form),...(options.draftOnly?{draftOnly:true}:{})}:{})})});
   if(!response.body)throw new Error('Empty reply');const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let text='',size=0,complete=false;
   try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;text+=decoder.decode();break;}
    size+=part.value.byteLength;if(size>2097152)throw new Error('Reply too large');text+=decoder.decode(part.value,{stream:true});}
@@ -35,4 +36,4 @@ async function request(owner:string,id:string,revision:string|null,form:ListingF
  }catch(error){if(error instanceof ListingFormClientError)throw error;throw new ListingFormClientError('UNKNOWN');}
 }
 export const productionListingForm={read:(owner:string,id:string,options?:Options)=>request(owner,id,null,null,options),
- write:(owner:string,id:string,revision:string,form:ListingFormDraft,options?:Options)=>request(owner,id,revision,form,options)};
+ write:(owner:string,id:string,revision:string,form:ListingFormDraft,options?:SaveOptions)=>request(owner,id,revision,form,options)};

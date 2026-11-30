@@ -20,7 +20,7 @@ import {useListingPostmoderation,useLocalPaymentSimulation} from './ListingWorkf
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
-export function PrimaryListingFormButton({draft,label,returnHref,className,existing,expectedOwnerId}:{draft:boolean;label:string;returnHref:string;className?:string;existing?:ListingFormSnapshot;expectedOwnerId?:string}){
+export function PrimaryListingFormButton({draft,label,returnHref,className,existing,expectedOwnerId,placed}:{draft:boolean;label:string;returnHref:string;className?:string;existing?:ListingFormSnapshot;expectedOwnerId?:string;placed?:boolean}){
  const postmoderation=useListingPostmoderation(),submitLabel=postmoderation?'Перейти к оплате':'Отправить на модерацию';
  const auth=usePrimaryAccountAuth(),identity=auth?.state==='signed-in'||auth?.state==='admin'?auth.userId:null;
  const owner=identity&&(!expectedOwnerId||identity===expectedOwnerId)?identity:null;
@@ -92,8 +92,9 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   if(form.dataset.primarySaving==='1')return;form.dataset.primarySaving='1';formRef.current=form;
   await run(async()=>{
    if(!attempt.current){
+    const draftOnly=draft&&!placed;
     const consent=form.querySelector<HTMLInputElement>('input[name="placementRightsAccepted"]');
-    if(!consent?.checked)throw new Error('Подтвердите право размещать объявление и фотографии.');
+    if(!draftOnly&&!consent?.checked)throw new Error('Подтвердите право размещать объявление и фотографии.');
     if(!draft&&postmoderation&&!form.querySelector<HTMLInputElement>('input[name="publicOfferAccepted"]')?.checked)throw new Error('Примите условия публичной оферты, чтобы перейти к оплате.');
     const data=new FormData(form),files=data.getAll('photos').filter((item):item is File=>item instanceof File&&item.size>0);
     const input=readListingFormData(data);
@@ -102,7 +103,8 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
     attempt.current=createListingFormSave(owner!,input,files,{create:productionDrafts.createEmpty,upload:async(user,intent,file,options)=>{
      const cached=editor.readyFiles.get(file);if(cached)return cached;
      const uploaded=await productionListingMedia.upload(user,intent,file,options);editor.readyFiles.set(file,uploaded);return uploaded;
-    },read:productionListingForm.read,write:productionListingForm.write},editor.baseline,data.get('photoOrder'));
+    },read:productionListingForm.read,write:(user,id,revision,fields,options)=>
+     productionListingForm.write(user,id,revision,fields,{...options,draftOnly})},editor.baseline,data.get('photoOrder'));
     form.dataset.primaryIntent=intentKey;setActive(true);
     form.dispatchEvent(new Event(listingFormSaveStarted));
    }

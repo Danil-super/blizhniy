@@ -31,6 +31,24 @@ test('message editor previews the original application and updates with exact cu
  assert.equal(h.textarea().props.maxLength,500);h.textarea().props.onChange({target:{value:'Новое сообщение'}});await h.settle();h.form().props.onSubmit({preventDefault(){}});await h.settle();
  const update=h.calls.find(c=>c.method==='update');assert.deepEqual(update.args.slice(0,2),[owner,{applicationId:id,expectedRevision:'4',expectedTargetRevision:'8',specialistId,expectedSpecialistRevision:'9',message:'Новое сообщение'}]);assert.equal(h.saved[0].message,'Новое сообщение');
 });
+test('message entered during preview is retained while saving waits for the current revisions',async()=>{
+ const pending=Promise.withResolvers(),message='Набираю сообщение во время проверки';
+ const h=host('src/components/applications/ApplicationMessageEditor.tsx',{},{
+  preview:()=>pending.promise,update:async(_owner,input)=>({...base,revision:'5',message:input.message})
+ });
+ await h.settle();
+ assert.equal(h.textarea().props.disabled,false);
+ assert.equal(h.button('Сохранить изменения').props.disabled,true);
+ h.textarea().props.onChange({target:{value:message}});
+ h.form().props.onSubmit({preventDefault(){}});
+ assert.equal(h.calls.filter(c=>c.method==='update').length,0);
+ pending.resolve(preview(base));
+ await h.settle();
+ assert.equal(h.textarea().props.value,message);
+ h.form().props.onSubmit({preventDefault(){}});
+ await h.settle();
+ assert.equal(h.saved[0].message,message);
+});
 test('lost edit acknowledgement keeps text locked and recovers only the exact matching revision without repeating update',async()=>{
  const changed={...base,revision:'5',message:'Сохранить текст'};const h=host('src/components/applications/ApplicationMessageEditor.tsx',{}, {preview:async()=>preview(base),update:async()=>{throw new ClientError('UNKNOWN');},read:async()=>changed});await h.settle();
  h.textarea().props.onChange({target:{value:changed.message}});await h.settle();h.form().props.onSubmit({preventDefault(){}});await h.settle();assert.equal(h.textarea().props.value,changed.message);assert.equal(h.textarea().props.disabled,true);assert.equal(h.locks.at(-1),true);

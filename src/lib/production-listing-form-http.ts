@@ -18,12 +18,14 @@ export function createProductionListingFormHandler(config:{origin:string},runtim
    const writing=request.method==='PUT',raw=await readAuthJson(request,config,2000,writing?'PUT':'POST',writing?65536:4096);
    if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new AuthRequestError(422,'INVALID_INPUT');
    const row=raw as Record<string,unknown>,keys=writing?['expectedOwnerId','listingId','expectedRevision','form']:['expectedOwnerId','listingId'];
+   const draftOnly=writing&&row.draftOnly===true;
+   if(draftOnly)keys.push('draftOnly');
    if(Object.keys(row).length!==keys.length||keys.some(key=>!Object.hasOwn(row,key)))throw new AuthRequestError(422,'INVALID_INPUT');
    const owner=parseListingDraftId(row.expectedOwnerId),id=parseListingDraftId(row.listingId),revision=writing?parseListingDraftRevision(row.expectedRevision):null;
    const form=writing?parseListingFormDraft(row.form):null,ip=getTrustedProxyIp(request.headers);
    if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
-   return reply(form?await store.update(token,owner,id,revision,form):await store.read(token,owner,id),200);
+   return reply(form?await store.update(token,owner,id,revision,form,draftOnly):await store.read(token,owner,id),200);
   }catch(error){
    if(error&&typeof error==='object'&&'code'in error&&error.code==='PBL01')error=new AuthRequestError(409,'CHECKOUT_ACTIVE');
    if(error instanceof AppSessionAccessError)error=new AuthRequestError(401,'UNAUTHENTICATED');

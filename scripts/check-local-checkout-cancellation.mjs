@@ -16,12 +16,27 @@ try{
  browser=await chromium.launch({headless:true});context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1440,height:1080}});await context.addCookies([{name:'__Host-blizhniy_session',value:token,url:state.origin,secure:true,httpOnly:true,sameSite:'Lax'}]);page=await context.newPage();page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/*',route=>new URL(route.request().url()).origin===state.origin?route.continue():route.abort());
  await page.goto(state.origin+'/cabinet/zakazy');await page.getByText('Проверка отмены подготовки',{exact:true}).waitFor();
+ const workCheckout='/api/account/work-request-checkout',listingCheckout='/api/account/listing-checkout',listingForm='/api/account/listing-form';
+ async function prepare(path,listingId,expectedRevision){
+  const preview=await api(path,{action:'testPreview',listingId,expectedRevision});assert.equal(preview.status,200);
+  const q=preview.value.tariff;
+  const result=await api(path,{listingId,expectedRevision,creationKey:randomUUID(),expectedTariffId:q.id,expectedAmount:q.amount,expectedDurationDays:q.durationDays},'PUT');
+  assert.equal(result.status,200);payments.push(result.value.id);return result.value.id;
+ }
  const form={title:'Проверка отмены подготовки '+randomBytes(4).toString('hex'),description:'Синтетический заказ для проверки отмены подготовки оплаты.',cityName:'Краснодар',professionName:profession.name,professionId:profession.id,budget:'3500',contactPhone:phone,placementRightConfirmed:true};
  const saved=await api('/api/account/work-publications',{action:'create',kind:'workRequest',creationKey:randomUUID(),form},'PUT');assert.equal(saved.status,200);workId=saved.value.id;
- async function prepare(revision){const preview=await api('/api/account/work-request-checkout',{action:'testPreview',listingId:workId,expectedRevision:revision});assert.equal(preview.status,200);const q=preview.value.tariff;const result=await api('/api/account/work-request-checkout',{listingId:workId,expectedRevision:revision,creationKey:randomUUID(),expectedTariffId:q.id,expectedAmount:q.amount,expectedDurationDays:q.durationDays},'PUT');assert.equal(result.status,200);payments.push(result.value.id);return result.value.id;}
- const workPayment=await prepare(saved.value.revision),updated={...saved.value.form,title:form.title+' — изменён'};
+ const workPayment=await prepare(workCheckout,workId,saved.value.revision),updated={...saved.value.form,title:form.title+' — изменён'};
  const blocked=await api('/api/account/work-publications',{action:'update',kind:'workRequest',publicationId:workId,expectedRevision:saved.value.revision,form:updated},'PUT');assert.equal(blocked.status,409);assert.equal(blocked.value.error.code,'CHECKOUT_ACTIVE');
- const checkouts=[{type:'workRequest',payment:workPayment},await synthetic('listing'),await synthetic('vacancy'),await synthetic('application')];
+ const draft=await api('/api/account/listing-drafts/collection',{creationKey:randomUUID()},'PUT');assert.equal(draft.status,200);
+ const listingId=draft.value.id;
+ const listingDraft={kind:'prodam',title:'Синтетическое объявление для отмены',description:'Проверка сохранения черновика после отмены оплаты.',price:'3500',
+  categorySlug:'otdyh',subcategoryName:'Турбазы',cityName:'Краснодар',contactPhone:phone,photoIds:[]};
+ const listing=await api(listingForm,{listingId,expectedRevision:draft.value.revision,form:listingDraft},'PUT');assert.equal(listing.status,200);
+ const listingPayment=await prepare(listingCheckout,listingId,listing.value.revision);
+ const changedTitle=listingDraft.title+' — изменено';
+ const blockedListing=await api(listingForm,{listingId,expectedRevision:listing.value.revision,form:{...listing.value.form,title:changedTitle}},'PUT');
+ assert.equal(blockedListing.status,409);assert.deepEqual(blockedListing.value,{error:{code:'CHECKOUT_ACTIVE'}});
+ const checkouts=[{type:'workRequest',payment:workPayment},{type:'listing',payment:listingPayment},await synthetic('vacancy'),await synthetic('application')];
  let lost=false,recheckSession=false,releaseAuth,releaseLost,committed,authHeld;
  const cancellationMethods=[];
  page.on('request',request=>{
@@ -45,10 +60,28 @@ try{
   assert.equal((await db.query('select count(*)::int as n from app.payment_checkout_cancellations where payment_id=$1',[item.payment])).rows[0].n,1);assert.equal((await db.query('select count(*)::int as n from app.payment_dispatch_anchors where intent_id=$1',[item.payment])).rows[0].n,0);
  }
  assert.deepEqual(cancellationMethods,['PUT','POST']);
+ await page.goto(state.origin+`/razmestit/obyavlenie?draft=${listingId}`);
+ const title=page.locator('input[name="title"]'),rights=page.locator('input[name="placementRightsAccepted"]');
+ assert.equal(await title.inputValue(),listingDraft.title);assert.equal(await rights.isChecked(),false);
+ await title.fill(changedTitle);
+ const listingWrite=page.waitForResponse(response=>new URL(response.url()).pathname===listingForm&&response.request().method()==='PUT');
+ const blockedByConsent=page.getByRole('alert').filter({hasText:'Подтвердите право размещать объявление'}).waitFor()
+  .then(()=>assert.fail('Private draft save is blocked by publication consent'));
+ const listingResult=Promise.race([listingWrite,blockedByConsent]);
+ await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+ const listingReply=await listingResult;assert.equal(listingReply.status(),200);assert.equal(listingReply.request().postDataJSON().draftOnly,true);
+ await page.waitForURL(state.origin+'/cabinet/obyavleniya');
+ const current=await api(listingForm,{listingId});assert.equal(current.status,200);
+ assert.equal(current.value.form.title,changedTitle);assert.equal(BigInt(current.value.revision),BigInt(listing.value.revision)+1n);
+ assert.deepEqual((await db.query('select status,is_paid from app.listings where id=$1',[listingId])).rows,[{status:'draft',is_paid:false}]);
+ assert.deepEqual((await db.query('select status,target_revision::text from app.payment_orders where id=$1',[listingPayment])).rows,
+  [{status:'failed',target_revision:listing.value.revision}]);
+ const replacementListing=await prepare(listingCheckout,listingId,current.value.revision);assert.notEqual(replacementListing,listingPayment);
+ assert.equal((await api('/api/account/checkout-cancellation',{paymentId:replacementListing,targetType:'listing'},'PUT')).status,200);
  assert.equal(lost,true);const edited=await api('/api/account/work-publications',{action:'update',kind:'workRequest',publicationId:workId,expectedRevision:saved.value.revision,form:updated},'PUT');assert.equal(edited.status,200);assert.equal(edited.value.revision,'2');
- const replacement=await prepare('2');assert.notEqual(replacement,workPayment);const cancelled=await api('/api/account/checkout-cancellation',{paymentId:replacement,targetType:'workRequest'},'PUT');assert.equal(cancelled.status,200);
+ const replacement=await prepare(workCheckout,workId,'2');assert.notEqual(replacement,workPayment);const cancelled=await api('/api/account/checkout-cancellation',{paymentId:replacement,targetType:'workRequest'},'PUT');assert.equal(cancelled.status,200);
  assert.equal((await db.query('select count(*)::int as n from local_primary.provider_payments where intent_id=any($1::uuid[])',[payments])).rows[0].n,0);assert.deepEqual(errors,[]);
- console.log(JSON.stringify({passed:true,compiledHttp:true,browser:true,targetTypes:4,workEditUnblocked:true,newPreparationAllowed:true,lostAcknowledgementRecovered:true,sessionRevalidationRecovered:true,providerCalls:false,productionTouched:false,artifacts}));
+ console.log(JSON.stringify({passed:true,compiledHttp:true,browser:true,targetTypes:4,listingDraftSavedAfterCancellation:true,workEditUnblocked:true,newPreparationAllowed:true,lostAcknowledgementRecovered:true,sessionRevalidationRecovered:true,providerCalls:false,productionTouched:false,artifacts}));
 }catch(error){if(page)await page.screenshot({path:join(artifacts,'failure.png'),fullPage:true});console.log(JSON.stringify({artifacts}));throw error;}
 finally{
  await browser?.close();
