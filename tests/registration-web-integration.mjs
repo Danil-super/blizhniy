@@ -81,6 +81,7 @@ export async function testRegistrationWeb(suite, db, dbEnv) {
   });
   const processEnv = { PATH: process.env.PATH, LANG: "C.UTF-8", ...dbEnv, NODE_ENV: "development",
     __NEXT_PROCESSED_ENV: "true", NEXT_TELEMETRY_DISABLED: "1", NEXT_PUBLIC_SITE_URL: origin,
+    NEXT_PUBLIC_LOCAL_DEVELOPMENT: "true",
     NEXT_PUBLIC_SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_ANON_KEY: "", SUPABASE_SERVICE_ROLE_KEY: "",
     ENABLE_DEMO_CONTENT: "false", NEXT_PUBLIC_ENABLE_DEMO_CONTENT: "false", ENABLE_DEMO_ADMIN_BYPASS: "false", PAYMENT_PROVIDER: "mock",
     BLIZHNIY_AUTH_MODE: "local", BLIZHNIY_AUTH_ORIGIN: origin, BLIZHNIY_AUTH_RATE_SECRET: secret,
