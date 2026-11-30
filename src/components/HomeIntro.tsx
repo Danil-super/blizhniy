@@ -25,16 +25,21 @@ export function HomeIntro() {
           {/* Native picture selects one composition before scripts; text remains server-rendered. */}
           <img alt="" srcSet={mobile.srcSet} sizes={mobile.sizes} src={mobile.src} loading="eager" fetchPriority="high" decoding="async" className="absolute inset-0 h-full w-full text-transparent object-cover object-[62%_center] lg:object-right" />
         </picture>
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-r from-white via-white/86 to-white/12 sm:via-white/80 lg:hidden" />
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-white/22 via-transparent to-black/8 lg:hidden" />
         <div className="relative z-10 grid min-h-[360px] items-center gap-5 p-5 sm:min-h-[390px] sm:p-7 lg:min-h-[430px] lg:grid-cols-[minmax(0,0.84fr)_minmax(520px,1.16fr)] lg:p-10">
-          <div className="max-w-[34rem] rounded-[24px] bg-white/[0.72] p-0 lg:max-w-[39rem] lg:bg-white/0">
-            <h1 className="max-w-[19rem] text-[1.65rem] font-black leading-[1.06] text-[#06102d] sm:max-w-none sm:text-[2.55rem] sm:leading-[1.04] lg:text-[3rem]">
+          <div className="max-w-[34rem] rounded-[24px] p-0 lg:max-w-[39rem]">
+            <h1 className="max-w-[19rem] text-[1.65rem] font-black leading-[1.06] text-black max-lg:[text-shadow:0_1px_2px_white,0_0_3px_white] sm:max-w-none sm:text-[2.55rem] sm:leading-[1.04] lg:text-[3rem] lg:text-[#06102d]">
               <span className="block sm:whitespace-nowrap">Все нужное рядом.</span>
-              <span className="block text-[#087030] sm:whitespace-nowrap">Для вас и ваших близких.</span>
+              <span className="block sm:whitespace-nowrap lg:text-[#087030]">Для вас и ваших близких.</span>
             </h1>
-            <p className="mt-4 max-w-[20rem] text-[13px] font-semibold leading-6 text-slate-700 sm:max-w-[46rem] sm:text-base sm:leading-7 lg:max-w-[52rem]">
-              Покупайте и продавайте вещи, находите работу и специалистов в Краснодарском крае.
+            <p className="mt-4 max-w-[20rem] text-[13px] font-semibold leading-6 text-black max-lg:[text-shadow:0_1px_2px_white,0_0_3px_white] sm:max-w-[46rem] sm:text-base sm:leading-7 lg:max-w-[52rem] lg:text-slate-700">
+              <span className="block lg:hidden">
+                Местная платформа демонстрирует устойчивость к развитию услуг и размещению объявлений.
+              </span>
+              <span className="block lg:hidden">Товары, услуги, работа и многое</span>
+              <span className="block lg:hidden">другое рядом с вами.</span>
+              <span className="hidden lg:block">Местная платформа демонстрирует устойчивость</span>
+              <span className="hidden lg:block">к развитию услуг и размещению объявлений.</span>
+              <span className="hidden lg:block">Товары, услуги, работа и многое другое рядом с вами.</span>
             </p>
             <div className="mt-5 flex flex-wrap items-center justify-start gap-2 sm:mt-6">
               <Link
