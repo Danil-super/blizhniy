@@ -1,3 +1,4 @@
+import { constants } from "node:os";
 import { domainToASCII } from "node:url";
 import nodemailer from "nodemailer";
 import type { SendMailOptions, SMTPTransportOptions } from "nodemailer";
@@ -54,12 +55,17 @@ export function readTimewebMailConfig(env: NodeJS.ProcessEnv = process.env): Tim
 }
 
 function providerError(error: unknown): MailError {
-  const details = error && typeof error === "object" ? error as { code?: unknown; responseCode?: unknown } : {};
+  const details = error && typeof error === "object" ? error as {
+    code?: unknown; responseCode?: unknown; command?: unknown; syscall?: unknown; errno?: unknown;
+  } : {};
   if (details.code === "EAUTH" || details.responseCode === 535) return new MailError("AUTH_FAILED");
   if (typeof details.responseCode === "number" && Number.isInteger(details.responseCode)) {
     if (details.responseCode >= 400 && details.responseCode < 500) return new MailError("TEMPORARY");
     if (details.responseCode >= 500 && details.responseCode < 600) return new MailError("REJECTED");
   }
+  // A refused TCP connection cannot reach the SMTP transaction.
+  if (details.code === "ESOCKET" && details.command === "CONN" && details.syscall === "connect" &&
+      details.errno === -constants.errno.ECONNREFUSED) return new MailError("TEMPORARY");
   // A network timeout may occur after acceptance. Retry policy belongs to the durable outbox.
   return new MailError("UNKNOWN");
 }
