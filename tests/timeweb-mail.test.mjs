@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdtempSync, writeFileSync, chmodSync, symlinkSync, rmSync } from "node:fs";
+import { once } from "node:events";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import nodemailer from "nodemailer";
@@ -159,6 +161,21 @@ test("a resolved driver response without acceptance of the intended recipient is
     const { mailer } = fixture({ sendMail: async () => result });
     await assert.rejects(mailer.send(message), { code: "UNKNOWN" });
   }
+});
+
+test("a TCP connection refusal is a known retryable failure before any SMTP message is sent", async () => {
+  const socket = createServer().listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  const { port } = socket.address();
+  await new Promise((resolve, reject) => socket.close(error => error ? reject(error) : resolve()));
+  const transport = nodemailer.createTransport({ host: "127.0.0.1", port, secure: true, connectionTimeout: 1000 });
+  let attempts = 0;
+  const { mailer } = fixture({ sendMail: async options => {
+    attempts++;
+    return transport.sendMail(options);
+  } });
+  await assert.rejects(mailer.send(message), { code: "TEMPORARY" });
+  assert.equal(attempts, 1);
 });
 
 test("a real Nodemailer MIME compilation keeps Cyrillic content and canonicalizes the envelope", async () => {
