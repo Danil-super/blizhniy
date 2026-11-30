@@ -20,7 +20,8 @@ const button='inline-flex min-h-11 items-center justify-center rounded-lg border
 const statusCheckDelaysMs = [2000, 2000, 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000];
 
 function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,specialist,cancellationEnabled}:{owner:string;paymentId:string;visible:boolean;testCheckout:boolean;vacancy:boolean;workRequest:boolean;specialist:boolean;cancellationEnabled:boolean}){
- const router=useRouter(),cabinet=specialist?'/cabinet/specialist':workRequest?'/cabinet/zakazy':vacancy?'/cabinet/vakansii':'/cabinet/obyavleniya';
+ const cabinet=specialist?'/cabinet/specialist':workRequest?'/cabinet/zakazy':vacancy?'/cabinet/vakansii':'/cabinet/obyavleniya';
+ const router=useRouter();
  const {rememberReceipt}=usePlacementReturnNotice();
  const [automaticChecks,setAutomaticChecks]=useState(0);
  const [cancellationPending,setCancellationPending]=useState(false);
@@ -44,32 +45,32 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
  const verificationOnly=!!snapshot&&(snapshot.testOnly||testCheckout)&&!snapshot.testPublication&&!localSimulation;
  const confirmed=!!snapshot&&snapshot.order.status==='succeeded'&&(verificationOnly||!!snapshot.fulfillment);
  const result=confirmed?(snapshot.fulfillment?'fulfilled':'verified-test'):null;
+ const showCompletion=confirmed&&visible&&!busy&&!error&&!cancellationPending;
  const terminal=confirmed||snapshot?.order.status==='failed'||snapshot?.order.status==='refunded';
  useEffect(()=>{
   if(!visible||busy||error||cancellationPending||!snapshot)return;
-  if(result){
-   const timer=setTimeout(()=>{rememberReceipt({owner,cabinet,result});router.replace(cabinet);},2000);
-   return()=>clearTimeout(timer);
-  }
   if(!terminal&&automaticChecks<statusCheckDelaysMs.length){
    const timer=setTimeout(()=>{setAutomaticChecks(value=>value+1);setRetry(value=>value+1);},statusCheckDelaysMs[automaticChecks]);
    return()=>clearTimeout(timer);
   }
- },[visible,busy,error,cancellationPending,snapshot,result,terminal,router,cabinet,automaticChecks,owner,rememberReceipt]);
+ },[visible,busy,error,cancellationPending,snapshot,terminal,automaticChecks]);
  return <div hidden={!visible} inert={!visible} aria-busy={cancellationFocus===null&&busy} className="min-w-0">
   {busy&&<p role="status" className="mb-4 text-sm text-slate-700">Получаем статус заказа…</p>}
   {error&&<p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-800">{error}</p>}
-  {snapshot&&<>{(localSimulation||snapshot.testOnly||snapshot.testPublication)&&<p className="mb-3 text-sm font-semibold text-amber-800">Тестовый платёж · Без списания денег</p>}{(error||busy)&&<p className="mb-3 text-sm text-slate-700">Последний полученный статус. Актуальность пока не подтверждена.</p>}<ListingPaymentStatus checkingAutomatically={visible&&!error&&!cancellationPending&&(busy||automaticChecks<statusCheckDelaysMs.length)} snapshot={snapshot} testMode={verificationOnly} target={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'}/></>}
+  {snapshot&&<>{(localSimulation||snapshot.testOnly||snapshot.testPublication)&&<p className="mb-3 text-sm font-semibold text-amber-800">Тестовый платёж · Без списания денег</p>}{(error||busy)&&<p className="mb-3 text-sm text-slate-700">Последний полученный статус. Актуальность пока не подтверждена.</p>}<ListingPaymentStatus checkingAutomatically={visible&&!error&&!cancellationPending&&(busy||automaticChecks<statusCheckDelaysMs.length)} focusCompletion={showCompletion} snapshot={snapshot} testMode={verificationOnly} target={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'}/></>}
   {(testCheckout||hostedSpecialist)&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch publishes={snapshot.testPublication} disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist}/>}
   {/* Keep the cancellation readback while the session temporarily has no admission flags. */}
   {cancellationEnabled&&(localOrEnrolled||!visible)&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'} visible={visible} checkingOrder={busy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRetry(value=>value+1);}}/>}
   {snapshot?.order.status==='succeeded'&&!verificationOnly&&!snapshot.fulfillment&&<PhonePaymentNotice owner={owner} onVerified={()=>setRetry(value=>value+1)}/>}
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   {cancellationFocus===null&&loaded&&!snapshot&&!error&&!busy&&<p role="status" className="text-sm leading-6 text-slate-700">Платёж недоступен. Проверьте ссылку и убедитесь, что вошли в аккаунт, из которого оформляли заказ.</p>}
-  {confirmed&&!error&&<p role="status" className="mt-4 text-sm text-slate-600">Возвращаем в личный кабинет…</p>}
-  <div className="mt-5 flex flex-wrap gap-3">{(!confirmed||error)&&<button type="button" className={button} disabled={busy||cancellationPending} onClick={()=>{setAutomaticChecks(0);setRetry(value=>value+1);}}>Проверить статус</button>}<Link href={cabinet} className={button} onNavigate={()=>{
-   if(result&&visible&&!busy&&!error&&!cancellationPending)rememberReceipt({owner,cabinet,result});
-  }}>{confirmed?'Вернуться на сайт':specialist?'Моя анкета':workRequest?'Мои заказы':vacancy?'Мои вакансии':'Мои объявления'}</Link></div>
+  <div className="mt-5 flex flex-wrap gap-3">{(!confirmed||error)&&<button type="button" className={button} disabled={busy||cancellationPending} onClick={()=>{setAutomaticChecks(0);setRetry(value=>value+1);}}>Проверить статус</button>}<Link href={cabinet} className={button} onNavigate={event=>{
+   if(result&&showCompletion){
+    event.preventDefault();
+    rememberReceipt({owner,cabinet,result});
+    router.replace(cabinet);
+   }
+  }}>{showCompletion?'Перейти в личный кабинет':specialist?'Моя анкета':workRequest?'Мои заказы':vacancy?'Мои вакансии':'Мои объявления'}</Link></div>
  </div>;
 }
 export function PrimaryPaymentReturnClient({paymentId,testCheckout=false,vacancy=false,workRequest=false,specialist=false,cancellationEnabled=false}:{paymentId:string;testCheckout?:boolean;vacancy?:boolean;workRequest?:boolean;specialist?:boolean;cancellationEnabled?:boolean}){

@@ -66,9 +66,17 @@ test('primary payment return reads only its owner order, survives loss of respon
   for(const fulfilled of [false,true]){
    snapshot={order:{...order,status:'succeeded'},fulfillment:fulfilled?{publishedAt:order.createdAt,expiresAt:'2026-11-18T12:00:00.123456Z'}:null};
    await page.goto(origin+`/oplata/${id}`,{waitUntil:'domcontentloaded'});
-   await page.getByRole('heading',{name:fulfilled?'Размещение выполнено':'Оплата подтверждена',exact:true}).waitFor();
+   const confirmation = page.getByRole('heading',{name:fulfilled?'Размещение выполнено':'Оплата подтверждена',exact:true});
+   await confirmation.waitFor();
    assert.equal(await page.getByRole('button',{name:'Проверить статус',exact:true}).count(),0);
-   assert.equal(await page.getByRole('link',{name:'Вернуться на сайт',exact:true}).getAttribute('href'),'/cabinet/obyavleniya');
+   const finish = page.getByRole('link',{name:'Перейти в личный кабинет',exact:true});
+   assert.equal(await finish.getAttribute('href'),'/cabinet/obyavleniya');
+   await page.waitForFunction(heading=>heading===document.activeElement,await confirmation.elementHandle());
+   await page.waitForTimeout(2300);
+   assert.equal(page.url(),origin+`/oplata/${id}`);
+   await page.keyboard.press('Tab');
+   assert.equal(await finish.evaluate(link=>link===document.activeElement),true);
+   await page.keyboard.press('Enter');
    await page.waitForURL(origin+'/cabinet/obyavleniya');
    const result = fulfilled ? 'Размещение выполнено' : 'Оплата подтверждена. TEST-платёж без списания денег.';
    const cabinetReceipt = page.getByRole('heading',{name:result,exact:true});

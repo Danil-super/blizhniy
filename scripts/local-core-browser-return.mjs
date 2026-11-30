@@ -18,6 +18,9 @@ export async function checkBrowserReturn(page, origin, author, kind, order, titl
   await page.goto(origin + path);
   await status.getByRole('heading', {name: 'Размещение выполнено'}).waitFor();
   assert.equal(await status.getByRole('button', {name: 'Проверить статус'}).count(), 0);
+  const finish = status.getByRole('link', {name: 'Перейти в личный кабинет', exact: true});
+  assert.equal(await finish.getAttribute('href'), '/cabinet/' + section);
+  await finish.press('Enter');
   await page.waitForURL(origin + '/cabinet/' + section);
   const card = page.getByRole('article').filter({hasText: title});
   await card.getByText('Опубликовано', {exact: true}).waitFor();
