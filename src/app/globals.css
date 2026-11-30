@@ -5,6 +5,12 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer utilities {
+  .text-photo-halo {
+    text-shadow: -1px 0 1px #fff, 1px 0 1px #fff, 0 -1px 1px #fff, 0 1px 1px #fff;
+  }
+}
+
 :root {
   --background: #f8fafc;
   --foreground: #060b27;

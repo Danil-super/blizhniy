@@ -381,11 +381,11 @@ export async function CategoryGrid({ variant = "scroll" }: { variant?: "scroll" 
                 </span>
               ) : null}
               <span
-                className={`relative z-10 flex min-h-[320px] flex-col p-3.5 pb-14 pt-4 text-black max-sm:[text-shadow:0_1px_2px_white,0_0_3px_white] sm:min-h-[400px] sm:p-6 sm:pb-24 sm:pt-8 lg:min-h-[430px] lg:p-8 lg:pb-24 lg:pt-10 xl:min-h-[440px] ${
+                className={`relative z-10 flex min-h-[320px] flex-col p-3.5 pb-14 pt-4 text-black max-sm:text-photo-halo sm:min-h-[400px] sm:p-6 sm:pb-24 sm:pt-8 lg:min-h-[430px] lg:p-8 lg:pb-24 lg:pt-10 xl:min-h-[440px] ${
                   isLastOddCard ? "max-w-[76%] sm:max-w-[52%] lg:min-h-[540px] lg:max-w-[31%]" : "max-w-[76%] sm:max-w-[62%] lg:max-w-[42%]"
                 }`}
               >
-                <h2 className="block text-lg font-black leading-tight sm:text-3xl sm:text-[#102414] lg:text-[32px]">{category.label}</h2>
+                <h2 className="block text-lg font-black leading-tight sm:text-3xl sm:text-[#102414] lg:text-[32px] lg:text-photo-halo">{category.label}</h2>
                 <span className="mt-2 block w-[229px] max-w-full text-[13px] font-semibold leading-5 sm:mt-3 sm:w-auto sm:max-w-[25rem] sm:text-base sm:leading-7 sm:text-slate-700">{category.description}</span>
                 <span className="mt-3 grid gap-1.5 text-[13px] font-bold leading-[18px] sm:mt-5 sm:gap-2 sm:text-base sm:leading-6 sm:text-slate-700">
                   {category.bullets.slice(0, 3).map((bullet) => (
