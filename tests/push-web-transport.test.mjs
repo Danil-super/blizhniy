@@ -34,3 +34,21 @@ test('only explicit throttling retries and expiry responses invalidate the exact
  response=new Response(null,{status:429,headers:{'Retry-After':'999999'}});
  assert.deepEqual(await transport(job),{code:'retry',delay:86400});
 });
+
+test('provider topic is opaque and stable only for the same delivery and subscription',async()=>{
+ const topics=[];
+ const transport=createWebPushTransport(vapid,async(_url,options)=>{
+  topics.push(new Headers(options.headers).get('Topic'));
+  return new Response(null,{status:201});
+ });
+ await transport(job);
+ await transport({...job,ttl:30});
+ await transport({...job,id:randomUUID()});
+ await transport({...job,endpoint:'https://fcm.googleapis.com/fcm/send/other-synthetic-endpoint'});
+ await transport({...job,auth:randomBytes(16).toString('base64url')});
+ const [first,retry,otherDelivery,otherEndpoint,otherSecret]=topics;
+ assert.match(first,/^[A-Za-z0-9_-]{32}$/);
+ assert.notEqual(first,job.id.replaceAll('-',''));
+ assert.equal(retry,first);
+ assert.equal(new Set([first,otherDelivery,otherEndpoint,otherSecret]).size,4);
+});
