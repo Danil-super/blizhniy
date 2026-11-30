@@ -1,7 +1,7 @@
 "use client";
 import {useRef,useState,type ReactNode} from 'react';
 import {Field} from '@/components/FormPanel';
-import {VacancyEmployerField} from '@/components/VacancyEmployerFields';
+import {useVacancyStepFocus,VacancyEmployerField} from '@/components/VacancyEmployerFields';
 import type {VacancyEmployerDefaults,VacancyEmployerPrefill} from '@/lib/vacancy-employer-defaults';
 import {checkVacancyEmployer} from '@/lib/vacancy-checkout-validation';
 import type {VacancyEmployerType} from '@/lib/vacancy-requisites';
@@ -12,7 +12,8 @@ const types=[{id:'organization',label:'Организация',hint:'Юриди�
 /** Keep both steps mounted: Back/type changes must not erase entered fields or photos. */
 export function VacancyEmployerFlow({defaults,prefill,children,disabled=false,actions}:{defaults?:VacancyEmployerDefaults;prefill?:VacancyEmployerPrefill;children:ReactNode;disabled?:boolean;actions?:ReactNode}){
  const initial=types.find(item=>item.id===defaults?.employerType)?.id??null;
- const [type,setType]=useState<VacancyEmployerType|null>(initial),[step,setStep]=useState(1),[error,setError]=useState<string|null>(null);
+ const [type,setType]=useState<VacancyEmployerType|null>(initial),[step,setStep]=useState<1|2>(1),[error,setError]=useState<string|null>(null);
+ const stepHeading=useVacancyStepFocus(step);
  const refs=useRef<Partial<Record<VacancyEmployerType,HTMLFieldSetElement|null>>>({});
  function continueForm(){
   if(!type)return;const fields=refs.current[type];if(!fields)return;
@@ -26,7 +27,7 @@ export function VacancyEmployerFlow({defaults,prefill,children,disabled=false,ac
  }
  return <>
   <section aria-label="Данные работодателя" className={step===1?'grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4':'hidden'}>
-   <div><p className="text-xs font-bold uppercase text-blue-700">Шаг 1 из 2</p><h2 className="mt-1 text-xl font-bold">Кто размещает вакансию?</h2></div>
+   <div><p className="text-xs font-bold uppercase text-blue-700">Шаг 1 из 2</p><h2 ref={step===1?stepHeading:null} tabIndex={-1} className="mt-1 scroll-mt-24 text-xl font-bold">Кто размещает вакансию?</h2></div>
    <div className="grid gap-2 md:grid-cols-3">{types.map(item=><button key={item.id} type="button" disabled={disabled} aria-pressed={type===item.id}
     onClick={()=>{setType(item.id);setError(null);}} className={`rounded-xl border p-3 text-left ${type===item.id?'border-blue-500 bg-blue-50 ring-2 ring-blue-100':'border-slate-200 bg-white'}`}>
     <span className="block font-bold">{item.label}</span><span className="mt-1 block text-xs text-slate-600">{item.hint}</span></button>)}</div>
@@ -54,7 +55,7 @@ export function VacancyEmployerFlow({defaults,prefill,children,disabled=false,ac
   </section>
   <div className={step===2?'grid min-w-0 gap-4':'hidden'}>
    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 p-3">
-    <div><p className="text-xs font-bold uppercase text-blue-700">Шаг 2 из 2</p><p className="font-semibold">{types.find(item=>item.id===type)?.label} · Вакансия</p></div>
+    <div><p className="text-xs font-bold uppercase text-blue-700">Шаг 2 из 2</p><h2 ref={step===2?stepHeading:null} tabIndex={-1} className="scroll-mt-24 font-semibold">{types.find(item=>item.id===type)?.label} · Вакансия</h2></div>
     <button type="button" disabled={disabled} onClick={()=>setStep(1)} className="min-h-11 rounded-lg border border-blue-200 bg-white px-4 font-semibold text-blue-700">Изменить работодателя</button>
    </div>
    <fieldset disabled={disabled||step!==2} className="grid min-w-0 gap-4"><legend className="sr-only">Данные вакансии</legend>{children}</fieldset>
