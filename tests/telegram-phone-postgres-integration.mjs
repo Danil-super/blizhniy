@@ -139,6 +139,22 @@ test('Telegram phone: real SQL uniqueness, sessions, RLS, replacement and public
     await owner.query("update app.work_publications set status='archived' where id=$1",[row.id]);assert.equal(await reader.read('vacancy',row.id),undefined);
    }finally{for(const k of keys)if(before[k]===undefined)delete process.env[k];else process.env[k]=before[k];}
   });
+  await suite.test('an old phone confirmation cannot describe a new Telegram identity with the same number', async () => {
+    const number = '+971577777777';
+    const confirmNumber = async subject => {
+      const attempt = await stage(c, number, subject);
+      const review = await store.review(c.token, c.id, attempt.id);
+      await store.confirm(c.token, c.id, attempt.id, review.profileRevision, false);
+      assert.equal((await store.review(c.token, c.id, attempt.id)).confirmed, true);
+      return attempt;
+    };
+    const original = await confirmNumber('synthetic-original-telegram');
+    await store.unlink(c.token, c.id);
+    await assert.rejects(store.review(c.token, c.id, original.id), { code: 'INVALID_ATTEMPT' });
+    const current = await confirmNumber('synthetic-different-telegram');
+    await assert.rejects(store.review(c.token, c.id, original.id), { code: 'INVALID_ATTEMPT' });
+    assert.equal((await store.review(c.token, c.id, current.id)).confirmed, true);
+  });
   await suite.test('exact financial worker preflight accepts only the complete cabinet suffix and its single new read privilege',async()=>{
    // Phone behavior uses all migrations; the worker must still accept only its reviewed release.
    await owner.query('create database blizhniy_worker_fixture');
