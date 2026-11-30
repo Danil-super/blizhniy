@@ -64,7 +64,11 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
   {snapshot?.order.status==='succeeded'&&!verificationOnly&&!snapshot.fulfillment&&<PhonePaymentNotice owner={owner} onVerified={()=>setRetry(value=>value+1)}/>}
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   {cancellationFocus===null&&loaded&&!snapshot&&!error&&!busy&&<p role="status" className="text-sm leading-6 text-slate-700">Платёж недоступен. Проверьте ссылку и убедитесь, что вошли в аккаунт, из которого оформляли заказ.</p>}
-  <div className="mt-5 flex flex-wrap gap-3">{(!confirmed||error)&&<button type="button" className={button} disabled={busy||cancellationPending} onClick={()=>{setAutomaticChecks(0);setRetry(value=>value+1);}}>Проверить статус</button>}<Link href={cabinet} className={button} onNavigate={event=>{
+  <div className="mt-5 flex flex-wrap gap-3">{(!confirmed||error)&&<button type="button" className={`${button} aria-disabled:opacity-60`} aria-disabled={busy||undefined} disabled={cancellationPending} onClick={()=>{
+   if(busy||cancellationPending)return;
+   setAutomaticChecks(0);
+   setRetry(value=>value+1);
+  }}>Проверить статус</button>}<Link href={cabinet} className={button} onNavigate={event=>{
    if(result&&showCompletion){
     event.preventDefault();
     rememberReceipt({owner,cabinet,result});
