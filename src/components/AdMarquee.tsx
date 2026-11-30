@@ -18,8 +18,8 @@ export function AdMarquee({messages}:{messages:ReactNode[]}){
  return <section className="marquee page-container py-1 sm:py-3" aria-label="Рекламная строка" data-paused={paused}>
   <button type="button" data-marquee-control aria-label={label} title={label} aria-controls={trackId} aria-describedby={trackId} onClick={()=>setPaused(value=>!value)}
    className="block min-h-12 w-full overflow-hidden rounded-xl border border-blue-100 bg-white px-2 py-4 text-left shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 sm:rounded-2xl sm:px-4">
-   <span className="marquee-viewport block min-w-0 overflow-hidden" aria-live="off">
-    <span id={trackId} className="marquee-track flex items-center text-xs font-semibold text-slate-700 sm:text-sm">
+   <span className="marquee-viewport block min-w-0 overflow-hidden text-xs font-semibold text-slate-700 sm:text-sm" aria-live="off">
+    <span id={trackId} className="marquee-track flex items-center">
      <span className="marquee-group">{items}</span>
      {motionAllowed&&!paused&&<span className="marquee-group" aria-hidden="true">{items}</span>}
     </span>
