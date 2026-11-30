@@ -1,4 +1,4 @@
-import { createECDH } from "node:crypto";
+import { createECDH, createHmac } from "node:crypto";
 import webPush from "web-push";
 import { parsePushSubscription, parsePushVapidPublicKey } from "./push-subscription-contract.ts";
 
@@ -34,9 +34,13 @@ export function createWebPushTransport(vapid: Vapid, transport: (url: string, op
 
     let details: ReturnType<typeof webPush.generateRequestDetails>;
     try {
+      // Topic is visible to the provider, so use a subscription-bound value for retries.
+      const topic = createHmac("sha256", Buffer.from(subscription.auth, "base64url"))
+        .update("blizhniy:web-push:topic:").update(subscription.endpoint).update("\0").update(job.id)
+        .digest("base64url").slice(0, 32);
       details = webPush.generateRequestDetails({ endpoint: subscription.endpoint,
         keys: { auth: subscription.auth, p256dh: subscription.p256dh } }, JSON.stringify({ id: job.id }),
-      { vapidDetails: vapid, contentEncoding: "aes128gcm", TTL: job.ttl, topic: job.id.replaceAll("-", ""), urgency: "normal" });
+      { vapidDetails: vapid, contentEncoding: "aes128gcm", TTL: job.ttl, topic, urgency: "normal" });
     } catch { return { code: "rejected", delay: 0 }; }
     if (!details.body) return { code: "rejected", delay: 0 };
 
