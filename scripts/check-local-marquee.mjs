@@ -13,6 +13,31 @@ async function open(options){
  await page.goto(state.origin+'/');const region=page.getByRole('region',{name:'Рекламная строка',exact:true});
  await region.waitFor();return {page,region};
 }
+async function stableHeightBeforeHydration(){
+ const context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:320,height:800}});
+ contexts.push(context);
+ const page=await context.newPage();page.setDefaultTimeout(8000);
+ const {promise,resolve}=Promise.withResolvers();
+ await page.route('**/_next/static/chunks/**',async route=>{
+  if(route.request().resourceType()==='script')await promise;
+  await route.continue();
+ });
+ try{
+  await page.goto(state.origin+'/',{waitUntil:'commit'});
+  await page.waitForFunction(()=>{
+   const viewport=document.querySelector('.marquee-viewport');
+   return viewport&&getComputedStyle(viewport).containerType==='inline-size';
+  });
+  const region=page.getByRole('region',{name:'Рекламная строка',exact:true});
+  const copy=region.locator('.marquee-group[aria-hidden="true"]');
+  assert.equal(await copy.count(),0);
+  const before=await region.boundingBox();
+  resolve();
+  await copy.waitFor();
+  const after=await region.boundingBox();
+  assert.equal(after.height,before.height,'the marquee keeps its height when motion starts');
+ }finally{resolve();}
+}
 async function staticState(region,width){
  const result=await region.evaluate((element)=>{
   const track=element.querySelector('.marquee-track'),style=getComputedStyle(track);
@@ -60,6 +85,7 @@ async function initialMessageVisible(region){
  assert.equal(visible,true,'the first message is visible before animation begins');
 }
 try{
+ await stableHeightBeforeHydration();
  const desktop=await open({viewport:{width:1440,height:900},reducedMotion:'no-preference'});
  const control=desktop.region.getByRole('button',{name:pause,exact:true});
  await initialMessageVisible(desktop.region);

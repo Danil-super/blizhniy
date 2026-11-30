@@ -181,6 +181,12 @@ body:has(.cookie-notice-floating) {
   }
 }
 
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  .marquee[data-paused="false"] .marquee-viewport {
+    block-size: 1lh;
+  }
+}
+
 @media (hover: hover) {
   .marquee-track:has(.marquee-group + .marquee-group):hover {
     animation-play-state: paused;
