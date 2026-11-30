@@ -57,7 +57,7 @@ export function ApplicationMessageEditor({owner,value,visible,onSaved,onUnknownC
    setRemote(saved);setReview(null);setAttempt(null);callbacks.current.onUnknownChange(false);setError('На сервере другая версия отклика. Ваши правки остались в форме; автоматического перезаписывания не было.');
   });
  }
- const locked=busy||!!attempt;
+ const locked=!!attempt;
  return <section className="mt-4 min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-4" aria-labelledby={`${prefix}-title`} aria-busy={busy}>
   <h3 id={`${prefix}-title`} className="text-lg font-bold text-slate-950">Редактирование отклика</h3>
   <p className="mt-2 text-sm text-slate-600">Сообщение можно изменить до начала оплаты и доставки. При сохранении обновится копия вашей анкеты.</p>
