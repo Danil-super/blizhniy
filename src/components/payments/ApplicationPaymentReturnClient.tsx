@@ -83,7 +83,9 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   {cancellationEnabled&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType="application" visible={visible} checkingOrder={busy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRefresh(value=>value+1);}}/>}
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   {cancellationFocus===null&&loaded&&!snapshot&&!error&&!busy&&<p role="status" className="text-sm text-slate-700">TEST-заказ недоступен. Проверьте ссылку и аккаунт, из которого оформляли оплату.</p>}
-  <div className="mt-5 flex flex-wrap gap-2">{!delivered&&<button type="button" className={button} disabled={busy||launchBusy||cancellationPending} onClick={()=>{if(live.current)setRefresh(value=>value+1);}}>Проверить статус</button>}<Link href={responsesCabinet} className={button} onClick={visible&&delivered&&!busy?()=>rememberReceipt({owner,cabinet:responsesCabinet,result:'application-delivered'}):undefined}>Мои отклики</Link></div>
+  <div className="mt-5 flex flex-wrap gap-2">{!delivered&&<button type="button" className={`${button} aria-disabled:cursor-not-allowed aria-disabled:text-slate-500`} aria-disabled={busy||undefined} disabled={launchBusy||cancellationPending} onClick={()=>{
+   if(live.current&&!busy&&!launchBusy&&!cancellationPending)setRefresh(value=>value+1);
+  }}>Проверить статус</button>}<Link href={responsesCabinet} className={button} onClick={visible&&delivered&&!busy?()=>rememberReceipt({owner,cabinet:responsesCabinet,result:'application-delivered'}):undefined}>Мои отклики</Link></div>
  </div>;
 }
 export function ApplicationPaymentReturnClient({paymentId,cancellationEnabled=false,hosted=false,onCheckoutClosed}:{paymentId:string;cancellationEnabled?:boolean;hosted?:boolean;onCheckoutClosed?:()=>void}){
