@@ -72,6 +72,14 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
   });
   return () => controller.abort();
  }, [query]);
+ useEffect(() => {
+  const target = results.current;
+  if (!view || !target || target.ownerDocument.activeElement !== target) return;
+  const frame = requestAnimationFrame(() => {
+   if (target.ownerDocument.activeElement === target) target.scrollIntoView({block:'start',behavior:'instant'});
+  });
+  return () => cancelAnimationFrame(frame);
+ }, [view]);
  return <section aria-label="Журнал TEST-платежей">
   <div className="flex flex-wrap gap-3">
    <label className="grid gap-1 text-sm font-semibold text-slate-700">Тип платежа<select className={control} value={query.kind ?? ''} disabled={actions.busy}

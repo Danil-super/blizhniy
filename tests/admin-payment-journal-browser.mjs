@@ -56,7 +56,7 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    await new Promise(resolve=>setTimeout(resolve,100));
   }
   browser=await chromium.launch();
-  const context=await browser.newContext({viewport:{width:390,height:844}});
+  const context=await browser.newContext({viewport:{width:refunds?390:1280,height:844}});
   const page=await context.newPage(), requests=[], foreign=[], legacy=[], errors=[];
   const id=index=>'10000000-0000-4000-8000-'+String(index).padStart(12,'0');
   const adminId=id(200), createdAt='2026-11-25T14:00:00.123456Z', effectAt='2026-11-25T14:01:00.123456Z';
@@ -221,6 +221,12 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
   refreshGate=null;
   await cards.nth(1).waitFor();
   assert.equal(await cards.count(),2);
+  await page.waitForFunction(() => {
+   const heading = document.activeElement?.querySelector('li h3');
+   if (!heading) return false;
+   const rect = heading.getBoundingClientRect();
+   return rect.top>=0 && rect.bottom<=innerHeight;
+  },null,{timeout:1500});
   assert.equal(await results.evaluate(node=>{
    const rect=node.getBoundingClientRect();
    return node===document.activeElement && rect.top>=0 && rect.top<innerHeight;
