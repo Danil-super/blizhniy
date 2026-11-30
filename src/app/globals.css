@@ -133,50 +133,64 @@ body:has(.cookie-notice-floating) {
   box-shadow: 0 14px 40px rgba(15, 23, 42, 0.08);
 }
 
+.marquee-viewport {
+  container-type: inline-size;
+}
+
 .marquee-track {
-  animation: marquee-scroll 34s linear infinite;
-  will-change: transform;
-}
-
-.marquee-track:hover {
-  animation-play-state: paused;
-}
-
-/* Stopping reveals every message, including one that was outside the viewport.
-   Starting movement again begins a new cycle; text stays server-rendered once. */
-.marquee[data-paused="true"] .marquee-track {
-  animation: none;
-  transform: none;
-  padding-left: 0;
   width: 100%;
   flex-wrap: wrap;
   gap: 0.75rem 1.5rem;
-  will-change: auto;
 }
 
-.marquee[data-paused="true"] .marquee-item {
+.marquee-group {
+  display: contents;
+}
+
+.marquee-group[aria-hidden="true"] {
+  display: none;
+}
+
+.marquee-item {
   max-width: 100%;
   white-space: normal;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .marquee[data-paused="false"] .marquee-track {
+    width: max-content;
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+
+  .marquee-track:has(.marquee-group + .marquee-group) {
+    animation: marquee-scroll 34s linear infinite;
+    will-change: transform;
+  }
+
+  .marquee-track:hover {
+    animation-play-state: paused;
+  }
+
+  .marquee[data-paused="false"] .marquee-group {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    min-width: 100cqw;
+    gap: 2rem;
+    padding-inline-end: 2rem;
+  }
+
+  .marquee[data-paused="false"] .marquee-item {
+    max-width: none;
+    white-space: nowrap;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-
-  .marquee-track {
-    animation: none;
-    transform: none;
-    padding-left: 0;
-    width: 100%;
-    flex-wrap: wrap;
-    gap: 0.75rem 1.5rem;
-    will-change: auto;
-  }
-
-  .marquee-item {
-    max-width: 100%;
-    white-space: normal;
   }
 }
 
@@ -186,7 +200,7 @@ body:has(.cookie-notice-floating) {
   }
 
   to {
-    transform: translateX(-100%);
+    transform: translateX(-50%);
   }
 }
 
