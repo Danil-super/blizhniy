@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {formModule} from './listing-form-module.mjs';
+import {hasLocationWithdrawalSchema} from '../src/lib/publication-location-withdrawal.ts';
 
-const {hasLocationWithdrawalSchema} = formModule('publication-location-withdrawal');
 const variable = 'BLIZHNIY_PUBLICATION_LOCATION_WITHDRAWALS';
 
 test('location withdrawal detects a live install across transactions and only remembers presence', async () => {
