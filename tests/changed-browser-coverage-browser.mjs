@@ -19,7 +19,16 @@ test('Chromium covers only executed mapped lines and rejects stale artifacts', a
   git('commit', '-qm', 'base', '--allow-empty');
   const base = git('rev-parse', 'HEAD');
   const path = 'src/widget.tsx';
-  const original = 'globalThis.fixture = false;\nif (globalThis.fixture) {\n  globalThis.fixture = true;\n}\n';
+  const original = [
+    'globalThis.fixture = false;',
+    'if (globalThis.fixture) {',
+    '  globalThis.fixture = ["inactive"];',
+    '}',
+    'globalThis.values = [',
+    '  "executed",',
+    '];',
+    '',
+  ].join('\n');
   mkdirSync(join(cwd, 'src'));
   writeFileSync(join(cwd, path), original);
   git('add', path);
@@ -30,7 +39,7 @@ test('Chromium covers only executed mapped lines and rejects stale artifacts', a
   const chunk = join(cwd, '.next/static/chunks/widget.js');
   const program = original + '//# sourceMappingURL=widget.js.map\n';
   const map = { version: 3, file: 'static/chunks/widget.js', sources: ['webpack://_N_E/./' + path],
-    sourcesContent: [original], names: [], mappings: 'AAAA;AACA;EACE;AACF' };
+    sourcesContent: [original], names: [], mappings: 'AAAA;AACA;EACE;AACF;AACA;EACE;AACF' };
   mkdirSync(join(cwd, '.next/static/chunks'), { recursive: true });
   const stamp = join(cwd, '.next/BUILD_ID');
   writeFileSync(stamp, head);
@@ -47,6 +56,7 @@ test('Chromium covers only executed mapped lines and rejects stale artifacts', a
     await page.coverage.startJSCoverage({ resetOnNavigation: false });
     await page.goto('http://127.0.0.1:31601/');
     assert.equal(await page.evaluate(() => globalThis.fixture), false);
+    assert.deepEqual(await page.evaluate(() => globalThis.values), ['executed']);
     writeFileSync(join(cwd, 'raw.json'), JSON.stringify(await page.coverage.stopJSCoverage()));
   } finally {
     await browser.close();
@@ -58,7 +68,12 @@ test('Chromium covers only executed mapped lines and rejects stale artifacts', a
   const report = JSON.parse(result.stdout);
   assert.equal(report.head, head);
   assert.deepEqual(report.files.map(({ path, covered, uncovered }) => ({ path, covered, uncovered })),
-    [{ path, covered: [1, 2], uncovered: [3] }]);
+    [{ path, covered: [1, 2, 5, 6], uncovered: [3] }]);
+
+  writeFileSync(chunk + '.map', JSON.stringify({ ...map, mappings: 'AAAA;AACA;EACE;AACF;AACA;CACE;AACF' }));
+  const shifted = run();
+  assert.equal(shifted.status, 0, shifted.stderr);
+  assert.deepEqual(JSON.parse(shifted.stdout).files[0].covered, [1, 2, 5]);
 
   writeFileSync(chunk + '.map', JSON.stringify({ ...map, sourcesContent: [original + ' '] }));
   const staleMap = run();

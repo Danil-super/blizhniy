@@ -39,11 +39,17 @@ session.on('Debugger.scriptParsed', ({ params }) => {
     starts.push({ offset: newline.index + newline[0].length, gitLine });
   }
   const map = source.map ? new SourceMap(source.map) : null;
-  const literals = new Map(source.literals);
-  function originalLine(lineNumber, columnNumber) {
+  const pointOffsets = locations.map(({ lineNumber, columnNumber }) => starts[lineNumber]?.offset + columnNumber);
+  const literals = new Map();
+  for (const [start, end, entries] of source.literals) {
+    const anchor = pointOffsets.find(offset => start <= offset && offset < end);
+    if (anchor !== undefined) literals.set(anchor, [...(literals.get(anchor) ?? []), ...entries]);
+  }
+  function originalLine(lineNumber, columnNumber, exact = false) {
     if (!map) return starts[lineNumber]?.gitLine;
     const entry = map.findEntry(lineNumber, columnNumber);
-    if (entry.generatedLine === lineNumber && entry.originalSource === url) return entry.originalLine + 1;
+    if (entry.generatedLine === lineNumber && entry.originalSource === url &&
+        (!exact || entry.generatedColumn === columnNumber)) return entry.originalLine + 1;
   }
   const literalHits = new Set();
   const points = locations.flatMap(({ lineNumber, columnNumber, type }) => {
@@ -55,7 +61,7 @@ session.on('Debugger.scriptParsed', ({ params }) => {
     const offset = start.offset + columnNumber;
     if (offset >= source.length) return [];
     const lineNumberInGit = originalLine(lineNumber, columnNumber);
-    const entries = (literals.get(offset) ?? []).map(({ line, character }) => originalLine(line, character))
+    const entries = (literals.get(offset) ?? []).map(({ line, character }) => originalLine(line, character, true))
       .filter(line => Number.isInteger(line) && line !== lineNumberInGit);
     if (entries.length) {
       if (!bindingEnabled) {

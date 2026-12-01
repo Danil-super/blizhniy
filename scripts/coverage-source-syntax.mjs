@@ -52,28 +52,75 @@ export function nonExecutableSourceLines(path, source, lines) {
   return new Set(lines.filter(line => !runtime.has(line)));
 }
 
-export function literalArrayPositions(path, source) {
+export function literalCoveragePositions(path, source) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
   if (file.parseDiagnostics.length) return [];
   const positions = [];
-  function elements(node) {
+  const location = offset => file.getLineAndCharacterOfPosition(offset);
+  function elements(node, completed) {
     if (ts.isStringLiteral(node) || ts.isNumericLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
         || node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword
         || node.kind === ts.SyntaxKind.NullKeyword) return [node.getStart(file)];
+    if (completed && (ts.isIdentifier(node) || (ts.isSpreadElement(node) && ts.isIdentifier(node.expression)))) {
+      return [node.getStart(file)];
+    }
     if (!ts.isArrayLiteralExpression(node)) return undefined;
-    const entries = node.elements.map(elements);
+    const entries = node.elements.map(entry => elements(entry, completed));
     return entries.every(Boolean) ? entries.flat() : undefined;
+  }
+  function followingCheckpoint(node) {
+    if (ts.isAwaitExpression(node.parent) && node.parent.expression === node) node = node.parent;
+    const declaration = node.parent;
+    if (!ts.isVariableDeclaration(declaration) || declaration.initializer !== node) return undefined;
+    const list = declaration.parent;
+    const statement = list.parent;
+    if (list.declarations.length !== 1 || !ts.isVariableStatement(statement)) return undefined;
+    const block = statement.parent;
+    if (!ts.isBlock(block) && !ts.isSourceFile(block)) return undefined;
+    const next = block.statements[block.statements.indexOf(statement) + 1];
+    if (!next) return undefined;
+    if (ts.isIfStatement(next)) return [next.getStart(file), next.expression.end];
+    if (!ts.isVariableStatement(next) || next.declarationList.declarations.length !== 1) return undefined;
+    const initializer = next.declarationList.declarations[0].initializer;
+    return initializer && [initializer.getStart(file), initializer.end];
   }
   function visit(node) {
     if (ts.isArrayLiteralExpression(node)) {
-      const literals = elements(node);
-      if (literals?.length) {
-        positions.push([node.getStart(file), literals.map(offset => file.getLineAndCharacterOfPosition(offset))]);
+      const pure = elements(node, false);
+      const start = node.getStart(file);
+      const checkpoint = pure ? [start, start + 1] : followingCheckpoint(node);
+      const literals = pure ?? (checkpoint && elements(node, true));
+      if (checkpoint && literals?.length) {
+        positions.push([...checkpoint, literals.map(location)]);
         return;
+      }
+    }
+    if (ts.isCallExpression(node) && !ts.isCallChain(node)) {
+      const checkpoint = followingCheckpoint(node);
+      const literals = checkpoint && node.arguments.map(argument => elements(argument, false));
+      if (literals?.length && literals.every(Boolean)) {
+        positions.push([...checkpoint, literals.flat().map(location)]);
       }
     }
     ts.forEachChild(node, visit);
   }
   visit(file);
   return positions;
+}
+
+export function expressionPositions(source) {
+  const file = ts.createSourceFile('generated.js', source, ts.ScriptTarget.Latest, true);
+  if (file.parseDiagnostics.length) return [];
+  const offsets = new Set();
+  function visit(node) {
+    const start = node => offsets.add(node.getStart(file));
+    if (ts.isBinaryExpression(node) || ts.isConditionalExpression(node) || ts.isCallExpression(node)) start(node);
+    if (ts.isPropertyAccessExpression(node)) start(node.name);
+    if (ts.isStringLiteral(node) && (ts.isCallExpression(node.parent) ||
+        ts.isArrayLiteralExpression(node.parent) ||
+        (ts.isPropertyAssignment(node.parent) && node.parent.initializer === node))) start(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return [...offsets].map(offset => ({ offset, ...file.getLineAndCharacterOfPosition(offset) }));
 }

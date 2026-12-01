@@ -177,3 +177,67 @@ test('literal array entries share only an actually executed initializer position
   assert.ok([2, 3, 4].every(line => file.covered.includes(line)));
   assert.ok([9, 15, 21].every(line => !file.covered.includes(line)));
 });
+
+test('mixed array entries require the following initializer to execute', t => {
+  const original = [
+    'const input = ["base"];',
+    'const accepted = [',
+    '  ...input,',
+    '  ["mixed"],',
+    '];',
+    'export const seen = accepted.length;',
+    'export function failed() {',
+    '  const stop = { [Symbol.iterator]() { throw Error("stop"); } };',
+    '  const rejected = [',
+    '    ...stop,',
+    '    "not observed",',
+    '  ];',
+    '  const after = rejected.length;',
+    '  return after;',
+    '}',
+    '',
+  ].join('\n');
+  const use = imports + [
+    "import { seen, failed } from '../src/example.ts';",
+    "test('completed collection', () => {",
+    "  assert.equal(seen, 2);",
+    "  assert.throws(failed, /stop/);",
+    "});",
+  ].join('\n');
+  const output = collect(t, use, false, original);
+  assert.equal(output.status, 0, output.stderr);
+  const [file] = JSON.parse(output.stdout).files;
+  assert.ok([3, 4].every(line => file.covered.includes(line)), JSON.stringify(file));
+  assert.ok([10, 11].every(line => !file.covered.includes(line)));
+});
+
+test('literal arguments require call completion, including calls with throwing getters', t => {
+  const original = [
+    'const receiver = { take(value: string) { return value; } };',
+    'const read = receiver.take(',
+    '  "observed",',
+    ');',
+    'export const seen = read;',
+    'export function failed() {',
+    '  const rejected = { get take() { throw Error("stop"); } };',
+    '  const halted = rejected.take(',
+    '    "not observed",',
+    '  );',
+    '  const after = halted;',
+    '  return after;',
+    '}',
+    '',
+  ].join('\n');
+  const use = imports + [
+    "import { seen, failed } from '../src/example.ts';",
+    "test('reached call', () => {",
+    "  assert.equal(seen, 'observed');",
+    "  assert.throws(failed, /stop/);",
+    "});",
+  ].join('\n');
+  const output = collect(t, use, false, original);
+  assert.equal(output.status, 0, output.stderr);
+  const [file] = JSON.parse(output.stdout).files;
+  assert.ok(file.covered.includes(3), JSON.stringify(file));
+  assert.ok(!file.covered.includes(9));
+});

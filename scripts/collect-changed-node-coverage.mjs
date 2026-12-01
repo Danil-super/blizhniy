@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import { run } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { readCoverageChange, verifyCoverageCheckout } from './check-changed-coverage.mjs';
-import { literalArrayPositions } from './coverage-source-syntax.mjs';
+import { literalCoveragePositions } from './coverage-source-syntax.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 
@@ -56,7 +56,7 @@ async function main([base, ...tests]) {
       }
     }
     const sourceInfo = { sha256: hash(loaded), length, map,
-      literals: literalArrayPositions(path, loaded.slice(0, length)) };
+      literals: literalCoveragePositions(path, loaded.slice(0, length)) };
     targets.set(url, { path, sha256, sourceInfo, covered: new Set(), uncovered: new Set() });
   }
 

@@ -4,6 +4,7 @@ import { SourceMap } from 'node:module';
 import { join, relative, sep } from 'node:path';
 import { chromium } from 'playwright';
 import { readCoverageChange, verifyCoverageCheckout } from './check-changed-coverage.mjs';
+import { expressionPositions, nonExecutableSourceLines } from './coverage-source-syntax.mjs';
 
 const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'));
@@ -28,7 +29,8 @@ function changedMappings(map, path, files) {
     if (typeof content !== 'string' || createHash('sha256').update(content).digest('hex') !== file.sha256) {
       throw new Error('Source map differs from Git: ' + original);
     }
-    changed.set(source, { file, added: new Set(file.added) });
+    const syntax = nonExecutableSourceLines(original, content, file.added);
+    changed.set(source, { file, added: new Set(file.added.filter(line => !syntax.has(line))) });
   }
   return changed;
 }
@@ -69,6 +71,16 @@ async function measure(session, record, map, changed) {
   for (const newline of program.matchAll(/\r\n|[\n\r\u2028\u2029]/gu)) starts.push(newline.index + newline[0].length);
   const sourceMap = new SourceMap(map);
   const ranges = readRanges(record);
+  function recordPosition(lineNumber, columnNumber, offset, exact) {
+    const entry = sourceMap.findEntry(lineNumber, columnNumber);
+    if (entry.generatedLine !== lineNumber || (exact && entry.generatedColumn !== columnNumber)) return;
+    const target = changed.get(entry.originalSource);
+    const line = entry.originalLine + 1;
+    if (!target?.added.has(line)) return;
+    const hit = hitAt(ranges, offset);
+    if (hit === true) target.file.covered.add(line);
+    if (hit === false) target.file.uncovered.add(line);
+  }
   let start = { scriptId, lineNumber: 0, columnNumber: 0 };
   for (;;) {
     const { locations } = await session.send('Debugger.getPossibleBreakpoints', { start });
@@ -78,13 +90,7 @@ async function measure(session, record, map, changed) {
       const end = starts[lineNumber + 1] ?? program.length;
       if (!Number.isSafeInteger(offset) || offset >= end) continue;
       if (type === 'return' && /^[)}\];]+$/.test(program.slice(starts[lineNumber], end).trim())) continue;
-      const entry = sourceMap.findEntry(lineNumber, columnNumber);
-      const target = changed.get(entry.originalSource);
-      const line = entry.originalLine + 1;
-      if (entry.generatedLine !== lineNumber || !target?.added.has(line)) continue;
-      const hit = hitAt(ranges, offset);
-      if (hit === true) target.file.covered.add(line);
-      if (hit === false) target.file.uncovered.add(line);
+      recordPosition(lineNumber, columnNumber, offset, false);
     }
     const last = locations.at(-1);
     // CDP returns at most 1,000 positions per call.
@@ -92,6 +98,9 @@ async function measure(session, record, map, changed) {
     if (last.lineNumber < start.lineNumber || (last.lineNumber === start.lineNumber &&
         last.columnNumber < start.columnNumber)) throw new Error('Invalid breakpoint order: ' + record.url);
     start = { scriptId, lineNumber: last.lineNumber, columnNumber: last.columnNumber + 1 };
+  }
+  for (const { line, character, offset } of expressionPositions(program)) {
+    recordPosition(line, character, offset, true);
   }
 }
 
