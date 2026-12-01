@@ -13,6 +13,7 @@ const known = new Map([
   ['node-command', [node, '--command']],
   ['python', ['collect-changed-python-coverage.mjs']],
   ['shell', ['collect-changed-shell-coverage.mjs']],
+  ['sql', ['collect-changed-sql-coverage.mjs']],
   ['browser', ['collect-changed-browser-coverage.mjs']],
 ]);
 const observers = new Map([

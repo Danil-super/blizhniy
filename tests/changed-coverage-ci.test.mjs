@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -100,4 +101,20 @@ test('source-free changes still return a normal passing verdict without running 
   const verdict = JSON.parse(result.stdout);
   assert.equal(verdict.passed, true);
   assert.equal(verdict.executable, 0);
+});
+
+test('the CI plan checks SQL evidence for its exact commit', t => {
+  const path = 'database/executed.sql';
+  const sql = 'select 7;\n';
+  const { run, head, write } = setup(t, { [path]: sql }, [['sql', 'postgres-evidence.json']]);
+  write('postgres-evidence.json', JSON.stringify({
+    version: 1, head, files: [{
+      path, sha256: createHash('sha256').update(sql).digest('hex'),
+      completed: [{ message: 'duration: 0.1 ms  statement: select 7;', error_severity: 'LOG', backend_type: 'client backend' }],
+      routines: [],
+    }],
+  }));
+  const outcome = run();
+  assert.equal(outcome.status, 0, outcome.stderr);
+  assert.deepEqual(JSON.parse(outcome.stdout).files[0].covered, [1]);
 });
