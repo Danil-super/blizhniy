@@ -31,8 +31,8 @@ export function listingVisibility({ postmoderation, enforceBlocks, enforceLocati
 }
 
 // Older schemas have no block table. Once installed, the record takes precedence in either workflow.
-export async function readListingVisibilityPolicy(db: PostgresQueries, postmoderation: boolean): Promise<ListingVisibilityPolicy> {
- const enforceLocationWithdrawals=await hasLocationWithdrawalSchema(db);
+export async function readListingVisibilityPolicy(db: PostgresQueries, postmoderation: boolean, cacheKey: object = db): Promise<ListingVisibilityPolicy> {
+ const enforceLocationWithdrawals=await hasLocationWithdrawalSchema(db,cacheKey);
  if (postmoderation) return { postmoderation, enforceBlocks: true, enforceLocationWithdrawals };
  const row = (await db.query<{ installed: boolean }>(
   "select to_regclass('app.listing_blocks') is not null as installed", [], "bounded-read",

@@ -40,7 +40,7 @@ export class PostgresPublicSearchStore{
      if(bytes>16777216)throw new PublicSearchBudgetError();return result;
     }};
     const postmoderation=this.options.postmoderation===true;
-    const visibility=options.verifyListingBlocks?await readListingVisibilityPolicy(tx,postmoderation):{postmoderation,enforceLocationWithdrawals:await hasLocationWithdrawalSchema(tx)};
+    const visibility=options.verifyListingBlocks?await readListingVisibilityPolicy(tx,postmoderation,this.db):{postmoderation,enforceLocationWithdrawals:await hasLocationWithdrawalSchema(tx,this.db)};
     const {enforceLocationWithdrawals}=visibility;
     const enforcePublicationRestrictions=databasesWithPublicationRestrictions.has(this.db)||await hasPublicationRestrictionSchema(tx);
     if(enforcePublicationRestrictions)databasesWithPublicationRestrictions.add(this.db);
