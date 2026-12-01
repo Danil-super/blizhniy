@@ -59,6 +59,7 @@ function matchesKey(subscription: PushSubscription, key: string) {
 
 export function BrowserPushSettings({ owner, preference }: { owner: string; preference: boolean }) {
   const hintId = useId();
+  const disclosureId = `${hintId}-disclosure`;
   const [view, setView] = useState<View | "loading" | "unavailable" | null>(null);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -157,9 +158,14 @@ export function BrowserPushSettings({ owner, preference }: { owner: string; pref
   return (
     <div role="group" aria-label="Push в этом браузере" className="mt-3 border-t border-slate-200 pt-3">
       <p id={hintId} className="text-sm leading-5 text-slate-700">{hint}</p>
+      {canConnect && (
+        <p id={disclosureId} className="mt-1 text-sm leading-5 text-slate-700">
+          Служба уведомлений вашего браузера получает адрес подписки, технические данные и зашифрованный идентификатор доставки.
+        </p>
+      )}
       {(canConnect || unlink || view === "unavailable") && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {canConnect && <button type="button" className={buttonClass} aria-describedby={hintId} disabled={busy} onClick={() => void change(true)}>Подключить браузер</button>}
+          {canConnect && <button type="button" className={buttonClass} aria-describedby={`${hintId} ${disclosureId}`} disabled={busy} onClick={() => void change(true)}>Подключить браузер</button>}
           {unlink && <button type="button" className={buttonClass} aria-describedby={hintId} disabled={busy} onClick={() => void change(false)}>Отключить браузер</button>}
           {view === "unavailable" && <button type="button" className={buttonClass} onClick={() => setRevision(value => value + 1)}>Проверить снова</button>}
         </div>
