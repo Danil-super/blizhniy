@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -37,9 +37,11 @@ test('Chromium covers only executed mapped lines and rejects stale artifacts', a
 
   const chunkPath = '/_next/static/chunks/widget.js';
   const chunk = join(cwd, '.next/static/chunks/widget.js');
-  const program = original + '//# sourceMappingURL=widget.js.map\n';
+  const padding = 1010;
+  const program = 'globalThis.coveragePadding = 1;\n'.repeat(padding) + original + '//# sourceMappingURL=widget.js.map\n';
+  const emptyMappings = ';'.repeat(padding);
   const map = { version: 3, file: 'static/chunks/widget.js', sources: ['webpack://_N_E/./' + path],
-    sourcesContent: [original], names: [], mappings: 'AAAA;AACA;EACE;AACF;AACA;EACE;AACF' };
+    sourcesContent: [original], names: [], mappings: emptyMappings + 'AAAA;AACA;EACE;AACF;AACA;EACE;AACF' };
   mkdirSync(join(cwd, '.next/static/chunks'), { recursive: true });
   const stamp = join(cwd, '.next/BUILD_ID');
   writeFileSync(stamp, head);
@@ -70,7 +72,7 @@ test('Chromium covers only executed mapped lines and rejects stale artifacts', a
   assert.deepEqual(report.files.map(({ path, covered, uncovered }) => ({ path, covered, uncovered })),
     [{ path, covered: [1, 2, 5, 6], uncovered: [3] }]);
 
-  writeFileSync(chunk + '.map', JSON.stringify({ ...map, mappings: 'AAAA;AACA;EACE;AACF;AACA;CACE;AACF' }));
+  writeFileSync(chunk + '.map', JSON.stringify({ ...map, mappings: emptyMappings + 'AAAA;AACA;EACE;AACF;AACA;CACE;AACF' }));
   const shifted = run();
   assert.equal(shifted.status, 0, shifted.stderr);
   assert.deepEqual(JSON.parse(shifted.stdout).files[0].covered, [1, 2, 5]);
@@ -86,6 +88,65 @@ test('Chromium covers only executed mapped lines and rejects stale artifacts', a
   assert.equal(staleChunk.status, 2);
   assert.match(staleChunk.stderr, /Browser script differs from build/);
   writeFileSync(chunk, program);
+
+  for (const [invalid, reason] of [
+    [{ ...map, sourceRoot: 'foreign' }, /Invalid source map:/],
+    [{ ...map, sources: [null] }, /Invalid source map path:/],
+  ]) {
+    writeFileSync(chunk + '.map', JSON.stringify(invalid));
+    const rejected = run();
+    assert.equal(rejected.status, 2);
+    assert.match(rejected.stderr, reason);
+    assert.equal(rejected.stdout, '');
+  }
+  unlinkSync(chunk + '.map');
+  const outside = join(cwd, 'outside.map');
+  writeFileSync(outside, JSON.stringify(map));
+  symlinkSync(outside, chunk + '.map');
+  const escaped = run();
+  assert.equal(escaped.status, 2);
+  assert.match(escaped.stderr, /Artifact escapes build directory/);
+  unlinkSync(chunk + '.map');
+  writeFileSync(chunk + '.map', JSON.stringify(map));
+
+  const rawPath = join(cwd, 'raw.json');
+  const recorded = JSON.parse(readFileSync(rawPath, 'utf8'));
+  const [record] = recorded.filter(item => item.source === program);
+  const invalidRange = structuredClone(record);
+  invalidRange.functions[0].ranges[0].endOffset = program.length + 1;
+  writeFileSync(rawPath, JSON.stringify([invalidRange]));
+  const invalid = run();
+  assert.equal(invalid.status, 2);
+  assert.match(invalid.stderr, /Invalid browser coverage range/);
+  assert.equal(invalid.stdout, '');
+
+  const functions = [0, 1].map(count => ({
+    functionName: '', isBlockCoverage: true,
+    ranges: [{ startOffset: 0, endOffset: program.length, count }],
+  }));
+  writeFileSync(rawPath, JSON.stringify([{ ...record, functions }]));
+  const conflict = run();
+  assert.equal(conflict.status, 0, conflict.stderr);
+  assert.deepEqual(JSON.parse(conflict.stdout).files, []);
+
+  writeFileSync(rawPath, JSON.stringify([{ ...record, url: 'https://example.invalid' + chunkPath }]));
+  const foreign = run();
+  assert.equal(foreign.status, 0, foreign.stderr);
+  assert.deepEqual(JSON.parse(foreign.stdout).files, []);
+
+  const noCode = '// A script with no execution points.\\n';
+  writeFileSync(chunk, noCode);
+  writeFileSync(rawPath, JSON.stringify([{ ...record, source: noCode, functions: [] }]));
+  const empty = run();
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.deepEqual(JSON.parse(empty.stdout).files, []);
+
+  const brokenProgram = 'const =';
+  writeFileSync(chunk, brokenProgram);
+  writeFileSync(rawPath, JSON.stringify([{ ...record, source: brokenProgram }]));
+  const broken = run();
+  assert.equal(broken.status, 2);
+  assert.match(broken.stderr, /Could not parse browser script/);
 
   writeFileSync(stamp, base);
   const staleBuild = run();

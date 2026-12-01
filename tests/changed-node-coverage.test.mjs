@@ -241,3 +241,27 @@ test('literal arguments require call completion, including calls with throwing g
   assert.ok(file.covered.includes(3), JSON.stringify(file));
   assert.ok(!file.covered.includes(9));
 });
+
+test('coverage refuses invalid test paths and standalone command failures', t => {
+  const invalid = collect(t, direct, false, logic, ['tests/../scripts/example.mjs']);
+  assert.equal(invalid.status, 1, invalid.stderr);
+  assert.match(invalid.stderr, /committed test paths or a standalone script/);
+  assert.equal(invalid.stdout, '');
+
+  const untracked = collect(t, direct, false, logic, ['tests/uncommitted.test.mjs']);
+  assert.equal(untracked.status, 1, untracked.stderr);
+  assert.match(untracked.stderr, /Test differs from committed source/);
+  assert.equal(untracked.stdout, '');
+
+  const failed = collect(t, 'process.exitCode = 9;', false, logic, ['--command']);
+  assert.equal(failed.status, 1, failed.stderr);
+  assert.match(failed.stderr, /requires a successful command/);
+  assert.equal(failed.stdout, '');
+});
+
+test('strip mode leaves files requiring TypeScript transformation without evidence', t => {
+  const source = 'export class Label { constructor(public name: string) {} }';
+  const output = collect(t, imports + "test('valid setup', () => assert.equal(2 + 3, 5));", false, source);
+  assert.equal(output.status, 0, output.stderr);
+  assert.deepEqual(JSON.parse(output.stdout).files, []);
+});

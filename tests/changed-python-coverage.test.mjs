@@ -117,3 +117,18 @@ test('Python checks locations inside nested code as well as instruction bytes', 
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).files, []);
 });
+
+test('Python probe rejects tampering and filters trace events at the code boundary', () => {
+  const result = spawnSync('python3', ['-I', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', 'test_coverage_probe.py'], {
+    encoding: 'utf8', timeout: 10000,
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Ran 5 tests/);
+});
+
+test('Python collector rejects duplicate suite paths before launching unittest', () => {
+  const result = spawnSync(process.execPath, [collector, 'fixture', suite, suite], {encoding: 'utf8'});
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /committed Python unittest files/);
+  assert.equal(result.stdout, '');
+});

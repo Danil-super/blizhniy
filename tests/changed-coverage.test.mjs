@@ -38,16 +38,16 @@ function fixture(t, changes = { [source]: program.join('') }) {
   const check = (entries, from = base, executable = gate) => {
     const paths = entries.map((entry, index) => {
       const file = `coverage-${index}.json`;
-      write(file, JSON.stringify(entry));
+      write(file, typeof entry === 'string' ? entry : JSON.stringify(entry));
       return file;
     });
     const output = spawnSync(process.execPath, [executable, from, ...paths], { cwd: root, encoding: 'utf8' });
-    return { status: output.status, details: output.stdout && JSON.parse(output.stdout) };
+    return { status: output.status, details: output.stdout && JSON.parse(output.stdout), stderr: output.stderr };
   };
   const fromSubdirectory = () => spawnSync(process.execPath, [gate, base], {
     cwd: join(root, 'src'), encoding: 'utf8',
   }).status;
-  return { check, head, row, report, fromSubdirectory, root };
+  return { check, git, head, row, report, fromSubdirectory, root };
 }
 
 test('changed coverage uses the literal Git path and checks the exact 80% threshold', t => {
@@ -159,4 +159,18 @@ test('static syntax classification preserves conflicting runtime positions and p
   assert.deepEqual(result.details.files.find(file => file.path === jsx).covered, [1, 2, 3]);
   assert.deepEqual(result.details.files.find(file => file.path === invalid).uncovered, [1, 2]);
   assert.deepEqual(result.details.files.find(file => file.path === wrongLanguage).uncovered, [1]);
+});
+
+test('unreadable coverage and non-regular changed sources fail closed', t => {
+  const { check, git, root } = fixture(t);
+  const report = check(['{not-json']);
+  assert.equal(report.status, 2);
+  assert.match(report.stderr, /Could not read coverage report/);
+  assert.equal(report.details, '');
+  symlinkSync('app/[slug]/route.ts', join(root, 'src/alias.ts'));
+  git('add', 'src/alias.ts');
+  git('commit', '-qm', 'non-regular input');
+  const link = check([]);
+  assert.equal(link.status, 2);
+  assert.match(link.stderr, /Unsupported source change/);
 });
