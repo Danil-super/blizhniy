@@ -2,6 +2,7 @@
 import { createPostgresDatabase } from "../src/lib/postgres.ts";
 import { productionAuthOrigin } from "../src/lib/production-auth-config.ts";
 import { runPushDeliveryBatch } from "../src/lib/push-delivery-worker.ts";
+import { parseNotificationWorkerArgs } from "../src/lib/notification-delivery-pilot.ts";
 import { createWebPushTransport } from "../src/lib/push-web-transport.ts";
 import { matchesHostedPostgresLocation } from "./hosted-postgres-location.mjs";
 
@@ -13,10 +14,8 @@ const env = process.env;
 let db, stage = "configuration", result;
 try {
   const [major, minor] = process.versions.node.split(".").map(Number);
-  const args = process.argv.slice(2);
-  const mode = args[0];
+  const {mode, targetId} = parseNotificationWorkerArgs(process.argv.slice(2));
   if (major !== 22 || minor < 18 || process.platform !== "linux" || process.getuid?.() === 0 ||
-      args.length !== 1 || (mode !== "--check" && mode !== "--run") ||
       env.BLIZHNIY_PUSH !== "inbox-v1" || env.NODE_ENV !== "production" ||
       !matchesHostedPostgresLocation(env) ||
       env.BLIZHNIY_DB_NAME !== "blizhniy_prod" || env.BLIZHNIY_DB_USER !== "blizhniy_push_worker" ||
@@ -30,9 +29,9 @@ try {
     " and has_function_privilege(to_regprocedure('app_push.finish_delivery(uuid,uuid,text,integer)'),'EXECUTE')"+
     " and has_function_privilege(to_regprocedure('app_push.sweep_delivery()'),'EXECUTE') as ready");
   if (!probe?.ready) throw new Error("Push delivery unavailable");
-  if (mode === "--run") {
+  if (mode !== "--check") {
     stage = "delivery";
-    result = await runPushDeliveryBatch(db, send, controller.signal);
+    result = await runPushDeliveryBatch(db, send, controller.signal, targetId);
   }
   stage = "shutdown";
   await db.close();

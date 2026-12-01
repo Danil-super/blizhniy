@@ -7,7 +7,7 @@ function fixture(postmoderation,blocked=false,withdrawn=false){const calls=[];co
  calls.push(sql);
  if(sql.startsWith('select u.id'))return{rows:[{id:owner,role:'user',isBlocked:false,verified:true,authVersion:'1'}],rowCount:1};
  if(sql.startsWith('select token_hash')||sql.startsWith('update app.sessions'))return{rows:[],rowCount:1};
- if(sql.includes("to_regnamespace('app_publication_privacy')"))return{rows:[{installed:withdrawn}],rowCount:1};
+ if(sql.includes("to_regnamespace('app_publication_privacy')"))return withdrawn?{rows:[{installed:true}],rowCount:1}:{rows:[],rowCount:0};
  if(sql.includes("scope='publication'")&&withdrawn)return{rows:[{}],rowCount:1};
  if(sql.includes('from app.listing_moderation'))return{rows:[],rowCount:0};
  if(sql.includes('from app.listing_blocks'))return{rows:blocked?[{listing_id:id}]:[],rowCount:blocked?1:0};

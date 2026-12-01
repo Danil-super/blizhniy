@@ -9,18 +9,21 @@ const textFields={
 } as const;
 export type PublicText = Partial<Record<PublicationTextField,string|null>>;
 // Remember only presence. An installed boundary with broken permissions must fail closed.
-const installed = new WeakSet<PostgresQueries>();
-export async function hasLocationWithdrawalSchema(db: PostgresQueries): Promise<boolean> {
-  if (installed.has(db)) return true;
-  const { rows: [row] } = await db.query<{ installed: boolean }>(
-    "select pg_catalog.to_regnamespace('app_publication_privacy') is not null as installed", [], "bounded-read",
+const installed = new WeakSet<object>();
+export async function hasLocationWithdrawalSchema(db: PostgresQueries, cacheKey: object = db): Promise<boolean> {
+  if (installed.has(cacheKey)) return true;
+  const { rows } = await db.query<{ installed: true }>(
+    "select true as installed where pg_catalog.to_regnamespace('app_publication_privacy') is not null", [], "bounded-read",
   );
-  if (typeof row?.installed !== "boolean") throw new Error("Publication privacy capability unavailable");
-  if (!row.installed && process.env.BLIZHNIY_PUBLICATION_LOCATION_WITHDRAWALS === "required") {
+  if (rows.length > 1 || (rows.length === 1 && rows[0]?.installed !== true)) {
+    throw new Error("Publication privacy capability unavailable");
+  }
+  const found = rows.length === 1;
+  if (!found && process.env.BLIZHNIY_PUBLICATION_LOCATION_WITHDRAWALS === "required") {
     throw new Error("Required location withdrawal schema unavailable");
   }
-  if (row.installed) installed.add(db);
-  return row.installed;
+  if (found) installed.add(cacheKey);
+  return found;
 }
 
 export function locationConsentRequired(): boolean {

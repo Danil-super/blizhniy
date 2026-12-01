@@ -34,3 +34,27 @@ test('booking client bounds body bytes/chunks, honours abort before network and 
  let calls=0;await assert.rejects(createBookingsClient(async()=>{calls++;return Response.json(detail);}).read(owner,id,{signal:AbortSignal.abort()}),BookingClientError);assert.equal(calls,0);
  for(const [status,code,expected] of [[401,'UNAUTHENTICATED','UNAUTHENTICATED'],[409,'BOOKING_CHANGED','BOOKING_CHANGED'],[409,'BOOKING_BUSY','BOOKING_BUSY'],[500,'UNAUTHENTICATED','UNKNOWN']])await assert.rejects(createBookingsClient(async()=>Response.json({error:{code}},{status})).read(owner,id),error=>error.code===expected);
 });
+test('a failed host list asks to reload the list and keeps known errors distinct', async () => {
+ const requests = [];
+ const page = {items: [], nextCursor: null};
+ const client = createBookingsClient(async (_path, init) => {
+  requests.push(JSON.parse(init.body));
+  if (requests.length === 1) throw new TypeError('Connection interrupted');
+  return Response.json(page);
+ });
+ const listError = error => error instanceof BookingClientError && error.code === 'UNKNOWN' &&
+  error.message === 'Не удалось загрузить список бронирований. Повторите попытку.';
+
+ await assert.rejects(client.list(owner, 'host', null), listError);
+ const request = {action: 'list', expectedOwnerId: owner, mode: 'host', after: null};
+ assert.deepEqual(requests, [request]);
+ assert.deepEqual(await client.list(owner, 'host', null), page);
+ assert.deepEqual(requests, [request, request]);
+ const invalid = createBookingsClient(async () => Response.json({items: null, nextCursor: null}));
+ await assert.rejects(invalid.list(owner, 'host', null), listError);
+
+ const limited = createBookingsClient(async () =>
+  Response.json({error: {code: 'RATE_LIMITED'}}, {status: 429})
+ );
+ await assert.rejects(limited.list(owner, 'host', null), {code: 'RATE_LIMITED'});
+});

@@ -111,6 +111,13 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
   await panel.getByRole('button',{name:'Сохранить настройки',exact:true}).click();
   await push.getByText('Подключите этот браузер и разрешите уведомления по запросу.',{exact:true}).waitFor();
   const connect=push.getByRole('button',{name:'Подключить браузер',exact:true});
+  const disclosure=push.getByText('Служба уведомлений вашего браузера получает адрес подписки, технические данные и зашифрованный идентификатор доставки.',{exact:true});
+  await disclosure.waitFor();
+  const disclosureId=await disclosure.getAttribute('id');
+  assert.ok(disclosureId);
+  assert.ok((await connect.getAttribute('aria-describedby'))?.split(' ').includes(disclosureId));
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(await page.evaluate(()=>window.pushFixture.calls()),[]);
   await connect.click();
   await push.getByText('Этот браузер подключён.',{exact:true}).waitFor();
   assert.deepEqual(writes,[{action:'subscribe',expectedOwnerId:a,subscription}]);
@@ -131,7 +138,7 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
   await page.evaluate(()=>{window.pushFixture.permission('granted');window.dispatchEvent(new Event('focus'));});
   const entered=Promise.withResolvers(),wait=Promise.withResolvers();
   hold={enter:entered.resolve,wait:wait.promise};
-  await push.getByRole('button',{name:'Подключить браузер',exact:true}).click();
+  await push.getByRole('button',{name:'Подключить браузер',exact:true}).press('Enter');
   await entered.promise;
   actor=b;
   await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));

@@ -7,10 +7,10 @@ import {parseBookingCancellation,type BookingLifecycle} from './booking-lifecycl
 type Options={signal?:AbortSignal};type Mode='guest'|'host';
 export class BookingClientError extends Error{
  readonly code:string;
- constructor(code:string){super(code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':code==='RATE_LIMITED'?'Слишком много запросов. Попробуйте позже.':
+ constructor(code:string,unknownMessage='Результат не подтверждён. Проверьте заявку перед повторной отправкой.'){super(code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':code==='RATE_LIMITED'?'Слишком много запросов. Попробуйте позже.':
   code==='BOOKING_NOT_FOUND'?'Бронирование недоступно. Обновите данные.':code==='BOOKING_UNAVAILABLE'?'Эти даты или места уже заняты. Выберите другой вариант.':
   code==='BOOKING_INVALID'?'Проверьте даты и количество гостей.':code==='BOOKING_CHANGED'?'Условия уже изменились. Проверьте актуальные данные.':
-  code==='BOOKING_BUSY'?'Данные сейчас изменяются. Проверьте заявку перед повторным действием.':code==='BOOKING_HOLD_LIMIT'?'Можно ожидать ответ не более чем по трём заявкам. Отмените лишнюю или дождитесь ответа.':'Результат не подтверждён. Проверьте заявку перед повторной отправкой.');this.code=code;}
+  code==='BOOKING_BUSY'?'Данные сейчас изменяются. Проверьте заявку перед повторным действием.':code==='BOOKING_HOLD_LIMIT'?'Можно ожидать ответ не более чем по трём заявкам. Отмените лишнюю или дождитесь ответа.':unknownMessage);this.code=code;}
 }
 function exact(value:unknown,keys:string[]):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join()!==[...keys].sort().join())throw Error();return value as Record<string,unknown>;
@@ -57,7 +57,12 @@ export function createBookingsClient(transport:typeof fetch){
     throw new BookingClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN');}return result;
   }catch(error){if(error instanceof BookingClientError)throw error;throw new BookingClientError('UNKNOWN');}
  }
- const checked=async<T>(work:()=>Promise<T>):Promise<T>=>{try{return await work();}catch(error){if(error instanceof BookingClientError)throw error;throw new BookingClientError('UNKNOWN');}};
+ const checked=async<T>(work:()=>Promise<T>,unknownMessage?:string):Promise<T>=>{
+  try{return await work();}catch(error){
+   if(error instanceof BookingClientError&&(error.code!=='UNKNOWN'||!unknownMessage))throw error;
+   throw new BookingClientError('UNKNOWN',unknownMessage);
+  }
+ };
  const account=(owner:string,action:string,data:Record<string,unknown>,options?:Options)=>send('/api/account/bookings',{action,expectedOwnerId:parseListingDraftId(owner),...data},['create','decide','cancel'].includes(action),options);
  return{
   inventory:(value:string,options?:Options):Promise<BookingInventory>=>checked(async()=>{
@@ -93,7 +98,7 @@ export function createBookingsClient(transport:typeof fetch){
    if(!Array.isArray(row.items)||row.items.length>20)throw Error();const items=row.items.map(item=>common(item,false) as BookingSummary),next=parseListingDraftCursor(row.nextCursor);let previous=cursor;
    if(new Set(items.map(item=>item.id)).size!==items.length)throw Error();for(const item of items){const current={id:item.id,updatedAt:item.createdAt};if(item.view!==mode||previous&&!(current.updatedAt<previous.updatedAt||current.updatedAt===previous.updatedAt&&current.id<previous.id))throw Error();previous=current;}
    if(next&&(items.length!==20||next.id!==previous?.id||next.updatedAt!==previous.updatedAt))throw Error();return{items,nextCursor:next};
-  }),
+  },'Не удалось загрузить список бронирований. Повторите попытку.'),
  };
 }
 export const productionBookings=createBookingsClient((...args)=>fetch(...args));
