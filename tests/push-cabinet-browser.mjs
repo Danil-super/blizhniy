@@ -63,6 +63,7 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
   page.setDefaultTimeout(7500);
   const profiles=new Map([a,b].map(id=>[id,{...createDefaultCabinetProfile({name:id===a?'Анна Тестовая':'Борис Тестовый',email:'fixture@example.invalid'}),pushNotifications:id===b}]));
   let actor=a, revision=null, hold;
+  let rejectNextStatus=false;
   const linked=new Set(),writes=[],foreign=[],errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await context.route('**/*',async route=>{
@@ -84,6 +85,10 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
     assert.equal(request.headers()['x-blizhniy-request'],'1');
     if(data.action==='status'){
      if(data.expectedOwnerId!==actor)return route.fulfill({status:401,json:{error:{code:'UNAUTHENTICATED'}}});
+     if(rejectNextStatus){
+      rejectNextStatus=false;
+      return route.fulfill({status:503,json:{error:{code:'PUSH_UNAVAILABLE'}}});
+     }
      return route.fulfill({json:{status:!profiles.get(actor).pushNotifications?'preference_off':linked.has(actor)?'active':'ready',publicKey}});
     }
     writes.push(data);
@@ -174,6 +179,27 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
    await page.setViewportSize({width,height:900});
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   }
+
+  await page.evaluate(()=>{
+   sessionStorage.removeItem('synthetic-push-unsupported');
+   sessionStorage.removeItem('synthetic-push-endpoint');
+   window.pushFixture.permission('default');
+  });
+  linked.add(b);
+  ({panel,push}=await settings());
+  await push.getByRole('button',{name:'Подключить браузер',exact:true}).waitFor();
+  const secondUnlink=push.getByRole('button',{name:'Отключить браузер',exact:true});
+  await secondUnlink.waitFor();
+  const previousWrites=writes.length;
+  rejectNextStatus=true;
+  await secondUnlink.press('Enter');
+  await push.getByText('Не удалось проверить состояние Push.',{exact:true}).waitFor();
+  await push.getByText('Обновляем подписку…',{exact:true}).waitFor({state:'hidden'});
+  assert.deepEqual(writes.slice(previousWrites),[{action:'unsubscribe',expectedOwnerId:b}]);
+  await push.getByRole('button',{name:'Проверить снова',exact:true}).press('Enter');
+  await push.getByRole('button',{name:'Подключить браузер',exact:true}).waitFor();
+  assert.equal(linked.has(b),false);
+  assert.equal(writes.length,previousWrites+1);
   assert.deepEqual(errors,[]);
   assert.deepEqual(foreign,[]);
  }finally{
