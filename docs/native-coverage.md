@@ -111,3 +111,10 @@ node scripts/check-changed-coverage.mjs "$base_sha" "$node_report" "$python_repo
 ~~~
 
 В каталоге артефакта должны остаться `.next/BUILD_ID`, проверяемые JS-файлы `.next/static` и их карты. Сборщик сверяет SHA сборки, загруженный JavaScript и исходные тексты из карт. Chromium разбирает тот же JavaScript в отдельном контексте без сети, чтобы получить позиции остановки. Строки без подтверждённых позиций сохраняются в расчёте порога. Сборщик принимает карты и счётчики только из доверенной локальной сборки и успешных тестов. Карты содержат тексты исходников, поэтому храните их вместе с закрытыми артефактами тестов.
+
+Для тестов, которым нужны преобразования TypeScript в Node.js 22, передайте `--transform-types` после SHA. Сборщик вычислит ожидаемый код и встроенную карту из проверенных байтов и сверит весь скрипт при загрузке. Команды, которые уже являются самостоятельными проверками, можно запустить через `--command`. Их вывод идёт в stderr, а отчёт покрытия в stdout. Встроенный профилировщик Node.js сохраняется у вложенных запусков с `--experimental-test-coverage`. Эти процессы формируют собственный отчёт.
+
+~~~bash
+node scripts/collect-changed-node-coverage.mjs "$base_sha" --transform-types tests/public-search-visibility-native.mjs > "$search_report"
+node scripts/collect-changed-node-coverage.mjs "$base_sha" --command scripts/run-native-coverage.mjs > "$runner_report"
+~~~

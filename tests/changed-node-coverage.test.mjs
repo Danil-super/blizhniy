@@ -8,7 +8,6 @@ import test from 'node:test';
 
 const collector = resolve('scripts/collect-changed-node-coverage.mjs');
 const source = 'src/example.ts';
-const suite = 'tests/example.test.mjs';
 const logic = [
   'export function label(value: boolean) {',
   '  if (value) return "yes";',
@@ -19,7 +18,8 @@ const logic = [
 const imports = "import test from 'node:test';\nimport assert from 'node:assert/strict';\n";
 const direct = imports + "import { label } from '../src/example.ts';\ntest('direct import', () => assert.equal(label(true), 'yes'));\n";
 
-function collect(t, sourceTest, dirty = false) {
+function collect(t, sourceTest, dirty = false, original = logic, flags = []) {
+  const suite = flags.includes('--command') ? 'scripts/example.mjs' : 'tests/example.test.mjs';
   const root = mkdtempSync(join(tmpdir(), 'blizhniy-node-coverage-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -35,14 +35,14 @@ function collect(t, sourceTest, dirty = false) {
   git('add', '.');
   git('commit', '-qm', 'base');
   const base = git('rev-parse', 'HEAD');
-  write(source, logic);
+  write(source, original);
   write(suite, sourceTest);
   git('add', '.');
   git('commit', '-qm', 'changed source');
   if (dirty) write(source, logic.replace('"yes"', '"dirty"'));
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const output = spawnSync(process.execPath, [collector, base, suite], { cwd: root, encoding: 'utf8', env, timeout: 15000 });
+  const output = spawnSync(process.execPath, [collector, base, ...flags, suite], { cwd: root, encoding: 'utf8', env, timeout: 15000 });
   return { ...output, head: git('rev-parse', 'HEAD') };
 }
 
@@ -97,4 +97,39 @@ test('coverage follows a Node command started by a test', t => {
   assert.equal(output.status, 0, output.stderr);
   const [file] = JSON.parse(output.stdout).files;
   assert.ok(file?.covered.includes(3));
+});
+
+test('transformed TypeScript maps parameter properties to committed source positions', t => {
+  const original = [
+    'export class Label {',
+    '  constructor(private value: boolean) {}',
+    '  text() {',
+    '    if (this.value) return "yes";',
+    '    return "no";',
+    '  }',
+    '}',
+    '',
+  ].join('\n');
+  const use = imports + [
+    "import { Label } from '../src/example.ts';",
+    "test('transform input', () => assert.equal(new Label(true).text(), 'yes'));",
+  ].join('\n');
+  const output = collect(t, use, false, original, ['--transform-types']);
+  assert.equal(output.status, 0, output.stderr);
+  const [file] = JSON.parse(output.stdout).files;
+  assert.equal(file.sha256, createHash('sha256').update(original).digest('hex'));
+  assert.ok(file.covered.includes(4));
+  assert.ok(file.uncovered.includes(5));
+});
+
+test('a successful standalone command yields coverage without adding stdout to the report', t => {
+  const output = collect(t, [
+    "import { label } from '../src/example.ts';",
+    "console.log(label(false));",
+  ].join('\n'), false, logic, ['--command']);
+  assert.equal(output.status, 0, output.stderr);
+  assert.match(output.stderr, /no/);
+  const report = JSON.parse(output.stdout);
+  assert.equal(report.commands, 1);
+  assert.ok(report.files.find(file => file.path === source)?.covered.includes(3));
 });

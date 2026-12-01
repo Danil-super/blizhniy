@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Session } from 'node:inspector';
+import { SourceMap } from 'node:module';
 import { dirname, join } from 'node:path';
 import { threadId } from 'node:worker_threads';
 
@@ -34,6 +35,7 @@ session.on('Debugger.scriptParsed', ({ params }) => {
     if (newline[0].endsWith('\n')) gitLine++;
     starts.push({ offset: newline.index + newline[0].length, gitLine });
   }
+  const map = source.map ? new SourceMap(source.map) : null;
   const points = locations.flatMap(({ lineNumber, columnNumber, type }) => {
     const start = starts[lineNumber];
     if (!start) return [];
@@ -41,7 +43,11 @@ session.on('Debugger.scriptParsed', ({ params }) => {
     // V8 places generated function epilogues on closing delimiters.
     if (type === 'return' && /^[)}\];]+$/.test(line)) return [];
     const offset = start.offset + columnNumber;
-    return offset < source.length ? [[start.gitLine, offset]] : [];
+    if (offset >= source.length) return [];
+    if (!map) return [[start.gitLine, offset]];
+    const entry = map.findEntry(lineNumber, columnNumber);
+    if (entry.generatedLine !== lineNumber || entry.originalSource !== url) return [];
+    return [[entry.originalLine + 1, offset]];
   });
   scripts.set(scriptId, { url, points });
 });
