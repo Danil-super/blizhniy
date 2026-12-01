@@ -280,7 +280,7 @@ export function SquareImageCropper({ alt, aspectRatio = 1, description = "Пер
           {error ? <p role="alert" className="mt-3 rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p> : null}
 
           <div className="mt-5 grid gap-2 sm:grid-cols-2">
-            <button type="button" onClick={applyCrop} disabled={saving || !transform} className="inline-flex h-11 items-center justify-center rounded-lg bg-[#0875d1] px-4 text-sm font-bold text-white transition hover:bg-[#0664b3] disabled:cursor-not-allowed disabled:bg-slate-300">
+            <button type="button" onClick={applyCrop} disabled={saving || !transform} className="inline-flex h-11 items-center justify-center rounded-lg bg-[#0875d1] px-4 text-sm font-bold text-white hover:bg-[#0664b3] disabled:cursor-not-allowed disabled:bg-slate-300">
               {saving ? "Применяем..." : "Применить"}
             </button>
             <button type="button" disabled={saving||!transform} onClick={() => updateDraft({ offsetX: 0, offsetY: 0, zoom: 1 })} className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 transition hover:border-blue-200 hover:text-[#0875d1]">
