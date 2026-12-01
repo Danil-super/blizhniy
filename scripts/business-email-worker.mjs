@@ -2,6 +2,7 @@
 import { createPostgresDatabase } from "../src/lib/postgres.ts";
 import { createTimewebMailer } from "../src/lib/timeweb-mail.ts";
 import { runBusinessEmailBatch } from "../src/lib/business-email-worker.ts";
+import { parseNotificationWorkerArgs } from "../src/lib/notification-delivery-pilot.ts";
 import { matchesHostedPostgresLocation } from "./hosted-postgres-location.mjs";
 
 const controller = new AbortController();
@@ -12,9 +13,8 @@ const env = process.env;
 let db, stage = "configuration", result;
 try {
   const [major, minor] = process.versions.node.split(".").map(Number);
-  const [mode, extra] = process.argv.slice(2);
+  const {mode, targetId} = parseNotificationWorkerArgs(process.argv.slice(2));
   if (major !== 22 || minor < 18 || process.platform !== "linux" || process.getuid?.() === 0 ||
-      extra !== undefined || (mode !== "--check" && mode !== "--run") ||
       env.BLIZHNIY_BUSINESS_EMAIL !== "inbox-v1" || env.NODE_ENV !== "production" ||
       !matchesHostedPostgresLocation(env) ||
       env.BLIZHNIY_DB_NAME !== "blizhniy_prod" || env.BLIZHNIY_DB_USER !== "blizhniy_business_email" ||
@@ -32,9 +32,9 @@ try {
     stage = "smtp";
     await mailer.verify();
   }
-  if (mode === "--run") {
+  if (mode !== "--check") {
     stage = "delivery";
-    result = await runBusinessEmailBatch(db, mailer, controller.signal);
+    result = await runBusinessEmailBatch(db, mailer, controller.signal, targetId);
   }
   stage = "shutdown";
   await db.close();

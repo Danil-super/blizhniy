@@ -2,20 +2,22 @@ import { randomUUID } from "node:crypto";
 import { productionAuthOrigin } from "./production-auth-config.ts";
 import { MailError } from "./timeweb-mail.ts";
 import type { MailFailureCode, TransactionalMailer } from "./timeweb-mail.ts";
-import type { PostgresQueries } from "./postgres.ts";
+import { claimNotification, type NotificationDeliveryDatabase } from "./notification-delivery-pilot.ts";
 
 /** Dispatches neutral notices through the existing SMTP boundary. The journal owns all retry decisions. */
-export async function runBusinessEmailBatch(db: PostgresQueries, mailer: Pick<TransactionalMailer, "send">, signal?: AbortSignal) {
+export async function runBusinessEmailBatch(db: NotificationDeliveryDatabase, mailer: Pick<TransactionalMailer, "send">,
+  signal?: AbortSignal, targetId?: string) {
   const outcomes: Record<string, number> = {};
   if (signal?.aborted) return { recovered: 0, outcomes };
-  const { rows: [sweep] } = await db.query<{ recovered: number }>(
+  const pilot = targetId !== undefined;
+  const recovered = pilot ? 0 : (await db.query<{ recovered: number }>(
     "select notification_delivery.sweep_business_email() as recovered",
-  );
-  for (let i = 0; i < 3 && !signal?.aborted; i++) {
+  )).rows[0].recovered;
+  for (let i = 0; i < (pilot ? 1 : 3) && !signal?.aborted; i++) {
     const claim = randomUUID();
-    const { rows: [job] } = await db.query<{ id: string; recipient: string | null }>(
+    const job = await claimNotification(db, async tx => (await tx.query<{ id: string; recipient: string | null }>(
       "select id,recipient from notification_delivery.claim_business_email($1)", [claim],
-    );
+    )).rows[0], targetId);
     if (!job || signal?.aborted) break;
     if (!job.recipient) {
       outcomes.cancelled = (outcomes.cancelled ?? 0) + 1;
@@ -34,5 +36,5 @@ export async function runBusinessEmailBatch(db: PostgresQueries, mailer: Pick<Tr
     const state = result.state ?? "lost";
     outcomes[state] = (outcomes[state] ?? 0) + 1;
   }
-  return { recovered: sweep.recovered, outcomes };
+  return { recovered, outcomes };
 }
