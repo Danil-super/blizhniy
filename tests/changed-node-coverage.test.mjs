@@ -265,3 +265,20 @@ test('strip mode leaves files requiring TypeScript transformation without eviden
   assert.equal(output.status, 0, output.stderr);
   assert.deepEqual(JSON.parse(output.stdout).files, []);
 });
+
+test('static value imports require module evaluation after linking succeeds', t => {
+  const valid = "import { basename } from 'node:path';\nexport const label: string = basename('/tmp/example');\n";
+  const loaded = collect(t, imports + [
+    "import { label } from '../src/example.ts';",
+    "test('module linked', () => assert.equal(label, 'example'));",
+  ].join('\n'), false, valid);
+  assert.equal(loaded.status, 0, loaded.stderr);
+  assert.ok(JSON.parse(loaded.stdout).files[0].covered.includes(1));
+
+  const missing = valid.replace('node:path', './missing.ts');
+  const failed = collect(t, imports +
+    "test('module fails to link', () => assert.rejects(import('../src/example.ts'), { code: 'ERR_MODULE_NOT_FOUND' }));",
+  false, missing);
+  assert.equal(failed.status, 0, failed.stderr);
+  assert.deepEqual(JSON.parse(failed.stdout).files, []);
+});

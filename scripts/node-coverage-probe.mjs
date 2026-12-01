@@ -82,7 +82,8 @@ session.on('Debugger.scriptParsed', ({ params }) => {
     }
     return Number.isInteger(lineNumberInGit) ? [[lineNumberInGit, offset]] : [];
   });
-  scripts.set(scriptId, { url, points, literalHits });
+  const imports = source.imports.map(({ line, character }) => originalLine(line, character, true)).filter(Number.isInteger);
+  scripts.set(scriptId, { url, points, literalHits, imports, length: scriptSource.length });
 });
 session.on('Runtime.bindingCalled', ({ params }) => {
   if (params.name !== literalBinding) return;
@@ -112,6 +113,11 @@ process.on('exit', () => {
     if (!script || record.url !== script.url) continue;
     const ranges = record.functions.flatMap(fn => fn.ranges);
     const lines = new Map([...script.literalHits].map(line => [line, true]));
+    // An evaluated ES module has completed the linking of all static value imports.
+    if (record.functions.some(({ functionName, ranges: [entry] }) =>
+      functionName === '' && entry?.startOffset === 0 && entry.endOffset === script.length && entry.count > 0)) {
+      for (const line of script.imports) lines.set(line, true);
+    }
     for (const [line, offset] of script.points) {
       const hit = executed(ranges, offset);
       if (hit !== undefined) lines.set(line, Boolean(lines.get(line) || hit));

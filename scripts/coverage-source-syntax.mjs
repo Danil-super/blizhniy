@@ -52,11 +52,13 @@ export function nonExecutableSourceLines(path, source, lines) {
   return new Set(lines.filter(line => !runtime.has(line)));
 }
 
-export function literalCoveragePositions(path, source) {
+export function nodeCoveragePositions(path, source) {
   const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
-  if (file.parseDiagnostics.length) return [];
   const positions = [];
+  if (file.parseDiagnostics.length) return { literals: positions, imports: [] };
   const location = offset => file.getLineAndCharacterOfPosition(offset);
+  const imports = file.statements.filter(node => ts.isImportDeclaration(node) && !node.importClause?.isTypeOnly)
+    .map(node => location(node.getStart(file)));
   function elements(node, completed) {
     if (ts.isStringLiteral(node) || ts.isNumericLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)
         || node.kind === ts.SyntaxKind.TrueKeyword || node.kind === ts.SyntaxKind.FalseKeyword
@@ -105,7 +107,7 @@ export function literalCoveragePositions(path, source) {
     ts.forEachChild(node, visit);
   }
   visit(file);
-  return positions;
+  return { literals: positions, imports };
 }
 
 export function expressionPositions(source) {
