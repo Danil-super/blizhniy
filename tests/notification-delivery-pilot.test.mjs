@@ -24,6 +24,11 @@ test('worker arguments never interpret a malformed pilot command as regular deli
 });
 
 for (const {name, run, job} of channels) {
+ test(`${name} pilot requires a transaction before touching the queue`, async () => {
+  const db = {async query() {assert.fail('pilot must not query outside a transaction');}};
+  await assert.rejects(run(db, async () => assert.fail('pilot must not send'), target), /requires a database transaction/);
+ });
+
  test(`${name} pilot commits only the chosen claim before one send and finish`, async () => {
   const steps = [];
   let claim;

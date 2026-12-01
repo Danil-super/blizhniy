@@ -6,9 +6,9 @@
 npm run --silent test:coverage:native
 ```
 
-Нужен Node22. Команда дополнительная: она не заменяет `npm test`, SQL integration, сборку или браузерные проверки. Зависимости и lockfile не изменены. Runner фиксирует девять существующих direct-import test files; TypeScript исполняет Node через strip-types. Преобразованные `vm` fixtures не включены: их имена могут совпадать с исходниками, но позиции исполняемого JavaScript не являются достоверным покрытием TypeScript.
+Нужен Node22. Команда дополнительная: она не заменяет `npm test`, SQL integration, сборку или браузерные проверки. Зависимости и lockfile не изменены. Runner запускает 12 тестовых файлов с прямым импортом; TypeScript исполняет Node через strip-types. Преобразованные `vm` fixtures не включены: их имена могут совпадать с исходниками, но позиции исполняемого JavaScript не являются достоверным покрытием TypeScript.
 
-Выбраны `postgres`, `identity`, `auth-http`, `postgres-tariffs`, `server-request-timeout`, `media-image`, `media-file-protocol`, `media-worker-protocol`, `local-reference-admin`. Это начальный backend subset, не весь backend. Расширять список можно после проверки прямого исполнения источников и их зависимостей; автоматическое включение всего native suite пока дало бы ложную атрибуцию VM-кода.
+В набор входят `postgres`, `identity`, `auth-http`, `postgres-tariffs`, `server-request-timeout`, `media-image`, `media-file-protocol`, `media-worker-protocol`, `local-reference-admin`, `client-bookings`, `notification-delivery-pilot` и `publication-location-schema`. Расширять список можно после проверки прямого исполнения источников и их зависимостей; автоматическое включение всего native suite пока дало бы ложную атрибуцию VM-кода.
 
 В stderr выводятся результаты тестов и таблица Node; в stdout — один JSON. Для сохранения JSON запускайте сам runner, чтобы npm banner не попал в файл:
 

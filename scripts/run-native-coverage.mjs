@@ -3,7 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const tests = ['postgres', 'identity', 'auth-http', 'postgres-tariffs', 'server-request-timeout',
-  'media-image', 'media-file-protocol', 'media-worker-protocol', 'local-reference-admin'];
+  'media-image', 'media-file-protocol', 'media-worker-protocol', 'local-reference-admin',
+  'client-bookings', 'notification-delivery-pilot', 'publication-location-schema'];
 if (process.argv.length !== 2 || Number(process.versions.node.split('.')[0]) !== 22) {
   console.error('Native coverage requires Node22 and no extra arguments');
   process.exitCode = 1;

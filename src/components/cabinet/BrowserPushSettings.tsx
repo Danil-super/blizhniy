@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 const script = "/push-notifications.js";
 const scope = "/cabinet";
-const buttonClass = "min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:opacity-60";
+const buttonClass = "min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-sm font-bold text-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 aria-disabled:opacity-60";
 type View = {
   status: "active" | "ready" | "preference_off";
   publicKey: string;
@@ -72,8 +72,7 @@ export function BrowserPushSettings({ owner, preference }: { owner: string; pref
     const controller = new AbortController();
     const { signal } = controller;
     lifetime.current = controller;
-    pending.current = false;
-    setBusy(false);
+    const completingAction = pending.current;
     setView(previous => previous ?? "loading");
 
     async function load() {
@@ -90,7 +89,12 @@ export function BrowserPushSettings({ owner, preference }: { owner: string; pref
       if (!signal.aborted) setView({ status, publicKey, supported, permission, registration, subscription });
     }
 
-    void load().catch(() => { if (!signal.aborted) setView("unavailable"); });
+    void load().catch(() => { if (!signal.aborted) setView("unavailable"); }).finally(() => {
+      if (completingAction && !signal.aborted) {
+        pending.current = false;
+        setBusy(false);
+      }
+    });
     const refresh = () => { if (!pending.current) setRevision(value => value + 1); };
     window.addEventListener("focus", refresh);
     return () => {
@@ -101,7 +105,7 @@ export function BrowserPushSettings({ owner, preference }: { owner: string; pref
 
   async function change(enable: boolean) {
     const signal = lifetime.current?.signal;
-    if (!signal || signal.aborted || pending.current || !view || typeof view === "string") return;
+    if (!signal || signal.aborted || busy || pending.current || !view || typeof view === "string") return;
     if (enable && (!view.registration || view.status === "preference_off" || Notification.permission === "denied")) return;
     pending.current = true;
     setBusy(true);
@@ -129,10 +133,7 @@ export function BrowserPushSettings({ owner, preference }: { owner: string; pref
         ? "Браузер не предоставил разрешение на уведомления."
         : "Результат действия не подтверждён. Проверьте состояние браузера и повторите попытку.");
     } finally {
-      if (!signal.aborted) {
-        setView("loading");
-        setRevision(value => value + 1);
-      }
+      if (!signal.aborted) setRevision(value => value + 1);
     }
   }
 
@@ -165,13 +166,22 @@ export function BrowserPushSettings({ owner, preference }: { owner: string; pref
       )}
       {(canConnect || unlink || view === "unavailable") && (
         <div className="mt-2 flex flex-wrap gap-2">
-          {canConnect && <button type="button" className={buttonClass} aria-describedby={`${hintId} ${disclosureId}`} disabled={busy} onClick={() => void change(true)}>Подключить браузер</button>}
-          {unlink && <button type="button" className={buttonClass} aria-describedby={hintId} disabled={busy} onClick={() => void change(false)}>Отключить браузер</button>}
+          {(canConnect || unlink) && (
+            <button type="button" className={buttonClass} aria-describedby={canConnect ? `${hintId} ${disclosureId}` : hintId}
+              aria-disabled={busy} onClick={() => void change(canConnect)}>
+              {canConnect ? "Подключить браузер" : "Отключить браузер"}
+            </button>
+          )}
+          {canConnect && unlink && (
+            <button type="button" className={buttonClass} aria-describedby={hintId} aria-disabled={busy}
+              onClick={() => void change(false)}>Отключить браузер</button>
+          )}
           {view === "unavailable" && <button type="button" className={buttonClass} onClick={() => setRevision(value => value + 1)}>Проверить снова</button>}
         </div>
       )}
-      <p role="status" className={busy || message ? "mt-2 text-sm leading-5 text-slate-700" : "sr-only"}>
-        {busy ? "Обновляем подписку…" : message}
+      {busy && <p className="mt-2 text-sm leading-5 text-slate-700">Обновляем подписку…</p>}
+      <p aria-live="polite" aria-atomic="true" className={!busy && message ? "mt-2 text-sm leading-5 text-slate-700" : "sr-only"}>
+        {!busy && message}
       </p>
     </div>
   );
