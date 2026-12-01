@@ -36,8 +36,10 @@ def run(target):
     plan_path.write_text(yaml.safe_dump(plan, sort_keys=False))
 
     subprocess.run(["/zap/zap.sh", "-cmd", "-addonupdate", "-addoninstall", "pscanrulesBeta"], check=True)
+    # ZAP's default of five systemic examples can omit a required cache route.
     subprocess.run(["/zap/zap.sh", "-cmd", "-autorun", str(plan_path),
-                    "-config", "stats.pkg.baseline-af=1"], check=True)
+                    "-config", "stats.pkg.baseline-af=1",
+                    "-config", "alert.systemicLimit=0"], check=True)
 
     summary = json.loads((Path.home() / "zap_out.json").read_text())
     fail, warn, passed = (summary[key] for key in ("fail", "warn", "pass"))
