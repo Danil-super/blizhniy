@@ -38,7 +38,7 @@ try{
  await client()(endpoint,query,'POST',401);await user(endpoint,{...query,expectedAdminId:ordinary.id},'POST',403);await admin(endpoint,{...query,expectedAdminId:other.id},'POST',403);check('anonymous-ordinary-and-wrong-actor-denied');
  await admin(endpoint,{},'GET',405);await admin(endpoint,{...query,price:'1.00'},'POST',422);await admin(endpoint,query,'POST',403,{origin:'https://foreign.example.invalid'});check('method-input-origin-fences');
  for(const patch of [{price:249.51},{durationDays:0},{name:'<script>x</script>'}])await admin(endpoint,decision(original,patch),'POST',422);check('money-term-and-text-validation');
- const html=(await admin('/admin/tariffs',{},'GET')).data;check('primary-tariff-page-enabled',html.includes('Цены и сроки размещений.'));
+ const html=(await admin('/admin/tariffs',{},'GET')).data;check('primary-tariff-page-enabled',html.includes('Цены, сроки и доступность размещений.'));
  stage='changes';const command=decision(original,{price:original.price==='249.51'?'249.52':'249.51'});restoreRequired=true;const saved=(await admin(endpoint,command)).data;check('exact-price-saved',saved.tariffs[0].price===command.input.price&&saved.receipt.previous.price===original.price&&saved.receipt.changed);
  const replay=(await admin(endpoint,command)).data;assert.deepEqual(replay.receipt,saved.receipt);check('same-id-one-receipt',replay.history.filter(row=>row.id===command.input.id).length===1);
  const recover={resource:'tariffs',action:'recover',expectedAdminId:actor.id,tariffId:original.id,id:command.input.id};assert.deepEqual((await admin(endpoint,recover)).data.receipt,saved.receipt);check('original-receipt-recovery');

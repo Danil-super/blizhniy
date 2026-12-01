@@ -19,3 +19,40 @@ test('an invalid or expired search deadline releases admission once without dele
   assert.equal(complete,1);assert.equal(reads,0);
  }
 });
+
+test('public search retries a missing privacy schema, then shares the positive probe across transaction scopes', async () => {
+  let installed = false;
+  let privacyProbes = 0;
+  let blockProbes = 0;
+  const searches = [];
+  const store = new PostgresPublicSearchStore({
+    readTransaction: work => work({
+      query: async sql => {
+        if (sql === 'set local jit=off') return { rows: [] };
+        if (sql.startsWith('select true as installed where pg_catalog.to_regnamespace(')) {
+          privacyProbes += 1;
+          return { rows: installed ? [{ installed: true }] : [] };
+        }
+        if (sql.includes("to_regclass('app.listing_blocks')")) {
+          blockProbes += 1;
+          return { rows: [{ installed: false }] };
+        }
+        if (sql.includes("to_regnamespace('app_publication_restriction')")) return { rows: [{ installed: false }] };
+        assert.match(sql, /app\.listings/);
+        searches.push(sql);
+        return { rows: [] };
+      },
+    }),
+  });
+  const input = { query: 'ремонт', page: 1 };
+  const empty = { items: [], hasMore: false };
+  assert.deepEqual(await store.search(input), empty);
+  assert.equal(privacyProbes, 1);
+  installed = true;
+  assert.deepEqual(await store.search(input, { verifyListingBlocks: true }), empty);
+  assert.deepEqual(await store.search(input), empty);
+  assert.deepEqual(await store.search(input, { verifyListingBlocks: true }), empty);
+  assert.equal(privacyProbes, 2);
+  assert.equal(blockProbes, 2);
+  assert.deepEqual(searches.map(sql => sql.includes('app_publication_privacy')), [false, true, true, true]);
+});

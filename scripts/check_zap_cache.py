@@ -42,12 +42,8 @@ def verify_scan(report, log, code):
     expected = {ORIGIN + path: "no-store" for path in ("", *DISCOVERY)}
     expected.update({ORIGIN + path: "308" for path in (*REDIRECTS, SERVICE_REDIRECT)})
     count = len(instances)
-    listing_uri = ORIGIN + LISTINGS_CREATE
-    # The POST-only endpoint cannot substitute for any original observation.
-    original_count = count - int(any(item["uri"] == listing_uri for item in instances))
-    require(len(expected) - 1 <= original_count <= len(expected) and int(alert["count"]) == count,
+    require(len(expected) - 1 <= count <= len(expected) and int(alert["count"]) == count,
             "Unexpected or missing cache observations")
-    expected[listing_uri] = "no-store"
     require(warnings == [f"WARN-NEW: Non-Storable Content [10049] x {count}"],
             "Baseline warning does not match the report")
     for item in instances:
