@@ -12,10 +12,14 @@ const known = new Map([
   ['node-transform', [node, '--transform-types']],
   ['node-command', [node, '--command']],
   ['python', ['collect-changed-python-coverage.mjs']],
+  ['shell', ['collect-changed-shell-coverage.mjs']],
   ['browser', ['collect-changed-browser-coverage.mjs']],
-  ['python-probe', []],
 ]);
-const observer = 'tests/observe-python-coverage-probe.py';
+const observers = new Map([
+  ['python-probe', ['scripts/python-coverage-probe.py', 'tests/observe-python-coverage-probe.py',
+    'tests/test_coverage_probe.py', 'scripts/test_zap_cache.py']],
+  ['shell-probe', ['scripts/shell-coverage-probe.sh', 'tests/observe-shell-coverage-probe.py']],
+]);
 
 function launch(command, args) {
   const result = spawnSync(command, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8',
@@ -28,8 +32,8 @@ function readPlan(path) {
   const plan = JSON.parse(readFileSync(path, 'utf8'));
   if (plan?.version !== 1 || !Array.isArray(plan.steps)) throw new Error('Invalid coverage plan header');
   for (const step of plan.steps) {
-    if (!Array.isArray(step) || !known.has(step[0]) ||
-        (step[0] === 'python-probe' ? step.length !== 1 : step.length < 2) ||
+    if (!Array.isArray(step) ||
+        (observers.has(step[0]) ? step.length !== 1 : !known.has(step[0]) || step.length < 2) ||
         step.some(arg => typeof arg !== 'string' || !arg || arg.includes('\0'))) {
       throw new Error('Invalid coverage step');
     }
@@ -47,9 +51,10 @@ function main([base, plan, ...extra]) {
     const reports = [];
     for (const [kind, ...args] of files.size ? steps : []) {
       let result;
-      if (kind === 'python-probe') {
-        if (!files.has('scripts/python-coverage-probe.py')) continue;
-        verifyCoverageCheckout(head, [observer, 'tests/test_coverage_probe.py', 'scripts/test_zap_cache.py']);
+      if (observers.has(kind)) {
+        const [target, observer, ...inputs] = observers.get(kind);
+        if (!files.has(target)) continue;
+        verifyCoverageCheckout(head, [target, observer, ...inputs]);
         result = launch('python3', ['-I', '-B', observer]);
       } else {
         const [collector, ...flags] = known.get(kind);

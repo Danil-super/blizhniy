@@ -8,6 +8,7 @@ import test from 'node:test';
 const runner = resolve('scripts/run-changed-coverage.mjs');
 const plan = 'tests/coverage-plan.json';
 const cases = {
+  'scripts/test-command.sh': 'bash scripts/command.sh\n',
   'tests/sample.test.mjs': [
     "import { test } from 'node:test';",
     "import assert from 'node:assert/strict';",
@@ -22,8 +23,13 @@ const cases = {
     '        self.assertEqual(example(), 11)',
   ].join('\n'),
 };
-const producers = [['node', 'tests/sample.test.mjs'], ['python', 'tests/test_sample.py']];
+const producers = [
+  ['node', 'tests/sample.test.mjs'],
+  ['python', 'tests/test_sample.py'],
+  ['shell', 'scripts/test-command.sh'],
+];
 const programs = {
+  'scripts/command.sh': ': measured-command\n',
   'src/tested.mjs': 'export function example() { return 7; }\n',
   'src/verifier.py': 'def example():\n    return 11\n',
 };
@@ -54,7 +60,7 @@ function setup(t, files, steps = producers) {
   return { run, write, head: git('rev-parse', 'HEAD') };
 }
 
-test('the CI command obtains fresh Node and Python reports for the same checkout', t => {
+test('the CI command obtains fresh Node, Python and Bash reports for the same checkout', t => {
   const { run, head } = setup(t, programs);
   const result = run();
   assert.equal(result.status, 0, result.stderr);
