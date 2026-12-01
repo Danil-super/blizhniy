@@ -91,6 +91,16 @@ export function readCoverageChange(base) {
   return { head, ...changedFiles(base, head) };
 }
 
+export function verifyCoverageCheckout(head, tests = []) {
+  if (gitText('rev-parse', 'HEAD').trim() !== head || git('status', '--porcelain', '--untracked-files=no').length) {
+    throw new Error('Coverage requires the unchanged committed checkout');
+  }
+  for (const path of tests) {
+    if (!/^100(?:644|755) blob /.test(gitText('ls-tree', head, '--', path)) ||
+        !readFileSync(path).equals(git('show', head + ':' + path))) throw new Error('Test differs from committed source');
+  }
+}
+
 function main([base, ...reports]) {
   const { head, files, otherChanges } = readCoverageChange(base);
   for (const path of reports) applyEvidence(files, head, readEvidence(path));

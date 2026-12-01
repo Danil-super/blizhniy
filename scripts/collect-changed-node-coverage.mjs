@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
@@ -6,10 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { run } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { readCoverageChange } from './check-changed-coverage.mjs';
+import { readCoverageChange, verifyCoverageCheckout } from './check-changed-coverage.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
-const git = (...args) => execFileSync('git', ['--literal-pathspecs', ...args]);
 
 async function main([base, ...tests]) {
   if (Number(process.versions.node.split('.')[0]) !== 22 || !tests.length ||
@@ -18,11 +16,7 @@ async function main([base, ...tests]) {
     throw new Error('Supply a merge base and committed test paths using Node 22');
   }
   const { head, files } = readCoverageChange(base);
-  if (git('status', '--porcelain', '--untracked-files=no').length) throw new Error('Commit tracked changes before collecting coverage');
-  for (const path of tests) {
-    if (!/^100(?:644|755) blob /.test(git('ls-tree', head, '--', path).toString()) ||
-        !readFileSync(path).equals(git('show', head + ':' + path))) throw new Error('Test differs from committed source');
-  }
+  verifyCoverageCheckout(head, tests);
 
   const targets = new Map();
   for (const [path, { sha256 }] of files) {
@@ -60,9 +54,7 @@ async function main([base, ...tests]) {
     const counts = summary?.counts;
     if (!summary?.success || !Number.isSafeInteger(counts?.tests) || counts.tests <= 0 || counts.passed !== counts.tests ||
         ['failed', 'skipped', 'cancelled', 'todo'].some(key => counts[key] !== 0)) throw new Error('Coverage requires a complete passing test run');
-    if (git('rev-parse', 'HEAD').toString().trim() !== head || git('status', '--porcelain', '--untracked-files=no').length) {
-      throw new Error('Tracked sources changed during coverage collection');
-    }
+    verifyCoverageCheckout(head);
 
     for (const entry of readdirSync(temporary).filter(name => /^lines-\d+-\d+\.json$/.test(name))) {
       for (const [url, hits] of JSON.parse(readFileSync(join(temporary, entry), 'utf8'))) {
