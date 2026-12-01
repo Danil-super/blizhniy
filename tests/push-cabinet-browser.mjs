@@ -118,8 +118,23 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
   assert.ok((await connect.getAttribute('aria-describedby'))?.split(' ').includes(disclosureId));
   assert.deepEqual(writes,[]);
   assert.deepEqual(await page.evaluate(()=>window.pushFixture.calls()),[]);
-  await connect.click();
+  const connecting=Promise.withResolvers(),confirm=Promise.withResolvers();
+  hold={enter:connecting.resolve,wait:confirm.promise};
+  await connect.press('Enter');
+  try {
+   await connecting.promise;
+   await push.getByText('Обновляем подписку…',{exact:true}).waitFor();
+   assert.equal((await push.locator('[aria-live=polite]').textContent()).trim(),'');
+   assert.equal(await connect.getAttribute('aria-disabled'),'true');
+   assert.equal(await connect.evaluate(element=>element===document.activeElement),true);
+   await page.keyboard.press('Enter');
+   assert.deepEqual(writes,[{action:'subscribe',expectedOwnerId:a,subscription}]);
+   assert.equal((await page.evaluate(()=>window.pushFixture.calls())).length,1);
+  } finally {confirm.resolve();}
   await push.getByText('Этот браузер подключён.',{exact:true}).waitFor();
+  await push.locator('[aria-live=polite]').getByText('Подписка подтверждена.',{exact:true}).waitFor();
+  const disconnect=push.getByRole('button',{name:'Отключить браузер',exact:true});
+  assert.equal(await disconnect.evaluate(element=>element===document.activeElement),true);
   assert.deepEqual(writes,[{action:'subscribe',expectedOwnerId:a,subscription}]);
   assert.deepEqual(await page.evaluate(()=>window.pushFixture.calls()),[{activated:true,key:publicKey,userVisibleOnly:true}]);
   ({panel,push}=await settings());
