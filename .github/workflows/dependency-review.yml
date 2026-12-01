@@ -23,7 +23,19 @@ jobs:
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
       - name: Dependency Review
+        if: ${{ github.event.repository.private != true }}
         uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4
         with:
           fail-on-severity: high
           fail-on-scopes: runtime, development, unknown
+
+
+      - name: Setup Node.js for private dependency review
+        if: ${{ github.event.repository.private == true }}
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+
+      - name: Review the full npm lockfile on private repositories
+        if: ${{ github.event.repository.private == true }}
+        run: npm audit --package-lock-only --include=dev --include=optional --include=peer --audit-level=high
