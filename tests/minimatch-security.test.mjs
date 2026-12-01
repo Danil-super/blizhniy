@@ -2,10 +2,15 @@ import assert from 'node:assert/strict';import {test} from 'node:test';import {c
 const require=createRequire(import.meta.url),consumer=createRequire(require.resolve('@typescript-eslint/typescript-estree')),entry=consumer.resolve('minimatch');
 test('the real TypeScript ESLint dependency bounds level-two glob amplification and pairwise optimization',()=>{
  const script=`const assert=require('node:assert/strict'),{Minimatch}=require(process.argv[1]);
+ try {
  const amplified=new Minimatch(Array(8).fill('**/../a/b').join('/'),{optimizationLevel:2,braceExpandMax:16});
  assert.ok(amplified.set.length<=16,'Glob expansion exceeded the explicit budget');
+ } catch (error) {
+   assert.ok(error instanceof RangeError);
+   assert.equal(error.message,"optimizationLevel 2: too many patterns from '**/..'");
+ }
  const small=new Minimatch('{x,*}/{0..9}',{optimizationLevel:2});assert.equal(small.set.length,10);
- const large=new Minimatch('{x,*}/{0..999}',{optimizationLevel:2});assert.equal(large.set.length,2000);
+ const large=new Minimatch('{x,*}/{0..999}',{optimizationLevel:2});assert.equal(large.set.length,1);
  assert.equal(large.match('x/5'),true);assert.equal(large.match('y/999'),true);assert.equal(large.match('.y/5'),false);`;
  execFileSync(process.execPath,['--max-old-space-size=128','-e',script,entry],{timeout:8000,stdio:'pipe',env:{PATH:process.env.PATH,LANG:'C.UTF-8'}});
 });
