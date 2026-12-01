@@ -85,7 +85,7 @@ class CacheTests(unittest.TestCase):
             with self.subTest(code=code), self.assertRaises(ValueError):
                 verify_scan(self.report(alerts), LOG, code)
 
-    def test_reviewed_listing_method_not_allowed(self):
+    def test_post_only_route_is_outside_the_report_allowlist(self):
         extra = dict(uri=ORIGIN + "/api/listings", method="GET", evidence="no-store")
         known = ITEMS + [dict(uri=ORIGIN + SERVICE_REDIRECT, method="GET", evidence="308")]
 
@@ -94,14 +94,22 @@ class CacheTests(unittest.TestCase):
             scan = {**ALERT, "count": count, "instances": instances}
             verify_scan(self.report([scan]), LOG.replace("x 5", "x " + count), 2)
 
-        verify(known[:5] + [extra])
-        verify(known + [extra])
-        for invalid in (known[:4] + [extra], known[:5] + [extra, extra],
+        for invalid in (known[:5] + [extra], known + [extra], known[:4] + [extra],
+                        known[:5] + [extra, extra],
                         known[:5] + [{**extra, "uri": extra["uri"] + "/"}],
                         known[:5] + [{**extra, "method": "HEAD"}],
                         known[:5] + [{**extra, "evidence": "private"}]):
             with self.subTest(instances=invalid), self.assertRaises(ValueError):
                 verify(invalid)
+
+    def test_root_representations_cannot_appear_twice(self):
+        extra = dict(uri=ORIGIN + "/", method="GET", evidence="no-store")
+        for root in (ORIGIN, ORIGIN + "/"):
+            instances = [dict(ITEMS[0], uri=root), *ITEMS[1:]]
+            verify_scan(self.report([{**ALERT, "instances": instances}]), LOG, 2)
+        alert = {**ALERT, "count": "6", "instances": ITEMS + [extra]}
+        with self.assertRaises(ValueError):
+            verify_scan(self.report([alert]), LOG.replace("x 5", "x 6"), 2)
 
     def test_listing_rejection_cache_policy(self):
         for status, fields, body in [(200, {"Cache-Control": "no-store"}, b""),
