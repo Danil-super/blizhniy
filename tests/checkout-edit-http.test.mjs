@@ -36,6 +36,24 @@ for (const [label, module, factory, method, body] of cases) {
   });
 }
 
+test('the listing form write accepts a literal draft-only flag and forwards it to the store', async () => {
+  const {createProductionListingFormHandler} = load('production-listing-form-http');
+  const writes = [];
+  const handle = createProductionListingFormHandler({origin}, () => ({
+    limiter: {allowProduction: async () => true},
+    store: {update: async (...parameters) => {writes.push(parameters[5]); return {id};}},
+  }), () => {});
+  const save = draftOnly => handle(new Request(origin + '/api/account/listing-form', {method: 'PUT', headers: {
+    host: new URL(origin).host, origin, 'x-blizhniy-request': '1', 'x-real-ip': '192.0.2.3',
+    'content-type': 'application/json', cookie: '__Host-blizhniy_session=' + 'a'.repeat(64),
+  }, body: JSON.stringify({expectedOwnerId: owner, listingId: id, expectedRevision: '1', form, draftOnly})}));
+  assert.equal((await save(true)).status, 200);
+  assert.equal((await save(undefined)).status, 200);
+  assert.equal((await save('true')).status, 422);
+  assert.equal((await save(false)).status, 422);
+  assert.deepEqual(writes, [true, false]);
+});
+
 test('owner clients preserve the checkout conflict and useful message without repeating the write', async () => {
   const savedFetch = globalThis.fetch;
   let calls = 0;

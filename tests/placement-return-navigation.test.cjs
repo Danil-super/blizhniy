@@ -35,9 +35,18 @@ function mount(options={},onTimer=()=>{}){
   async tick(){assert.ok(timers.size,'Expected one automatic action');const [id,fn]=timers.entries().next().value;timers.delete(id);fn();if(dirty)render();await settle();},
   stop(){for(const i of instances.values())for(const v of i.values)v?.cleanup?.();},get timerCount(){return timers.size;}};
 }
-for(const [options,destination] of [[{},'/cabinet/obyavleniya'],[{vacancy:true},'/cabinet/vakansii'],[{workRequest:true},'/cabinet/zakazy'],[{specialist:true},'/cabinet/specialist']])test('verified success returns once to '+destination,async()=>{
- const h=mount(options);await h.settle();assert.deepEqual(h.buttons(),[]);assert.equal(h.links().filter(n=>text(n)==='Вернуться на сайт').length,1);
- await h.tick();assert.deepEqual(h.navigation,[destination]);assert.equal(h.reads.length,1);assert.equal(h.timerCount,0);h.stop();
+function followCabinet(h,destination,label='Перейти в личный кабинет'){
+ const links=h.links().filter(link=>link.props.href===destination&&text(link)===label);
+ assert.equal(links.length,1);
+ let replaced=false;
+ links[0].props.onNavigate({preventDefault:()=>{replaced=true;}});
+ assert.equal(replaced,label==='Перейти в личный кабинет');
+ assert.deepEqual(h.navigation,replaced?[destination]:[]);
+}
+for(const [options,destination] of [[{},'/cabinet/obyavleniya'],[{vacancy:true},'/cabinet/vakansii'],[{workRequest:true},'/cabinet/zakazy'],[{specialist:true},'/cabinet/specialist']])test('verified success preserves the receipt on an explicit visit to '+destination,async()=>{
+ const h=mount(options);await h.settle();assert.deepEqual(h.buttons(),[]);assert.deepEqual(h.navigation,[]);
+ assert.equal(h.reads.length,1);assert.equal(h.timerCount,0);assert.deepEqual(h.receipts,[]);
+ followCabinet(h,destination);h.stop();
  assert.deepEqual(h.receipts,[{owner,cabinet:destination,result:'verified-test'}]);
 });
 test('pending orders poll only the same owner order and stop after ten automatic checks',async()=>{
@@ -47,15 +56,20 @@ test('pending orders poll only the same owner order and stop after ten automatic
 });
 test('live succeeded without fulfillment cannot trigger success navigation',async()=>{
  const h=mount({testCheckout:false});await h.settle();await h.tick();assert.deepEqual(h.navigation,[]);
- h.setResult({order:{id:payment,status:'succeeded'},fulfillment:{publishedAt:'2026-11-16T12:00:00Z'}});await h.tick();await h.tick();assert.deepEqual(h.navigation,['/cabinet/obyavleniya']);h.stop();
+ h.setResult({order:{id:payment,status:'succeeded'},fulfillment:{publishedAt:'2026-11-16T12:00:00Z'}});await h.tick();
+ assert.equal(h.timerCount,0);assert.deepEqual(h.navigation,[]);followCabinet(h,'/cabinet/obyavleniya');h.stop();
  assert.deepEqual(h.receipts,[{owner,cabinet:'/cabinet/obyavleniya',result:'fulfilled'}]);
 });
 for(const state of ['failed','refunded'])test(state+' is not an automatic success',async()=>{
  const h=mount();h.setResult({order:{id:payment,status:state},fulfillment:null});await h.settle();assert.equal(h.timerCount,0);assert.deepEqual(h.navigation,[]);h.stop();
 });
-test('strict revalidation cancels navigation; a failed fresh check cannot reuse an old success',async()=>{
- const h=mount();await h.settle();assert.equal(h.timerCount,1);h.setAuth({state:'loading',userId:null});await h.settle();assert.equal(h.timerCount,0);
- h.setRead(async()=>{throw Error('Synthetic unavailable');});h.setAuth({state:'signed-in',userId:owner});await h.settle();assert.equal(h.timerCount,0);assert.deepEqual(h.navigation,[]);assert.ok(h.buttons().includes('Проверить статус'));h.stop();
+test('strict revalidation hides the completion action; a failed fresh check cannot reuse an old success',async()=>{
+ const h=mount();await h.settle();assert.ok(h.links().some(link=>text(link)==='Перейти в личный кабинет'));
+ h.setAuth({state:'loading',userId:null});await h.settle();assert.equal(h.timerCount,0);
+ assert.ok(!h.links().some(link=>text(link)==='Перейти в личный кабинет'));
+ h.setRead(async()=>{throw Error('Synthetic unavailable');});h.setAuth({state:'signed-in',userId:owner});await h.settle();
+ assert.equal(h.timerCount,0);assert.deepEqual(h.navigation,[]);assert.ok(h.buttons().includes('Проверить статус'));
+ followCabinet(h,'/cabinet/obyavleniya','Мои объявления');h.stop();
  assert.deepEqual(h.receipts,[]);
 });
 test('a different owner, null readback and late old response cannot navigate',async()=>{
@@ -63,8 +77,8 @@ test('a different owner, null readback and late old response cannot navigate',as
  h.setRead(async()=>null);h.setAuth({state:'signed-in',userId:'30000000-0000-4000-8000-000000000003'});await h.settle();
  release({order:{id:payment,status:'succeeded'},fulfillment:null});await h.settle();assert.equal(h.timerCount,0);assert.deepEqual(h.navigation,[]);h.stop();
 });
-test('unmount cancels a confirmed success timer',async()=>{
- const h=mount();await h.settle();assert.equal(h.timerCount,1);h.stop();assert.equal(h.timerCount,0);assert.deepEqual(h.navigation,[]);
+test('unmounting a confirmed receipt leaves no timer or navigation',async()=>{
+ const h=mount();await h.settle();assert.equal(h.timerCount,0);h.stop();assert.equal(h.timerCount,0);assert.deepEqual(h.navigation,[]);assert.deepEqual(h.receipts,[]);
 });
 
 test('a simulated capture waits for the purchased placement before returning to the cabinet',async()=>{
@@ -74,13 +88,15 @@ test('a simulated capture waits for the purchased placement before returning to 
   assert.deepEqual(h.navigation,[]);
   assert.ok(h.buttons().includes('Проверить статус'));
   h.setResult({order:{id:payment,status:'succeeded'},fulfillment:{publishedAt:'2026-11-16T12:00:00Z'}});
-  await h.tick();await h.tick();
-  assert.deepEqual(h.navigation,['/cabinet/obyavleniya']);
+  await h.tick();
+  assert.deepEqual(h.navigation,[]);
   assert.equal(h.timerCount,0);
+  followCabinet(h,'/cabinet/obyavleniya');
+  assert.deepEqual(h.receipts,[{owner,cabinet:'/cabinet/obyavleniya',result:'fulfilled'}]);
  }finally{h.stop();}
 });
 
-test('return stays automatic when the worker needs its first 30-second retry', async () => {
+test('status checks continue when the worker needs its first 30-second retry', async () => {
  let elapsed = 0;
  const h = mount({testCheckout:false}, ms => { elapsed += ms; });
  h.setRead(() => elapsed < 30000
@@ -88,7 +104,10 @@ test('return stays automatic when the worker needs its first 30-second retry', a
   : {order:{id:payment,status:'succeeded'},fulfillment:{publishedAt:'2026-11-16T12:00:00Z'}});
  await h.settle();
  while (h.timerCount && !h.navigation.length && h.reads.length <= 11) await h.tick();
- assert.deepEqual(h.navigation, ['/cabinet/obyavleniya']);
+ assert.deepEqual(h.navigation, []);
+ assert.equal(h.timerCount,0);
+ followCabinet(h,'/cabinet/obyavleniya');
+ assert.deepEqual(h.receipts,[{owner,cabinet:'/cabinet/obyavleniya',result:'fulfilled'}]);
  assert.ok(h.reads.length <= 11);
  h.stop();
 });

@@ -101,6 +101,19 @@ for (const [action, href, label] of [
   assert.ok(html.includes(`href="${href}"`));
   assert.ok(html.includes(label));
 });
+test("one response tariff covers vacancies and orders without linking unavailable actions", async () => {
+  const tariff = { ...fair, id: "job-response", action: "job_response", name: "Отклик на вакансию", price: 99 };
+  const render = async active => renderToStaticMarkup(await page("tariffs", [{ ...tariff, active }]).default());
+  const active = await render(true);
+  assert.match(active, /99 ₽/);
+  assert.match(active, /На вакансию или заказ/);
+  assert.match(active, /href="\/rabota\/vakansii"[^>]*>Найти вакансию</);
+  assert.match(active, /href="\/rabota\/zakazy"[^>]*>Найти заказ</);
+
+  const inactive = await render(false);
+  assert.match(inactive, /Тариф временно недоступен/);
+  assert.doesNotMatch(inactive, /99 ₽|href="\/rabota\/(?:vakansii|zakazy)"/);
+});
 test("public tariffs explain the limited TEST release before offering placement actions", async () => {
   const html = renderToStaticMarkup(await page("tariffs", [{ ...fair, action: "listing_publication" }]).default());
   assert.match(html, /Оплата пока доступна только участникам тестирования/);

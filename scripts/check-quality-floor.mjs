@@ -157,6 +157,9 @@ const reviewedReplacement = (file, text) => reviewedAssertionPairs.some(([path, 
 // Exact browser-test replacements reviewed individually by the owner; see docs/review/.
 // Content-addressed artifacts, not a blanket permission to remove assertions.
 const reviewedListingArtifacts = [
+  {"file": "tests/placement-return-navigation.test.cjs", "before": "154d1152bc6a4e45a9c8e530b89fd9fc58f840ed7391d0e07b9e592f6539a74a", "after": "5b82add185035c36b489944bd102bdb0992ddc45275eb447646460d5c1298edb"},
+  {"file": "tests/primary-payment-return-browser.mjs", "before": "0365734455cdf19774241e2d46e1e3292662d1c8131e1f24841161494c7a973a", "after": "7e27302f8717f89a5fb80301078f6d7aeb62e59ef58fc011301ae14d8e769212"},
+  {"file": "tests/publication-test-return-browser.mjs", "before": "22b293b70f517c420bda9e41b899ddc4104cb08db914bc394769b1b7d5f62ab6", "after": "f785f09f1d243479797158112b8d1082d3a57bb73188a0edbd3284806a06062d"},
   {"file": "tests/cabinet-organization-boundary.test.mjs", "before": "46abe0b3def1e1ba41edd58c434738e2c0d15fafd5d499cc217915960d35cb4f", "after": "384b2c5946b2f97207d8dbd3b9730cbe146bd8490215dc807c6be96c1421e388"},
   {"file": "tests/vacancy-checkout-validation.test.mjs", "before": "474aa9dfd6812b993a23103d87a9b0cc28c68867f3d7497b6039bf8fbcb6e54a", "after": "1ab841fe6264617bec36be34f8af859a6f722869c7a6be89331eeeb33a411af9"},
   {"file": "tests/work-publication-browser.mjs", "before": "8333bf6464756b37c7cfe4e4d52cd80a13a814efe683892a2c621986303474cf", "after": "8ec5085ccce8c67dd58200466db5a4a784eb13d2505d353aad55570b84fe2f85"},

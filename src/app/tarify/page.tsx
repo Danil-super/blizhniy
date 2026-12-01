@@ -22,9 +22,8 @@ function specialistCheckoutNotice(): string | undefined {
 
 function tariffDetail(tariff: Tariff) {
   if (tariff.durationDays !== null) return `Срок размещения — ${tariff.durationDays} дн.`;
-  return tariff.action === "job_response" || tariff.action === "fair_participation"
-    ? "Разовое действие"
-    : "Срок размещения не указан";
+  if (tariff.action === "job_response") return "Разовое действие. На вакансию или заказ.";
+  return tariff.action === "fair_participation" ? "Разовое действие" : "Срок размещения не указан";
 }
 
 function tariffCta(tariff: Tariff, specialistCheckout = false) {
@@ -106,6 +105,11 @@ export default async function Page() {
                 {tariff.active ? <Link href={cta.href} className="mt-5 inline-flex h-11 w-full items-center justify-center rounded-lg bg-[#087f2b] text-sm font-bold text-white">
                   {cta.label}
                 </Link> : <p role="status" className="mt-5 text-sm font-semibold leading-6 text-slate-700">Тариф временно недоступен</p>}
+                {tariff.active && tariff.action === "job_response" ? (
+                  <Link href="/rabota/zakazy" className="mt-2 inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-3 text-sm font-bold text-slate-800">
+                    Найти заказ
+                  </Link>
+                ) : null}
               </article>
             );
           })}

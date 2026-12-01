@@ -3,10 +3,51 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BriefcaseBusiness, Home, LogIn, PlusCircle, Store, UserRound } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { useAuthState } from "@/components/auth/useAuthState";
 
 export function MobileBottomNav() {
   const pathname = usePathname();
+  const navigation = useRef<HTMLElement>(null);
+  useEffect(() => {
+    let frame = 0;
+    const revealFocus = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const focused = document.activeElement;
+        const bar = navigation.current;
+        if (!focused?.matches(".app-shell :focus-visible") || focused.closest('dialog, [role="dialog"]') || !bar?.getClientRects().length) return;
+
+        const target = focused.getBoundingClientRect();
+        const obstruction = bar.getBoundingClientRect();
+        if (target.right <= obstruction.left || target.left >= obstruction.right || target.top >= obstruction.bottom) return;
+
+        const space = 8;
+        const shift = Math.min(target.bottom - obstruction.top + space, target.top - space);
+        if (shift > 0) window.scrollBy({ top: shift, behavior: "instant" });
+      });
+    };
+    const resized = new ResizeObserver(revealFocus);
+    const trackFocus = () => {
+      resized.disconnect();
+      const focused = document.activeElement;
+      const shell = focused?.closest(".app-shell");
+      if (!shell || !focused?.matches(":focus-visible") || focused.closest('dialog, [role="dialog"]')) return;
+
+      // A status or error message can move a focused control without changing focus.
+      for (let node: Element | null = focused; node && node !== shell; node = node.parentElement) resized.observe(node);
+      revealFocus();
+    };
+    document.addEventListener("focusin", trackFocus);
+    window.addEventListener("resize", revealFocus);
+    trackFocus();
+    return () => {
+      document.removeEventListener("focusin", trackFocus);
+      window.removeEventListener("resize", revealFocus);
+      resized.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   const { state } = useAuthState();
   const signedIn = state === "signed-in" || state === "admin";
   const checkingAuth = state === "loading" || state === "unavailable";
@@ -23,7 +64,7 @@ export function MobileBottomNav() {
   ];
 
   return (
-    <nav className="mobile-bottom-nav pointer-events-none md:hidden" aria-label="Мобильная навигация">
+    <nav ref={navigation} className="mobile-bottom-nav pointer-events-none md:hidden" aria-label="Мобильная навигация">
       <div className="pointer-events-auto grid w-full grid-cols-5 gap-1 rounded-[1.75rem] border border-white/70 bg-white p-1.5 shadow-[0_18px_55px_rgba(15,23,42,0.18),0_1px_0_rgba(255,255,255,0.9)_inset] ring-1 ring-slate-900/5">
         {items.map((item) => {
           const Icon = item.icon;

@@ -10,6 +10,7 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
   const origin=`http://127.0.0.1:${port}`,owner='12345678-1234-4321-8765-123456789abc',other='32345678-1234-4321-8765-123456789abc',id='22345678-1234-4321-8765-123456789abc';
   const env={PATH:process.env.PATH,LANG:'C.UTF-8',NODE_ENV:'production',__NEXT_PROCESSED_ENV:'true',NEXT_TELEMETRY_DISABLED:'1',BLIZHNIY_AUTH_MODE:'postgres',
    BLIZHNIY_AUTH_ORIGIN:'https://xn----9sbphbgks4a4a.xn--p1ai',BLIZHNIY_LISTING_WORKFLOW:'postmoderation',BLIZHNIY_LISTING_PAYMENT:'account-publication-test',
+   BLIZHNIY_APPLICATION_PAYMENT:'account-response-test',
    BLIZHNIY_CHECKOUT_CANCELLATION:'hosted-test-v1',BLIZHNIY_LISTING_CHECKOUT:'prepare-only',BLIZHNIY_PAYMENT_MODE:'test',
    BLIZHNIY_PAYMENT_SHOP_ID:'12345678',YOOKASSA_SHOP_ID:'12345678',YOOKASSA_SECRET_KEY:'test_browser_synthetic_only',
    BLIZHNIY_PAYMENT_RECEIPT_VAT:'1',BLIZHNIY_PAYMENT_TEST_USER_ID:owner,
@@ -28,7 +29,7 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
    const request=route.request(),url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==origin){foreign.push(url.host);return route.abort();}
    if(!url.pathname.startsWith('/api/account/')&&!url.pathname.startsWith('/api/payments'))return route.continue();
    assert.equal(request.headers().authorization,undefined);
-   if(url.pathname==='/api/account/session'){if(sessionGate)await sessionGate;return active?route.fulfill({json:{user:{id:active,email:'fixture@example.invalid',role:'user',isBlocked:false}},headers:active===owner?{'X-Blizhniy-Work-Publication-Test':'1'}:undefined}):route.fulfill({status:401,json:{error:{code:'UNAUTHENTICATED'}}});}
+   if(url.pathname==='/api/account/session'){if(sessionGate)await sessionGate;return active?route.fulfill({json:{user:{id:active,email:'fixture@example.invalid',role:'user',isBlocked:false}},headers:active===owner?{'X-Blizhniy-Work-Publication-Test':'1','X-Blizhniy-Application-Test':'1'}:undefined}):route.fulfill({status:401,json:{error:{code:'UNAUTHENTICATED'}}});}
    if(url.pathname==='/api/account/checkout-cancellation'){
     assert.equal(request.method(),'PUT');
     const input={paymentId:id,targetType:'workRequest'};
@@ -74,14 +75,16 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
    await page.getByText('199,99 ₽',{exact:true}).waitFor();
    await page.getByText('30 дн.',{exact:true}).waitFor();
    await page.getByText('Размещение ещё не подтверждено. Не оплачивайте повторно; проверьте статус позже.',{exact:true}).waitFor();
-   assert.equal(await page.getByText('Возвращаем в личный кабинет…',{exact:true}).count(),0);
+   assert.equal(await page.getByRole('link',{name:'Перейти в личный кабинет',exact:true}).count(),0);
    await page.waitForTimeout(2300);assert.equal(page.url(),url,'a provider success cannot masquerade as publication');
    snapshot={...snapshot,fulfillment:{publishedAt:order.createdAt,expiresAt:'2026-11-18T12:00:00.123456Z'}};
    await page.getByRole('button',{name:'Проверить статус',exact:true}).click();
    await page.getByRole('heading',{name:'Размещение выполнено',exact:true}).waitFor();
    await page.getByText('Тестовый платёж · Без списания денег',{exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:'Проверить статус',exact:true}).count(),0);
-   assert.equal(await page.getByRole('link',{name:'Вернуться на сайт',exact:true}).getAttribute('href'),'/cabinet/'+cabinet);
+   const finish = page.getByRole('link',{name:'Перейти в личный кабинет',exact:true});
+   assert.equal(await finish.getAttribute('href'),'/cabinet/'+cabinet);
+   await finish.press('Enter');
    await page.waitForURL(origin+'/cabinet/'+cabinet);
    const receipt = page.getByRole('heading',{name:'Размещение выполнено',exact:true});
    const receiptHeading = await receipt.elementHandle();
@@ -91,6 +94,7 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
   endpoint='/api/account/listing-checkout';
   snapshot={order:{...order,status:'succeeded'},fulfillment:{publishedAt:order.createdAt,expiresAt:'2026-11-18T12:00:00.123456Z'},testPublication:true,testOnly:true};
   await page.goto(origin+`/oplata/${id}`,{waitUntil:'domcontentloaded'});
+  await page.getByRole('link',{name:'Перейти в личный кабинет',exact:true}).press('Enter');
   await page.waitForURL(origin+'/cabinet/obyavleniya');
   const mobileReceipt = page.getByRole('heading',{name:'Размещение выполнено',exact:true});
   const mobileHeading = await mobileReceipt.elementHandle();
@@ -109,12 +113,42 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
   endpoint='/api/account/listing-checkout';snapshot={order:{...order,status:'succeeded'},fulfillment:null,testOnly:true};
   await page.goto(origin+`/oplata/${id}`,{waitUntil:'domcontentloaded'});
   await page.getByText('TEST-платёж успешно проверен. Реальные деньги не списывались. Объявление не публикуется за тестовую оплату.',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'Перейти в личный кабинет',exact:true}).press('Enter');
   await page.waitForURL(origin+'/cabinet/obyavleniya');
   endpoint='/api/account/work-request-checkout';snapshot={order,fulfillment:null,testOnly:true,testPublication:true};
   await page.goto(origin+`/oplata/${id}?type=workRequest`,{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'Отменить подготовку оплаты',exact:true}).click();
   await page.getByRole('heading',{name:'Платёж отменён',exact:true}).waitFor();
   assert.deepEqual(cancellations,[{paymentId:id,targetType:'workRequest'}]);
+
+  await page.setViewportSize({width:320,height:680});
+  endpoint='/api/account/application-checkout';
+  snapshot={order:{...order,status:'pending',durationDays:null,tariffId:'job-response'},deliveredAt:null,targetClosed:false};
+  await page.goto(origin+`/oplata/${id}?type=application`,{waitUntil:'domcontentloaded'});
+  const responsePayment=page.getByRole('region',{name:'Оплата отклика',exact:true});
+  await responsePayment.getByRole('heading',{name:'Платёж обрабатывается',exact:true}).waitFor();
+  const refreshResponse=responsePayment.getByRole('button',{name:'Проверить статус',exact:true});
+  const readsBeforeResponse=calls.length;
+  let releaseResponse;
+  orderGate=new Promise(resolve=>{releaseResponse=resolve;});
+  try{
+   const requested=page.waitForRequest(request=>request.url()===origin+endpoint);
+   await refreshResponse.focus();
+   await page.keyboard.press('Space');
+   await requested;
+   await responsePayment.locator('[aria-busy="true"]').waitFor();
+   const focusDuringRefresh=await refreshResponse.evaluate(button=>new Promise(resolve=>{
+    requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(button===document.activeElement?'button':document.activeElement?.tagName)));
+   }));
+   assert.equal(focusDuringRefresh,'button','waiting for response payment status keeps keyboard focus on the refresh button');
+   assert.equal(await refreshResponse.isDisabled(),true);
+   await page.keyboard.press('Enter');
+  }finally{releaseResponse();orderGate=null;}
+  await responsePayment.locator('[aria-busy="true"]').waitFor({state:'hidden'});
+  assert.equal(calls.length,readsBeforeResponse+1,'another keypress while waiting does not restart the response payment request');
+  assert.equal(await refreshResponse.evaluate(button=>button===document.activeElement),true);
+  await page.keyboard.press('Tab');
+  assert.equal(await responsePayment.getByRole('link',{name:'Мои отклики',exact:true}).evaluate(link=>link===document.activeElement),true);
   assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);assert.ok(calls.length>=7);
  }finally{await browser?.close();if(app&&app.exitCode===null){process.kill(-app.pid,'SIGTERM');await once(app,'exit');}await rm(directory,{recursive:true});}
 });

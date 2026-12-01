@@ -43,6 +43,31 @@ test('primary payment return reads only its owner order, survives loss of respon
   snapshot={order:{...order,status:'pending'},fulfillment:null};await page.getByRole('button',{name:'Проверить статус',exact:true}).click();await page.getByRole('heading',{name:'Платёж обрабатывается',exact:true}).waitFor();
   const automaticMessage=page.getByText('Проверяем статус автоматически. Повторно платить не нужно.',{exact:true});
   await automaticMessage.waitFor();
+  await page.setViewportSize({width:320,height:680});
+  const refresh=page.getByRole('button',{name:'Проверить статус',exact:true});
+  const readsBeforeRefresh=calls.length;
+  let releaseRefresh;
+  orderGate=new Promise(resolve=>{releaseRefresh=resolve;});
+  try{
+   const requested=page.waitForRequest(request=>request.url()===origin+'/api/account/listing-checkout');
+   await refresh.focus();
+   await page.keyboard.press('Space');
+   await requested;
+   await page.waitForFunction(()=>document.querySelector('section[aria-label="Статус оплаты"] [aria-busy="true"]'));
+   const focusDuringRefresh=await refresh.evaluate(button=>new Promise(resolve=>{
+    requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(button===document.activeElement?'button':document.activeElement?.tagName)));
+   }));
+   assert.equal(focusDuringRefresh,'button','waiting for a status response keeps keyboard focus on the refresh button');
+   assert.equal(await refresh.isDisabled(),true);
+   await page.keyboard.press('Enter');
+  }finally{releaseRefresh();orderGate=null;}
+  await refresh.waitFor();
+  await page.waitForFunction(()=>!document.querySelector('section[aria-label="Статус оплаты"] [aria-busy="true"]'));
+  assert.equal(calls.length,readsBeforeRefresh+1,'another keypress while waiting does not restart the request');
+  assert.equal(await refresh.evaluate(button=>button===document.activeElement),true);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.getByRole('link',{name:'Мои объявления',exact:true}).evaluate(link=>link===document.activeElement),true);
+  await page.setViewportSize({width:1280,height:720});
   fail=true;await page.getByRole('button',{name:'Проверить статус',exact:true}).click();await page.getByRole('region',{name:'Статус оплаты',exact:true}).getByRole('alert').waitFor();assert.equal(await page.getByRole('heading',{name:'Платёж обрабатывается',exact:true}).isVisible(),true);
   assert.equal(await page.getByText('Последний полученный статус. Актуальность пока не подтверждена.',{exact:true}).isVisible(),true,await page.getByRole('region',{name:'Статус оплаты',exact:true}).innerText());
   await page.getByText('Повторно платить не нужно. Нажмите «Проверить статус», чтобы узнать результат.',{exact:true}).waitFor();
@@ -66,9 +91,17 @@ test('primary payment return reads only its owner order, survives loss of respon
   for(const fulfilled of [false,true]){
    snapshot={order:{...order,status:'succeeded'},fulfillment:fulfilled?{publishedAt:order.createdAt,expiresAt:'2026-11-18T12:00:00.123456Z'}:null};
    await page.goto(origin+`/oplata/${id}`,{waitUntil:'domcontentloaded'});
-   await page.getByRole('heading',{name:fulfilled?'Размещение выполнено':'Оплата подтверждена',exact:true}).waitFor();
+   const confirmation = page.getByRole('heading',{name:fulfilled?'Размещение выполнено':'Оплата подтверждена',exact:true});
+   await confirmation.waitFor();
    assert.equal(await page.getByRole('button',{name:'Проверить статус',exact:true}).count(),0);
-   assert.equal(await page.getByRole('link',{name:'Вернуться на сайт',exact:true}).getAttribute('href'),'/cabinet/obyavleniya');
+   const finish = page.getByRole('link',{name:'Перейти в личный кабинет',exact:true});
+   assert.equal(await finish.getAttribute('href'),'/cabinet/obyavleniya');
+   await page.waitForFunction(heading=>heading===document.activeElement,await confirmation.elementHandle());
+   await page.waitForTimeout(2300);
+   assert.equal(page.url(),origin+`/oplata/${id}`);
+   await page.keyboard.press('Tab');
+   assert.equal(await finish.evaluate(link=>link===document.activeElement),true);
+   await page.keyboard.press('Enter');
    await page.waitForURL(origin+'/cabinet/obyavleniya');
    const result = fulfilled ? 'Размещение выполнено' : 'Оплата подтверждена. TEST-платёж без списания денег.';
    const cabinetReceipt = page.getByRole('heading',{name:result,exact:true});

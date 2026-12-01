@@ -25,6 +25,7 @@ import type { BookingDetails, ListingKind } from "@/lib/types";
 type AdminDemoPublishButtonProps = {
   listingDraft?:import('@/lib/listing-form-contract').ListingFormSnapshot;
   listingOwnerId?:string;
+  listingPlaced?:boolean;
   publicationType: DemoPublicationType;
   returnHref: string;
   label: string;
@@ -480,7 +481,7 @@ async function createSupabaseVacancy(formData: FormData, options: { draftForm?: 
 
 export function AdminDemoPublishButton(props:AdminDemoPublishButtonProps){
   const primary=usePrimaryAccountAuth();
-  if(primary&&props.publicationType==='listing')return <PrimaryListingFormButton draft={isDraftStatus(props.status??'Опубликовано')} label={props.label} returnHref={props.returnHref} className={props.buttonClassName} existing={props.listingDraft} expectedOwnerId={props.listingOwnerId}/>;
+  if(primary&&props.publicationType==='listing')return <PrimaryListingFormButton draft={isDraftStatus(props.status??'Опубликовано')} label={props.label} returnHref={props.returnHref} className={props.buttonClassName} existing={props.listingDraft} expectedOwnerId={props.listingOwnerId} placed={props.listingPlaced}/>;
   return <LegacyPublicationButton {...props}/>;
 }
 

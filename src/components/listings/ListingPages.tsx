@@ -2094,6 +2094,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
               <AdminDemoPublishButton
                 listingDraft={savedDraft?.snapshot}
                 listingOwnerId={savedDraft?.owner}
+                listingPlaced={savedDraft?.placed}
                 publicationType="listing"
                 returnHref="/cabinet/obyavleniya"
                 label={savedDraft?.placed?"Сохранить изменения":"Сохранить черновик"}

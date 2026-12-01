@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { publicationOpenGraph } from "@/lib/publication-open-graph";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { HomeHero } from "@/components/HomeHero";
 import { HomeIntro } from "@/components/HomeIntro";
@@ -9,11 +8,21 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
-  openGraph: publicationOpenGraph(
-    "БЛИЖНИЙ — объявления, работа и специалисты Краснодарского края",
-    "Объявления, вакансии, заказы и анкеты специалистов Краснодарского края.",
-    "/",
-  ),
+  openGraph: {
+    type: "website",
+    locale: "ru_RU",
+    siteName: "БЛИЖНИЙ",
+    title: "БЛИЖНИЙ — объявления, работа и специалисты Краснодарского края",
+    description: "Объявления, вакансии, заказы и анкеты специалистов Краснодарского края.",
+    url: "/",
+    images: [{
+      url: "/brand/home-preview-v1.jpg",
+      width: 1200,
+      height: 675,
+      type: "image/jpeg",
+      alt: "Городской парк у воды",
+    }],
+  },
 };
 
 export default async function Home() {

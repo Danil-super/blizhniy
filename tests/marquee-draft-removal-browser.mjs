@@ -64,6 +64,13 @@ test('marquee draft can be saved and removed in the cabinet once checkout clears
      createdAt:stamp,updatedAt:stamp,publishedAt:null,expiresAt:null};
     return route.fulfill({json:row});
    }
+   if(url.pathname==='/api/account/publication-location'){
+    assert.equal(request.method(),'POST');assert.equal(request.headers()['x-blizhniy-request'],'1');
+    const {action,...target}=request.postDataJSON();
+    assert.deepEqual(target,{kind:'marquee',publicationId:id,expectedOwnerId:owner});
+    assert.equal(action,'publication-status');
+    return route.continue();
+   }
    if(url.pathname==='/api/account/listing-removal'){
     assert.equal(request.method(),'POST');assert.equal(request.headers()['x-blizhniy-request'],'1');
     const body=request.postDataJSON();
@@ -82,8 +89,10 @@ test('marquee draft can be saved and removed in the cabinet once checkout clears
   await form.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
   await page.waitForURL(origin+listPath);
   assert.equal(row.form.title,title);
+  const privacyRead=page.waitForResponse(response=>response.url()===origin+'/api/account/publication-location');
   await page.getByRole('link',{name:'Редактировать',exact:true}).click();
   assert.equal(await form.locator('input[name="title"]').inputValue(),title);
+  assert.equal((await privacyRead).status(),404);
   await page.goto(origin+listPath);
   page.on('dialog',dialog=>dialog.accept());
   const remove=page.getByRole('button',{name:'Удалить черновик',exact:true});

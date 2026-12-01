@@ -7,6 +7,7 @@ import { pathToFileURL } from 'node:url';
 
 const productionOrigin = 'https://xn----9sbphbgks4a4a.xn--p1ai';
 const slowResponseMs = 2000;
+const financialTestWorker = 'blizhniy-payment-account-test';
 const managedTimers = new Set([
   'blizhniy-auth-mail', 'blizhniy-booking-expiry', 'blizhniy-business-email',
   'blizhniy-expiry', 'blizhniy-payment-reconciliation-alert', 'blizhniy-push', 'blizhniy-queue-health-alert',
@@ -169,7 +170,8 @@ export async function checkSiteDisk(path, probe = statfs) {
 
 export function parseWorkerTimers(value) {
   const selected = value === undefined ? [] : value.split(',');
-  if (new Set(selected).size !== selected.length || selected.some(name => !managedTimers.has(name))) {
+  if (new Set(selected).size !== selected.length ||
+    selected.some(name => name !== financialTestWorker && !managedTimers.has(name))) {
     throw new Error('Invalid monitored workers');
   }
   return selected;
@@ -202,6 +204,21 @@ export async function checkWorkerTimer(name, read = showUnit) {
     if (service.LoadState !== 'loaded' || service.Type !== 'oneshot' || service.Result !== 'success' ||
       service.ConditionResult !== 'yes' || !['inactive', 'activating', 'active', 'deactivating'].includes(service.ActiveState)) {
       return 'worker-failed';
+    }
+    return 'healthy';
+  } catch {
+    return 'worker-unavailable';
+  }
+}
+
+export async function checkMonitoredWorker(name, read = showUnit) {
+  if (name !== financialTestWorker) return checkWorkerTimer(name, read);
+  try {
+    const service = await readUnit(name + '.service', ['LoadState', 'ActiveState', 'SubState', 'Type', 'Result', 'MainPID'], read);
+    if (service.LoadState !== 'loaded') return 'worker-unavailable';
+    if (service.Type !== 'exec' || service.ActiveState === 'failed' || service.Result !== 'success') return 'worker-failed';
+    if (service.ActiveState !== 'active' || service.SubState !== 'running' || !/^[1-9]\d*$/.test(service.MainPID)) {
+      return 'worker-stopped';
     }
     return 'healthy';
   } catch {
