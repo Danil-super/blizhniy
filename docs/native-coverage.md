@@ -118,3 +118,7 @@ node scripts/check-changed-coverage.mjs "$base_sha" "$node_report" "$python_repo
 node scripts/collect-changed-node-coverage.mjs "$base_sha" --transform-types tests/public-search-visibility-native.mjs > "$search_report"
 node scripts/collect-changed-node-coverage.mjs "$base_sha" --command scripts/run-native-coverage.mjs > "$runner_report"
 ~~~
+
+При расчёте для JavaScript, TypeScript и JSX проверка разбирает исходные байты, сохранённые в Git. Изменённые комментарии, типы и отдельные завершающие разделители исключаются из знаменателя. Исполняемые позиции из отчётов сохраняются. При ошибке синтаксиса строки остаются в расчёте. Текст в JSX, содержимое строковых шаблонов и пустая инструкция внутри ветки могут влиять на выполнение и остаются в отчёте.
+
+Для массивов из литералов Node использует фактическое достижение инициализатора. Счётчик получает дополнительные строки только при срабатывании одноразовой проверки на точной позиции V8. Массивы с вызовами и разворачиваниями эта проверка не атрибутирует.

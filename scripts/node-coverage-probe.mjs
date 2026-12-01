@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Session } from 'node:inspector';
 import { SourceMap } from 'node:module';
@@ -9,6 +9,9 @@ import { threadId } from 'node:worker_threads';
 const inventory = process.env.BLIZHNIY_COVERAGE_TARGETS;
 const expected = new Map(JSON.parse(readFileSync(inventory, 'utf8')));
 const scripts = new Map();
+const literalBreakpoints = new Map();
+const literalBinding = '__coverage_literal_' + randomBytes(16).toString('hex');
+let bindingEnabled = false;
 const session = new Session();
 session.connect();
 
@@ -36,6 +39,13 @@ session.on('Debugger.scriptParsed', ({ params }) => {
     starts.push({ offset: newline.index + newline[0].length, gitLine });
   }
   const map = source.map ? new SourceMap(source.map) : null;
+  const literals = new Map(source.literals);
+  function originalLine(lineNumber, columnNumber) {
+    if (!map) return starts[lineNumber]?.gitLine;
+    const entry = map.findEntry(lineNumber, columnNumber);
+    if (entry.generatedLine === lineNumber && entry.originalSource === url) return entry.originalLine + 1;
+  }
+  const literalHits = new Set();
   const points = locations.flatMap(({ lineNumber, columnNumber, type }) => {
     const start = starts[lineNumber];
     if (!start) return [];
@@ -44,13 +54,39 @@ session.on('Debugger.scriptParsed', ({ params }) => {
     if (type === 'return' && /^[)}\];]+$/.test(line)) return [];
     const offset = start.offset + columnNumber;
     if (offset >= source.length) return [];
-    if (!map) return [[start.gitLine, offset]];
-    const entry = map.findEntry(lineNumber, columnNumber);
-    if (entry.generatedLine !== lineNumber || entry.originalSource !== url) return [];
-    return [[entry.originalLine + 1, offset]];
+    const lineNumberInGit = originalLine(lineNumber, columnNumber);
+    const entries = (literals.get(offset) ?? []).map(({ line, character }) => originalLine(line, character))
+      .filter(line => Number.isInteger(line) && line !== lineNumberInGit);
+    if (entries.length) {
+      if (!bindingEnabled) {
+        post('Runtime.addBinding', { name: literalBinding });
+        bindingEnabled = true;
+      }
+      const payload = scriptId + ':' + offset;
+      // The condition records one real arrival and returns false to keep the program running.
+      const { breakpointId, actualLocation } = post('Debugger.setBreakpoint', {
+        location: { scriptId, lineNumber, columnNumber },
+        condition: '(' + literalBinding + '(' + JSON.stringify(payload) + '), false)',
+      });
+      if (actualLocation.lineNumber === lineNumber && actualLocation.columnNumber === columnNumber) {
+        literalBreakpoints.set(payload, { breakpointId, entries, literalHits });
+      } else {
+        post('Debugger.removeBreakpoint', { breakpointId });
+      }
+    }
+    return Number.isInteger(lineNumberInGit) ? [[lineNumberInGit, offset]] : [];
   });
-  scripts.set(scriptId, { url, points });
+  scripts.set(scriptId, { url, points, literalHits });
 });
+session.on('Runtime.bindingCalled', ({ params }) => {
+  if (params.name !== literalBinding) return;
+  const literal = literalBreakpoints.get(params.payload);
+  if (!literal) return;
+  for (const line of literal.entries) literal.literalHits.add(line);
+  literalBreakpoints.delete(params.payload);
+  post('Debugger.removeBreakpoint', { breakpointId: literal.breakpointId });
+});
+post('Runtime.enable');
 post('Debugger.enable');
 post('Profiler.enable');
 post('Profiler.startPreciseCoverage', { callCount: true, detailed: true });
@@ -69,7 +105,7 @@ process.on('exit', () => {
     const script = scripts.get(record.scriptId);
     if (!script || record.url !== script.url) continue;
     const ranges = record.functions.flatMap(fn => fn.ranges);
-    const lines = new Map();
+    const lines = new Map([...script.literalHits].map(line => [line, true]));
     for (const [line, offset] of script.points) {
       const hit = executed(ranges, offset);
       if (hit !== undefined) lines.set(line, Boolean(lines.get(line) || hit));

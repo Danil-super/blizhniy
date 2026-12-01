@@ -96,7 +96,8 @@ test('proved non-executable lines do not count and documentation needs no eviden
   assert.equal(documentation.check([]).details.percent, null);
   const path = 'src/types.ts';
   const types = fixture(t, { [path]: 'export type Name = string;\n' });
-  assert.equal(types.check([]).status, 1);
+  assert.equal(types.check([]).status, 0);
+  assert.deepEqual(types.check([]).details.files.find(row => row.path === path).nonExecutable, [1]);
   const outcome = types.check([types.report(types.row(path, [], [1]))]);
   assert.equal(outcome.status, 0);
   assert.equal(outcome.details.percent, null);
@@ -116,4 +117,46 @@ test('the executable also checks coverage when invoked through a symlink', t => 
   const alias = join(root, 'coverage-tool.mjs');
   symlinkSync(gate, alias);
   assert.equal(check([report(row(source, [6, 7, 8, 9]))], undefined, alias).details.passed, true);
+});
+
+test('parsed syntax preserves executable JSX, template content and empty statements', t => {
+  const jsx = 'src/view.tsx';
+  const script = 'scripts/empty-statement.mjs';
+  const { check } = fixture(t, {
+    [jsx]: [
+      'import type { Ref } from "./types";',
+      '// a comment',
+      'const text = `first',
+      '// text embedded in a template',
+      '}`;',
+      'export const view = (',
+      '  <section>',
+      '    Text shown',
+      '  </section>',
+      ');',
+      '',
+    ].join('\n'),
+    [script]: 'if (true)\n  ;\n',
+  });
+  const result = check([]);
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.details.files.find(row => row.path === jsx).nonExecutable, [1, 2, 9, 10]);
+  assert.deepEqual(result.details.files.find(row => row.path === jsx).uncovered, [3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(result.details.files.find(row => row.path === script).uncovered, [1, 2]);
+});
+
+test('static syntax classification preserves conflicting runtime positions and parse failures', t => {
+  const jsx = 'src/view.tsx';
+  const invalid = 'src/broken.ts';
+  const wrongLanguage = 'src/broken.js';
+  const { check, report, row } = fixture(t, {
+    [jsx]: 'export const view = (\n  <div>text</div>\n);\n',
+    [invalid]: 'const invalid = {\n  // incomplete\n',
+    [wrongLanguage]: 'type Value = string;\n',
+  });
+  const result = check([report(row(jsx, [1, 2, 3]))]);
+  assert.equal(result.status, 1);
+  assert.deepEqual(result.details.files.find(file => file.path === jsx).covered, [1, 2, 3]);
+  assert.deepEqual(result.details.files.find(file => file.path === invalid).uncovered, [1, 2]);
+  assert.deepEqual(result.details.files.find(file => file.path === wrongLanguage).uncovered, [1]);
 });

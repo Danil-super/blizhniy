@@ -133,3 +133,47 @@ test('a successful standalone command yields coverage without adding stdout to t
   assert.equal(report.commands, 1);
   assert.ok(report.files.find(file => file.path === source)?.covered.includes(3));
 });
+
+test('literal array entries share only an actually executed initializer position', t => {
+  const original = [
+    'export const fixed = [',
+    '  "alpha",',
+    '  ["bravo",',
+    '    "charlie"],',
+    '];',
+    'export function skipped(value: boolean) {',
+    '  if (!value) return [];',
+    '  return [',
+    '    "unreached",',
+    '  ];',
+    '}',
+    'export function interrupted() {',
+    '  return [',
+    '    (() => { throw Error("stop"); })(),',
+    '    "after throw",',
+    '  ];',
+    '}',
+    'export function afterCall(stop: () => void) {',
+    '  stop();',
+    '  const later = [',
+    '    "not initialized",',
+    '  ];',
+    '  return later;',
+    '}',
+    '',
+  ].join('\n');
+  const use = imports + [
+    "import { fixed, skipped, interrupted, afterCall } from '../src/example.ts';",
+    "test('initializer execution', () => {",
+    "  assert.deepEqual(fixed, ['alpha', ['bravo', 'charlie']]);",
+    "  assert.deepEqual(skipped(false), []);",
+    "  assert.throws(interrupted, /stop/);",
+    "  assert.throws(() => afterCall(() => { throw Error('stop'); }), /stop/);",
+    "});",
+  ].join('\n');
+  const output = collect(t, use, false, original);
+  assert.equal(output.status, 0, output.stderr);
+  const [file] = JSON.parse(output.stdout).files;
+  assert.ok([2, 3, 4].every(line => file.covered.includes(line)));
+  assert.ok([9, 15, 21].every(line => !file.covered.includes(line)));
+});

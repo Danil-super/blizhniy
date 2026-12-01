@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { nonExecutableSourceLines } from './coverage-source-syntax.mjs';
 
 const commit = /^[0-9a-f]{40}$/;
 const checksum = /^[0-9a-f]{64}$/;
@@ -38,7 +39,7 @@ function changedFiles(base, head) {
       for (let i = 0; i < count; i++) added.push(first + i);
     }
     if (added.length) {
-      files.set(path, { added, lineCount, sha256: createHash('sha256').update(blob).digest('hex'),
+      files.set(path, { added, lineCount, source, sha256: createHash('sha256').update(blob).digest('hex'),
         covered: new Set(), uncovered: new Set(), nonExecutable: new Set(), measured: false });
     } else {
       otherChanges.push({ path, status });
@@ -111,8 +112,11 @@ function main([base, ...reports]) {
     for (const line of file.nonExecutable) {
       if (file.covered.has(line) || file.uncovered.has(line)) throw new Error('Conflicting line evidence: ' + path);
     }
-    if (!file.measured) missingFiles.push(path);
+    for (const line of nonExecutableSourceLines(path, file.source, file.added)) {
+      if (!file.covered.has(line) && !file.uncovered.has(line)) file.nonExecutable.add(line);
+    }
     const measured = file.added.filter(line => !file.nonExecutable.has(line));
+    if (measured.length && !file.measured) missingFiles.push(path);
     const hits = measured.filter(line => file.covered.has(line));
     covered += hits.length;
     executable += measured.length;
