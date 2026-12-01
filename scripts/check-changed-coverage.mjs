@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const commit = /^[0-9a-f]{40}$/;
 const checksum = /^[0-9a-f]{64}$/;
@@ -81,13 +82,17 @@ function applyEvidence(files, head, report) {
   }
 }
 
-function main([base, ...reports]) {
+export function readCoverageChange(base) {
   if (gitText('rev-parse', '--show-prefix').trim()) throw new Error('Run from the root of the repository');
   const head = gitText('rev-parse', 'HEAD').trim();
   if (!commit.test(base ?? '') || head === base || gitText('merge-base', base, head).trim() !== base) {
     throw new Error('Supply the full merge base of the change as the first argument');
   }
-  const { files, otherChanges } = changedFiles(base, head);
+  return { head, ...changedFiles(base, head) };
+}
+
+function main([base, ...reports]) {
+  const { head, files, otherChanges } = readCoverageChange(base);
   for (const path of reports) applyEvidence(files, head, readEvidence(path));
   let covered = 0, executable = 0;
   const missingFiles = [];
@@ -110,9 +115,11 @@ function main([base, ...reports]) {
   process.exitCode = passed ? 0 : 1;
 }
 
-try {
-  main(process.argv.slice(2));
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 2;
+if (process.argv[1] && pathToFileURL(realpathSync(process.argv[1])).href === import.meta.url) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 2;
+  }
 }

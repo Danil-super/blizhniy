@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -35,19 +35,19 @@ function fixture(t, changes = { [source]: program.join('') }) {
     path, sha256: digest(changes[path]), covered, uncovered: [], nonExecutable,
   });
   const report = (...files) => ({ version: 1, head, files });
-  const check = (entries, from = base) => {
+  const check = (entries, from = base, executable = gate) => {
     const paths = entries.map((entry, index) => {
       const file = `coverage-${index}.json`;
       write(file, JSON.stringify(entry));
       return file;
     });
-    const output = spawnSync(process.execPath, [gate, from, ...paths], { cwd: root, encoding: 'utf8' });
+    const output = spawnSync(process.execPath, [executable, from, ...paths], { cwd: root, encoding: 'utf8' });
     return { status: output.status, details: output.stdout && JSON.parse(output.stdout) };
   };
   const fromSubdirectory = () => spawnSync(process.execPath, [gate, base], {
     cwd: join(root, 'src'), encoding: 'utf8',
   }).status;
-  return { check, head, row, report, fromSubdirectory };
+  return { check, head, row, report, fromSubdirectory, root };
 }
 
 test('changed coverage uses the literal Git path and checks the exact 80% threshold', t => {
@@ -109,4 +109,11 @@ test('checking from inside a repository requires returning to its root', t => {
 test('Git attributes cannot hide added source lines from the calculation', t => {
   const { check, row, report } = fixture(t, { [source]: program.join(''), '.gitattributes': '*.ts -diff\n' });
   assert.equal(check([report(row(source, [6, 7, 8, 9]))]).status, 0);
+});
+
+test('the executable also checks coverage when invoked through a symlink', t => {
+  const { check, row, report, root } = fixture(t);
+  const alias = join(root, 'coverage-tool.mjs');
+  symlinkSync(gate, alias);
+  assert.equal(check([report(row(source, [6, 7, 8, 9]))], undefined, alias).details.passed, true);
 });
