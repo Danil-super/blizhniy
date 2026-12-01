@@ -58,6 +58,7 @@ try {
           titleColor: getComputedStyle(title).color,
           descriptionColor: getComputedStyle(description).color,
           copyBackground: getComputedStyle(copy).backgroundColor,
+          copyBackdrop: getComputedStyle(copy, "::before").backgroundColor,
           copyBorderWidth: getComputedStyle(copy).borderTopWidth,
           overflow: document.documentElement.scrollWidth > window.innerWidth,
           height: frame.height,
@@ -111,6 +112,7 @@ try {
       assert.equal(layout.titleColor, "rgb(255, 255, 255)", `${width}: title uses readable white text`);
       assert.equal(layout.descriptionColor, "rgb(255, 255, 255)", `${width}: description uses readable white text`);
       assert.equal(layout.copyBackground, "rgba(0, 0, 0, 0)", `${width}: copy has no white background card`);
+      assert.equal(layout.copyBackdrop, "rgba(0, 0, 0, 0)", `${width}: copy has no separate background panel`);
       assert.equal(layout.copyBorderWidth, "0px", `${width}: copy has no card border`);
       assert.equal(layout.overflow, false, `${width}: no horizontal overflow`);
       assert.equal(layout.titleVisible, true, `${width}: title is visible over the photo`);
