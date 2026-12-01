@@ -42,6 +42,28 @@ test('booking cabinet uses guarded cookie requests, explicit decisions and readb
     assert.equal(page.url(),origin+'/cabinet/bronirovaniya');assert.equal(await panel.getByRole('button',{name:'Отклонить заявку',exact:true}).count(),0);assert.deepEqual(state.errors,[]);assert.deepEqual(state.legacy,[]);
    }finally{await context.close();}
   });
+  await suite.test('a failed host list can be retried without submitting a booking decision', async () => {
+   const {context, panel, state} = await fixture();
+   try {
+    const hostRequests = panel.getByRole('button', {name: 'Заявки гостей', exact: true});
+    await panel.getByRole('button', {name: 'Мои поездки', exact: true}).click();
+    const emptyGuestList = panel.getByText('У вас пока нет бронирований.', {exact: true});
+    await emptyGuestList.waitFor();
+    state.offline = true;
+    await hostRequests.click();
+    await panel.getByRole('alert').getByText('Не удалось загрузить список бронирований. Повторите попытку.', {exact: true}).waitFor();
+    assert.equal(await hostRequests.getAttribute('aria-pressed'), 'false');
+    assert.equal(await emptyGuestList.isVisible(), true);
+    state.offline = false;
+    await hostRequests.click();
+    await panel.getByRole('list', {name: 'Входящие бронирования'}).getByText(original.listing.title, {exact: true}).waitFor();
+    assert.equal(await hostRequests.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(state.writes, []);
+    assert.deepEqual(state.errors, []);
+   } finally {
+    await context.close();
+   }
+  });
   await suite.test('unknown result requires readback; connection loss preserves same-owner workspace but different owner and signout discard private data',async()=>{
    const {context,page,panel,state}=await fixture();try{state.lost=true;await panel.getByRole('button',{name:'Отклонить заявку',exact:true}).click();await panel.getByRole('button',{name:'Подтвердить отказ',exact:true}).click();await panel.getByRole('alert').waitFor();
     assert.equal(await panel.getByRole('button',{name:'Принять заявку',exact:true}).isDisabled(),true);state.offline=true;await panel.getByRole('button',{name:'Проверить заявку',exact:true}).click();await panel.getByRole('alert').waitFor();assert.equal(state.writes.length,1);
