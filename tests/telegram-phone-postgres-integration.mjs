@@ -41,19 +41,21 @@ async function writeExpiryCoverage(owner) {
   assert.ok(measured.length, 'At least one changed migration is required for Telegram coverage');
   for (let attempt = 0; attempt < 20; attempt++) {
     const {rows:[{log}]} = await owner.query("select pg_read_file(pg_current_logfile('jsonlog')) as log");
-    const results = measured.map(([path,phase]) => ({path,sha256:files.get(path).sha256,completed:[],routines:[],phase}));
+    const reports = new Map(measured.map(([path,phase]) =>
+      ['expiry-coverage-' + phase,{path,sha256:files.get(path).sha256,completed:[],routines:[]}]));
     for (const line of log.split('\n').slice(0,-1)) {
       const row = JSON.parse(line);
-      const file = results.find(item => row.application_name === 'expiry-coverage-' + item.phase);
+      const file = reports.get(row.application_name);
       if (file && row.error_severity === 'LOG' && row.backend_type === 'client backend' &&
           /^duration: [\d.]+ ms {2}statement: /u.test(row.message)) {
         file.completed.push({message:row.message,error_severity:row.error_severity,backend_type:row.backend_type});
       }
     }
+    const results = [...reports.values()];
     if (results.every(file => file.completed.some(entry => entry.message.endsWith('statement: commit;')))) {
       verifyCoverageCheckout(head);
       await writeFile(new URL('../.next/changed-coverage-telegram-sql.json',import.meta.url),
-        JSON.stringify({version:1,head,files:results.map(({phase,...file}) => file)}),{flag:'wx',mode:0o600});
+        JSON.stringify({version:1,head,files:results}),{flag:'wx',mode:0o600});
       return;
     }
     await new Promise(resolve => setTimeout(resolve,100));
