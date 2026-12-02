@@ -53,11 +53,8 @@ JS
     if [[ -L "$clone/node_modules" ]]; then unlink "$clone/node_modules"; fi
     git worktree remove "$clone"
   fi
-  rmdir "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR" 2>/dev/null || {
-    # The disposable directory was created above with mktemp and is never reused.
-    rm -r -- "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR"
-  }
-  rmdir "$scratch"
+  # Next.js may trace dependencies into sibling paths inside the owned scratch directory.
+  rm -r -- "$scratch"
   exit "$status"
 }
 trap cleanup EXIT
