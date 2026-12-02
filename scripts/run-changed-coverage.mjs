@@ -42,11 +42,11 @@ function readPlan(path) {
   return plan.steps;
 }
 
-function main([base, plan, ...extra]) {
-  if (!plan || extra.length) throw new Error('Supply the full merge base and a committed coverage plan');
+function main([base, ...plans]) {
+  if (!plans.length || new Set(plans).size !== plans.length) throw new Error('Supply the full merge base and distinct committed coverage plans');
   const { head, files } = readCoverageChange(base);
-  verifyCoverageCheckout(head, [plan]);
-  const steps = readPlan(plan);
+  verifyCoverageCheckout(head, plans);
+  const steps = plans.flatMap(readPlan);
   const output = mkdtempSync(join(tmpdir(), 'blizhniy-coverage-plan-'));
   try {
     const reports = [];
@@ -66,7 +66,7 @@ function main([base, plan, ...extra]) {
       writeFileSync(path, result.stdout, { mode: 0o600 });
       reports.push(path);
     }
-    verifyCoverageCheckout(head, [plan]);
+    verifyCoverageCheckout(head, plans);
     const verdict = launch(process.execPath, [scriptPath('check-changed-coverage.mjs'), base, ...reports]);
     process.stdout.write(verdict.stdout);
     process.exitCode = verdict.status ?? 2;

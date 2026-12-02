@@ -57,8 +57,8 @@ function setup(t, files, steps = producers) {
   git('commit', '-qm', 'change');
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
-  const run = () => spawnSync(process.execPath, [runner, base, plan], { cwd, env, encoding: 'utf8', timeout: 20000 });
-  return { run, write, head: git('rev-parse', 'HEAD') };
+  const run = (...plans) => spawnSync(process.execPath, [runner, base, plan, ...plans], { cwd, env, encoding: 'utf8', timeout: 20000 });
+  return { run, write, git, head: git('rev-parse', 'HEAD') };
 }
 
 test('the CI command obtains fresh Node, Python and Bash reports for the same checkout', t => {
@@ -117,4 +117,20 @@ test('the CI plan checks SQL evidence for its exact commit', t => {
   const outcome = run();
   assert.equal(outcome.status, 0, outcome.stderr);
   assert.deepEqual(JSON.parse(outcome.stdout).files[0].covered, [1]);
+});
+
+test('the CI command verifies and combines committed plans before running producers', t => {
+  const { run, write, git } = setup(t, programs, producers.slice(0, 1));
+  const extra = 'tests/extra-coverage-plan.json';
+  write(extra, JSON.stringify({ version: 1, steps: producers.slice(1) }));
+  git('add', extra);
+  git('commit', '-qm', 'complete plan');
+  const result = run(extra);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).files.map(file => file.path), Object.keys(programs));
+  write(extra, '{"version":1,"steps":[]}');
+  const dirty = run(extra);
+  assert.equal(dirty.status, 2, dirty.stderr);
+  assert.match(dirty.stderr, /unchanged committed checkout/);
+  assert.equal(dirty.stdout, '');
 });

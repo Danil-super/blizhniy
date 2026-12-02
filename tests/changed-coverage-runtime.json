@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "steps": [
+    ["node-command", "scripts/check-local-application-contact-views.mjs"],
+    ["node-command", "scripts/check-local-application-contact-views-ui.mjs"],
+    ["browser", ".", ".next/changed-coverage-photo.json"]
+  ]
+}
