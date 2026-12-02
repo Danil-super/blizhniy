@@ -5,13 +5,15 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 base=${1:-}
 head=$(git rev-parse HEAD)
-plan=tests/changed-coverage-ci.json
+plans=(tests/changed-coverage-ci.json)
 [[ $# == 1 && "$base" =~ ^[a-f0-9]{40}$ && "$base" != "$head" && $(git merge-base "$base" "$head") == "$base" ]]
 test -z "$(git status --porcelain --untracked-files=no)"
 
-if [[ -z $(git diff --name-only "$base" "$head" -- src/components/SquareImageCropper.tsx \
-  scripts/check-local-application-contact-views.mjs scripts/check-local-application-contact-views-ui.mjs) ]]; then
-  exec node scripts/run-changed-coverage.mjs "$base" "$plan"
+app_changes=$(git diff --name-only "$base" "$head" -- src/components/SquareImageCropper.tsx \
+  scripts/check-local-application-contact-views.mjs scripts/check-local-application-contact-views-ui.mjs)
+telegram_changes=$(git diff --name-only "$base" "$head" -- database/candidates/0099-telegram-phone-attempt-expiry{,.down}.sql)
+if [[ -z "$app_changes" && -z "$telegram_changes" ]]; then
+  exec node scripts/run-changed-coverage.mjs "$base" "${plans[@]}"
 fi
 
 scratch=$(mktemp -d)
@@ -72,33 +74,44 @@ ports_free() {
 }
 
 mkdir -m 700 "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR"
-ports_free
 git worktree add --detach "$clone" "$head" >&2
 ln -s "$root/node_modules" "$clone/node_modules"
 cd "$clone"
-# Browser maps stay in the disposable checkout and are excluded from release packaging.
-test "$(grep -cFx '  output: "standalone",' next.config.ts)" = 1
-sed -i '/^  output: "standalone",$/a\  productionBrowserSourceMaps: true,' next.config.ts
-env -i PATH="$PATH" HOME="$HOME" BLIZHNIY_BUILD_COMMIT="$head" __NEXT_PROCESSED_ENV=true \
-  NEXT_TELEMETRY_DISABLED=1 npm run build >&2
-git restore --worktree -- next.config.ts
-test "$(cat .next/BUILD_ID)" = "$head"
-ports_free
+if [[ -n "$app_changes" ]]; then
+  ports_free
+  # Browser maps stay in the disposable checkout and are excluded from release packaging.
+  test "$(grep -cFx '  output: "standalone",' next.config.ts)" = 1
+  sed -i '/^  output: "standalone",$/a\  productionBrowserSourceMaps: true,' next.config.ts
+  env -i PATH="$PATH" HOME="$HOME" BLIZHNIY_BUILD_COMMIT="$head" __NEXT_PROCESSED_ENV=true \
+    NEXT_TELEMETRY_DISABLED=1 npm run build >&2
+  git restore --worktree -- next.config.ts
+  test "$(cat .next/BUILD_ID)" = "$head"
+  ports_free
 
-env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR="$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR" \
-  node --experimental-strip-types scripts/local-primary.mjs --start >&2 &
-app=$!
-ready=false
-for attempt in {1..120}; do
-  if [[ -s "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR/tls-cert.pem" ]] &&
-    curl -fsS --noproxy 127.0.0.1 --cacert "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR/tls-cert.pem" --max-time 1 \
-      https://127.0.0.1:3045/api/ready >/dev/null 2>&1; then
-    ready=true
-    break
-  fi
-  kill -0 "$app"
-  sleep .25
-done
-test "$ready" = true
-node --experimental-strip-types tests/capture-changed-crop-coverage.mjs
-node scripts/run-changed-coverage.mjs "$base" "$plan" tests/changed-coverage-runtime.json
+  env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR="$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR" \
+    node --experimental-strip-types scripts/local-primary.mjs --start >&2 &
+  app=$!
+  ready=false
+  for attempt in {1..120}; do
+    if [[ -s "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR/tls-cert.pem" ]] &&
+      curl -fsS --noproxy 127.0.0.1 --cacert "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR/tls-cert.pem" --max-time 1 \
+        https://127.0.0.1:3045/api/ready >/dev/null 2>&1; then
+      ready=true
+      break
+    fi
+    kill -0 "$app"
+    sleep .25
+  done
+  test "$ready" = true
+  node --experimental-strip-types tests/capture-changed-crop-coverage.mjs
+  plans+=(tests/changed-coverage-runtime.json)
+fi
+
+if [[ -n "$telegram_changes" ]]; then
+  mkdir -p .next
+  env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test BLIZHNIY_TEST_TELEGRAM_SQL_BASE="$base" \
+    node --experimental-strip-types --test tests/telegram-phone-postgres-integration.mjs >&2
+  plans+=(tests/changed-coverage-telegram-sql.json)
+fi
+
+node scripts/run-changed-coverage.mjs "$base" "${plans[@]}"
