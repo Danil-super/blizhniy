@@ -379,27 +379,38 @@
 [data-category-theme="elektronika"] [data-hero-copy] h1,
 [data-category-theme="elektronika"] [data-hero-copy] p {
   color: #fff !important;
-  text-shadow: 0 2px 8px rgba(6, 11, 39, 0.96), 0 1px 2px rgba(6, 11, 39, 0.96);
+  text-shadow: -1px 0 1px #060b27, 1px 0 1px #060b27, 0 -1px 1px #060b27, 0 1px 1px #060b27;
 }
 
-[data-category-theme="zhivotnye"] h1,
-[data-category-theme="zhivotnye"] p {
+[data-category-theme="zhivotnye"] h1 {
   text-shadow: 0 1px 2px #fff, 0 0 3px #fff;
 }
 
+:is(
+  [data-category-theme="posuda"],
+  [data-category-theme="zhivotnye"],
+  [data-category-theme="dlya-doma-i-dachi"],
+  [data-category-theme="nedvizhimost"],
+  [data-category-theme="ritualnye-uslugi"],
+  [data-category-theme="sad-i-rasteniya"],
+  [data-category-theme="transport"],
+  [data-category-theme="menyayu-ili-otdam-darom"]
+) [data-hero-copy] p,
+[data-category-theme="dlya-doma-i-dachi"] [data-hero-copy] h1,
+[data-category-theme="menyayu-ili-otdam-darom"] [data-hero-copy] h1 {
+  text-shadow: -1px 0 1px #fff, 1px 0 1px #fff, 0 -1px 1px #fff, 0 1px 1px #fff;
+}
+
 @media (min-width: 1024px) {
-  [data-category-theme="zhivotnye"] h1,
-  [data-category-theme="zhivotnye"] p,
-  [data-category-theme="dlya-doma-i-dachi"] h1,
-  [data-category-theme="dlya-doma-i-dachi"] p,
-  [data-category-theme="menyayu-ili-otdam-darom"] h1,
-  [data-category-theme="menyayu-ili-otdam-darom"] p,
-  [data-category-theme="nedvizhimost"] h1,
-  [data-category-theme="nedvizhimost"] p,
-  [data-category-theme="sad-i-rasteniya"] h1,
-  [data-category-theme="sad-i-rasteniya"] p {
+  :is(
+    [data-category-theme="zhivotnye"],
+    [data-category-theme="dlya-doma-i-dachi"],
+    [data-category-theme="menyayu-ili-otdam-darom"],
+    [data-category-theme="nedvizhimost"],
+    [data-category-theme="sad-i-rasteniya"]
+  ) [data-hero-copy] :is(h1, p) {
     color: #fff !important;
-    text-shadow: 0 2px 8px rgba(8, 27, 22, 0.96), 0 1px 2px rgba(8, 27, 22, 0.96);
+    text-shadow: -1px 0 1px #081b16, 1px 0 1px #081b16, 0 -1px 1px #081b16, 0 1px 1px #081b16;
   }
 }
 
@@ -411,7 +422,7 @@
 [data-category-theme="krasota-i-uhod"] h1,
 [data-category-theme="krasota-i-uhod"] p {
   color: #fff !important;
-  text-shadow: 0 2px 8px rgba(57, 30, 13, 0.92), 0 1px 2px rgba(57, 30, 13, 0.92);
+  text-shadow: -1px 0 1px #391e0d, 1px 0 1px #391e0d, 0 -1px 1px #391e0d, 0 1px 1px #391e0d;
 }
 
 [data-category-theme="biznes"] > [data-hero-copy] {
@@ -422,5 +433,5 @@
 [data-category-theme="biznes"] h1,
 [data-category-theme="biznes"] p {
   color: #fff !important;
-  text-shadow: 0 2px 8px rgba(6, 30, 43, 0.96), 0 1px 2px rgba(6, 30, 43, 0.96);
+  text-shadow: -1px 0 1px #061e2b, 1px 0 1px #061e2b, 0 -1px 1px #061e2b, 0 1px 1px #061e2b;
 }
