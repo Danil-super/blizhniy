@@ -1,0 +1,21 @@
+[Unit]
+Description=Remove expired Blizhniy Telegram phone attempts
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=blizhniy-phone-expiry
+Group=blizhniy-phone-expiry
+Environment=PGCONNECT_TIMEOUT=5
+Environment="PGOPTIONS=-c statement_timeout=10s -c lock_timeout=1500ms"
+ExecStart=/usr/bin/psql -XwqAt --set=ON_ERROR_STOP=1 "--dbname=host=/var/run/postgresql port=5432 dbname=blizhniy_prod user=blizhniy-phone-expiry requirepeer=postgres" "--command=select operations_auth.prune_telegram_phone_attempts()"
+TimeoutStartSec=20
+SyslogIdentifier=blizhniy-phone-expiry
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX
