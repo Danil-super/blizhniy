@@ -62,8 +62,17 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+ports_free() {
+  local listening
+  listening=$(ss -H -ltn 'sport = :3045 or sport = :3046') || return 1
+  if [[ -n "$listening" ]]; then
+    printf 'Runtime coverage requires free loopback ports 3045 and 3046\n' >&2
+    return 1
+  fi
+}
+
 mkdir -m 700 "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR"
-test -z "$(ss -H -ltn 'sport = :3045 or sport = :3046')"
+ports_free
 git worktree add --detach "$clone" "$head" >&2
 ln -s "$root/node_modules" "$clone/node_modules"
 cd "$clone"
@@ -74,7 +83,7 @@ env -i PATH="$PATH" HOME="$HOME" BLIZHNIY_BUILD_COMMIT="$head" __NEXT_PROCESSED_
   NEXT_TELEMETRY_DISABLED=1 npm run build >&2
 git restore --worktree -- next.config.ts
 test "$(cat .next/BUILD_ID)" = "$head"
-test -z "$(ss -H -ltn 'sport = :3045 or sport = :3046')"
+ports_free
 
 env -i PATH="$PATH" HOME="$HOME" NODE_ENV=test BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR="$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR" \
   node --experimental-strip-types scripts/local-primary.mjs --start >&2 &
@@ -82,7 +91,7 @@ app=$!
 ready=false
 for attempt in {1..120}; do
   if [[ -s "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR/tls-cert.pem" ]] &&
-    curl -fsS --cacert "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR/tls-cert.pem" --max-time 1 \
+    curl -fsS --noproxy 127.0.0.1 --cacert "$BLIZHNIY_LOCAL_PRIMARY_FIXTURE_DIR/tls-cert.pem" --max-time 1 \
       https://127.0.0.1:3045/api/ready >/dev/null 2>&1; then
     ready=true
     break
