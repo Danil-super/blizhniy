@@ -77,9 +77,9 @@ export function publicLinkColumn(alias:"w"|"s",enabled?:boolean):string {
   return `,(exists(${withdrawal(alias,"'link'")})${missing}) as "linkHidden"`;
 }
 
-export function locationWithdrawalColumn(alias: Alias, enabled?: boolean): string {
+export function locationWithdrawalColumn(alias: Alias, enabled?: boolean, summary = false): string {
   const consent = locationConsentRequired();
-  if (process.env.BLIZHNIY_PUBLICATION_LOCATION_WITHDRAWALS === "suppress" || consent && !enabled) {
+  if (process.env.BLIZHNIY_PUBLICATION_LOCATION_WITHDRAWALS === "suppress" || (consent && (summary || !enabled))) {
     return ',true as "locationWithdrawn"';
   }
   if (!enabled) return "";

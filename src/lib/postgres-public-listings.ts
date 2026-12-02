@@ -43,9 +43,9 @@ export class PostgresPublicListingStore{
   this.source=`${source} left join app.cabinet_profiles profile on profile.user_id=l.author_id`;
   this.eligible=eligible;
   const enabled=options.enforceLocationWithdrawals;
-  const privacy=locationWithdrawalColumn('l',enabled)+publicTextColumn('l',enabled);
-  this.privacyColumn=privacy+listingContactVisibility(enabled);
-  this.summaryPrivacyColumn=privacy+listingContactVisibility(enabled,true);
+  const text=publicTextColumn('l',enabled);
+  this.privacyColumn=locationWithdrawalColumn('l',enabled)+text+listingContactVisibility(enabled);
+  this.summaryPrivacyColumn=locationWithdrawalColumn('l',enabled,true)+text+listingContactVisibility(enabled,true);
   this.withdrawals=options.enforceLocationWithdrawals===true;
  }
  private project(row:Row):Listing|null{return mapPublicListing({...row,form:{...row.form,photoIds:row.mediaIds}},Date.now(),{postmoderation:this.postmoderation});}
