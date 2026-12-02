@@ -121,5 +121,47 @@ test('primary payment return reads only its owner order, survives loss of respon
   await page.waitForLoadState('networkidle');
   assert.equal(await cabinetReceipt.count(),0);
   assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);
+
+  const paymentPage=origin+`/oplata/${id}`;
+  const providerPage='https://yoomoney.ru/checkout';
+  let dispatches=0;
+  await page.route('**/api/account/phone/status',route=>{
+   const request=route.request();
+   assert.equal(request.method(),'POST');
+   assert.deepEqual(request.postDataJSON(),{expectedOwnerId:owner});
+   return route.fulfill({json:{available:false,required:false,verified:false,phone:null,verifiedPhone:null}});
+  });
+  await page.route('**/api/account/listing-checkout',route=>{
+   const body=route.request().postDataJSON();
+   if(body.action!=='dispatch')return route.fallback();
+   assert.deepEqual(body,{expectedOwnerId:owner,action:'dispatch',paymentId:id});
+   dispatches++;
+   return route.fulfill({json:{isTest:true,confirmationUrl:providerPage}});
+  });
+  await page.route(providerPage,route=>route.fulfill({
+   contentType:'text/html; charset=utf-8',
+   body:`<!doctype html><html lang="ru"><title>TEST</title><a href="${paymentPage}">Вернуться после оплаты</a></html>`,
+  }));
+  snapshot={order:{...order,status:'created'},fulfillment:null,testPublication:true};
+  await page.goto(paymentPage,{waitUntil:'domcontentloaded'});
+  const pay=page.getByRole('button',{name:'Перейти в ЮKassa (TEST)',exact:true});
+  await pay.click();
+  await page.waitForURL(providerPage);
+  snapshot={...snapshot,order:{...order,status:'pending'}};
+  await page.getByRole('link',{name:'Вернуться после оплаты',exact:true}).click();
+  await page.getByRole('heading',{name:'Платёж обрабатывается',exact:true}).waitFor();
+  assert.equal(await pay.count(),0,'provider return must not offer payment while confirmation is pending');
+  snapshot={...snapshot,order:{...order,status:'succeeded'}};
+  await page.getByRole('heading',{name:'Оплата подтверждена',exact:true}).waitFor();
+  assert.equal(page.url(),paymentPage);
+  assert.equal(await cabinetReceipt.count(),0);
+  assert.equal(dispatches,1);
+  snapshot={...snapshot,fulfillment:{publishedAt:order.createdAt,expiresAt:'2026-11-18T12:00:00.123456Z'}};
+  await page.waitForURL(origin+'/cabinet/obyavleniya');
+  await cabinetReceipt.waitFor();
+  assert.equal(await cabinetReceipt.evaluate(heading=>heading===document.activeElement),true);
+  assert.equal(dispatches,1);
+  assert.deepEqual(errors,[]);
+  assert.deepEqual(foreign,[]);
  }finally{await browser?.close();if(app&&app.exitCode===null){process.kill(-app.pid,'SIGTERM');await once(app,'exit');}await rm(directory,{recursive:true});}
 });
