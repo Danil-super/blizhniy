@@ -29,7 +29,7 @@ export function WorkCabinetCard({owner,item,onDetails,disabled,showDetails=true,
     {showDetails&&<button type="button" className={action} disabled={disabled} onClick={onDetails} aria-label={`Подробнее: ${title}`}>Подробнее</button>}
     <Link href={editHref} prefetch={false} className={action}>Редактировать</Link>
     {item.status==='published'&&<Link href={href} prefetch={false} className={action}>Посмотреть</Link>}
-    {renewals&&item.paid&&['published','expired'].includes(item.status)&&<Link href={`/cabinet/prodlit?type=${item.kind}&id=${item.id}&revision=${item.revision}`} prefetch={false} className={action}>Продлить</Link>}
+    {renewals&&!item.renewalBlocked&&item.paid&&['published','expired'].includes(item.status)&&<Link href={`/cabinet/prodlit?type=${item.kind}&id=${item.id}&revision=${item.revision}`} prefetch={false} className={action}>Продлить</Link>}
     {ownerActions}
    </div>
   </div>

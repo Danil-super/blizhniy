@@ -42,6 +42,7 @@ const checkKind=(kind:WorkPublicationKind)=>{if(kind!=='vacancy'&&kind!=='workRe
 export class PostgresPublicWorkStore{
  private readonly source:string;
   private readonly columns:string;
+  private readonly summaryColumns:string;
   private readonly available:string;
   private readonly withdrawals:boolean;
  constructor(private readonly db:PostgresQueries,policy:{vacancyPostmoderation?:boolean;enforcePublicationRestrictions?:boolean;enforceLocationWithdrawals?:boolean}={}){
@@ -51,16 +52,18 @@ export class PostgresPublicWorkStore{
   this.source=policy.vacancyPostmoderation?(simulation?localSource:postmoderationSource):source;
    this.withdrawals=policy.enforceLocationWithdrawals===true;
    const enabled=this.withdrawals;
-   this.columns=columns+locationWithdrawalColumn('w',enabled)+withdrawnPhotoColumn('w',enabled)+publicTextColumn('w',enabled)+publicLinkColumn('w',enabled)+publicTermsColumn('w',enabled)+(policy.vacancyPostmoderation?`, w.revision>eligibility.purchased_revision as "contentEdited",
+   const additionalColumns=withdrawnPhotoColumn('w',enabled)+publicTextColumn('w',enabled)+publicTermsColumn('w',enabled)+(policy.vacancyPostmoderation?`, w.revision>eligibility.purchased_revision as "contentEdited",
     exists(select 1 from app.payment_checkout_intents i join app.payment_fulfillments f on f.intent_id=i.id
      where i.target_type=w.kind and i.target_id=w.id and i.owner_id=w.author_id and i.is_test
       and i.request_body::jsonb->'metadata'->>'publicationMode'='account-test-v1'
       and f.published_at=w.published_at and f.expires_at=w.expires_at) as "testPublication"`:'');
+   this.columns=columns+locationWithdrawalColumn('w',enabled)+publicLinkColumn('w',enabled)+additionalColumns;
+   this.summaryColumns=columns+locationWithdrawalColumn('w',enabled,true)+publicLinkColumn('w',enabled,true)+additionalColumns;
    this.available=live+publicationRestrictionEligibility('w',policy.enforcePublicationRestrictions)+publicationWithdrawalEligibility('w',policy.enforceLocationWithdrawals)+(policy.vacancyPostmoderation?" and (w.kind<>'workRequest' or not exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null))":'');
  }
  private async listRows(kind:WorkPublicationKind,limit:number,offset:number){
   checkKind(kind);if(!Number.isSafeInteger(limit)||limit<1||limit>1000||!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw new ListingDraftInputError();
-   const rows=(await this.db.query<PublicWorkRow>(`select ${this.columns} ${this.source} where ${this.available} and w.kind=$1
+   const rows=(await this.db.query<PublicWorkRow>(`select ${this.summaryColumns} ${this.source} where ${this.available} and w.kind=$1
    order by w.published_at desc,w.created_at desc,w.id desc limit $2 offset $3`,[kind,limit,offset], "bounded-read")).rows;
   return rows;
  }
@@ -74,7 +77,7 @@ export class PostgresPublicWorkStore{
  async readMany(values:unknown[]):Promise<(JobVacancy|WorkRequest)[]>{
   if(!Array.isArray(values)||values.length>25)throw new ListingDraftInputError();
   const ids=values.map(parseListingDraftId);if(new Set(ids).size!==ids.length)throw new ListingDraftInputError();if(!ids.length)return[];
-  const rows=(await this.db.query<PublicWorkRow>(`select ${this.columns} ${this.source}
+  const rows=(await this.db.query<PublicWorkRow>(`select ${this.summaryColumns} ${this.source}
    where w.id=any($1::uuid[]) and ${this.available} limit 25`,[ids])).rows;
   return rows.map(row=>mapPublicWorkPublication(row,Date.now())).filter((row):row is JobVacancy|WorkRequest=>row!==null);
  }

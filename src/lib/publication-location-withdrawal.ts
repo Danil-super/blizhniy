@@ -51,9 +51,9 @@ export function publicProfileNameSql(alias:"l"|"s",enabled?:boolean):string {
   return publicProfileValueSql(alias,'name',"profile.profile->>'name'",'null',enabled);
 }
 
-export function listingContactVisibility(enabled?: boolean): string {
+export function listingContactVisibility(enabled?: boolean, summary = false): string {
   const consent = contactConsentRequired();
-  if (!enabled) return consent ? ',true as "phoneHidden",true as "messengerHidden"' : "";
+  if (!enabled || (consent && summary)) return consent ? ',true as "phoneHidden",true as "messengerHidden"' : "";
   return ([["phone", "contact_phone"], ["messenger", "messenger_url"]] as const).map(([category, column]) => {
     const withdrawn = `exists(${withdrawal("l", `'${category}'`)})`;
     const allowed = consent
@@ -67,9 +67,9 @@ export function linkConsentRequired(): boolean {
   return process.env.BLIZHNIY_PUBLICATION_LINK_CONSENT === "required";
 }
 
-export function publicLinkColumn(alias:"w"|"s",enabled?:boolean):string {
+export function publicLinkColumn(alias:"w"|"s",enabled?:boolean,summary=false):string {
   const required=linkConsentRequired();
-  if(!enabled)return required?',true as "linkHidden"':"";
+  if(!enabled||(required&&summary))return required?',true as "linkHidden"':"";
   const value=alias==='w'?"w.form->>'website'":"s.form->>case s.kind when 'marquee' then 'href' else 'videoUrl' end";
   const missing=required
     ?` or not app_publication_privacy.publication_is_consented(${alias}.kind,${alias}.id,${alias}.author_id,'link',to_jsonb(${value}))`
@@ -77,9 +77,9 @@ export function publicLinkColumn(alias:"w"|"s",enabled?:boolean):string {
   return `,(exists(${withdrawal(alias,"'link'")})${missing}) as "linkHidden"`;
 }
 
-export function locationWithdrawalColumn(alias: Alias, enabled?: boolean): string {
+export function locationWithdrawalColumn(alias: Alias, enabled?: boolean, summary = false): string {
   const consent = locationConsentRequired();
-  if (process.env.BLIZHNIY_PUBLICATION_LOCATION_WITHDRAWALS === "suppress" || consent && !enabled) {
+  if (process.env.BLIZHNIY_PUBLICATION_LOCATION_WITHDRAWALS === "suppress" || (consent && (summary || !enabled))) {
     return ',true as "locationWithdrawn"';
   }
   if (!enabled) return "";

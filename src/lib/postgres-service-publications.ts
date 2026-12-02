@@ -8,6 +8,7 @@ import {specialistAbout,checkSpecialistApplicationForm} from './specialist-appli
 import {specialistTestShop} from './specialist-checkout-config';
 import {effectivePublicationStatusSql} from './publication-effective-status';
 import {resolveProfession,professionFormSql,ProfessionReferenceError} from './profession-reference';
+import {isPublicationRestricted} from './publication-restriction-eligibility';
 export class ServicePublicationAccessError extends Error{constructor(){super('Service publication not found');}}
 export class ServicePublicationConflictError extends Error{constructor(){super('Service publication changed');}}
 export class ServicePublicationCheckoutActiveError extends Error{constructor(){super('Service publication checkout active');this.name='ServicePublicationCheckoutActiveError';}}
@@ -102,7 +103,10 @@ export class PostgresServicePublicationStore{
   if(!existing)throw new ServicePublicationAccessError();if(inserted)await this.photos(tx,inserted.id,ids);return this.snapshot(tx,owner,kind,existing.id);
  }));}
  read(token:string,owner:string,kind:ServicePublicationKind,publicationId:unknown,includeRepeat=false){return withAppSessionTransaction(this.db,token,async(tx,user)=>{
-  if(user.id!==owner)throw new ServicePublicationAccessError();return this.snapshot(tx,owner,kindOf(kind),parseListingDraftId(publicationId),includeRepeat);
+  if(user.id!==owner)throw new ServicePublicationAccessError();
+  const snapshot=await this.snapshot(tx,owner,kindOf(kind),parseListingDraftId(publicationId),includeRepeat);
+  if(snapshot.canRepeat&&await isPublicationRestricted(tx,snapshot.kind,snapshot.id))delete snapshot.canRepeat;
+  return snapshot;
  });}
  readIntent(token:string,owner:string,kind:ServicePublicationKind,creationKey:unknown){return withAppSessionTransaction(this.db,token,async(tx,user)=>{
   if(user.id!==owner)throw new ServicePublicationAccessError();kindOf(kind);

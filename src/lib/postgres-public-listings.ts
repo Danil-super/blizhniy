@@ -1,23 +1,23 @@
 import {mapPublicListing,type PublicListingRow} from './public-listings';import {listingVisibility,type ListingVisibilityPolicy} from './listing-public-eligibility';
 import {parseListingDraftId,ListingDraftInputError} from './listing-draft-contract.ts';import {maxListingMediaTotalSize} from './media-limits.ts';
 import type {Listing,ListingKind} from './types';import type {ListingFormDraft} from './listing-form-contract';import type {PostgresQueries} from './postgres';import type {MediaFileRecord} from './media-files';
-import {listingContactVisibility,locationWithdrawalColumn,publicPhotoEligibility,publicProfileNameSql,publicTermsColumn,publicTextColumn} from './publication-location-withdrawal';
+import {listingContactVisibility,locationWithdrawalColumn,profileConsentRequired,publicPhotoEligibility,publicProfileNameSql,publicTermsColumn,publicTextColumn} from './publication-location-withdrawal';
 export type PublicListingQuery={kind?:ListingKind;city?:string;ownerId?:string;categorySlug?:string;subcategoryName?:string;limit?:number;offset?:number};
 export type PublicListingPhoto={record:MediaFileRecord;revision:string;expiresAt:string};
 type Row=Omit<PublicListingRow,'form'>&{form:Omit<ListingFormDraft,'photoIds'>};
 const dbKinds={prodam:'sell',kuplyu:'buy','otdam-darom':'free',arenda:'rent'} as const;
 const stamp=(column:string)=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
-const columns=(coverOnly=false,postmoderation=false,withdrawals=false)=>`l.id,l.author_id as "ownerId",l.revision::text as revision,${postmoderation?'null::text':'review.revision::text'} as "approvedRevision",
+const columns=(summary=false,postmoderation=false,withdrawals=false)=>`l.id,l.author_id as "ownerId",l.revision::text as revision,${postmoderation?'null::text':'review.revision::text'} as "approvedRevision",
  ${postmoderation?`exists(select 1 from app.payment_checkout_intents i join app.payment_fulfillments f on f.intent_id=i.id
   where i.target_type='listing' and i.target_id=l.id and i.owner_id=l.author_id and i.is_test
    and i.request_body::jsonb->'metadata'->>'publicationMode'='account-test-v1' and f.published_at=l.published_at and f.expires_at=l.expires_at)`:'false'} as "testPublication",
- ${publicProfileNameSql('l',withdrawals)} as "authorName",(c.parent_id is not null) as "isSubcategory",l.status,l.is_paid as paid,l.view_count as "viewCount",
+ ${summary&&profileConsentRequired()?'null::text':publicProfileNameSql('l',withdrawals)} as "authorName",(c.parent_id is not null) as "isSubcategory",l.status,l.is_paid as paid,l.view_count as "viewCount",
  ${stamp('l.created_at')} as "createdAt",${stamp('l.published_at')} as "publishedAt",${stamp('l.expires_at')} as "expiresAt",
  json_build_object('kind',case l.listing_type when 'sell' then 'prodam' when 'buy' then 'kuplyu' when 'free' then 'otdam-darom' when 'rent' then 'arenda' end,
  'title',l.title,'description',l.description,'price',l.price::text,'categorySlug',coalesce(parent.slug,c.slug),
  'subcategoryName',case when c.parent_id is not null then c.name end,'cityName',city.name,'district',l.district,'address',l.address,
  'latitude',l.latitude::float8,'longitude',l.longitude::float8,'showExactAddress',l.show_exact_address,'contactPhone',l.contact_phone,'messengerUrl',l.messenger_url,'booking',l.booking) as form,
- array(select p.media_id::text from app.listing_photos p where p.listing_id=l.id${publicPhotoEligibility('l','p.media_id',withdrawals)} order by p.position ${coverOnly?'limit 1':''}) as "mediaIds"`;
+ array(select p.media_id::text from app.listing_photos p where p.listing_id=l.id${publicPhotoEligibility('l','p.media_id',withdrawals)} order by p.position ${summary?'limit 1':''}) as "mediaIds"`;
 function queryOptions(value:PublicListingQuery){
  if(!value||typeof value!=='object'||Array.isArray(value)||![Object.prototype,null].includes(Object.getPrototypeOf(value))||
   Reflect.ownKeys(value).some(key=>typeof key!=='string'||!['kind','city','ownerId','categorySlug','subcategoryName','limit','offset'].includes(key)))throw new ListingDraftInputError();
@@ -34,6 +34,7 @@ export class PostgresPublicListingStore{
  private readonly source:string;
  private readonly eligible:string;
  private readonly privacyColumn:string;
+ private readonly summaryPrivacyColumn:string;
  private readonly withdrawals:boolean;
  constructor(private readonly db:PostgresQueries,options:ListingVisibilityPolicy={}){
   if(typeof window!=='undefined'||options.postmoderation!==undefined&&typeof options.postmoderation!=='boolean')throw Error('Public listing storage is server-only');
@@ -42,7 +43,9 @@ export class PostgresPublicListingStore{
   this.source=`${source} left join app.cabinet_profiles profile on profile.user_id=l.author_id`;
   this.eligible=eligible;
   const enabled=options.enforceLocationWithdrawals;
-  this.privacyColumn=locationWithdrawalColumn('l',enabled)+publicTextColumn('l',enabled)+listingContactVisibility(enabled);
+  const text=publicTextColumn('l',enabled);
+  this.privacyColumn=locationWithdrawalColumn('l',enabled)+text+listingContactVisibility(enabled);
+  this.summaryPrivacyColumn=locationWithdrawalColumn('l',enabled,true)+text+listingContactVisibility(enabled,true);
   this.withdrawals=options.enforceLocationWithdrawals===true;
  }
  private project(row:Row):Listing|null{return mapPublicListing({...row,form:{...row.form,photoIds:row.mediaIds}},Date.now(),{postmoderation:this.postmoderation});}
@@ -58,7 +61,7 @@ export class PostgresPublicListingStore{
    select id,published_at,created_at from app.listings where status='published' and is_paid
    order by published_at desc,created_at desc,id desc offset 0
   ) ordered join app.listings l on l.id=ordered.id`);
-  const query=queryOptions(options),rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.privacyColumn} ${source} where ${this.eligible}
+  const query=queryOptions(options),rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.summaryPrivacyColumn} ${source} where ${this.eligible}
    and ($1::text is null or l.listing_type=$1) and ($3::uuid is null or l.author_id=$3)
    and ($4::text is null or coalesce(parent.slug,c.slug)=$4)
    and ($5::text is null or c.parent_id is not null and c.name=$5)
@@ -74,7 +77,7 @@ export class PostgresPublicListingStore{
  async readMany(values:unknown[]):Promise<Listing[]>{
   if(!Array.isArray(values)||values.length>25)throw new ListingDraftInputError();
   const ids=values.map(parseListingDraftId);if(new Set(ids).size!==ids.length)throw new ListingDraftInputError();if(!ids.length)return[];
-  const rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.privacyColumn} ${this.source}
+  const rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.summaryPrivacyColumn} ${this.source}
    where l.id=any($1::uuid[]) and ${this.eligible} limit 25`,[ids,maxListingMediaTotalSize])).rows;
   return rows.map(row=>this.project(row)).filter((row):row is Listing=>row!==null);
  }

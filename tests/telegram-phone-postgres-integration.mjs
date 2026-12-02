@@ -5,7 +5,8 @@ import {getPaymentReconciliationRolePlan,verifyPaymentReconciliationDatabase} fr
 import {PostgresDatabase} from '../src/lib/postgres.ts';
 import {testPhonePayments} from './telegram-phone-payment-cases.mjs';
 import {execFile} from 'node:child_process';import {promisify} from 'node:util';import {randomBytes,createHash} from 'node:crypto';
-import {readFile,readdir} from 'node:fs/promises';import {createRequire} from 'node:module';import pg from 'pg';
+import {readFile,readdir,writeFile} from 'node:fs/promises';import {createRequire} from 'node:module';import pg from 'pg';
+import {fileURLToPath} from 'node:url';
 import {bootstrapPostgres,getBootstrapPlan} from '../scripts/bootstrap-postgres.mjs';import {createPostgresDatabase} from '../src/lib/postgres.ts';
 const load=createRequire(import.meta.url)('../scripts/local-primary-modules.cjs').loadLocalPrimaryModule;
 const {PostgresPhoneVerificationStore}=load('postgres-phone-verification'),{PostgresProfileStore,parseProductionProfile}=load('postgres-profile');
@@ -13,10 +14,60 @@ const {hashPassword,hashSessionToken}=load('identity'),{createDefaultCabinetProf
 const run=promisify(execFile),name='blizhniy-telegram-test-'+randomBytes(6).toString('hex'),password=randomBytes(24).toString('hex');
 const image='postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873';
 const docker=async args=>(await run('docker',['--host','unix:///var/run/docker.sock',...args],{env:{PATH:process.env.PATH,LANG:'C.UTF-8',POSTGRES_PASSWORD:password},timeout:20000,maxBuffer:1048576})).stdout.trim();
+const expiryMigration = 'database/operations/telegram-phone-attempt-expiry';
+const sqlCoverageBase = process.env.BLIZHNIY_TEST_TELEGRAM_SQL_BASE;
+
+async function applyExpiryMigration(owner, container, suffix, phase) {
+  const path = expiryMigration + suffix;
+  const source = new URL('../' + path, import.meta.url);
+  if (!sqlCoverageBase) {
+    await owner.query(await readFile(source, 'utf8'));
+    return;
+  }
+  const fixture = '/tmp/blizhniy-phone-expiry-' + phase + '.sql';
+  await docker(['cp',fileURLToPath(source),container + ':' + fixture]);
+  await docker(['exec','--user','root',container,'chmod','0644',fixture]);
+  await docker(['exec','--user','postgres',container,'env','PGAPPNAME=expiry-coverage-' + phase,
+    'PGOPTIONS=-c log_min_duration_statement=0','psql','-XwqAt','--set=ON_ERROR_STOP=1','--dbname=blizhniy_test',
+    '--file=' + fixture]);
+}
+
+async function writeExpiryCoverage(owner) {
+  const {readCoverageChange,verifyCoverageCheckout} = await import('../scripts/check-changed-coverage.mjs');
+  const {head,files} = readCoverageChange(sqlCoverageBase);
+  verifyCoverageCheckout(head);
+  const measured = [[expiryMigration + '.sql','up'],[expiryMigration + '.down.sql','down']]
+    .filter(([path]) => files.has(path));
+  assert.ok(measured.length, 'At least one changed migration is required for Telegram coverage');
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const {rows:[{log}]} = await owner.query("select pg_read_file(pg_current_logfile('jsonlog')) as log");
+    const reports = new Map(measured.map(([path,phase]) =>
+      ['expiry-coverage-' + phase,{path,sha256:files.get(path).sha256,completed:[],routines:[]}]));
+    for (const line of log.split('\n').slice(0,-1)) {
+      const row = JSON.parse(line);
+      const file = reports.get(row.application_name);
+      if (file && row.error_severity === 'LOG' && row.backend_type === 'client backend' &&
+          /^duration: [\d.]+ ms {2}statement: /u.test(row.message)) {
+        file.completed.push({message:row.message,error_severity:row.error_severity,backend_type:row.backend_type});
+      }
+    }
+    const results = [...reports.values()];
+    if (results.every(file => file.completed.some(entry => entry.message.endsWith('statement: commit;')))) {
+      verifyCoverageCheckout(head);
+      await writeFile(new URL('../.next/changed-coverage-telegram-sql.json',import.meta.url),
+        JSON.stringify({version:1,head,files:results}),{flag:'wx',mode:0o600});
+      return;
+    }
+    await new Promise(resolve => setTimeout(resolve,100));
+  }
+  assert.fail('PostgreSQL did not log both migration commits');
+}
+
 test('Telegram phone: real SQL uniqueness, sessions, RLS, replacement and publication guard',{timeout:120000},async suite=>{
  let container,owner,db;
  try{
-  container=await docker(['run','--detach','--pull','never','--name',name,'--label','blizhniy.telegram-test='+name,'--memory','512m','--cpus','1','--tmpfs','/var/lib/postgresql:rw,size=268435456','--publish','127.0.0.1::5432','--env','POSTGRES_PASSWORD','--env','POSTGRES_DB=blizhniy_test',image]);
+  container=await docker(['run','--detach','--pull','never','--name',name,'--label','blizhniy.telegram-test='+name,'--memory','512m','--cpus','1','--tmpfs','/var/lib/postgresql:rw,size=268435456','--publish','127.0.0.1::5432','--env','POSTGRES_PASSWORD','--env','POSTGRES_DB=blizhniy_test',image,
+   ...(sqlCoverageBase ? ['-c','logging_collector=on','-c','log_destination=jsonlog','-c','log_directory=log'] : [])]);
   const meta=JSON.parse(await docker(['inspect',container]))[0];assert.equal(meta.Config.Labels['blizhniy.telegram-test'],name);const binding=meta.NetworkSettings.Ports['5432/tcp'][0];assert.equal(binding.HostIp,'127.0.0.1');
   const config={host:'127.0.0.1',port:Number(binding.HostPort),user:'postgres',password,database:'blizhniy_test',ssl:false,connectionTimeoutMillis:3000};
   const until=Date.now()+20000;for(;;){try{await docker(['exec',container,'pg_isready','-h','127.0.0.1','-U','postgres','-d','blizhniy_test']);break;}catch{if(Date.now()>until)throw Error('Owned test DB not ready');await new Promise(r=>setTimeout(r,150));}}
@@ -154,6 +205,106 @@ test('Telegram phone: real SQL uniqueness, sessions, RLS, replacement and public
     const current = await confirmNumber('synthetic-different-telegram');
     await assert.rejects(store.review(c.token, c.id, original.id), { code: 'INVALID_ATTEMPT' });
     assert.equal((await store.review(c.token, c.id, current.id)).confirmed, true);
+  });
+  await suite.test('scheduled cleanup purges old attempts in bounded batches without altering verified phones', async () => {
+    await owner.query(`grant connect on database blizhniy_test to blizhniy_runtime;
+      revoke connect,temporary on database blizhniy_test from public;
+      create role synthetic_attempt_owner nologin;
+      grant usage on schema app to synthetic_attempt_owner;
+      alter table app.telegram_phone_attempts owner to synthetic_attempt_owner`);
+    await applyExpiryMigration(owner,container,'.sql','up');
+    const functionOwner = (await owner.query(`select pg_get_userbyid(proowner) as owner from pg_proc
+      where oid='operations_auth.prune_telegram_phone_attempts()'::regprocedure`)).rows[0].owner;
+    assert.equal(functionOwner,'synthetic_attempt_owner');
+    await clearAttempts();
+    const before = (await owner.query('select user_id,phone,telegram_subject,confirmed_at from app.telegram_phone_bindings order by user_id')).rows;
+    assert.ok(before.length > 0);
+    const insert = (hours, count) => owner.query(`insert into app.telegram_phone_attempts
+       (user_id,session_hash,state_hash,client_id,nonce,verifier,return_path,created_at,expires_at)
+       select $1,$2,encode(sha256(gen_random_uuid()::text::bytea),'hex'),'12345678',repeat('1',64),repeat('a',43),'/cabinet',
+         statement_timestamp()-make_interval(hours => $3)-interval '9 minutes',
+         statement_timestamp()-make_interval(hours => $3)+interval '1 minute'
+       from generate_series(1,$4) returning id`, [b.id,hashSessionToken(b.token),hours,count]);
+    const old = (await insert(25,102)).rows.map(x => x.id);
+    const recent = (await insert(1,1)).rows[0].id;
+    const active = (await insert(0,1)).rows[0].id;
+    await owner.query("update app.telegram_phone_attempts set state='exchanging' where id=$1", [old[1]]);
+    await owner.query(`update app.telegram_phone_attempts set state='review',candidate_phone='+79991234584',
+       candidate_subject='synthetic-expiry',token_hash=repeat('3',64) where id=$1`, [old[1]]);
+    await owner.query("update app.telegram_phone_attempts set state='confirmed' where id=$1", [old[1]]);
+
+    const invoke = async () => {
+      await owner.query('begin');
+      try {
+        await owner.query('set local role "blizhniy-phone-expiry"');
+        return (await owner.query('select operations_auth.prune_telegram_phone_attempts() as removed')).rows[0].removed;
+      } finally { await owner.query('commit'); }
+    };
+    const permissions = (await owner.query(`select rolcanlogin,
+      has_database_privilege(rolname,current_database(),'CONNECT') as can_connect,
+      has_database_privilege(rolname,current_database(),'CREATE,TEMP,CONNECT WITH GRANT OPTION') as extra_database_access,
+      has_any_column_privilege(rolname,'app.telegram_phone_attempts','SELECT') as can_read,
+      has_table_privilege(rolname,'app.telegram_phone_attempts','DELETE') as can_delete
+      from pg_roles where rolname='blizhniy-phone-expiry'`)).rows[0];
+    assert.deepEqual(permissions,{rolcanlogin:false,can_connect:true,extra_database_access:false,can_read:false,can_delete:false});
+    await assert.rejects(db.query('select operations_auth.prune_telegram_phone_attempts()'), {code:'42501'});
+
+    const locker = new pg.Client(config);
+    await locker.connect();
+    try {
+      await locker.query('begin');
+      await locker.query('select id from app.telegram_phone_attempts where id=$1 for update', [old[0]]);
+      assert.equal(await invoke(),100);
+      assert.equal(await invoke(),1);
+      assert.equal(await invoke(),0);
+    } finally { await locker.end(); }
+    assert.equal(await invoke(),1);
+    assert.equal(await invoke(),0);
+    const remaining = (await owner.query('select id from app.telegram_phone_attempts order by expires_at')).rows.map(x => x.id);
+    assert.deepEqual(remaining,[recent,active]);
+    assert.deepEqual((await owner.query('select user_id,phone,telegram_subject,confirmed_at from app.telegram_phone_bindings order by user_id')).rows,before);
+    const login = 'blizhniy-phone-expiry';
+    await docker(['exec','--user','root',container,'adduser','-D','-H',login]);
+    await docker(['exec','--user','postgres',container,'sh','-ec',`
+      hba="$(mktemp "$PGDATA/pg_hba.XXXXXXXX")"
+      printf '%s\n' \
+        'local blizhniy_test blizhniy-phone-expiry peer' \
+        'local all blizhniy-phone-expiry reject' \
+        'host all blizhniy-phone-expiry all reject' \
+        > "$hba"
+      cat "$PGDATA/pg_hba.conf" >> "$hba"
+      mv "$hba" "$PGDATA/pg_hba.conf"
+    `]);
+    assert.deepEqual((await owner.query('select count(*)::int as errors from pg_hba_file_rules where error is not null')).rows,[{errors:0}]);
+    const {rows:[{loaded}]} = await owner.query('select pg_conf_load_time() as loaded');
+    await owner.query('select pg_reload_conf()');
+    for (let attempt=0; ; attempt++) {
+      const {rows:[{reloaded}]} = await owner.query('select pg_conf_load_time()>$1::timestamptz as reloaded', [loaded]);
+      if (reloaded) break;
+      assert.ok(attempt < 20, 'PostgreSQL must reload the test HBA');
+      await new Promise(resolve => setTimeout(resolve,100));
+    }
+    await owner.query('alter role "blizhniy-phone-expiry" login');
+    const runPsql = (user,host,database) => docker(['exec','--user',user,container,'psql','-XwqAt','--set=ON_ERROR_STOP=1',
+      `--dbname=host=${host} port=5432 dbname=${database} user=${login} requirepeer=postgres`,
+      '--command=select operations_auth.prune_telegram_phone_attempts()']);
+    assert.equal(await runPsql(login,'/var/run/postgresql','blizhniy_test'),'0');
+    await assert.rejects(runPsql(login,'127.0.0.1','blizhniy_test'),/pg_hba.conf rejects connection/);
+    await assert.rejects(runPsql(login,'/var/run/postgresql','postgres'),/pg_hba.conf rejects connection/);
+    await assert.rejects(runPsql('postgres','/var/run/postgresql','blizhniy_test'),/Peer authentication failed/);
+
+    await applyExpiryMigration(owner,container,'.down.sql','down');
+    assert.deepEqual((await owner.query(`select to_regnamespace('operations_auth') as schema,
+      to_regrole('blizhniy-phone-expiry') as role`)).rows,[{schema:null,role:null}]);
+    const afterRollback = (await owner.query('select id from app.telegram_phone_attempts order by expires_at')).rows.map(x => x.id);
+    assert.deepEqual(afterRollback,[recent,active]);
+    await owner.query(`alter table app.telegram_phone_attempts owner to postgres;
+      revoke usage on schema app from synthetic_attempt_owner;
+      drop role synthetic_attempt_owner;
+      grant connect,temporary on database blizhniy_test to public;
+      revoke connect on database blizhniy_test from blizhniy_runtime`);
+    if (sqlCoverageBase) await writeExpiryCoverage(owner);
+    await clearAttempts();
   });
   await suite.test('exact financial worker preflight accepts only the complete cabinet suffix and its single new read privilege',async()=>{
    // Phone behavior uses all migrations; the worker must still accept only its reviewed release.

@@ -41,6 +41,12 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
   await context.addInitScript(({subscription,publicKey})=>{
    const key=Uint8Array.from(atob(publicKey.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0)).buffer;
    let gestureChecks=[];
+   const workerMessages=[];
+   const postMessage=ServiceWorker.prototype.postMessage;
+   ServiceWorker.prototype.postMessage=function(...args){
+    workerMessages.push(args[0]);
+    return postMessage.apply(this,args);
+   };
    const native=()=>sessionStorage.getItem('synthetic-push-endpoint')?{
     expirationTime:null,options:{applicationServerKey:key},toJSON:()=>subscription,
     unsubscribe:async()=>{sessionStorage.removeItem('synthetic-push-endpoint');return true;},
@@ -48,6 +54,7 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
    window.pushFixture={
     permission:value=>sessionStorage.setItem('synthetic-notification-permission',value),
     calls:()=>gestureChecks,
+    workerMessages:()=>workerMessages,
    };
    Object.defineProperty(Notification,'permission',{configurable:true,get:()=>sessionStorage.getItem('synthetic-notification-permission')??'default'});
    PushManager.prototype.getSubscription=async()=>native();
@@ -160,6 +167,13 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
   hold={enter:entered.resolve,wait:wait.promise};
   await push.getByRole('button',{name:'Подключить браузер',exact:true}).press('Enter');
   await entered.promise;
+  await context.grantPermissions(['notifications'],{origin});
+  await page.evaluate(async()=>{
+   const registration=await navigator.serviceWorker.getRegistration('/cabinet');
+   await registration.showNotification('БЛИЖНИЙ',{tag:'blizhniy-test-retained-notice'});
+   if((await registration.getNotifications()).length!==1)throw Error('Expected an existing Push notification');
+  });
+  const beforeMessages=await page.evaluate(()=>window.pushFixture.workerMessages().length);
   actor=b;
   await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
   await page.waitForFunction(()=>document.querySelector('input[name="name"]')?.value==='Борис Тестовый');
@@ -171,6 +185,17 @@ test('cabinet push uses a user gesture, keeps account scope and handles revoked 
   assert.equal(await push.getByText('Этот браузер подключён.',{exact:true}).count(),0);
   assert.equal(linked.has(b),false);
   assert.equal(writes.at(-1).expectedOwnerId,a);
+  await page.waitForFunction(count=>window.pushFixture.workerMessages().length>count,beforeMessages,{timeout:3000});
+  assert.equal(await page.evaluate(()=>window.pushFixture.workerMessages().at(-1)),'blizhniy-clear-push-notices');
+  const noticeCount=()=>page.evaluate(async()=>{
+   const registration=await navigator.serviceWorker.getRegistration('/cabinet');
+   return (await registration.getNotifications()).length;
+  });
+  const deadline=Date.now()+3000;
+  while(await noticeCount()!==0){
+   assert.ok(Date.now()<deadline,'Previous account notification remains visible');
+   await new Promise(resolve=>setTimeout(resolve,30));
+  }
   await page.evaluate(()=>sessionStorage.setItem('synthetic-push-unsupported','1'));
   ({panel,push}=await settings());
   await push.getByText('Push-уведомления недоступны в этом браузере.',{exact:true}).waitFor();

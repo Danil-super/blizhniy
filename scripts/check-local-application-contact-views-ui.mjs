@@ -50,7 +50,7 @@ async function open(actor, mode, work) {
     const listing = actor.page.waitForResponse(response => isAction(response, 'list') && response.request().postDataJSON()?.mode === 'recipient');
     await actor.page.getByRole('button', {name: 'Входящие отклики', exact: true}).click(); assert.equal((await listing).status(), 200);
   }
-  const list = actor.page.getByRole('list', {name: mode === 'recipient' ? 'Список входящих откликов' : 'Список своих откликов', exact: true}); await list.waitFor();
+  const list = actor.page.getByRole('list', {name: mode === 'recipient' ? 'Список входящих откликов' : 'Список своих откликов', exact: true}); await list.waitFor({state: 'attached'});
   return list.locator('li').filter({has: actor.page.locator(`a[href="/rabota/zakazy/${work}"]`)});
 }
 try {
@@ -70,6 +70,22 @@ try {
   const own = await open(applicant, 'applicant', work), ownRead = applicant.page.waitForResponse(response => isAction(response, 'read'));
   await own.getByRole('button', {name: 'Подробнее', exact: true}).click(); assert.equal((await ownRead).status(), 200);
   await applicant.page.getByRole('region', {name: 'Детали отклика', exact: true}).waitFor(); assert.deepEqual(await evidence(), []);
+
+  const unrelated = await account('Третий участник проверки контактов');
+  assert.equal(await (await open(unrelated, 'applicant', work)).count(), 0);
+  await unrelated.page.getByText('Вы ещё не откликались на вакансии и заказы.', {exact: true}).waitFor();
+  assert.equal(await (await open(unrelated, 'recipient', work)).count(), 0);
+  await unrelated.page.getByText('Входящих откликов пока нет.', {exact: true}).waitFor();
+
+  const denied = await unrelated.page.request.post(origin + '/api/account/applications', {
+    headers: {Origin: origin, 'X-Blizhniy-Request': '1'},
+    data: {action: 'read', applicationId: appId, expectedOwnerId: unrelated.id},
+    maxRedirects: 0,
+  });
+  assert.equal(denied.status(), 404);
+  assert.equal(denied.headers()['cache-control'], 'no-store');
+  assert.deepEqual(await denied.json(), {error: {code: 'APPLICATION_NOT_FOUND'}});
+  assert.deepEqual(await evidence(), []);
 
   const incoming = await open(recipient, 'recipient', work); assert.equal(await incoming.count(), 1); assert.deepEqual(await evidence(), [], 'Incoming summaries must not count as contact views');
   // Delay, never fake, the legacy auto-viewed request so its SQL trigger cannot
@@ -101,6 +117,7 @@ try {
   assert.equal((await db.query('select status from app.applications where id=$1 and applicant_id=$2', [appId, applicant.id])).rows[0].status, 'rejected');
   assert.deepEqual(errors, []); assert.deepEqual(external, []);
   console.log(JSON.stringify({status: 'passed', realBrowser: 'Chromium', applicantDetailsNotRecipientView: true, incomingListNotView: true,
+    unrelatedListsEmpty: true, unrelatedReadDenied: true, unrelatedReadNotView: true,
     actualDetailAPIRead: true, clickablePhoneAndEmail: true, oneDurableRecipientView: true, closeReopenPreservesFirstDate: true, rejectPreservesEvidence: true,
     providerNetwork: false, productionTouched: false, realCharges: false, fixtures: 'new synthetic direct paid/sent application retained', screenshotDirectory: directory}));
 } finally { releaseViewed?.(); try { await browser.close(); } finally { await db.end(); } }

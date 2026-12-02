@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "steps": [
+    ["sql", ".next/changed-coverage-telegram-sql.json"]
+  ]
+}

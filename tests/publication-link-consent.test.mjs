@@ -5,6 +5,7 @@ import {test} from 'node:test';
 const {loadLocalPrimaryModule}=createRequire(import.meta.url)('../scripts/local-primary-modules.cjs');
 const {publicLinkColumn}=loadLocalPrimaryModule('publication-location-withdrawal');
 const {mapPublicWorkPublication}=loadLocalPrimaryModule('public-work-publications');
+const {PostgresPublicWorkStore}=loadLocalPrimaryModule('postgres-public-work');
 
 test('public link projections enforce the publication kind, exact URL and stored withdrawal',()=>{
  const prior=process.env.BLIZHNIY_PUBLICATION_LINK_CONSENT;
@@ -37,4 +38,29 @@ test('the stored vacancy website respects the public projection without removing
  assert.equal(hidden.id,row.id);
  assert.equal(hidden.title,row.form.title);
  assert.ok(!Object.hasOwn(hidden,'website'));
+});
+
+test('required website consent only applies to the individual vacancy',async()=>{
+ const previous=process.env.BLIZHNIY_PUBLICATION_LINK_CONSENT;
+ const id='12345678-1234-4321-8765-123456789abc',queries=[];
+ const db={query:async sql=>{queries.push(sql);return{rows:[]};}};
+ const options={enforceLocationWithdrawals:true};
+ try{
+  delete process.env.BLIZHNIY_PUBLICATION_LINK_CONSENT;
+  await new PostgresPublicWorkStore(db,options).list('vacancy');
+  assert.match(queries.shift(),/scope='link'/);
+  process.env.BLIZHNIY_PUBLICATION_LINK_CONSENT='required';
+  const store=new PostgresPublicWorkStore(db,options);
+  await store.read('vacancy',id);
+  assert.match(queries.shift(),/publication_is_consented\(w\.kind,w\.id,w\.author_id,'link'/);
+  await store.list('vacancy');
+  await store.readMany([id]);
+  for(const sql of queries){
+   assert.match(sql,/true as "linkHidden"/);
+   assert.doesNotMatch(sql,/publication_is_consented\(w\.kind,w\.id,w\.author_id,'link'/);
+  }
+ }finally{
+  if(previous===undefined)delete process.env.BLIZHNIY_PUBLICATION_LINK_CONSENT;
+  else process.env.BLIZHNIY_PUBLICATION_LINK_CONSENT=previous;
+ }
 });

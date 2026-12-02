@@ -100,3 +100,13 @@ test('owner card shows the real deadline and offers restoration only while the p
     assert.doesNotMatch(render('archived',null,renewals), /Опубликовать снова|Срок размещения продолжает идти/);
   }
 });
+test('a withdrawn listing keeps its paid deadline without offering renewal', () => {
+  const expiresAt='2026-11-25T21:00:00.000001Z';
+  const markup=renderToStaticMarkup(React.createElement(loadCard(true),{
+    owner:'10000000-0000-4000-8000-000000000002',
+    item:item('expired',{placement:{expiresAt,active:false},renewalBlocked:true}),
+    managePublication:true,open:false,onToggle() {},
+  }));
+  assert.match(markup,/datetime="2026-11-25T21:00:00\.000001Z"/i);
+  assert.doesNotMatch(markup,/\/cabinet\/prodlit/);
+});

@@ -351,5 +351,50 @@ test('new paid periods preserve historical purchases and undo only the latest ex
    await assert.rejects(admin.query(await readFile(new URL('../database/migrations/0056-placement-renewals.down.sql',import.meta.url),'utf8')),error=>error.code==='23514');await admin.query('rollback');assert.ok((await admin.query('select count(*)::int n from app.payment_renewals')).rows[0].n>0);
   });
   await testPlacementRenewalGuards(suite,{admin,config:pgConfig,load});
+  await suite.test('cabinet keeps the paid record but omits renewal after withdrawal or restriction',async()=>{
+   for(const name of ['0093-publication-restrictions.sql','0096-publication-location-withdrawals.sql']){
+    await admin.query(await readFile(new URL('../database/candidates/'+name,import.meta.url),'utf8'));
+   }
+   const runtimePassword=randomBytes(32).toString('hex');
+   await admin.query('alter role blizhniy_runtime login password '+pg.escapeLiteral(runtimePassword));
+   await admin.query(`grant connect on database blizhniy_test to blizhniy_runtime;
+    grant usage on schema app to blizhniy_runtime;
+    grant select on app.users,app.sessions,app.listings,app.cities,app.listing_photos,app.media_objects,
+     app.listing_blocks,app.listing_owner_removals,app.payment_orders,app.work_publications,app.applications,
+     app.specialist_categories,app.work_publication_photos to blizhniy_runtime;
+    grant update(auth_version) on app.users to blizhniy_runtime;
+    grant update(last_seen_at) on app.sessions to blizhniy_runtime`);
+   const runtime=new(load('postgres').PostgresDatabase)(new pg.Pool({...pgConfig,user:'blizhniy_runtime',password:runtimePassword,max:2}));
+   try{
+    const listing=new(load('postgres-listing-cabinet').PostgresListingCabinetStore)(runtime,true);
+    const work=new(load('postgres-work-cabinet').PostgresWorkCabinetStore)(runtime,true);
+    for(const kind of ['listing','vacancy','workRequest']){
+     const f=await fixture(kind);
+     const original=await initial(f,{expired:kind!=='vacancy'}),period=await window(f),originalReceipt=await receipt(original.id);
+     const read=(supported=false)=>kind==='listing'
+      ?listing.list(f.token,f.owner,null,supported):work.list(f.token,f.owner,kind,null,supported);
+     const [before,legacy]=await Promise.all([read(true),read()]);
+     const flag=page=>kind==='listing'?page.items[0].card:page.items[0];
+     assert.equal(flag(before).renewalBlocked,false);
+     assert.equal(Object.hasOwn(flag(legacy),'renewalBlocked'),false);
+     if(kind==='vacancy'){
+      await admin.query(`insert into app_publication_restriction.restrictions(kind,publication_id,restricted_revision,case_id)
+       values($1,$2,1,$3)`,[kind,f.target,randomUUID()]);
+     }else{
+      const {rows:[result]}=await runtime.query(
+       "select app_publication_privacy.withdraw_location($1,$2,$3,$4,true,'publication') as response",
+       [load('identity').hashSessionToken(f.token),f.owner,kind,f.target]);
+      assert.ok(result.response.withdrawnAt);
+     }
+     const after=await read(true);
+     assert.equal(flag(after).renewalBlocked,true);
+     flag(before).renewalBlocked=true;
+     assert.deepEqual(after,before);
+     assert.deepEqual(await read(),legacy);
+     assert.deepEqual(await window(f),period);
+     assert.deepEqual(await receipt(original.id),originalReceipt);
+    }
+   }finally{await runtime.close();}
+  });
  }finally{globalThis.fetch=previousFetch;for(const k of Object.keys(local))if(savedEnv[k]===undefined)delete process.env[k];else process.env[k]=savedEnv[k];try{await db?.close();}finally{try{await admin?.end();}finally{if(container){const owned=JSON.parse(await docker(['inspect',container]))[0];assert.equal(owned.Id,container);assert.equal(owned.Config.Labels[label],name);assert.equal(owned.Config.Image,image);await docker(['rm','--force',container]);}}}}
 });

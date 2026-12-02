@@ -592,9 +592,29 @@ export async function testHostedSpecialistRepeat({admin,config,load,reconciler,r
   assert.equal(remote.posts(),1);
   await new PostgresDatabase(admin).transaction(tx=>expireSpecialistFixture(tx,targetId,next.id));
   assert.equal((await preview()).activePayment,null);
+  const repeatable=await current();
+  assert.equal(repeatable.canRepeat,true);
   await verifyRestrictedPlacementCheckout({admin,db:web,load,merchant,store:checkout,kind:'specialist',
    owner:payer.id,token:payer.token,input:{...input,creationKey:randomUUID()},
    unavailable:'ListingCheckoutUnavailableError',alreadyAuthorized:true});
+  const restricted=await current();
+  assert.equal(restricted.canRepeat,undefined);
+  assert.deepEqual({...restricted,canRepeat:true},repeatable);
+  await admin.query("delete from app_publication_restriction.restrictions where kind='specialist' and publication_id=$1",[targetId]);
+  assert.deepEqual(await current(),repeatable);
+  await admin.query(await readFile(new URL('../database/candidates/0096-publication-location-withdrawals.sql',import.meta.url),'utf8'));
+  try{
+   const ownerSession=load('identity').hashSessionToken(payer.token);
+   const {rows:[withdrawal]}=await web.query(
+    "select app_publication_privacy.withdraw_location($1,$2,'specialist',$3,true,'publication') as result",
+    [ownerSession,payer.id,targetId]);
+   assert.ok(withdrawal.result.withdrawnAt);
+   assert.deepEqual(await current(),restricted);
+   await assert.rejects(preview(),{name:'ListingCheckoutUnavailableError'});
+  }finally{
+   // The later upgrade test applies 0096 to this same disposable database.
+   await admin.query('drop schema app_publication_privacy cascade');
+  }
  }finally{
   for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;}
   await web.close();

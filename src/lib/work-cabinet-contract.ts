@@ -4,8 +4,9 @@ import type {WorkPublicationKind} from './work-publication-contract';
 const statuses=['draft','pending_payment','paid','published','archived','expired','rejected','assigned'] as const;
 export type WorkCabinetStatus=typeof statuses[number];
 export type WorkCabinetItem={id:string;kind:WorkPublicationKind;revision:string;status:WorkCabinetStatus;paid:boolean;title:string;updatedAt:string;
- amount:string|null;organization:string|null;city:string|null;district:string|null;profession:string|null;schedule:string|null;workFormat:string|null;coverPhotoId:string|null};
+ amount:string|null;organization:string|null;city:string|null;district:string|null;profession:string|null;schedule:string|null;workFormat:string|null;coverPhotoId:string|null;renewalBlocked?:boolean};
 export type WorkCabinetPage={items:WorkCabinetItem[];nextCursor:ListingDraftCursor|null};
+export const workCabinetRenewalHeader='X-Blizhniy-Work-Renewal';
 const isWorkCabinetStatus=(value:unknown):value is WorkCabinetStatus=>typeof value==='string'&&statuses.includes(value as WorkCabinetStatus);
 export function parseWorkCabinetStatus(value:unknown):WorkCabinetStatus{
  if(!isWorkCabinetStatus(value))throw new ListingDraftInputError();return value;
@@ -26,14 +27,17 @@ export function parseWorkCabinetPage(value:unknown,kind:WorkPublicationKind):Wor
  const page=exact(value,['items','nextCursor']);
  if(!Array.isArray(page.items)||page.items.length>20)throw new ListingDraftInputError();
  const items=page.items.map(value=>{
-  const row=exact(value,['id','kind','revision','status','paid','title','updatedAt','amount','organization','city','district','profession','schedule','workFormat','coverPhotoId']);
+  const hasRenewal=!!value&&typeof value==='object'&&Object.hasOwn(value,'renewalBlocked');
+  const row=exact(value,['id','kind','revision','status','paid','title','updatedAt','amount','organization','city','district','profession','schedule','workFormat','coverPhotoId',...(hasRenewal?['renewalBlocked']:[])]);
   if(row.kind!==kind||typeof row.paid!=='boolean'||!isWorkCabinetStatus(row.status)||typeof row.title!=='string')throw new ListingDraftInputError();
+  if(hasRenewal&&typeof row.renewalBlocked!=='boolean')throw new ListingDraftInputError();
   const id=parseListingDraftId(row.id),stamp=parseListingDraftCursor({id,updatedAt:row.updatedAt})!;
   const amount=parseListingDraft({kind:'prodam',price:row.amount}).price;
   if(amount!==row.amount)throw new ListingDraftInputError();
   return {id,kind,revision:parseListingDraftRevision(row.revision),status:row.status,paid:row.paid,title:text(row.title,120)!,updatedAt:stamp.updatedAt,
    amount,organization:text(row.organization,200),city:text(row.city,160),district:text(row.district,160),profession:text(row.profession,200),
-   schedule:text(row.schedule,160),workFormat:text(row.workFormat,160),coverPhotoId:row.coverPhotoId===null?null:parseListingDraftId(row.coverPhotoId)};
+   schedule:text(row.schedule,160),workFormat:text(row.workFormat,160),coverPhotoId:row.coverPhotoId===null?null:parseListingDraftId(row.coverPhotoId),
+   ...(typeof row.renewalBlocked==='boolean'?{renewalBlocked:row.renewalBlocked}:{})};
  });
  if(new Set(items.map(item=>item.id)).size!==items.length)throw new ListingDraftInputError();
  const nextCursor=parseListingDraftCursor(page.nextCursor),last=items.at(-1);

@@ -4,7 +4,7 @@ import Image from 'next/image';
 import {PublicationPrivacyActions} from '@/components/PublicationPrivacyActions';
 import Link from 'next/link';
 import {ImageIcon, MapPin} from 'lucide-react';
-import {useEffect, useRef, useState, type ReactNode} from 'react';
+import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
 import {ListingMediaClientError, productionListingMedia} from '@/lib/client-listing-media';
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import {createListingThumbnailQueue} from '@/lib/listing-thumbnail-queue';
@@ -50,6 +50,8 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
 }) {
   const renewals=usePlacementRenewals(),draftRemovals=useDraftRemovals();
   const [addressOpen,setAddressOpen]=useState(false);
+  const [publicationWithdrawn,setPublicationWithdrawn]=useState(false);
+  const hideRenewal=useCallback(()=>setPublicationWithdrawn(true),[]);
   const addressDialog=useRef<HTMLDialogElement>(null),addressMenu=useRef<HTMLDetailsElement>(null);
   const addressTrigger=useRef<HTMLButtonElement>(null);
   const dialog=useRef<HTMLDialogElement>(null);
@@ -104,7 +106,7 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
        <div className="absolute bottom-full right-0 z-30 mb-2 w-60 max-w-[80vw] rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
         {['draft','published','archived','blocked'].includes(item.card.status)&&<Link href={`/razmestit/obyavlenie?draft=${item.id}`} className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-blue-800 hover:bg-blue-50">Редактировать</Link>}
         {item.card.status==='published'&&<Link href={`/obyavlenie/${item.id}`} className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-blue-800 hover:bg-blue-50">Посмотреть</Link>}
-        {renewals&&placement!==null&&['published','expired'].includes(item.card.status)&&<Link href={`/cabinet/prodlit?type=listing&id=${item.id}&revision=${item.revision}`} className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-blue-800 hover:bg-blue-50">Продлить размещение</Link>}
+        {renewals&&!item.card.renewalBlocked&&!publicationWithdrawn&&placement!==null&&['published','expired'].includes(item.card.status)&&<Link href={`/cabinet/prodlit?type=listing&id=${item.id}&revision=${item.revision}`} className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-blue-800 hover:bg-blue-50">Продлить размещение</Link>}
         {canChangeVisibility&&['published','archived'].includes(item.card.status)&&<ListingOwnerVisibilityButton owner={owner} id={item.id} revision={item.revision} restore={item.card.status==='archived'} onChanged={onChanged}/>}
         {item.card.status==='blocked'&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} onChanged={onChanged}/>}
         {editable&&draftRemovals&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="listing" onChanged={onChanged}/>}
@@ -122,7 +124,7 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-5 text-slate-950 shadow-xl backdrop:bg-slate-950/40">
      <div className="flex items-start justify-between gap-3"><h2 id={`${detailsId}-address-title`} className="break-words text-lg font-bold">Публичный доступ</h2>
       <button type="button" autoFocus className={action} onClick={closeAddress}>Закрыть</button></div>
-     <PublicationPrivacyActions owner={owner} kind="listing" publicationId={item.id} showUnavailable/>
+     <PublicationPrivacyActions owner={owner} kind="listing" publicationId={item.id} showUnavailable onPublicationWithdrawn={hideRenewal}/>
     </dialog>}
       </div>
   </article>;

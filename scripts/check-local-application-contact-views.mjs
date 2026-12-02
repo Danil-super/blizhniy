@@ -146,8 +146,19 @@ try {
     assert.deepEqual(await evidence(item.id), []);
   });
   await check('actual applicant creation, exact intent replay and content update do not invent a recipient view', async () => {
-    const trusted = {transaction: async work => { await admin.query('begin'); try { const result = await work(admin); await admin.query('commit'); return result; }
-      catch (error) { await admin.query('rollback'); throw error; }}};
+    const trusted = {
+      async transaction(work) {
+        await admin.query('begin');
+        try {
+          const result = await work({query: (text, values) => admin.query(text, values)});
+          await admin.query('commit');
+          return result;
+        } catch (error) {
+          await admin.query('rollback');
+          throw error;
+        }
+      },
+    };
     const writer = new (load('postgres-applications').PostgresApplicationStore)(trusted, policy), work = await target(recipient);
     const preview = await writer.preview(applicant.token, applicant.id, 'workRequest', work);
     const input = {kind: 'workRequest', targetId: work, creationKey: randomUUID(), expectedTargetRevision: preview.target.revision,

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "steps": [
+    ["node", "tests/changed-coverage.test.mjs", "tests/changed-node-coverage.test.mjs",
+      "tests/changed-python-coverage.test.mjs", "tests/changed-browser-coverage-browser.mjs",
+      "tests/changed-coverage-ci.test.mjs", "tests/changed-shell-coverage.test.mjs",
+      "tests/changed-sql-coverage.test.mjs"],
+    ["python-probe"],
+    ["shell-probe"]
+  ]
+}

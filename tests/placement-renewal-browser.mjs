@@ -1,6 +1,7 @@
 // Real compiled Next/Chromium; local isolated transport only, no DB/provider.
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';import {once} from 'node:events';import {createServer} from 'node:net';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomBytes,randomUUID} from 'node:crypto';import {rootCertificates} from 'node:tls';import {createRequire} from 'node:module';import {chromium} from 'playwright';
+import {createDefaultCabinetProfile} from '../src/lib/cabinet-profile.ts';
 for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+' renewal UI preserves one attempt through a lost reply/reload for all three target types',{timeout:120000},async()=>{
  const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(r=>probe.close(r));
  const origin='http://127.0.0.1:'+port,directory=await mkdtemp(join(tmpdir(),'blizhniy-renewal-ui-')),key=join(directory,'mail-key'),ca=join(directory,'ca');await writeFile(key,randomBytes(32),{mode:0o600});await writeFile(ca,rootCertificates[0],{mode:0o600});
@@ -16,9 +17,23 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
   const deadline=Date.now()+20000;for(;;){assert.equal(app.exitCode,null,'Owned UI server stays running');try{if((await fetch(origin+'/api/health',{signal:AbortSignal.timeout(1000)})).ok)break;}catch{assert.equal(app.exitCode,null,'Owned UI stays alive while starting');}assert.ok(Date.now()<deadline,'Owned UI starts');await new Promise(r=>setTimeout(r,100));}
   browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage(),actor=randomUUID(),errors=[],foreign=[],prepared=new Map(),writes=[],reads=[];page.on('pageerror',e=>errors.push(e.message));
   const conflictingId=randomUUID(),conflicts=[];let enrolled=!hosted;
+  const cabinetId=randomUUID(),expiresAt='2027-01-25T21:00:00.000001Z';
+  let withdrawnAt=null;
   await context.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==origin){foreign.push(url.hostname);return route.abort();}
    if(url.pathname==='/api/account/session')return route.fulfill({headers:hosted&&enrolled?{'X-Blizhniy-Work-Publication-Test':'1'}:{},json:{user:{id:actor,email:'synthetic-renewal@example.invalid',role:'user',isBlocked:false}}});
+   if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,profile:createDefaultCabinetProfile({name:'Локальный пользователь',email:'synthetic-renewal@example.invalid'}),revision:null}});
+   if(url.pathname==='/api/account/listings'){
+    assert.equal(request.headers()['x-blizhniy-listing-renewal'],'1');
+    return route.fulfill({json:{items:[{id:cabinetId,revision:'2',kind:'prodam',title:'Проверка продления',price:'100.00',card:{city:'Сочи',district:null,coverPhotoId:null,status:'published',blockReason:null,renewalBlocked:false,placement:{expiresAt,active:true}}}],nextCursor:null,workflow:'postmoderation'}});
+   }
+   if(url.pathname==='/api/account/publication-location'){
+    const {action,kind,publicationId,expectedOwnerId}=request.postDataJSON();
+    assert.deepEqual({kind,publicationId,expectedOwnerId},{kind:'listing',publicationId:cabinetId,expectedOwnerId:actor});
+    assert.ok(['status','publication-status','withdraw-publication'].includes(action));
+    if(action==='withdraw-publication')withdrawnAt='2026-11-25T21:00:00.000001Z';
+    return route.fulfill({json:{kind,publicationId,withdrawnAt:action==='status'?null:withdrawnAt}});
+   }
    if(['/api/account/listing-checkout','/api/account/vacancy-checkout','/api/account/work-request-checkout'].includes(url.pathname)){
     if(hosted)assert.equal(enrolled,true);
     const command=request.postDataJSON();assert.equal(command.expectedOwnerId,actor);assert.equal(request.headers()['x-blizhniy-request'],'1');
@@ -55,6 +70,21 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
   assert.equal(reads.at(-1),rejectedKey);
   assert.equal(prepared.has(rejectedKey),false);
   assert.equal(conflicts.length,1);
+  await page.goto(origin+'/cabinet/obyavleniya',{waitUntil:'domcontentloaded'});
+  const cabinetCard=page.locator('article').filter({has:page.getByRole('heading',{name:'Проверка продления',exact:true})});
+  const actions=cabinetCard.locator('summary').filter({hasText:'Действия'});
+  const renew=cabinetCard.getByRole('link',{name:'Продлить размещение',exact:true});
+  await actions.click();
+  await renew.waitFor();
+  await cabinetCard.getByRole('button',{name:'Публичный доступ',exact:true}).click();
+  const privacy=page.getByRole('dialog',{name:'Публичный доступ',exact:true});
+  await privacy.getByRole('button',{name:'Скрыть всю публикацию',exact:true}).click();
+  await privacy.getByRole('button',{name:'Подтвердить скрытие публикации',exact:true}).click();
+  await privacy.getByText('Публикация скрыта.',{exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+  await actions.click();
+  assert.equal(await renew.count(),0);
+  assert.equal(await cabinetCard.locator('time').getAttribute('datetime'),expiresAt);
   assert.equal(writes.length,3);assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);await context.close();
  }catch(error){console.error(JSON.stringify({uiFailure:String(error.message).slice(0,500)}));throw error;}finally{await browser?.close();if(app.exitCode===null){process.kill(-app.pid,'SIGTERM');await once(app,'exit');}await rm(directory,{recursive:true,force:true});}
 });
