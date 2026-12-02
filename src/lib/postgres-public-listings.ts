@@ -34,6 +34,7 @@ export class PostgresPublicListingStore{
  private readonly source:string;
  private readonly eligible:string;
  private readonly privacyColumn:string;
+ private readonly summaryPrivacyColumn:string;
  private readonly withdrawals:boolean;
  constructor(private readonly db:PostgresQueries,options:ListingVisibilityPolicy={}){
   if(typeof window!=='undefined'||options.postmoderation!==undefined&&typeof options.postmoderation!=='boolean')throw Error('Public listing storage is server-only');
@@ -42,7 +43,9 @@ export class PostgresPublicListingStore{
   this.source=`${source} left join app.cabinet_profiles profile on profile.user_id=l.author_id`;
   this.eligible=eligible;
   const enabled=options.enforceLocationWithdrawals;
-  this.privacyColumn=locationWithdrawalColumn('l',enabled)+publicTextColumn('l',enabled)+listingContactVisibility(enabled);
+  const privacy=locationWithdrawalColumn('l',enabled)+publicTextColumn('l',enabled);
+  this.privacyColumn=privacy+listingContactVisibility(enabled);
+  this.summaryPrivacyColumn=privacy+listingContactVisibility(enabled,true);
   this.withdrawals=options.enforceLocationWithdrawals===true;
  }
  private project(row:Row):Listing|null{return mapPublicListing({...row,form:{...row.form,photoIds:row.mediaIds}},Date.now(),{postmoderation:this.postmoderation});}
@@ -58,7 +61,7 @@ export class PostgresPublicListingStore{
    select id,published_at,created_at from app.listings where status='published' and is_paid
    order by published_at desc,created_at desc,id desc offset 0
   ) ordered join app.listings l on l.id=ordered.id`);
-  const query=queryOptions(options),rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.privacyColumn} ${source} where ${this.eligible}
+  const query=queryOptions(options),rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.summaryPrivacyColumn} ${source} where ${this.eligible}
    and ($1::text is null or l.listing_type=$1) and ($3::uuid is null or l.author_id=$3)
    and ($4::text is null or coalesce(parent.slug,c.slug)=$4)
    and ($5::text is null or c.parent_id is not null and c.name=$5)
@@ -74,7 +77,7 @@ export class PostgresPublicListingStore{
  async readMany(values:unknown[]):Promise<Listing[]>{
   if(!Array.isArray(values)||values.length>25)throw new ListingDraftInputError();
   const ids=values.map(parseListingDraftId);if(new Set(ids).size!==ids.length)throw new ListingDraftInputError();if(!ids.length)return[];
-  const rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.privacyColumn} ${this.source}
+  const rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.summaryPrivacyColumn} ${this.source}
    where l.id=any($1::uuid[]) and ${this.eligible} limit 25`,[ids,maxListingMediaTotalSize])).rows;
   return rows.map(row=>this.project(row)).filter((row):row is Listing=>row!==null);
  }

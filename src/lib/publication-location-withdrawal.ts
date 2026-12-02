@@ -51,9 +51,9 @@ export function publicProfileNameSql(alias:"l"|"s",enabled?:boolean):string {
   return publicProfileValueSql(alias,'name',"profile.profile->>'name'",'null',enabled);
 }
 
-export function listingContactVisibility(enabled?: boolean): string {
+export function listingContactVisibility(enabled?: boolean, summary = false): string {
   const consent = contactConsentRequired();
-  if (!enabled) return consent ? ',true as "phoneHidden",true as "messengerHidden"' : "";
+  if (!enabled || (consent && summary)) return consent ? ',true as "phoneHidden",true as "messengerHidden"' : "";
   return ([["phone", "contact_phone"], ["messenger", "messenger_url"]] as const).map(([category, column]) => {
     const withdrawn = `exists(${withdrawal("l", `'${category}'`)})`;
     const allowed = consent
