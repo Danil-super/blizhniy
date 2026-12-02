@@ -9,7 +9,7 @@ import {PublicationPhotoWithdrawal} from './PublicationPhotoWithdrawal';
 import {PublicationTextWithdrawal} from './PublicationTextWithdrawal';
 import {PublicationConsent} from './PublicationConsent';
 
-type Props=PublicationPrivacyTarget&{showUnavailable?:boolean};
+type Props=PublicationPrivacyTarget&{showUnavailable?:boolean;onPublicationWithdrawn?:()=>void};
 
 export function PublicationPrivacyActions(props:Props){
  return <>
@@ -20,7 +20,7 @@ export function PublicationPrivacyActions(props:Props){
  </>;
 }
 
-function Withdrawal({owner,kind,publicationId,showUnavailable,whole}:Props&{whole:boolean}){
+function Withdrawal({owner,kind,publicationId,showUnavailable,onPublicationWithdrawn,whole}:Props&{whole:boolean}){
  const [receipt,setReceipt]=useState<string|null>(),[confirm,setConfirm]=useState(false);
  const [available,setAvailable]=useState(true),[error,setError]=useState(false),[busy,setBusy]=useState(false);
  const [consentEnabled,setConsentEnabled]=useState<{location?:boolean;contact?:boolean;profile?:boolean;link?:boolean}>({});
@@ -47,12 +47,13 @@ function Withdrawal({owner,kind,publicationId,showUnavailable,whole}:Props&{whol
    setConsentEnabled(statusOnly?{location:!whole&&data.locationConsent===true,contact:whole&&data.contactConsent===true,
     profile:whole&&data.profileConsent===true,link:whole&&data.linkConsent===true}:{});
    setReceipt(next);setConfirm(false);
+   if(whole&&next)onPublicationWithdrawn?.();
   }catch{
    if(!controller.signal.aborted){setConfirm(false);setError(true);}
   }finally{
    if(!controller.signal.aborted)setBusy(false);
   }
- },[owner,kind,publicationId,whole]);
+ },[owner,kind,publicationId,whole,onPublicationWithdrawn]);
 
  useEffect(()=>{
   const controller=new AbortController();

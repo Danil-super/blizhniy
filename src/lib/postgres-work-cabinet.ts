@@ -6,15 +6,17 @@ import {readPostmoderationEnabled} from './listing-workflow-config';
 import type {WorkPublicationKind} from './work-publication-contract';
 import type {PostgresDatabase} from './postgres';
 import {effectivePublicationStatusSql} from './publication-effective-status';
+import {publicationRenewalBlockedSql} from './publication-restriction-eligibility';
 
 /** Separate bounded read model: no changed write contract, new privileges or per-card SQL round trips. */
 export class PostgresWorkCabinetStore{
  constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly renewals=false){if(typeof window!=='undefined')throw Error('Work cabinet storage is server-only');}
- list(token:string,expectedOwner:string,kind:WorkPublicationKind,after:unknown){
+ list(token:string,expectedOwner:string,kind:WorkPublicationKind,after:unknown,includeRenewal=false){
   const owner=parseListingDraftId(expectedOwner),cursor=parseListingDraftCursor(after);
   if(kind!=='vacancy'&&kind!=='workRequest')throw new WorkPublicationAccessError();
   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==owner)throw new WorkPublicationAccessError();
+   const renewal=this.renewals&&includeRenewal?`,${await publicationRenewalBlockedSql(tx,'w')} as "renewalBlocked"`:'';
    const original=effectivePublicationStatusSql('w'),effective=this.renewals?`case when w.status='archived' and w.is_paid and w.expires_at<=statement_timestamp() then 'expired' else ${original} end`:original;
    const status=readPostmoderationEnabled()&&kind==='workRequest'?`case when exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null) then 'assigned' else ${effective} end`:effective;
    const rows=(await tx.query<WorkCabinetItem>(`select w.id,w.kind,w.revision::text as revision,${status} as status,w.is_paid as paid,w.title,
@@ -22,7 +24,7 @@ export class PostgresWorkCabinetStore{
     w.form->>(case when w.kind='vacancy' then 'salary' else 'budget' end) as amount,
     w.form->>'organization' as organization,w.form->>'cityName' as city,w.form->>'district' as district,
     coalesce((select name from app.specialist_categories p where p.id=w.profession_id),w.form->>'professionName') as profession,w.form->>'schedule' as schedule,w.form->>'workFormat' as "workFormat",
-    photo.id as "coverPhotoId" from app.work_publications w
+    photo.id as "coverPhotoId"${renewal} from app.work_publications w
     left join lateral(select m.id from app.work_publication_photos p join app.media_objects m on m.id=p.media_id
      where p.publication_id=w.id and m.owner_id=w.author_id and m.state='ready' order by p.position limit 1) photo on true
     where w.author_id=$1 and w.kind=$2 and w.deleted_at is null ${cursor?'and (w.updated_at,w.id)<($3::timestamptz,$4::uuid)':''}

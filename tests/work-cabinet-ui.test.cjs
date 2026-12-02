@@ -8,7 +8,7 @@ const ts=require('typescript');
 const owner='11111111-1111-4111-8111-111111111111';
 const item={id:owner,kind:'vacancy',revision:'2',status:'published',paid:true,title:'Сантехник',updatedAt:'2026-10-21T12:00:00.123456Z',
  amount:'65000.00',organization:'Мастер',city:'Сочи',district:'Центральный',profession:'Сантехник',schedule:'Полный день',workFormat:'На месте',coverPhotoId:null};
-function load(file){
+function load(file,renewals=false){
  const exports={};
  const code=ts.transpileModule(readFileSync(resolve(__dirname,'../src/components/work/',file+'.tsx'),'utf8'),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true},
@@ -21,7 +21,7 @@ function load(file){
   if(name.endsWith('/ListingBadges'))return load('../listings/ListingBadges');
   if(name.endsWith('/PrivateDraftEditor'))return {draftButton:'min-h-11'};
   if(name.endsWith('/AccountAuthProvider'))return {usePrimaryAccountAuth:()=>({state:'signed-in',userId:owner})};
-  if(name.endsWith('/ListingWorkflowProvider'))return {useListingPostmoderation:()=>true,useLocalPaymentSimulation:()=>true,useWorkOwnerActions:()=>false,usePlacementRenewals:()=>false};
+  if(name.endsWith('/ListingWorkflowProvider'))return {useListingPostmoderation:()=>true,useLocalPaymentSimulation:()=>true,useWorkOwnerActions:()=>false,usePlacementRenewals:()=>renewals};
   if(name==='./WorkOwnerActions')return {WorkOwnerActions:()=>null};
   if(name.endsWith('/local-account'))return {notifyAccountSessionChange(){}};
   if(name.endsWith('/client-work-publications'))return {productionWorkPublications:{}};
@@ -48,6 +48,18 @@ test('draft cards never link to a public page and still permit editing',()=>{
  const html=renderToStaticMarkup(React.createElement(WorkCabinetCard,{owner,item:{...item,status:'draft',amount:null},onDetails(){},disabled:false}));
  assert.match(html,/Черновик/);assert.match(html,/По договорённости/);assert.match(html,/Редактировать/);
  assert.doesNotMatch(html,/href="\/vakansiya\/|>Посмотреть</);
+});
+test('renewal is offered on eligible work cards and hidden after a publication restriction',()=>{
+ const {WorkCabinetCard}=load('WorkCabinetCard',true);
+ for(const kind of ['vacancy','workRequest']){
+  const render=renewalBlocked=>renderToStaticMarkup(React.createElement(WorkCabinetCard,{
+   owner,item:{...item,kind,renewalBlocked},onDetails(){},disabled:false,
+  }));
+  assert.match(render(false),/\/cabinet\/prodlit/);
+  const restricted=render(true);
+  assert.doesNotMatch(restricted,/\/cabinet\/prodlit/);
+  assert.match(restricted,/Сантехник|Редактировать/);
+ }
 });
 test('work cabinet list is bounded, keyboard-scrollable and uses compact multi-column cards',()=>{
  const {WorkCabinetList}=load('WorkPublicationsPanel');

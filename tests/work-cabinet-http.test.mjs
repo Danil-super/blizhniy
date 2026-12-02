@@ -11,6 +11,7 @@ const session=loadAdminModule('app-session-transaction'),storage=workPublication
 const {createWorkCabinetHandler}=workPublicationModule('work-cabinet-http',{
  'node:crypto':createRequire(import.meta.url)('node:crypto'),'./auth-http':boundary,'./account-cookie':cookie,
  './trusted-proxy-ip':proxy,'./app-session-transaction':session,'./postgres-work-publications':storage,
+ './work-cabinet-contract.ts':cardContract,
 });
 const origin='https://cabinet.example.invalid',owner='11111111-1111-4111-8111-111111111111',token='a'.repeat(64);
 const input={kind:'vacancy',expectedOwnerId:owner,after:null};
@@ -45,6 +46,11 @@ test('work cabinet delegates exact cookie scope/cursor and maps access failures 
   assert.equal(JSON.stringify(failed.events).includes('Private SQL'),false);assert.equal(JSON.stringify(failed.events).includes(token),false);
  }
  const limited=fixture({limited:true}),response=await limited.handle(limited.request());assert.equal(response.status,429);assert.equal(response.headers.get('retry-after'),'900');assert.equal(limited.calls.length,0);
+});
+test('work cabinet requests renewal availability only for clients that support it',async()=>{
+ const f=fixture(),response=await f.handle(f.request(input,{[cardContract.workCabinetRenewalHeader]:'1'}));
+ assert.equal(response.status,200);
+ assert.deepEqual(f.calls,[[token,owner,'vacancy',null,true]]);
 });
 test('work cabinet storage enforces current owner before the bounded projection and preserves cursor precision',async()=>{
  const calls=[],actor={id:owner};

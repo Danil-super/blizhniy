@@ -2,14 +2,16 @@ import {withAppSessionTransaction,AppSessionAccessError} from './app-session-tra
 import {parseListingDraftCursor,parseListingDraftId} from './listing-draft-contract.ts';
 import {parseListingCabinetPage,type ListingCabinetPage,type ListingCabinetSummary} from './listing-cabinet-contract.ts';
 import type {PostgresDatabase} from './postgres';
-type Row={id:string;revision:string;kind:ListingCabinetSummary['kind'];title:string;price:string|null;city:string|null;district:string|null;coverPhotoId:string|null;status:ListingCabinetSummary['card']['status'];blockReason:string|null;expiresAt:string|null;placementActive:boolean;updatedAt:string};
+import {publicationRenewalBlockedSql} from './publication-restriction-eligibility';
+type Row={id:string;revision:string;kind:ListingCabinetSummary['kind'];title:string;price:string|null;city:string|null;district:string|null;coverPhotoId:string|null;status:ListingCabinetSummary['card']['status'];blockReason:string|null;expiresAt:string|null;placementActive:boolean;renewalBlocked?:boolean;updatedAt:string};
 /** Owner's lifecycle projection. Private photos remain cookie-protected, never public draft URLs. */
 export class PostgresListingCabinetStore{
  constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly postmoderation=false){}
- list(token:string,expectedOwner:string,after:unknown):Promise<ListingCabinetPage>{
+ list(token:string,expectedOwner:string,after:unknown,includeRenewal=false):Promise<ListingCabinetPage>{
   const expected=parseListingDraftId(expectedOwner),cursor=parseListingDraftCursor(after);
   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==expected)throw new AppSessionAccessError();
+   const renewal=includeRenewal?`,${await publicationRenewalBlockedSql(tx,'l')} as "renewalBlocked"`:'';
    const rows=(await tx.query<Row>(`select l.id,l.revision::text,
     case l.listing_type when 'sell' then 'prodam' when 'buy' then 'kuplyu' when 'rent' then 'arenda' when 'free' then 'otdam-darom' end as kind,
     l.title,l.price::text,city.name as city,l.district,
@@ -23,7 +25,7 @@ export class PostgresListingCabinetStore{
      when exists(select 1 from app.payment_orders p where p.target_type='listing' and p.target_id=l.id and p.owner_id=l.author_id and p.status='succeeded') then 'paid'
      when exists(select 1 from app.payment_orders p where p.target_type='listing' and p.target_id=l.id and p.owner_id=l.author_id and p.status in ('created','pending')) then 'pending_payment'
      else 'draft' end as status,${this.postmoderation?'block.reason':'null::text'} as "blockReason",
-    to_char(l.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt"
+    to_char(l.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt"${renewal}
     from app.listings l left join app.cities city on city.id=l.city_id
     ${this.postmoderation?'left join app.listing_blocks block on block.listing_id=l.id':''}
     where l.author_id=$1 and l.status<>'removed' ${this.postmoderation?'and not exists(select 1 from app.listing_owner_removals removed where removed.listing_id=l.id)':''} ${cursor?'and (l.updated_at,l.id)<($2::timestamptz,$3::uuid)':''}
@@ -32,6 +34,7 @@ export class PostgresListingCabinetStore{
    const items=page.map(row=>({id:row.id,revision:row.revision,kind:row.kind,title:row.title,price:row.price,card:{
     city:row.city,district:row.district,coverPhotoId:row.coverPhotoId,status:row.status,blockReason:row.blockReason,
     placement:row.expiresAt?{expiresAt:row.expiresAt,active:row.placementActive}:null,
+    ...(row.renewalBlocked===undefined?{}:{renewalBlocked:row.renewalBlocked}),
    }}));
    return parseListingCabinetPage({items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null,workflow:this.postmoderation?'postmoderation':'pre-moderation'});
   });

@@ -6,6 +6,7 @@ import {AppSessionAccessError} from './app-session-transaction';
 import {WorkPublicationAccessError} from './postgres-work-publications';
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftCursor} from './listing-draft-contract.ts';
 import type {PostgresWorkCabinetStore} from './postgres-work-cabinet';
+import {workCabinetRenewalHeader} from './work-cabinet-contract.ts';
 type Runtime={store:Pick<PostgresWorkCabinetStore,'list'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
 type Event={event:'work_cabinet_read';requestId:string;status:number;durationMs:number;code?:string};
 
@@ -23,7 +24,9 @@ export function createWorkCabinetHandler(config:{origin:string},runtime:()=>Prom
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
-   return reply(await store.list(token,owner,row.kind,cursor),200);
+   const page=request.headers.get(workCabinetRenewalHeader)==='1'
+    ?await store.list(token,owner,row.kind,cursor,true):await store.list(token,owner,row.kind,cursor);
+   return reply(page,200);
   }catch(error){
    if(error instanceof AppSessionAccessError)error=new AuthRequestError(401,'UNAUTHENTICATED');
    if(error instanceof WorkPublicationAccessError)error=new AuthRequestError(404,'PUBLICATION_NOT_FOUND');

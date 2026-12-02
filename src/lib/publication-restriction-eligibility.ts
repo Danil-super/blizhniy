@@ -1,7 +1,7 @@
 import type {PostgresQueries} from './postgres';
 import type {ServicePublicationKind} from './service-publication-contract';
 import type {WorkPublicationKind} from './work-publication-contract';
-import {isPublicationWithdrawn} from './publication-location-withdrawal';
+import {hasLocationWithdrawalSchema,isPublicationWithdrawn,publicationWithdrawalEligibility} from './publication-location-withdrawal';
 
 export async function hasPublicationRestrictionSchema(db:PostgresQueries,purpose?:'checkout'):Promise<boolean>{
  // Keep enforcing once the schema exists, including if its table is missing or unreadable.
@@ -18,6 +18,12 @@ export async function hasPublicationRestrictionSchema(db:PostgresQueries,purpose
 export function publicationRestrictionEligibility(alias:'w'|'s',installed?:boolean):string{
  return installed?` and not exists(select 1 from app_publication_restriction.restrictions hold
   where hold.kind=${alias}.kind and hold.publication_id=${alias}.id)`:'';
+}
+
+export async function publicationRenewalBlockedSql(tx:PostgresQueries,alias:'l'|'w'):Promise<string>{
+ const visible=publicationWithdrawalEligibility(alias,await hasLocationWithdrawalSchema(tx));
+ const unrestricted=alias==='w'?publicationRestrictionEligibility(alias,await hasPublicationRestrictionSchema(tx)):'';
+ return `not (true${visible}${unrestricted})`;
 }
 
 export async function isPublicationRestricted(tx:PostgresQueries,kind:WorkPublicationKind|ServicePublicationKind,id:string):Promise<boolean>{

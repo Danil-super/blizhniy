@@ -123,6 +123,19 @@ test('clients request listing placement dates explicitly and the previous cabine
  })),{includePlacement:true});
  assert.deepEqual(await updated.list(owner),payload);
 });
+test('a current cabinet negotiates renewal availability without replacing the placement header',async()=>{
+ const payload={...page,items:[{...summary,card:{...summary.card,renewalBlocked:true}}]};
+ const f=server({payload});
+ const current=createListingCabinetClient((_url,options)=>f.handle(f.request({
+  headers:Object.fromEntries(new Headers(options.headers)),body:options.body,
+ })),{includePlacement:true});
+ assert.deepEqual(await current.list(owner),payload);
+ assert.deepEqual(f.calls.at(-1),['list',token,owner,null,true]);
+ const older=server();
+ const reply=await older.handle(older.request({headers:{[cabinet.listingCabinetPlacementHeader]:'1'}}));
+ assert.deepEqual(await reply.json(),page);
+ assert.deepEqual(older.calls.at(-1),['list',token,owner,null]);
+});
 for (const [description, input, status] of [
   ['missing cookie cannot use Bearer authority', {headers: {cookie: '', authorization: `Bearer ${token}`}}, 401],
   ['duplicate cookies', {headers: {cookie: `__Host-blizhniy_session=${token}; __Host-blizhniy_session=${token}`}}, 401],

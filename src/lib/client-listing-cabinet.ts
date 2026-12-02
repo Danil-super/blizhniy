@@ -1,6 +1,6 @@
 "use client";
 import {parseListingDraftCursor,parseListingDraftId,parseListingDraftRevision} from './listing-draft-contract.ts';
-import {listingCabinetPlacementHeader,parseListingCabinetPage,type ListingCabinetPage} from './listing-cabinet-contract.ts';
+import {listingCabinetPlacementHeader,listingCabinetRenewalHeader,parseListingCabinetPage,type ListingCabinetPage} from './listing-cabinet-contract.ts';
 const codes={PHONE_REQUIRED:403,UNAUTHENTICATED:401,SESSION_CHANGED:409,INVALID_INPUT:422,RATE_LIMITED:429,DRAFT_NOT_FOUND:404,DRAFT_CHANGED:409} as const;
 export class ListingCabinetClientError extends Error{
  constructor(readonly code:keyof typeof codes|'UNKNOWN'){super(code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':'Не удалось загрузить объявления. Попробуйте ещё раз.');this.name='ListingCabinetClientError';}
@@ -11,7 +11,7 @@ export function createListingCabinetClient(transport:typeof fetch,{includePlacem
    const timeout=AbortSignal.timeout(10000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
    signal.throwIfAborted();
    const response=await transport(path,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(placement?{[listingCabinetPlacementHeader]:'1'}:{})},body:JSON.stringify(body)});
+    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(placement?{[listingCabinetPlacementHeader]:'1',[listingCabinetRenewalHeader]:'1'}:{})},body:JSON.stringify(body)});
    if(!response.body)throw Error();const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let text='',bytes=0,complete=false;
    try{for(;;){signal.throwIfAborted();const chunk=await reader.read();signal.throwIfAborted();if(chunk.done){complete=true;text+=decoder.decode();break;}bytes+=chunk.value.byteLength;if(bytes>131072)throw Error();text+=decoder.decode(chunk.value,{stream:true});}}
    finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
