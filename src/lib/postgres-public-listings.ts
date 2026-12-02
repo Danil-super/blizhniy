@@ -1,23 +1,23 @@
 import {mapPublicListing,type PublicListingRow} from './public-listings';import {listingVisibility,type ListingVisibilityPolicy} from './listing-public-eligibility';
 import {parseListingDraftId,ListingDraftInputError} from './listing-draft-contract.ts';import {maxListingMediaTotalSize} from './media-limits.ts';
 import type {Listing,ListingKind} from './types';import type {ListingFormDraft} from './listing-form-contract';import type {PostgresQueries} from './postgres';import type {MediaFileRecord} from './media-files';
-import {listingContactVisibility,locationWithdrawalColumn,publicPhotoEligibility,publicProfileNameSql,publicTermsColumn,publicTextColumn} from './publication-location-withdrawal';
+import {listingContactVisibility,locationWithdrawalColumn,profileConsentRequired,publicPhotoEligibility,publicProfileNameSql,publicTermsColumn,publicTextColumn} from './publication-location-withdrawal';
 export type PublicListingQuery={kind?:ListingKind;city?:string;ownerId?:string;categorySlug?:string;subcategoryName?:string;limit?:number;offset?:number};
 export type PublicListingPhoto={record:MediaFileRecord;revision:string;expiresAt:string};
 type Row=Omit<PublicListingRow,'form'>&{form:Omit<ListingFormDraft,'photoIds'>};
 const dbKinds={prodam:'sell',kuplyu:'buy','otdam-darom':'free',arenda:'rent'} as const;
 const stamp=(column:string)=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
-const columns=(coverOnly=false,postmoderation=false,withdrawals=false)=>`l.id,l.author_id as "ownerId",l.revision::text as revision,${postmoderation?'null::text':'review.revision::text'} as "approvedRevision",
+const columns=(summary=false,postmoderation=false,withdrawals=false)=>`l.id,l.author_id as "ownerId",l.revision::text as revision,${postmoderation?'null::text':'review.revision::text'} as "approvedRevision",
  ${postmoderation?`exists(select 1 from app.payment_checkout_intents i join app.payment_fulfillments f on f.intent_id=i.id
   where i.target_type='listing' and i.target_id=l.id and i.owner_id=l.author_id and i.is_test
    and i.request_body::jsonb->'metadata'->>'publicationMode'='account-test-v1' and f.published_at=l.published_at and f.expires_at=l.expires_at)`:'false'} as "testPublication",
- ${publicProfileNameSql('l',withdrawals)} as "authorName",(c.parent_id is not null) as "isSubcategory",l.status,l.is_paid as paid,l.view_count as "viewCount",
+ ${summary&&profileConsentRequired()?'null::text':publicProfileNameSql('l',withdrawals)} as "authorName",(c.parent_id is not null) as "isSubcategory",l.status,l.is_paid as paid,l.view_count as "viewCount",
  ${stamp('l.created_at')} as "createdAt",${stamp('l.published_at')} as "publishedAt",${stamp('l.expires_at')} as "expiresAt",
  json_build_object('kind',case l.listing_type when 'sell' then 'prodam' when 'buy' then 'kuplyu' when 'free' then 'otdam-darom' when 'rent' then 'arenda' end,
  'title',l.title,'description',l.description,'price',l.price::text,'categorySlug',coalesce(parent.slug,c.slug),
  'subcategoryName',case when c.parent_id is not null then c.name end,'cityName',city.name,'district',l.district,'address',l.address,
  'latitude',l.latitude::float8,'longitude',l.longitude::float8,'showExactAddress',l.show_exact_address,'contactPhone',l.contact_phone,'messengerUrl',l.messenger_url,'booking',l.booking) as form,
- array(select p.media_id::text from app.listing_photos p where p.listing_id=l.id${publicPhotoEligibility('l','p.media_id',withdrawals)} order by p.position ${coverOnly?'limit 1':''}) as "mediaIds"`;
+ array(select p.media_id::text from app.listing_photos p where p.listing_id=l.id${publicPhotoEligibility('l','p.media_id',withdrawals)} order by p.position ${summary?'limit 1':''}) as "mediaIds"`;
 function queryOptions(value:PublicListingQuery){
  if(!value||typeof value!=='object'||Array.isArray(value)||![Object.prototype,null].includes(Object.getPrototypeOf(value))||
   Reflect.ownKeys(value).some(key=>typeof key!=='string'||!['kind','city','ownerId','categorySlug','subcategoryName','limit','offset'].includes(key)))throw new ListingDraftInputError();
