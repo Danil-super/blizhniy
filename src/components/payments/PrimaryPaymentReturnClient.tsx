@@ -8,7 +8,7 @@ import {listingPayment,ListingPaymentClientError} from '@/lib/client-listing-pay
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import type {ListingPaymentSnapshot} from '@/lib/postgres-listing-checkout';
 import {ListingPaymentStatus} from './ListingPaymentStatus';
-import {TestPaymentLaunch} from './TestPaymentLaunch';
+import {placementProviderReturnKey,TestPaymentLaunch} from './TestPaymentLaunch';
 import {vacancyPaymentStatus,workRequestPaymentStatus} from '@/lib/client-vacancy-payment';
 import {CheckoutCancellation,CheckoutCancellationFeedback} from './CheckoutCancellation';
 import {specialistPaymentStatus} from '@/lib/client-specialist-payment';
@@ -24,14 +24,21 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
  const router=useRouter();
  const {rememberReceipt}=usePlacementReturnNotice();
  const [automaticChecks,setAutomaticChecks]=useState(0);
+ const [providerReturn,setProviderReturn]=useState<'waiting'|'confirmed'|null>(null);
  const [cancellationPending,setCancellationPending]=useState(false);
  const [cancellationFocus,setCancellationFocus]=useState<boolean|null>(null);
  const [snapshot,setSnapshot]=useState<ListingPaymentSnapshot|null>(null),[loaded,setLoaded]=useState(false),[error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false),[retry,setRetry]=useState(0);
  useEffect(()=>{
   if(!visible||cancellationPending)return;
   const controller=new AbortController();setBusy(true);setError(null);
+  let returningFromProvider=false;
+  try{returningFromProvider=sessionStorage.getItem(placementProviderReturnKey)===paymentId;}
+  catch{/* Browser storage is optional for checking the payment. */}
+  setProviderReturn(returningFromProvider?'waiting':null);
   void (specialist?specialistPaymentStatus:workRequest?workRequestPaymentStatus:vacancy?vacancyPaymentStatus:listingPayment).read(owner,paymentId,{signal:controller.signal}).then(value=>{
-   if(!controller.signal.aborted){setSnapshot(value);setLoaded(true);}
+   if(controller.signal.aborted)return;
+   setSnapshot(value);setLoaded(true);
+   if(returningFromProvider&&value?.order.status==='succeeded'&&value.fulfillment)setProviderReturn('confirmed');
   }).catch(error=>{
    if(controller.signal.aborted)return;setError(error instanceof Error?error.message:'Не удалось проверить платёж.');
    if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
@@ -47,6 +54,15 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
  const result=confirmed?(snapshot.fulfillment?'fulfilled':'verified-test'):null;
  const showCompletion=confirmed&&visible&&!busy&&!error&&!cancellationPending;
  const terminal=confirmed||snapshot?.order.status==='failed'||snapshot?.order.status==='refunded';
+ const waitingForProvider=providerReturn==='waiting'&&automaticChecks<statusCheckDelaysMs.length;
+ useEffect(()=>{
+  if(!showCompletion||providerReturn!=='confirmed')return;
+  try{sessionStorage.removeItem(placementProviderReturnKey);}
+  catch{/* The verified result is still safe to show in the cabinet. */}
+  setProviderReturn(null);
+  rememberReceipt({owner,cabinet,result:'fulfilled'});
+  router.replace(cabinet);
+ },[showCompletion,providerReturn,rememberReceipt,owner,cabinet,router]);
  useEffect(()=>{
   if(!visible||busy||error||cancellationPending||!snapshot)return;
   if(!terminal&&automaticChecks<statusCheckDelaysMs.length){
@@ -58,7 +74,7 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
   {busy&&<p role="status" className="mb-4 text-sm text-slate-700">Получаем статус заказа…</p>}
   {error&&<p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-800">{error}</p>}
   {snapshot&&<>{(localSimulation||snapshot.testOnly||snapshot.testPublication)&&<p className="mb-3 text-sm font-semibold text-amber-800">Тестовый платёж · Без списания денег</p>}{(error||busy)&&<p className="mb-3 text-sm text-slate-700">Последний полученный статус. Актуальность пока не подтверждена.</p>}<ListingPaymentStatus checkingAutomatically={visible&&!error&&!cancellationPending&&(busy||automaticChecks<statusCheckDelaysMs.length)} focusCompletion={showCompletion} snapshot={snapshot} testMode={verificationOnly} target={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'}/></>}
-  {(testCheckout||hostedSpecialist)&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch publishes={snapshot.testPublication} disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist}/>}
+  {(testCheckout||hostedSpecialist)&&!waitingForProvider&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch publishes={snapshot.testPublication} disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist} resuming={providerReturn==='waiting'}/>}
   {/* Keep the cancellation readback while the session temporarily has no admission flags. */}
   {cancellationEnabled&&(localOrEnrolled||!visible)&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'} visible={visible} checkingOrder={busy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRetry(value=>value+1);}}/>}
   {snapshot?.order.status==='succeeded'&&!verificationOnly&&!snapshot.fulfillment&&<PhonePaymentNotice owner={owner} onVerified={()=>setRetry(value=>value+1)}/>}
