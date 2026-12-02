@@ -67,9 +67,9 @@ export function linkConsentRequired(): boolean {
   return process.env.BLIZHNIY_PUBLICATION_LINK_CONSENT === "required";
 }
 
-export function publicLinkColumn(alias:"w"|"s",enabled?:boolean):string {
+export function publicLinkColumn(alias:"w"|"s",enabled?:boolean,summary=false):string {
   const required=linkConsentRequired();
-  if(!enabled)return required?',true as "linkHidden"':"";
+  if(!enabled||(required&&summary))return required?',true as "linkHidden"':"";
   const value=alias==='w'?"w.form->>'website'":"s.form->>case s.kind when 'marquee' then 'href' else 'videoUrl' end";
   const missing=required
     ?` or not app_publication_privacy.publication_is_consented(${alias}.kind,${alias}.id,${alias}.author_id,'link',to_jsonb(${value}))`

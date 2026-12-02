@@ -52,13 +52,13 @@ export class PostgresPublicWorkStore{
   this.source=policy.vacancyPostmoderation?(simulation?localSource:postmoderationSource):source;
    this.withdrawals=policy.enforceLocationWithdrawals===true;
    const enabled=this.withdrawals;
-   const additionalColumns=withdrawnPhotoColumn('w',enabled)+publicTextColumn('w',enabled)+publicLinkColumn('w',enabled)+publicTermsColumn('w',enabled)+(policy.vacancyPostmoderation?`, w.revision>eligibility.purchased_revision as "contentEdited",
+   const additionalColumns=withdrawnPhotoColumn('w',enabled)+publicTextColumn('w',enabled)+publicTermsColumn('w',enabled)+(policy.vacancyPostmoderation?`, w.revision>eligibility.purchased_revision as "contentEdited",
     exists(select 1 from app.payment_checkout_intents i join app.payment_fulfillments f on f.intent_id=i.id
      where i.target_type=w.kind and i.target_id=w.id and i.owner_id=w.author_id and i.is_test
       and i.request_body::jsonb->'metadata'->>'publicationMode'='account-test-v1'
       and f.published_at=w.published_at and f.expires_at=w.expires_at) as "testPublication"`:'');
-   this.columns=columns+locationWithdrawalColumn('w',enabled)+additionalColumns;
-   this.summaryColumns=columns+locationWithdrawalColumn('w',enabled,true)+additionalColumns;
+   this.columns=columns+locationWithdrawalColumn('w',enabled)+publicLinkColumn('w',enabled)+additionalColumns;
+   this.summaryColumns=columns+locationWithdrawalColumn('w',enabled,true)+publicLinkColumn('w',enabled,true)+additionalColumns;
    this.available=live+publicationRestrictionEligibility('w',policy.enforcePublicationRestrictions)+publicationWithdrawalEligibility('w',policy.enforceLocationWithdrawals)+(policy.vacancyPostmoderation?" and (w.kind<>'workRequest' or not exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null))":'');
  }
  private async listRows(kind:WorkPublicationKind,limit:number,offset:number){
