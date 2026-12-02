@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { productionAccount, openAccountAuthChannel } from "@/lib/local-account";
+import { dismissAccountPushNotices, productionAccount, openAccountAuthChannel } from "@/lib/local-account";
 import { createAccountSessionState } from "@/lib/account-session-state";
 import type { AccountAuthSnapshot } from "@/lib/account-session-state";
 
@@ -15,7 +15,15 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
   const [snapshot, setSnapshot] = useState<AccountAuthSnapshot>({ state: available ? "loading" : "unavailable", userId: null });
   useEffect(() => {
     if (!available) return;
-    const unsubscribe = store.subscribe(setSnapshot);
+    let previousOwner = store.read().userId;
+    const unsubscribe = store.subscribe(value => {
+      setSnapshot(value);
+      if (value.state === "loading" || value.state === "unavailable") return;
+      if (value.state === "signed-out" || (previousOwner && previousOwner !== value.userId)) {
+        void dismissAccountPushNotices();
+      }
+      previousOwner = value.userId;
+    });
     const refresh = () => { void store.refresh(); };
     const revalidate = () => {
       // Moderation editors can hide private material and retain the same moderator's unsaved note.

@@ -31,16 +31,33 @@ async function mayDisplay(id) {
   }
 }
 
+let accountRevision = 0;
+
+async function closeNotices(options) {
+  for (const notice of await self.registration.getNotifications(options)) {
+    if (notice.tag.startsWith("blizhniy-")) notice.close();
+  }
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data !== "blizhniy-clear-push-notices") return;
+  accountRevision++;
+  event.waitUntil(closeNotices());
+});
+
 self.addEventListener("push", (event) => {
   const id = deliveryId(event.data);
   if (!id || self.Notification.permission !== "granted") return;
+  const revision = accountRevision;
   event.waitUntil((async () => {
-    if (!await mayDisplay(id) || self.Notification.permission !== "granted") return;
+    if (!await mayDisplay(id) || revision !== accountRevision || self.Notification.permission !== "granted") return;
+    const tag = "blizhniy-" + id;
     await self.registration.showNotification("БЛИЖНИЙ", {
       body: "В личном кабинете есть новое уведомление.",
-      tag: "blizhniy-" + id,
+      tag,
       data: { id },
     });
+    if (revision !== accountRevision) await closeNotices({ tag });
   })());
 });
 

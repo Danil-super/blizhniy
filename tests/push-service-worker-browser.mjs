@@ -12,6 +12,7 @@ const id='10000000-0000-4000-8000-000000000001';
 test('Chromium service worker checks the active cookie and shows only an approved generic notification',{timeout:30000},async()=>{
  const serviceWorker=await readFile(new URL('../public/push-notifications.js',import.meta.url));
  let approved=true;
+ let holdAuthorization;
  const checks=[];
  const server=createServer(async(req,res)=>{
   if(req.url==='/push-notifications.js'){
@@ -20,7 +21,14 @@ test('Chromium service worker checks the active cookie and shows only an approve
    let body='';for await(const chunk of req)body+=chunk;
    checks.push({body:JSON.parse(body),cookie:req.headers.cookie,header:req.headers['x-blizhniy-request'],
     origin:req.headers.origin,site:req.headers['sec-fetch-site']});
-   res.writeHead(approved&&req.headers.cookie==='fixture-account=a'?204:404).end();
+   const status=approved&&req.headers.cookie==='fixture-account=a'?204:404;
+   if(holdAuthorization){
+    const barrier=holdAuthorization;
+    holdAuthorization=undefined;
+    barrier.enter();
+    await barrier.wait;
+   }
+   res.writeHead(status).end();
   }else{
    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'}).end('<!doctype html><title>Synthetic browser push</title>');
   }
@@ -75,8 +83,36 @@ test('Chromium service worker checks the active cookie and shows only an approve
   await push({id});
   assert.equal(checks.at(-1).cookie,'fixture-account=b');
   assert.equal(await count(),0);
-  approved=false;
   await context.addCookies([{name:'fixture-account',value:'a',url:origin}]);
+  await push({id});
+  assert.equal(await count(),1);
+  const started=Promise.withResolvers(),reply=Promise.withResolvers();
+  holdAuthorization={enter:started.resolve,wait:reply.promise};
+  const inFlight=push({id:'10000000-0000-4000-8000-000000000002'});
+  try {
+   await started.promise;
+   await context.addCookies([{name:'fixture-account',value:'b',url:origin}]);
+   await page.evaluate(async()=>{
+    const registration=await navigator.serviceWorker.ready;
+    registration.active.postMessage('blizhniy-clear-push-notices');
+   });
+   const deadline=Date.now()+3000;
+   while(await count()!==0){
+    assert.ok(Date.now()<deadline,'Previous account notification remains visible');
+    await new Promise(resolve=>setTimeout(resolve,30));
+   }
+  } finally {
+   reply.resolve();
+   await inFlight;
+  }
+  assert.equal(await count(),0,'An authorization started by the previous account must not restore the notification');
+  await context.addCookies([{name:'fixture-account',value:'a',url:origin}]);
+  await push({id});
+  assert.equal(await count(),1,'The service worker still displays a newly authorized notification');
+  await worker.evaluate(async()=>{
+   for (const notification of await self.registration.getNotifications()) notification.close();
+  });
+  approved=false;
   await push({id});
   assert.equal(await count(),0);
   const handled=checks.length;

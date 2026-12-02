@@ -54,12 +54,29 @@ async function request(action: "login" | "session" | "logout", body: unknown, an
   }
 }
 
+export async function dismissAccountPushNotices(): Promise<void> {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration("/cabinet");
+    const active = registration?.active;
+    if (registration?.scope !== location.origin + "/cabinet" ||
+        active?.scriptURL !== location.origin + "/push-notifications.js") return;
+    active.postMessage("blizhniy-clear-push-notices");
+    // Older registrations may not yet listen for the message.
+    for (const notice of await registration.getNotifications()) {
+      if (notice.tag.startsWith("blizhniy-")) notice.close();
+    }
+  } catch { return; } // Browser notification cleanup cannot interrupt a session change.
+}
+
 // The browser owns the HttpOnly cookie; this adapter never receives or persists its token.
 function accountClient(production: boolean) { return {
   async login(email: string, password: string, captchaToken?: string): Promise<LocalAccountUser> {
     const payload = await request("login", production ? { email, password, captchaToken } : { email, password });
     if (Object.keys(payload).length !== 2 || payload.status !== "authenticated") throw new LocalAccountError("AUTH_UNAVAILABLE");
-    return userView(payload.user, production);
+    const user = userView(payload.user, production);
+    if (production) void dismissAccountPushNotices();
+    return user;
   },
   async session(retryInitialRead?: () => boolean): Promise<LocalAccountUser | null> {
     try {
@@ -84,6 +101,7 @@ function accountClient(production: boolean) { return {
   async logout(): Promise<void> {
     const payload = await request("logout", {});
     if (Object.keys(payload).length !== 1 || payload.status !== "logged_out") throw new LocalAccountError("AUTH_UNAVAILABLE");
+    if (production) void dismissAccountPushNotices();
   },
 }; }
 
