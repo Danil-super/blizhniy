@@ -1,3 +1,4 @@
+-- Independent operations job. Install outside the application's migration ledger.
 begin;
 set local lock_timeout='3s';
 set local statement_timeout='10s';
@@ -25,6 +26,7 @@ declare
 begin
  select pg_get_userbyid(relowner) into strict attempt_owner
   from pg_class where oid='app.telegram_phone_attempts'::regclass and not relforcerowsecurity;
+ execute format('grant connect on database %I to "blizhniy-phone-expiry"',current_database());
  execute format('alter schema operations_auth owner to %I',attempt_owner);
  execute format('alter function operations_auth.prune_telegram_phone_attempts() owner to %I',attempt_owner);
 end $owner$;

@@ -11,7 +11,7 @@ test -z "$(git status --porcelain --untracked-files=no)"
 
 app_changes=$(git diff --name-only "$base" "$head" -- src/components/SquareImageCropper.tsx \
   scripts/check-local-application-contact-views.mjs scripts/check-local-application-contact-views-ui.mjs)
-telegram_changes=$(git diff --name-only "$base" "$head" -- database/candidates/0099-telegram-phone-attempt-expiry{,.down}.sql)
+telegram_changes=$(git diff --name-only "$base" "$head" -- database/operations/telegram-phone-attempt-expiry{,.down}.sql)
 if [[ -z "$app_changes" && -z "$telegram_changes" ]]; then
   exec node scripts/run-changed-coverage.mjs "$base" "${plans[@]}"
 fi

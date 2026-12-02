@@ -14,7 +14,7 @@ const {hashPassword,hashSessionToken}=load('identity'),{createDefaultCabinetProf
 const run=promisify(execFile),name='blizhniy-telegram-test-'+randomBytes(6).toString('hex'),password=randomBytes(24).toString('hex');
 const image='postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873';
 const docker=async args=>(await run('docker',['--host','unix:///var/run/docker.sock',...args],{env:{PATH:process.env.PATH,LANG:'C.UTF-8',POSTGRES_PASSWORD:password},timeout:20000,maxBuffer:1048576})).stdout.trim();
-const expiryMigration = 'database/candidates/0099-telegram-phone-attempt-expiry';
+const expiryMigration = 'database/operations/telegram-phone-attempt-expiry';
 const sqlCoverageBase = process.env.BLIZHNIY_TEST_TELEGRAM_SQL_BASE;
 
 async function applyExpiryMigration(owner, container, suffix, phase) {
@@ -205,7 +205,9 @@ test('Telegram phone: real SQL uniqueness, sessions, RLS, replacement and public
     assert.equal((await store.review(c.token, c.id, current.id)).confirmed, true);
   });
   await suite.test('scheduled cleanup purges old attempts in bounded batches without altering verified phones', async () => {
-    await owner.query(`create role synthetic_attempt_owner nologin;
+    await owner.query(`grant connect on database blizhniy_test to blizhniy_runtime;
+      revoke connect,temporary on database blizhniy_test from public;
+      create role synthetic_attempt_owner nologin;
       grant usage on schema app to synthetic_attempt_owner;
       alter table app.telegram_phone_attempts owner to synthetic_attempt_owner`);
     await applyExpiryMigration(owner,container,'.sql','up');
@@ -237,10 +239,12 @@ test('Telegram phone: real SQL uniqueness, sessions, RLS, replacement and public
       } finally { await owner.query('commit'); }
     };
     const permissions = (await owner.query(`select rolcanlogin,
+      has_database_privilege(rolname,current_database(),'CONNECT') as can_connect,
+      has_database_privilege(rolname,current_database(),'CREATE,TEMP,CONNECT WITH GRANT OPTION') as extra_database_access,
       has_any_column_privilege(rolname,'app.telegram_phone_attempts','SELECT') as can_read,
       has_table_privilege(rolname,'app.telegram_phone_attempts','DELETE') as can_delete
       from pg_roles where rolname='blizhniy-phone-expiry'`)).rows[0];
-    assert.deepEqual(permissions,{rolcanlogin:false,can_read:false,can_delete:false});
+    assert.deepEqual(permissions,{rolcanlogin:false,can_connect:true,extra_database_access:false,can_read:false,can_delete:false});
     await assert.rejects(db.query('select operations_auth.prune_telegram_phone_attempts()'), {code:'42501'});
 
     const locker = new pg.Client(config);
@@ -294,7 +298,9 @@ test('Telegram phone: real SQL uniqueness, sessions, RLS, replacement and public
     assert.deepEqual(afterRollback,[recent,active]);
     await owner.query(`alter table app.telegram_phone_attempts owner to postgres;
       revoke usage on schema app from synthetic_attempt_owner;
-      drop role synthetic_attempt_owner`);
+      drop role synthetic_attempt_owner;
+      grant connect,temporary on database blizhniy_test to public;
+      revoke connect on database blizhniy_test from blizhniy_runtime`);
     if (sqlCoverageBase) await writeExpiryCoverage(owner);
     await clearAttempts();
   });
