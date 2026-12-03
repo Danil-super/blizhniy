@@ -334,11 +334,11 @@ const toneClasses: Record<CategoryTile["tone"], { button: string; buttonIcon: st
 };
 
 export async function CategoryGrid({ variant = "scroll" }: { variant?: "scroll" | "grid" }) {
-  const topPadding = variant === "grid" ? "py-6 sm:py-8" : "pb-8 pt-4 sm:pb-10 sm:pt-5";
+  const sectionClassName = variant === "grid" ? "py-6 sm:py-8" : "home-category-grid pb-8 pt-4 sm:pb-10 sm:pt-5";
   const categoryTiles = categoryTilesFromCategories(await getPublicCategories());
 
   return (
-    <section className={`${topPadding} page-container`} aria-label="Категории">
+    <section className={`${sectionClassName} page-container`} aria-label="Категории">
       <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2">
         {categoryTiles.map((category, index) => {
           const tone = toneClasses[category.tone];

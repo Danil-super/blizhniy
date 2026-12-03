@@ -40,6 +40,7 @@ test('mobile hero prefers responsive AVIF after the desktop source and keeps the
 
 test('every category including the final odd card is lazy and uses responsive WebP sources',async()=>{
  const html=renderToStaticMarkup(await load('CategoryGrid').CategoryGrid({}));
+ assert.match(html,/<section class="home-category-grid /);
  assert.doesNotMatch(html,/\sstyle=/i,'Homepage markup must work with inline styles disabled');
  const images=html.match(/<img [^>]+>/g)??[];assert.equal(images.length,3);
  for(const image of images){assert.match(image,/loading="lazy"/);assert.match(image,/srcSet=/i);assert.match(image,/sizes=/);assert.doesNotMatch(image,/fetchPriority="high"/i);assert.match(image,/\.webp/);}
@@ -55,6 +56,7 @@ test('both unoptimized hero source files are real WebP and remain below300KiB',(
 test('only the first image on the catalog landing page loads with high priority', async () => {
   const {CategoryGrid} = load('CategoryGrid');
   const html = renderToStaticMarkup(await CategoryGrid({variant: 'grid'}));
+  assert.doesNotMatch(html, /home-category-grid/);
   const images = html.match(/<img [^>]+>/g) ?? [];
   assert.equal(images.length, 3);
   assert.match(images[0], /loading="eager"/);
