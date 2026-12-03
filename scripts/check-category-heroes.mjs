@@ -56,7 +56,7 @@ const responsiveImageHeroScenarios = [
     fullBleed: true,
     clearPhoto: true,
     whiteCopy: true,
-    mobileSource: "/images/categories/tools-category-hero-clean-v3.webp",
+    mobileSource: "/images/categories/tools-category-hero-mobile-960-v1.avif",
     desktopSource: "/images/categories/tools-category-hero-desktop-v1.webp",
     desktopBreakpoint: 768,
     desktopAspect: 8 / 3,

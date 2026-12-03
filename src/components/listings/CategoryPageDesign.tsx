@@ -212,6 +212,11 @@ export function CategoryHeaderBand({ categorySlug, createHref, description, titl
       {isToolsCategory ? (
         <picture className="pointer-events-none absolute inset-0">
           <source media="(min-width: 768px)" srcSet="/images/categories/tools-category-hero-desktop-v1.webp" />
+          <source
+            type="image/avif"
+            srcSet="/images/categories/tools-category-hero-mobile-960-v1.avif 960w, /images/categories/tools-category-hero-mobile-1362-v1.avif 1362w"
+            sizes="100vw"
+          />
           {/* Preserve the mobile cabinet; the desktop photo is composed for a wide banner. */}
           <img
             alt=""
