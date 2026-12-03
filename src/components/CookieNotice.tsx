@@ -39,12 +39,14 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false}:{i
   };
   const refresh=()=>{if(analyticsAvailable)update(getAnalyticsConsent());else if(!openedManually.current&&(dismissed.current||acknowledged()))setVisible(false);};
   const visibility=()=>{if(document.visibilityState==='visible')refresh();};
-  const onFocus=(event:FocusEvent)=>{
-   if(panel.current && event.target instanceof HTMLElement && !panel.current.contains(event.target) && event.target.matches(':focus-visible'))setDocked(true);
+  const dockOnFocus=(target:EventTarget|null)=>{
+   if(panel.current && target instanceof HTMLElement && !panel.current.contains(target) && target.matches(':focus-visible'))setDocked(true);
   };
+  const onFocus=(event:FocusEvent)=>dockOnFocus(event.target);
   window.addEventListener(cookieNoticeOpenEvent,open);window.addEventListener('focus',refresh);window.addEventListener('pageshow',refresh);
   document.addEventListener('visibilitychange',visibility);
   document.addEventListener('focusin',onFocus);
+  dockOnFocus(document.activeElement);
   return()=>{unsubscribe?.();window.removeEventListener(cookieNoticeOpenEvent,open);window.removeEventListener('focus',refresh);window.removeEventListener('pageshow',refresh);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('focusin',onFocus);};
  },[analyticsAvailable]);
  useEffect(()=>{if(manual&&visible)panel.current?.focus();},[manual,visible]);

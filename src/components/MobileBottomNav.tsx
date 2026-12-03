@@ -65,7 +65,7 @@ export function MobileBottomNav() {
 
   return (
     <nav ref={navigation} className="mobile-bottom-nav pointer-events-none md:hidden" aria-label="Мобильная навигация">
-      <div className="pointer-events-auto grid w-full grid-cols-5 gap-1 rounded-[1.75rem] border border-white/70 bg-white p-1.5 shadow-[0_18px_55px_rgba(15,23,42,0.18),0_1px_0_rgba(255,255,255,0.9)_inset] ring-1 ring-slate-900/5">
+      <div className="pointer-events-auto grid w-full grid-cols-[repeat(2,minmax(0,1fr))_minmax(max-content,1.3fr)_repeat(2,minmax(0,1fr))] gap-1 rounded-[1.75rem] border border-white/70 bg-white p-1.5 shadow-[0_18px_55px_rgba(15,23,42,0.18),0_1px_0_rgba(255,255,255,0.9)_inset] ring-1 ring-slate-900/5">
         {items.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href || (item.href !== "/" && pathname?.startsWith(item.href));
@@ -83,7 +83,7 @@ export function MobileBottomNav() {
               }
             >
               <Icon className={item.primary ? "h-6 w-6 shrink-0 drop-shadow-sm" : "h-5 w-5 shrink-0"} />
-              <span className="max-w-full truncate whitespace-nowrap">{item.label}</span>
+              <span className={item.primary ? "whitespace-nowrap" : "max-w-full truncate whitespace-nowrap"}>{item.label}</span>
             </Link>
           );
         })}

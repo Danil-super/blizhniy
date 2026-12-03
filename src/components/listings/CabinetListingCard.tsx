@@ -37,7 +37,7 @@ function CabinetThumbnail({owner, photoId, title}: {owner: string; photoId: stri
     return () => {active = false; controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl);};
   }, [owner, photoId]);
 
-  return <span data-listing-photo-frame className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-t-xl bg-slate-100">
+  return <span data-listing-photo-frame className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-t-xl bg-slate-100 sm:aspect-[4/3]">
     {url && !failed ? <Image src={url} unoptimized alt={title} width={400} height={300} className="h-full w-full object-cover object-center" onError={() => setFailed(true)}/> :
       <span className="flex flex-col items-center gap-1 px-1 text-center text-xs text-slate-600"><ImageIcon className="h-7 w-7" aria-hidden="true"/>
         {photoId ? failed ? 'Фото недоступно' : 'Загрузка фото…' : 'Без фото'}</span>}
@@ -85,18 +85,18 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
       {href ? <Link href={href} className="block rounded-t-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" aria-label={title}>
         <CabinetThumbnail owner={owner} photoId={item.card.coverPhotoId} title={title}/>
       </Link> : <CabinetThumbnail owner={owner} photoId={item.card.coverPhotoId} title={title}/>}
-      <div className="flex min-w-0 flex-1 flex-col p-3">
+      <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3">
         <div className="flex flex-wrap gap-1.5"><ListingKindBadge kind={item.kind}/><StatusBadge status={item.card.status}/></div>
-        <h3 className="mt-2 line-clamp-2 min-h-10 break-words text-base font-bold leading-5 text-[#060b27]">
+        <h3 className="mt-2 line-clamp-2 break-words text-base font-bold leading-5 text-[#060b27] sm:min-h-10">
           {href ? <Link href={href} className="hover:text-[#0875d1] hover:underline">{title}</Link> : title}
         </h3>
         <p className="mt-1 break-words text-base font-bold text-[#060b27]">{price}</p>
         <p className="mt-1 flex min-h-5 items-start gap-1 text-xs text-slate-600"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true"/><span className="truncate">{place||'Город не указан'}</span></p>
-    {item.card.status === 'blocked' ? <p title={item.card.blockReason??''} className="mt-2 line-clamp-2 min-h-10 text-sm leading-5 text-rose-900">
+    {item.card.status === 'blocked' ? <p title={item.card.blockReason??''} className="mt-2 line-clamp-2 text-sm leading-5 text-rose-900 sm:min-h-10">
       <span className="font-semibold">Причина блокировки: </span>{item.card.blockReason || 'Обновите список, чтобы получить причину.'}
-    </p>:<p className="mt-2 min-h-10 text-xs leading-5 text-slate-500">{item.card.status==='published'?'Объявление доступно в каталоге.':item.card.status==='archived'?(canChangeVisibility?'Снято с публикации. Срок размещения продолжает идти.':'Снято с публикации.'):item.card.status==='pending_payment'?'Продолжите оплату, чтобы разместить объявление.':item.card.status==='draft'?'Черновик сохранён. Можно продолжить заполнение.':item.card.status==='paid'?'Оплата подтверждена. Объявление не опубликовано.':'Объявление не показывается в каталоге.'}</p>}
+    </p>:<p className="mt-2 text-xs leading-5 text-slate-500 sm:min-h-10">{item.card.status==='published'?'Объявление доступно в каталоге.':item.card.status==='archived'?(canChangeVisibility?'Снято с публикации. Срок размещения продолжает идти.':'Снято с публикации.'):item.card.status==='pending_payment'?'Продолжите оплату, чтобы разместить объявление.':item.card.status==='draft'?'Черновик сохранён. Можно продолжить заполнение.':item.card.status==='paid'?'Оплата подтверждена. Объявление не опубликовано.':'Объявление не показывается в каталоге.'}</p>}
     {placement&&<p className="mt-2 text-xs leading-5 text-slate-700">Окончание размещения <time className="font-semibold" dateTime={placement.expiresAt}>{formatPublicationDateTime(placement.expiresAt)}</time></p>}
-    <div className="mt-auto flex flex-wrap gap-2 pt-3">
+    <div className="mt-auto flex flex-wrap gap-2 pt-2 sm:pt-3">
       {!managePublication&&editable && <Link href={`/razmestit/obyavlenie?draft=${item.id}`} className={action}>Редактировать</Link>}
       {!managePublication&&editable&&draftRemovals&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="listing" onChanged={onChanged}/>}
       {!managePublication&&item.card.status === 'published' && <Link href={`/obyavlenie/${item.id}`} className={action}>Посмотреть</Link>}
