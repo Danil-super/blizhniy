@@ -7,7 +7,7 @@ import { CategoryHeaderBand, SubcategoryCard, subcategoryGridClassName } from "@
 import { CatalogSeoContent } from "@/components/listings/CatalogSeoContent";
 import { ListingResultsPanel } from "@/components/listings/ListingResultsPanel";
 import { ListingPagination } from "@/components/listings/ListingPagination";
-import { parseListingPage, toDemoListing } from "@/components/listings/ListingPages";
+import { parseListingPage, toDemoListing } from "@/lib/catalog-listing-view";
 import { listStoredListingsForCategory } from "@/lib/listing-store";
 import type { DemoListing } from "@/components/listings/ListingCard";
 import { instrumentSubcategories } from "@/lib/instrument-subcategories";

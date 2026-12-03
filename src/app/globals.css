@@ -11,6 +11,17 @@
   }
 }
 
+@supports (content-visibility: auto) {
+  @media (max-width: 639px) {
+    .home-category-grid [data-category-card]:nth-child(n+3) picture {
+      position: absolute;
+      inset: 0;
+      display: block;
+      content-visibility: auto;
+    }
+  }
+}
+
 :root {
   --background: #f8fafc;
   --foreground: #060b27;
