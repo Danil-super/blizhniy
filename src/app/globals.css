@@ -84,18 +84,17 @@ canvas {
   margin: 0 auto;
 }
 
-@media (min-width: 768px) {
-  /* Keep the docked desktop notice below the page to avoid shifting a focused form. */
-  body:has(.cookie-notice-floating) {
-    display: flex;
-    flex-direction: column;
-  }
+/* Dock on page focus even before the notice's browser-side listener is ready. */
+body:has(.cookie-notice-floating) {
+  display: flex;
+  flex-direction: column;
+}
 
-  .cookie-notice-floating[data-docked="true"] {
-    order: 1;
-    position: static;
-    margin: 0.75rem auto;
-  }
+.cookie-notice-floating[data-docked="true"],
+body:has(.app-shell :focus-visible) .cookie-notice-floating {
+  order: 1;
+  position: static;
+  margin: 0.75rem auto;
 }
 
 @media (max-width: 767px) {
