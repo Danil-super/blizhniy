@@ -58,7 +58,7 @@ export function MobileBottomNav() {
   const items = [
     { href: "/", label: "Главная", icon: Home },
     { href: "/rabota", label: "Работа", icon: BriefcaseBusiness },
-    { href: "/razmestit/obyavlenie", label: "Разместить", icon: PlusCircle, primary: true },
+    { href: "/razmestit", label: "Разместить", icon: PlusCircle, primary: true },
     { href: "/yarmarka-masterov", label: "Ярмарка", icon: Store },
     { href: authHref, label: authLabel, icon: AuthIcon },
   ];
