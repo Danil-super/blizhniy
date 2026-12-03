@@ -16,11 +16,11 @@ export const metadata: Metadata = {
     description: "Объявления, вакансии, заказы и анкеты специалистов Краснодарского края.",
     url: "/",
     images: [{
-      url: "/brand/home-preview-v1.jpg",
+      url: "/brand/home-preview-v2.jpg",
       width: 1200,
       height: 675,
       type: "image/jpeg",
-      alt: "Городской парк у воды",
+      alt: "Все нужное рядом. Для вас и ваших близких. Городской парк у воды.",
     }],
   },
 };
