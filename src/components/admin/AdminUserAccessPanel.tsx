@@ -74,7 +74,7 @@ function AccessDetails({actor,targetId,targetLabel,onClose,onChanged}:Props){
       if(command.action!=='change')return;setPending(command.input);setNotice('');void run(command);
     }catch{setError('Укажите причину от 3 до 500 символов обычным текстом.');}
   }
-  return <section ref={section} tabIndex={-1} aria-label="Управление доступом" aria-busy={busy||phase==='loading'} className="my-5 rounded-xl border border-blue-200 bg-white p-4 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:p-5">
+  return <section ref={section} tabIndex={-1} aria-label="Управление доступом" aria-busy={busy||phase==='loading'} className="my-5 max-w-3xl rounded-xl border border-blue-200 bg-white p-4 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h2 className="break-words text-lg font-bold text-slate-950">Доступ: {targetLabel}</h2><p className="mt-1 break-all text-xs text-slate-500">ID: {targetId}</p></div><button type="button" className={button} onClick={onClose}>Закрыть</button></div>
     {phase==='loading'&&<p role="status" className="mt-4 text-sm text-slate-600">Проверяем текущий доступ…</p>}
     {notice&&<p role="status" className="mt-4 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">{notice}</p>}

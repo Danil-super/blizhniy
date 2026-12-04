@@ -32,22 +32,22 @@ function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUse
       <p>{error}</p><button type="button" className={`${button} mt-3`} onClick={onRefresh}>Повторить загрузку</button>
     </div>}
     {page?.items.length===0&&<p role="status" className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">Пользователи не найдены. Измените условия поиска.</p>}
-    {page&&<ul className="space-y-3">{page.items.map(user=>{
+    {page&&<ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{page.items.map(user=>{
       const status=user.isBlocked?'Заблокирован':user.emailVerified?'Активен':'Ожидает email';
       const color=user.isBlocked?'border-red-200 bg-red-50 text-red-800':user.emailVerified?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-900';
-      return <li key={user.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+      return <li key={user.id} className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
           <div className="min-w-0"><h2 className="break-words font-bold text-slate-950">{user.name||'Имя не указано'}</h2>
             <p className="mt-1 break-all text-xs text-slate-500">ID: {user.id}</p></div>
-          <div className="flex flex-wrap gap-2"><span className={`rounded-full border px-3 py-1 text-xs font-bold ${color}`}>{status}</span>
-            <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-xs font-bold text-blue-800">{user.role==='admin'?'Администратор':'Пользователь'}</span></div>
+          <div className="flex flex-wrap gap-1.5"><span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${color}`}>{status}</span>
+            <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-800">{user.role==='admin'?'Администратор':'Пользователь'}</span></div>
         </div>
-        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
-          <div className="min-w-0"><dt className="text-xs text-slate-500">Email</dt><dd className="mt-1 break-all text-slate-900">{user.email}</dd></div>
+        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
+          <div className="col-span-2 min-w-0"><dt className="text-xs text-slate-500">Email</dt><dd className="mt-1 break-all text-slate-900">{user.email}</dd></div>
           <div><dt className="text-xs text-slate-500">Телефон в профиле</dt><dd className="mt-1 break-words text-slate-900">{user.phone||'Не указан'}</dd></div>
           <div><dt className="text-xs text-slate-500">Дата регистрации</dt><dd className="mt-1 text-slate-900"><time dateTime={user.createdAt}>{new Intl.DateTimeFormat('ru-RU',{dateStyle:'medium',timeZone:'Europe/Moscow'}).format(new Date(user.createdAt))}</time></dd></div>
         </dl>
-        {onManage&&<div className="mt-4 flex justify-end"><button type="button" id={'user-access-'+user.id} className={button} onClick={()=>onManage(user)}>Управление доступом</button></div>}
+        {onManage&&<div className="mt-auto flex justify-end pt-3"><button type="button" id={'user-access-'+user.id} className={button} onClick={()=>onManage(user)}>Управление доступом</button></div>}
       </li>;
     })}</ul>}
     <nav aria-label="Страницы пользователей" className="mt-4 flex flex-wrap gap-3">
