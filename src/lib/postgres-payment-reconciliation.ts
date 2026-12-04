@@ -4,7 +4,7 @@ import type {PostgresDatabase} from './postgres';
 
 export type ReconciliationClaim={intentId:string;claimId:string;attempts:number;targetType?:'listing'|'vacancy'|'workRequest'|'specialist'|'application'|'ad_marquee'};
 export type QueueAdmission = 'queued' | 'already_present';
-type Scope={shopId:string;isTest:boolean;publicationTestOwner?:string;specialistAccountTest?:true;applicationAccountTest?:true;marqueeAccountTest?:true};
+type Scope={shopId:string;isTest:boolean;publicationTestOwner?:string;specialistAccountTest?:true;applicationAccountTest?:true;marqueeAccountTest?:true;registeredAccounts?:true};
 type Code='provider_pending'|'capture_required'|'processing_unavailable'|'publication_blocked'|'attempts_exhausted'|'phone_required';
 /** Already-known payment IDs only. No payment data, provider POST or financial writes. */
 export class PostgresPaymentReconciliationQueue{
@@ -29,9 +29,10 @@ export class PostgresPaymentReconciliationQueue{
    and exists(select 1 from app_response.admissions a where a.intent_id=i.id and a.applicant_id=i.owner_id and a.shop_id=i.merchant_shop_id))`:'';
   const marquee=this.merchant.marqueeAccountTest?` or (i.target_type='ad_marquee' and i.tariff_id='ad-marquee' and i.duration_days is not null
    and exists(select 1 from app.marquee_test_admissions a where a.intent_id=i.id))`:'';
-  return `${merchant} and ((i.owner_id=$${ownerParameter} and ((${standard})${specialist}${application}))${marquee})`;
+  const owner=this.merchant.registeredAccounts?'true':`i.owner_id=$${ownerParameter}`;
+  return `${merchant} and ((${owner} and ((${standard})${specialist})${application})${marquee})`;
  }
- private values(...tail:unknown[]){return [...this.scope(),...tail,...(this.merchant.publicationTestOwner?[this.merchant.publicationTestOwner]:[])];}
+ private values(...tail:unknown[]){return [...this.scope(),...tail,...(this.merchant.publicationTestOwner&&!this.merchant.registeredAccounts?[this.merchant.publicationTestOwner]:[])];}
  async discover():Promise<void>{
   if(!this.merchant.publicationTestOwner)throw new Error('Publication TEST scope required');
   await this.db.transaction(async tx=>{await tx.query(`insert into app.payment_reconciliation_jobs(intent_id)

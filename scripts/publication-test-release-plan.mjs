@@ -34,7 +34,7 @@ const hostedRefundSuffix=[
  ['0075-hosted-refund-compatibility.sql','45ef880212da7927092fb91f82b113ec4ac73e8973b38fb150a051c32509a262'],
 ];
 export function paymentMigrationDirectory(name){
- return /^00(?:59|60|64|65|66|67|71|72|73|75|76|78|79|80|81|82|83|84|85|86|87|93|94|95)-/.test(name)?'candidates':'migrations';
+ return /^00(?:59|60|64|65|66|67|71|72|73|75|76|78|79|80|81|82|83|84|85|86|87|93|94|95|99)-/.test(name)?'candidates':'migrations';
 }
 function readReleaseMigration(name,sha256){
  const directory=paymentMigrationDirectory(name);
@@ -125,6 +125,7 @@ export function getHostedPublicationRestrictionMigrations(){
 
 export function getHostedRefundSchemaVersion(journal){
  switch(journal.at(-1)?.name){
+  case '0099-registered-test-payment-policy.sql':return 99;
   case '0095-restricted-response-delivery.sql':return 95;
   case '0087-push-delivery.sql':return 87;
   case '0084-hosted-marquee-queue.sql':return 84;
@@ -146,7 +147,7 @@ function hostedRefundBaseline(){
 }
 
 export function getHostedRefundReleasePlan(schema=75){
- if(![75,76,78,79,80,81,82,83,84,87,95].includes(schema))throw Error('Invalid hosted refund schema');
+ if(![75,76,78,79,80,81,82,83,84,87,95,99].includes(schema))throw Error('Invalid hosted refund schema');
  const plan=[...hostedRefundBaseline(),...getHostedRefundMigrationPlan()];
  if(schema>=76)plan.push(getUndeliveredResponseCompensationMigration());
  if(schema>=78)plan.push(getHostedMarqueeRefundRecoveryMigration());
@@ -157,7 +158,8 @@ export function getHostedRefundReleasePlan(schema=75){
  if(schema>=83)plan.push(getHostedMarqueeAdmissionMigration());
  if(schema>=84)plan.push(getHostedMarqueeQueueMigration());
  if(schema>=87)plan.push(...getHostedNotificationMigrations());
- if(schema===95)plan.push(...getHostedPublicationRestrictionMigrations());
+ if(schema>=95)plan.push(...getHostedPublicationRestrictionMigrations());
+ if(schema>=99)plan.push(getRegisteredTestPaymentMigration());
  return plan.sort((a,b)=>a.name.localeCompare(b.name,'en'));
 }
 
@@ -206,6 +208,14 @@ export function getHostedPublicationRestrictionUpgradeSql(){
  return composeHostedRefundSql(getHostedRefundReleasePlan(87),getHostedPublicationRestrictionMigrations());
 }
 
+export function getRegisteredTestPaymentMigration(){
+ return readReleaseMigration('0099-registered-test-payment-policy.sql','ac4e867f7f4fe6fb419795d66f4343c4c5f24150536eef0ae48398a8b740d0b3');
+}
+
+export function getRegisteredTestPaymentUpgradeSql(){
+ return composeHostedRefundSql(getHostedRefundReleasePlan(95),[getRegisteredTestPaymentMigration()]);
+}
+
 function composeHostedRefundSql(previous,plan){
  const baseline=previous.sort((a,b)=>a.name.localeCompare(b.name,'en')).map(({name,sha256})=>[name,sha256]);
  const body=plan.map(({sql})=>{
@@ -236,9 +246,9 @@ export async function assertHostedRefundRelease(tx,journal){
  const schema=getHostedRefundSchemaVersion(journal),marqueeRefunds=schema>=78,placementRefundProof=schema>=79,specialistRefunds=schema>=80,specialistRepeat=schema>=81,placementRenewals=schema>=82,marqueeAdmission=schema>=83,marqueeQueue=schema>=84;
  const expected=getHostedRefundReleasePlan(schema).map(({name,sha256})=>({name,sha256}));
  if(JSON.stringify(journal)!==JSON.stringify(expected))throw Error('Invalid hosted refund journal');
- await assertPaidResponseSchema(tx,{publicationRestrictions:schema===95});
+ await assertPaidResponseSchema(tx,{publicationRestrictions:schema>=95,registeredAccounts:schema>=99});
  await assertExtendedPublicationTestSchema(tx,{specialist:true,inbox:true,enrollment:true,bookings:true,views:true,
-  responses:true,cancellations:true,recovery:true,reconciliationAlert:true,hostedRefunds:true,undeliveredCompensation:schema>=76,marqueeRefunds,placementRefundProof,specialistRefunds,specialistRepeat,placementRenewals,marqueeAdmission,marqueeQueue,notifications:schema>=87});
+  responses:true,cancellations:true,recovery:true,reconciliationAlert:true,hostedRefunds:true,undeliveredCompensation:schema>=76,marqueeRefunds,placementRefundProof,specialistRefunds,specialistRepeat,placementRenewals,marqueeAdmission,marqueeQueue,notifications:schema>=87,registeredAccounts:schema>=99});
  return schema;
 }
 export async function assertPublicationTestSchema(tx,{hostedRefunds=false}={}){
@@ -275,6 +285,13 @@ export async function assertPublicationTestSchema(tx,{hostedRefunds=false}={}){
 // PostgreSQL 18 emits different parentheses for six existing CHECK constraints after a logical restore.
 // Each pair pins the full installed and restored app catalog for exactly one reviewed journal.
 const fingerprints={
+ registeredTestPayments:[
+  '7764043a3dde970316436138a24bbdf1340988d54a8e067f798e906e8df00ac8',
+  'c1ff34e0555bb4585bfe417836cd9a4f873ce6d27f38e178f577ecacf629cdc1',
+  '44703b6791900caa7df25bfc35f42d128d04745f0fae1a88d4229b78fbb90e3f',
+  '4a268dd597b88135fdb29dbb400ee079406add8237a05ab08095d13c890c208a',
+  '47b75956c9c0c5e358b18f3cb910e3b937e3641c505797b9ebc19ea8d29cf1d4',
+ ],
  hostedNotifications:[
   '4ed3cf34526dbf71fef5129727a7318aa91a1a6ed0ed14693bae9674c0a9d17d',
   'a1545f152d1872ec965b5c410b511727572a7203e865f0a65e7b581a8ffe1a00',
@@ -501,7 +518,7 @@ async function assertReconcilerFunctionAccess(tx,signature){
  if(rights.length!==1||rights[0].role!=='blizhniy_payment_reconciler'||rights[0].privilege!=='EXECUTE'||rights[0].grantable!==false)throw Error('Unexpected reconciliation function access');
 }
 
-export async function assertExtendedPublicationTestSchema(tx,{specialist,inbox,enrollment=false,bookings=false,views=false,responses=false,cancellations=false,recovery=false,reconciliationAlert=false,hostedRefunds=false,undeliveredCompensation=false,marqueeRefunds=false,placementRefundProof=false,specialistRefunds=false,specialistRepeat=false,placementRenewals=false,marqueeAdmission=false,marqueeQueue=false,notifications=false}){
+export async function assertExtendedPublicationTestSchema(tx,{specialist,inbox,enrollment=false,bookings=false,views=false,responses=false,cancellations=false,recovery=false,reconciliationAlert=false,hostedRefunds=false,undeliveredCompensation=false,marqueeRefunds=false,placementRefundProof=false,specialistRefunds=false,specialistRepeat=false,placementRenewals=false,marqueeAdmission=false,marqueeQueue=false,notifications=false,registeredAccounts=false}){
  const catalog=await readRefundSchema(tx);
  const hash=createHash('sha256').update(JSON.stringify(catalog)).digest('hex');
  const key=enrollment?(inbox?'specialistTestInbox':'specialistTest'):specialist&&inbox?'both':specialist?'specialist':'inbox';
@@ -564,6 +581,17 @@ export async function assertExtendedPublicationTestSchema(tx,{specialist,inbox,e
  if(notifications){
   if(!marqueeQueue)throw Error('Unsupported notifications deployment');
   accepted=fingerprints.hostedNotifications;
+ }
+ if(registeredAccounts){
+  if(!notifications)throw Error('Unsupported registered TEST payment deployment');
+  accepted=fingerprints.registeredTestPayments;
+  const unexpected=await tx.query(`select 1 from pg_class c
+   cross join lateral aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a
+   where c.oid='app.registered_test_payment_policy'::regclass and a.grantee<>c.relowner
+   union all select 1 from pg_class c join pg_attribute f on f.attrelid=c.oid
+   cross join lateral aclexplode(f.attacl) a
+   where c.oid='app.registered_test_payment_policy'::regclass and a.grantee<>c.relowner limit 1`);
+  if(unexpected.rows.length)throw Error('Unexpected registered TEST policy access');
  }
  if(!accepted.includes(hash))throw Error('Unexpected extended publication TEST schema');
  if(notifications)await assertHostedNotificationSchema(tx);

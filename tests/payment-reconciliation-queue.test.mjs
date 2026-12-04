@@ -7,3 +7,23 @@ test('queue rejects malformed merchant and IDs before database access',async()=>
  await assert.rejects(queue.enqueue('https://bad.invalid'));await assert.rejects(queue.finish({intentId:'bad',claimId:'bad'},'completed'));
  await assert.rejects(queue.finish({intentId:'11111111-1111-4111-8111-111111111111',claimId:'22222222-2222-4222-8222-222222222222'},'retry','private-sql-password'));assert.equal(calls,0);
 });
+test('registered TEST queue binds the configured merchant and admits other owners without a user parameter',async()=>{
+ const owner='11111111-1111-4111-8111-111111111111';
+ const calls=[];
+ const db={transaction:async work=>work({query:async(sql,values)=>{calls.push({sql,values});return {rows:[],rowCount:0};}})};
+ const legacy={shopId:'92037',isTest:true,publicationTestOwner:owner,applicationAccountTest:true};
+ await new PostgresPaymentReconciliationQueue(db,legacy).discover();
+ const open=new PostgresPaymentReconciliationQueue(db,{...legacy,registeredAccounts:true});
+ await open.discover();
+ await open.claim();
+ await open.owns({intentId:owner,claimId:owner});
+ await open.finish({intentId:owner,claimId:owner},'completed');
+ assert.deepEqual(calls[0].values,['92037',true,owner]);
+ assert.match(calls[0].sql,/i\.owner_id=\$3/);
+ for(const {sql,values} of calls.slice(1)){
+  assert.deepEqual(values.slice(0,2),['92037',true]);
+  assert.equal(Math.max(...Array.from(sql.matchAll(/\$(\d+)/g),match=>Number(match[1]))),values.length);
+  assert.doesNotMatch(sql,/i\.owner_id=\$\d+/);
+  assert.match(sql,/a\.applicant_id=i\.owner_id/);
+ }
+});

@@ -30,7 +30,7 @@ export class PostgresServiceCheckoutStore{
  private readonly config:ListingCheckoutConfig;
  private readonly source:string;
  private readonly targetType:'fair_application'|'ad_marquee';
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly kind:PaidServiceKind,private readonly hostedOwner?:string){
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly kind:PaidServiceKind,private readonly hostedOwner?:string,private readonly registeredAccounts?:true){
   if(typeof window!=='undefined'||!config||config.isTest!==true||!['fair','marquee'].includes(kind))throw new ServiceCheckoutUnavailableError();
   if(hostedOwner!==undefined&&(kind!=='marquee'||parseListingDraftId(hostedOwner)!==hostedOwner||
    !/^[1-9][0-9]{0,63}$/.test(config.shopId)||config.siteOrigin!=='https://xn----9sbphbgks4a4a.xn--p1ai'||config.receiptVatCode===null))throw new ServiceCheckoutUnavailableError();
@@ -39,7 +39,7 @@ export class PostgresServiceCheckoutStore{
  }
  private owner<T>(token:string,expectedOwner:string,work:(tx:PostgresQueries,owner:string)=>Promise<T>){
   const owner=parseListingDraftId(expectedOwner);
-  if(this.hostedOwner!==undefined&&owner!==this.hostedOwner)throw new ServiceCheckoutUnavailableError();
+  if(this.hostedOwner!==undefined&&!this.registeredAccounts&&owner!==this.hostedOwner)throw new ServiceCheckoutUnavailableError();
   return withAppSessionTransaction(this.db,token,(tx,user)=>{if(user.id!==owner)throw new AppSessionAccessError();return work(tx,user.id);});
  }
  private async inspected(tx:PostgresQueries,owner:string,id:string,revision:string):Promise<{tariff:Offer;fairEvent:Event|null}>{

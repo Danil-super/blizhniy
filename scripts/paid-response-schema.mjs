@@ -1,9 +1,10 @@
 import {createHash} from 'node:crypto';
 import {readRefundSchema} from './refund-worker-schema.mjs';
 
-export async function assertPaidResponseSchema(tx,{publicationRestrictions=false}={}){
+export async function assertPaidResponseSchema(tx,{publicationRestrictions=false,registeredAccounts=false}={}){
  const shape=await readRefundSchema(tx,{namespace:'app_response'});
- const expectedShape=publicationRestrictions?'61be5fb925736d939df37b6ae5d8ff4babe74bb6b1eb74f6e26d021141ffe262':
+ const expectedShape=registeredAccounts?'d9bc2a101296deeede59a898e66b3b80600f26cc7b9ec85cb6afb6aaca71a72f':
+  publicationRestrictions?'61be5fb925736d939df37b6ae5d8ff4babe74bb6b1eb74f6e26d021141ffe262':
   '57f5775ea39ba4272b07515a7d74c8728d79b4d0430b2a079d4227289696ad50';
  if(createHash('sha256').update(JSON.stringify(shape)).digest('hex')!==expectedShape)throw Error('Unexpected response schema');
  const {rows:[access]}=await tx.query(`with ns as (

@@ -20,7 +20,7 @@ export async function POST(request:Request){
    const ready=(await db.query<{ready:boolean}>(`select coalesce(has_function_privilege('blizhniy_payment_reconciler',
     to_regprocedure('app.next_hosted_marquee(text)'),'EXECUTE'),false) as ready`)).rows[0]?.ready;
    if(!ready)throw Error('Hosted TEST marquee queue unavailable');
-   const store=new PostgresServiceCheckoutStore(db,hosted.checkout,'marquee',hosted.merchant.ownerId);
+   const store=new PostgresServiceCheckoutStore(db,hosted.checkout,'marquee',hosted.merchant.ownerId,hosted.merchant.registeredAccounts);
    const dispatcher=createPrimaryPaymentDispatcher(db,hosted.merchant);
    return{store,limiter,async dispatch(token,owner,id){
     const binding=await store.authorizeDispatch(token,owner,id);

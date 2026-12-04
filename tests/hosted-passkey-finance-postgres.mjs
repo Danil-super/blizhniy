@@ -10,7 +10,7 @@ import {getAdminPasskeyMigrations} from '../scripts/admin-user-access-release.mj
 import {verifyAdminPasskeyDatabase} from '../scripts/admin-passkey-verifier-role.mjs';
 import {buildUserAccessOperator} from '../scripts/build-user-access-operator.mjs';
 import {buildPublicationRestrictionOperator} from '../scripts/build-publication-restriction-operator.mjs';
-import {getHostedPublicationRestrictionUpgradeSql,getHostedRefundReleasePlan} from '../scripts/publication-test-release-plan.mjs';
+import {getHostedPublicationRestrictionUpgradeSql,getHostedRefundReleasePlan,getRegisteredTestPaymentUpgradeSql} from '../scripts/publication-test-release-plan.mjs';
 
 export async function testHostedPasskeyFinance(t,{admin,config,docker,container,PostgresDatabase,profiles,load}){
  const migrations=getAdminPasskeyMigrations().map(({name,sha256})=>({name,sha256}));
@@ -119,7 +119,7 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
   const {testHostedRefundPasskey}=await import('./hosted-refund-passkey-postgres.mjs');
   await testHostedRefundPasskey({admin,config,load,directory,PostgresDatabase,profiles,verifierPassword});
  });
- await t.test('restriction delivery upgrade admits exact packaged roles and survives a logical restore',async()=>{
+ await t.test('restriction delivery upgrade admits exact packaged roles and survives a logical restore',async restrictions=>{
   const owner=new pg.Pool({...config,database:restored,max:1});
   const restore='blizhniy_prod';
   const options={hostedRefunds:true,merchant:{shopId:'900000001',isTest:true,marqueeRefunds:true,specialistRefunds:true}};
@@ -281,6 +281,42 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
      try{await assert.rejects(verify(),/preflight failed/);}
      finally{await copy.query('drop foreign data wrapper fixture_restriction_wrapper cascade');}
      await verify();
+     await restrictions.test('registered TEST payments require the exact merchant, receipt and active account',async()=>{
+      const {verifyPaymentReconciliationDatabase}=await import('../scripts/payment-reconciliation-role.mjs');
+      const reconciler=connect(restore,{user:profiles[0].role,password:profiles[0].password});
+      const options={database:restore,publicationTest:true,specialistAccountTest:true,registeredAccounts:true};
+      try{
+       await assert.rejects(verifyPaymentReconciliationDatabase(reconciler,options));
+       await copy.query(getRegisteredTestPaymentUpgradeSql());
+       assert.equal(await verifyPaymentReconciliationDatabase(reconciler,options),true);
+       await verify();
+       const actors=[randomUUID(),randomUUID()],shop='92037';
+       const passwordHash='scrypt$131072$8$1$'+'0'.repeat(32)+'$'+'0'.repeat(128);
+       for(const actor of actors){
+        const session=createHash('sha256').update(actor).digest('hex');
+        await copy.query('insert into app.users(id,email,password_hash,email_verified_at) values($1,$2,$3,clock_timestamp())',
+         [actor,actor+'@test.invalid',passwordHash]);
+        await copy.query("insert into app.sessions(token_hash,user_id,scope,auth_version) values($1,$2,'app',0)",[session,actor]);
+        await copy.query('insert into app.telegram_phone_bindings(user_id,phone,telegram_subject) values($1,$2,$3)',
+         [actor,'+7999555196'+actors.indexOf(actor),actor]);
+       }
+       const canPay=async(actor,session,merchant=shop,vat=1)=>(await copy.query('select app_response.can_prepare($1,$2,$3,$4) as allowed',
+        [actor,session,merchant,vat])).rows[0].allowed;
+       const hashes=actors.map(actor=>createHash('sha256').update(actor).digest('hex'));
+       for(const [index,actor] of actors.entries())assert.equal(await canPay(actor,hashes[index]),false);
+       await copy.query('insert into app.registered_test_payment_policy values(true,$1,1)',[shop]);
+       for(const [index,actor] of actors.entries()){
+        assert.equal(await canPay(actor,hashes[index]),true);
+        assert.equal(await canPay(actor,hashes[1-index]),false);
+        assert.equal(await canPay(actor,hashes[index],'92038'),false);
+        assert.equal(await canPay(actor,hashes[index],shop,2),false);
+       }
+       await copy.query('update app.users set is_blocked=true where id=$1',[actors[0]]);
+       assert.equal(await canPay(actors[0],hashes[0]),false);
+       await copy.query('delete from app.registered_test_payment_policy');
+       assert.equal(await canPay(actors[1],hashes[1]),false);
+      }finally{await reconciler.close();}
+     });
     }finally{await executor.close();}
    }finally{await copy.close();}
   }finally{await owner.end();}
