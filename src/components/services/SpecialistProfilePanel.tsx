@@ -50,7 +50,9 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
      <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-50 text-2xl font-bold text-blue-800">
       {profile.avatarDataUrl?<StoredMediaImage src={profile.avatarDataUrl} alt="Фото из профиля" width={64} height={64} className="h-full w-full object-cover"/>:<span aria-hidden="true">{profile.name.slice(0,1)}</span>}
      </div>
-     <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="break-words text-xl font-bold text-slate-950">{profile.name}</h2><StatusBadge status={snapshot.status}/></div><p className="mt-1 break-words text-sm text-slate-700">{form.professionName||'Профессия пока не указана'}</p></div>
+     <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="break-words text-xl font-bold text-slate-950">{profile.name}</h2>
+      <StatusBadge status={snapshot.status==='published'&&snapshot.paid?'paid':snapshot.status}/>
+     </div><p className="mt-1 break-words text-sm text-slate-700">{form.professionName||'Профессия пока не указана'}</p></div>
      <Link href={`/rabota/specialisty/anketa?draft=${snapshot.id}`} prefetch={false} className={draftButton}>Редактировать</Link>
     </header>
     <dl className="mt-5 grid min-w-0 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
