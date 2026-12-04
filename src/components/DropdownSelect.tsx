@@ -16,6 +16,7 @@ export function DropdownSelect({
   defaultValue,
   onValueChange,
   placeholder = "Выберите",
+  labelledBy,
   buttonClassName = "",
   required = false,
 }: {
@@ -25,6 +26,7 @@ export function DropdownSelect({
   defaultValue?: string;
   onValueChange?: (value: string) => void;
   placeholder?: string;
+  labelledBy?: string;
   buttonClassName?: string;
   required?: boolean;
 }) {
@@ -138,6 +140,7 @@ export function DropdownSelect({
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-controls={listId}
+        aria-labelledby={labelledBy ? `${labelledBy} ${id}` : undefined}
         aria-describedby={invalid ? errorId : undefined}
       >
         <span className={`min-w-0 whitespace-normal break-words leading-tight [overflow-wrap:anywhere] ${selectedOption ? "" : "text-slate-500"}`}>

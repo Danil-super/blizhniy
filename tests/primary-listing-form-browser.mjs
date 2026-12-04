@@ -170,6 +170,16 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.getByRole('button',{name:/Город и регион/}).click();await page.getByRole('option',{name:'Краснодар, Краснодарский край',exact:true}).click();
   await page.locator('input[name="phone"]').fill('+79990000000');await page.locator('input[name="messengerUrl"]').fill('@example_user');
   await page.locator('input[name="photos"]').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:pixels});
+  const sessionUrl=origin+'/api/account/session';
+  await page.route(sessionUrl,route=>route.abort('connectionreset'),{times:1});
+  const recoveredSession=page.waitForResponse(item=>item.url()===sessionUrl&&item.ok());
+  await page.locator('input[name="title"]').focus();
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await recoveredSession;
+  assert.equal(await page.locator('input[name="title"]').inputValue(),'Полная форма');
+  assert.equal(await page.locator('input[name="title"]').evaluate(input=>document.activeElement===input),true);
+  assert.equal(await page.locator('input[name="photos"]').evaluate(input=>input.files.length),1);
+  assert.equal(creates,0);assert.equal(writes.length,0);
   let release;sessionGate=new Promise(resolve=>{release=resolve;});await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
   await page.getByText('Проверяем вход. Заполненная форма скрыта до подтверждения аккаунта.',{exact:true}).waitFor();
   assert.equal(await page.locator('input[name="title"]').isVisible(),false);release();sessionGate=null;

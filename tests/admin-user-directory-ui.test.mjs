@@ -9,14 +9,18 @@ const text=root=>typeof root==='string'?root:root&&typeof root==='object'?[root.
 const flush=async()=>{for(let i=0;i<15;i++)await Promise.resolve();};
 function harness(){
   const state=[],effects=[],pending=[],requests=[];let index=0,effectIndex=0,auth={state:'admin',userId:'admin-a'},changes=0;
+  const timers=new Map();let timerId=0;
   const exports={};class ClientError extends Error {constructor(code){super('Запрос отклонён');this.code=code;}}
   const source=readFileSync(new URL('../src/components/admin/PrimaryAdminUsersClient.tsx',import.meta.url),'utf8');
   const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
-  vm.runInNewContext(compiled+'\nexports.DirectoryPage=DirectoryPage;exports.UserDirectory=UserDirectory;',{exports,Intl,Date,JSON,AbortController,require:name=>{
+  vm.runInNewContext(compiled+'\nexports.DirectoryPage=DirectoryPage;exports.UserDirectory=UserDirectory;',{exports,Intl,Date,JSON,AbortController,
+    setTimeout(callback,delay){assert.equal(delay,300);const id=++timerId;timers.set(id,callback);return id;},
+    clearTimeout(id){timers.delete(id);},require:name=>{
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx};
     if(name==='react')return {useState(initial){const slot=index++;if(!Object.hasOwn(state,slot))state[slot]=initial;return[state[slot],value=>state[slot]=typeof value==='function'?value(state[slot]):value];},
       useEffect(work,deps){const slot=effectIndex++,old=effects[slot];if(!old||deps.some((value,i)=>!Object.is(value,old.deps[i])))pending.push(()=>{old?.cleanup?.();effects[slot]={deps,cleanup:work()};});}};
     if(name==='@/components/auth/AccountAuthProvider')return {usePrimaryAccountAuth:()=>auth};
+    if(name==='@/components/DropdownSelect')return {DropdownSelect:'dropdown-select'};
     if(name==='@/lib/local-account')return {notifyAccountSessionChange:()=>changes++};
     if(name==='./AdminUserAccessPanel')return {AdminUserAccessPanel:'access-panel'};
     if(name==='./AdminPasskeyEnrollmentForm')return {AdminPasskeyEnrollmentForm:'passkey-enrollment'};
@@ -25,7 +29,8 @@ function harness(){
   }});
   const initial={expectedAdminId:'admin-a',query:'',role:'all',status:'all',cursor:null};
   return {requests,state,ClientError,changes:()=>changes,setAuth:next=>auth=next,entry:()=>exports.PrimaryAdminUsersClient(),
-    form(accessManagement=false){index=0;return exports.UserDirectory({actor:'admin-a',accessManagement});},
+    form(accessManagement=false){index=0;effectIndex=0;const tree=exports.UserDirectory({actor:'admin-a',accessManagement});pending.splice(0).forEach(work=>work());return tree;},
+    runSearchTimer(){const callbacks=[...timers.values()];timers.clear();for(const callback of callbacks)callback();},
     render(input=initial){index=0;effectIndex=0;const tree=exports.DirectoryPage({input,onNext:()=>{},onFirst:()=>{},onRefresh:()=>{}});pending.splice(0).forEach(work=>work());return tree;},stop(){effects.forEach(effect=>effect.cleanup?.());}};
 }
 test('primary directory hides private data on authority recheck and remounts for a different admin',()=>{
@@ -60,6 +65,24 @@ test('directory filters reset pagination; paging and refresh use new keys withou
   tree=h.form();nodes(tree).find(node=>node.type==='form').props.onSubmit({preventDefault(){}});tree=h.form();reader=nodes(tree).find(node=>typeof node.type==='function');
   assert.equal(reader.props.input.query,'Найти имя');assert.equal(reader.props.input.cursor,null);
   const key=reader.key;reader.props.onRefresh();tree=h.form();assert.notEqual(nodes(tree).find(node=>typeof node.type==='function').key,key);
+});
+test('directory applies only the latest typed search and applies role and status immediately',()=>{
+  const h=harness();
+  const reader=tree=>nodes(tree).find(node=>typeof node.type==='function');
+  const search=tree=>nodes(tree).find(node=>node.type==='input');
+  const dropdowns=tree=>nodes(tree).filter(node=>node.type==='dropdown-select');
+  let tree=h.form();
+  reader(tree).props.onNext({id:'last',updatedAt:'2026-11-17T10:20:30.123456Z'});
+  search(h.form()).props.onChange({target:{value:'Им'}});
+  search(h.form()).props.onChange({target:{value:'  Имя  '}});
+  tree=h.form();assert.equal(reader(tree).props.input.query,'');assert.ok(reader(tree).props.input.cursor);
+  h.runSearchTimer();
+  tree=h.form();assert.equal(reader(tree).props.input.query,'Имя');assert.equal(reader(tree).props.input.cursor,null);
+  dropdowns(tree)[0].props.onValueChange('admin');
+  tree=h.form();assert.equal(reader(tree).props.input.role,'admin');
+  dropdowns(tree)[1].props.onValueChange('active');
+  tree=h.form();assert.equal(reader(tree).props.input.status,'active');assert.equal(reader(tree).props.input.role,'admin');
+  assert.equal(reader(tree).props.input.query,'Имя');h.stop();
 });
 test('primary provider never falls back to legacy user management while loading or signed out',()=>{
   let auth=null;const exports={};

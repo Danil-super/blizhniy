@@ -39,8 +39,9 @@ export function AdminPasskeyEnrollmentForm() {
   }
 
   return (
-    <form method="post" onSubmit={enroll} aria-label="Регистрация ключа администратора" aria-busy={busy} className="mt-4 rounded-xl border border-slate-200 bg-white p-4">
+    <form method="post" onSubmit={enroll} aria-label="Регистрация ключа администратора" aria-busy={busy} className="mt-4 max-w-3xl rounded-xl border border-slate-200 bg-white p-4">
       <h2 className="font-bold text-slate-950">Ключ администратора</h2>
+      <p className="mt-1 text-sm leading-5 text-slate-600">Ключ на вашем устройстве подтверждает смену прав пользователей. Одноразовый код нужен для регистрации ключа.</p>
       <label className="mt-3 block text-sm font-semibold text-slate-700">
         Одноразовый код от оператора
         <input ref={codeField} type="password" autoComplete="off" required maxLength={64} disabled={busy}

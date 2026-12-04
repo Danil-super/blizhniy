@@ -53,6 +53,33 @@ test('a failed background read hides the verified identity immediately',async t=
  assert.equal(fetch.mock.callCount(),2);
 });
 
+test('a publication form can recover one lost background session response',async t=>{
+ const fetch=t.mock.method(globalThis,'fetch',async()=>ok());
+ const state=createAccountSessionState(productionAccount.session);
+ await state.refresh();
+ const verified=state.read(),changes=[];
+ state.subscribe(snapshot=>changes.push(snapshot));
+ fetch.mock.mockImplementation(async()=>{
+  if(fetch.mock.calls.length===1)throw new TypeError('Failed to fetch');
+  return ok();
+ });
+ await state.refresh(true,true);
+ assert.equal(state.read(),verified);
+ assert.deepEqual(changes,[]);
+ assert.equal(fetch.mock.callCount(),3);
+ assert.equal(fetch.mock.calls[1].arguments[1].signal,fetch.mock.calls[2].arguments[1].signal);
+});
+
+test('a publication form still hides its fields after both session reads fail',async t=>{
+ const fetch=t.mock.method(globalThis,'fetch',async()=>ok());
+ const state=createAccountSessionState(productionAccount.session);
+ await state.refresh();
+ fetch.mock.mockImplementation(async()=>{throw new TypeError('Failed to fetch');});
+ await state.refresh(true,true);
+ assert.deepEqual(state.read(),{state:'unavailable',userId:null});
+ assert.equal(fetch.mock.callCount(),3);
+});
+
 test('a stopped or superseded initial read cannot initiate a retry',async t=>{
  for(const invalidate of [s=>s.stop(),s=>s.beginChange(),s=>s.refresh()]){
   let reject;

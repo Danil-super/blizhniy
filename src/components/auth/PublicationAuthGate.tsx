@@ -39,7 +39,7 @@ function DraftFields({children, visible}: {children: ReactNode; visible: boolean
     if (visible) host.current?.appendChild(fields);
     return () => fields.remove();
   }, [fields, visible]);
-  return <div ref={host}>{createPortal(children, fields)}</div>;
+  return <div ref={host} data-publication-session-retry={visible ? "" : undefined}>{createPortal(children, fields)}</div>;
 }
 
 function PrimaryDraftGate({children,title,expectedOwnerId}:{children:ReactNode;title:string;expectedOwnerId?:string}){
@@ -61,8 +61,14 @@ function PrimaryDraftGate({children,title,expectedOwnerId}:{children:ReactNode;t
   }
   if(!scopeOwner)return <main className="page-container py-10"><section className="mx-auto max-w-2xl"><h1 className="mb-5 text-2xl font-bold">{title}</h1>
     {auth?.state==='signed-out'?<PlacementLogin/>:<p role="status">Проверяем вход…</p>}</section></main>;
-  return <>{!visible&&<div className="page-container py-6" role="status"><p>Проверяем вход. Заполненная форма скрыта до подтверждения аккаунта.</p>
-    {auth?.state==='unavailable'&&<button type="button" onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>}</div>}
+  return <>{!visible&&<div className="page-container py-6">
+    <div role="status" className="max-w-2xl rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+      {auth?.state==='unavailable'?<>
+        <p>Не удалось проверить сессию. Введённые данные остались в этой вкладке.</p>
+        <button type="button" className="mt-2 min-h-11 font-semibold text-blue-700 underline" onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>
+      </>:<p>Проверяем вход. Заполненная форма скрыта до подтверждения аккаунта.</p>}
+    </div>
+  </div>}
     <DraftFields key={scopeOwner} visible={visible}>{children}</DraftFields></>;
 }
 

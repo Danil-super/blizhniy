@@ -28,7 +28,8 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
     const revalidate = () => {
       // Moderation editors can hide private material and retain the same moderator's unsaved note.
       const strict = document.querySelector('[data-recheck-moderator]') !== null;
-      void store.refresh(!strict);
+      const publicationOpen = document.querySelector('[data-publication-session-retry]') !== null;
+      void store.refresh(!strict, publicationOpen);
     };
     const visibility = () => { if (document.visibilityState === "visible") revalidate(); };
     let cached = false;
