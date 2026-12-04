@@ -30,24 +30,37 @@ try{
   created.push(id);testAccounts.push({id,email,blocked});
  }
  const normal=await context();await login(normal,testAccounts[0].email,password);
- const page=await open(normal,'/cabinet/udalit-akkaunt');
- await page.getByText(testAccounts[0].email,{exact:true}).waitFor();
- assert.equal(await page.getByRole('heading',{name:'Запрос на удаление аккаунта',exact:true}).count(),1);
- await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Отправить запрос на удаление',exact:true}).click();
- await page.getByRole('heading',{name:'Заявка получена',exact:true}).waitFor();
- await page.reload();await page.getByRole('heading',{name:'Заявка получена',exact:true}).waitFor();
- assert.equal(await page.getByRole('button',{name:'Отправить запрос на удаление',exact:true}).count(),0);
- // Limited login retains access to the rights request while ordinary login stays forbidden.
+ const cabinet=await open(normal,'/cabinet');
+ await cabinet.getByRole('heading',{name:'Мои объявления',exact:true}).first().waitFor();
+ for(const text of ['Мои персональные данные','Запросить удаление аккаунта']){
+  assert.equal(await cabinet.getByRole('link',{name:text,exact:true}).count(),0);
+ }
+ const supportPath='/legal/privacy#obrashcheniya';
+ for(const ctx of [normal,await context()]){
+  const page=await open(ctx,'/cabinet/udalit-akkaunt');
+  assert.equal(page.url(),state.origin+supportPath);
+  const contact=page.locator('#obrashcheniya').getByRole('link',{name:'prostova04@yandex.ru',exact:true});
+  assert.equal(await contact.getAttribute('href'),'mailto:prostova04@yandex.ru');
+  assert.equal(await page.getByRole('button',{name:'Отправить запрос на удаление',exact:true}).count(),0);
+ }
+ const retired=await api(normal,'/api/account/deletion/request',{access:'account',expectedOwnerId:testAccounts[0].id});
+ assert.equal(retired.status(),410);
+ assert.deepEqual(await retired.json(),{error:{code:'CONTACT_SUPPORT'},support:supportPath});
+ // Seed cases initiated before the change in this disposable fixture.
+ for(const account of testAccounts){
+  await owner.query('begin');
+  try{
+   await owner.query("select set_config('blizhniy.deletion_actor',$1,true)",[account.id]);
+   await owner.query('insert into app.account_deletion_requests(user_id) values($1)',[account.id]);
+   await owner.query('commit');
+  }catch(error){await owner.query('rollback');throw error;}
+ }
  const limited=await context();
- const denied=await api(limited,'/api/account/login',{email:testAccounts[1].email,password,captchaToken:''});assert.equal(denied.status(),401);
- const blockedPage=await open(limited,'/cabinet/udalit-akkaunt');
- await blockedPage.getByRole('heading',{name:'Доступ к своему запросу'}).waitFor();
- await blockedPage.getByLabel('Email',{exact:true}).fill(testAccounts[1].email);
- await blockedPage.getByLabel('Пароль',{exact:true}).fill(password);
- await blockedPage.getByRole('button',{name:'Войти для подачи запроса',exact:true}).click();
- await blockedPage.getByText(testAccounts[1].email,{exact:true}).waitFor();
- await blockedPage.getByRole('checkbox').check();await blockedPage.getByRole('button',{name:'Отправить запрос на удаление',exact:true}).click();
- await blockedPage.getByRole('heading',{name:'Заявка получена',exact:true}).waitFor();
+ const denied=await api(limited,'/api/account/login',{email:testAccounts[1].email,password,captchaToken:''});
+ assert.equal(denied.status(),401);
+ const restricted=await api(limited,'/api/account/deletion/login',{email:testAccounts[1].email,password,captchaToken:''});
+ assert.equal(restricted.status(),200);
+ assert.equal((await restricted.json()).user.id,testAccounts[1].id);
  const limitedApp=await api(limited,'/api/account/session',{});assert.equal(limitedApp.status(),401);
  assert.equal((await api(limited,'/api/admin/deletion/list',{expectedAdminId:testAccounts[1].id,page:0})).status(),401);
  const adminAccount=JSON.parse(await readFile(join(stateDirectory,'accounts.json'),'utf8')).find(value=>value.role==='admin');
@@ -61,15 +74,17 @@ try{
   await card.getByRole('checkbox').check();await card.getByRole('button',{name:'Записать решение',exact:true}).click();
   await card.waitFor({state:'detached'});
  }
- await page.getByRole('button',{name:'Проверить состояние заявки',exact:true}).click();
- await page.getByRole('heading',{name:'Рассмотрена',exact:true}).waitFor();await page.getByText('В запросе отказано',{exact:true}).waitFor();
- await blockedPage.getByRole('button',{name:'Проверить состояние заявки',exact:true}).click();
- await blockedPage.getByRole('heading',{name:'Рассмотрена',exact:true}).waitFor();
- await blockedPage.getByRole('button',{name:'Выйти из доступа к заявке',exact:true}).click();
- await blockedPage.getByRole('heading',{name:'Доступ к своему запросу'}).waitFor();
+ for(const [ctx,account,access] of [[normal,testAccounts[0],'account'],[limited,testAccounts[1],'data-subject']]){
+  const response=await api(ctx,'/api/account/deletion/read',{access,expectedOwnerId:account.id});
+  assert.equal(response.status(),200);
+  const {request}=await response.json();
+  assert.equal(request.status,'resolved');
+  assert.equal(request.resolution,'declined');
+ }
+ assert.equal((await api(limited,'/api/account/deletion/logout',{})).status(),200);
  assert.equal((await api(limited,'/api/account/deletion/session',{access:'data-subject'})).status(),401);
  assert.deepEqual(consoleErrors,[],'new primary pages must have no JavaScript errors');
- console.log('Local deletion browser acceptance passed: owner request/reload, blocked limited login, scope isolation, admin review, status, logout.');
+ console.log('Local deletion browser acceptance passed: support contact, retired intake, existing cases, restricted access and admin review.');
 }finally{
  await Promise.allSettled(contexts.map(value=>value.close()));await browser.close();
  // Only accounts created above; immutable pseudonymous decision records remain.

@@ -6,6 +6,7 @@ export type LegalDocument = {
   title: string;
 };
 
+export const supportEmail = "prostova04@yandex.ru";
 export const registeredCompanyAddress = "353584, Краснодарский край, м. р-н Славянский, с. п. Целинное, п. Целинный, ул. Зеленая, д. 24, кв. 6";
 
 export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {

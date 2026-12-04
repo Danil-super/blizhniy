@@ -141,7 +141,7 @@ export async function createLocalPrimaryProxy(state,{paymentHandler,refundOperat
    if(!response&&path==='/api/account/export')response=await accountExport(request);
    if(!response&&phoneCallback&&path==='/api/account/phone/telegram/callback')response=await phoneCallback(request,'callback');
    const deletionMatch=/^\/api\/(account|admin)\/deletion\/([a-z]+)$/.exec(path);
-   if(!response&&deletionMatch)response=await deletion(request,deletionMatch[2],deletionMatch[1]==='admin');
+   if(!response&&deletionMatch&&path!=='/api/account/deletion/request')response=await deletion(request,deletionMatch[2],deletionMatch[1]==='admin');
    if(!response&&['/api/account/register','/api/account/resend','/api/account/recover'].includes(path)){
     const auth=load('auth-http');
     try{
