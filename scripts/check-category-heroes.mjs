@@ -223,6 +223,10 @@ try {
 
         const hero = page.locator(`[data-category-theme="${scenario.slug}"]`);
         await hero.waitFor();
+        const publish = hero.getByRole("link", { name: "Разместить", exact: true });
+        const browse = hero.getByRole("link", { name: "Смотреть объявления", exact: true });
+        assert.ok(await publish.locator("svg.lucide-arrow-right").isVisible(), `${scenario.slug} ${width}: publish arrow is visible`);
+        assert.ok(await browse.locator("svg.lucide-clipboard-list").isVisible(), `${scenario.slug} ${width}: listings icon is visible`);
         const heroImage = hero.locator("img:visible").first();
         await heroImage.waitFor();
         await heroImage.evaluate(async (img) => {
