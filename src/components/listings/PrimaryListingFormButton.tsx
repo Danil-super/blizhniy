@@ -51,7 +51,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   window.location.assign(paymentId.current?`/oplata/${paymentId.current}`:returnHref);
  },[done,returnHref]);
  async function finish(){
-  if(!draft)await ensurePhoneForPlacement(owner!);
+  if(!draft)await ensurePhoneForPlacement(owner!,true);
   if(!draft&&postmoderation){
    const saved=attempt.current?.completed;if(!saved||!owner)throw Error('Сначала подтвердите сохранение формы.');
    try{paymentId.current=await startListingPayment(accountTestPayment,owner,saved.id,saved.revision,checkout.current,{signal:controller.current?.signal});}

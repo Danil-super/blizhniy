@@ -1,6 +1,6 @@
 'use client';
 import {normalizeTelegramPhone,phoneReturnPath} from './phone-verification-contract.ts';
-export type PhoneStatus={available:boolean;required:boolean;verified:boolean;phone:string|null;verifiedPhone:string|null};
+export type PhoneStatus={available:boolean;required:boolean;verified:boolean;phone:string|null;verifiedPhone:string|null;testPlacementAccess?:true};
 export type PhoneReview={id:string;phone:string;currentPhone:string;replaceRequired:boolean;profileRevision:string|null;confirmed:boolean;returnTo:string};
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const messages:Record<string,string>={INVALID_ATTEMPT:'Попытка подтверждения недействительна или истекла. Начните ещё раз.',UNAUTHENTICATED:'Войдите в аккаунт повторно.',
@@ -25,7 +25,10 @@ async function call(action:string,owner:string,body:Record<string,unknown>={}){
 }
 export const phoneVerification={
  async status(owner:string):Promise<PhoneStatus>{const row=await call('status',owner);
-  if(Object.keys(row).sort().join()!=='available,phone,required,verified,verifiedPhone'||['available','required','verified'].some(key=>typeof row[key]!=='boolean')||
+  const keys=Object.keys(row).sort().join();
+  if((keys!=='available,phone,required,verified,verifiedPhone'&&
+    (keys!=='available,phone,required,testPlacementAccess,verified,verifiedPhone'||row.testPlacementAccess!==true))||
+   ['available','required','verified'].some(key=>typeof row[key]!=='boolean')||
    !(row.phone===null||typeof row.phone==='string'&&row.phone.length<=40)||!(row.verifiedPhone===null||normalizeTelegramPhone(row.verifiedPhone))||
    row.verified&&(row.available!==true||!row.verifiedPhone))throw new PhoneClientError('UNAVAILABLE');return row as PhoneStatus;},
  async start(owner:string,returnTo:string):Promise<{authorizationUrl:string;attemptId:string}>{const row=await call('start',owner,{returnTo:phoneReturnPath(returnTo)});
