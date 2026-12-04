@@ -401,6 +401,20 @@
   text-shadow: -1px 0 1px #fff, 1px 0 1px #fff, 0 -1px 1px #fff, 0 1px 1px #fff;
 }
 
+@supports (paint-order: stroke fill) {
+  [data-category-theme="posuda"][data-image-hero="true"] [data-hero-copy] p {
+    -webkit-text-stroke: 2px #fff;
+    paint-order: stroke fill;
+  }
+
+  @media (max-width: 1023px) {
+    [data-category-theme="zhivotnye"][data-image-hero="true"] [data-hero-copy] p {
+      -webkit-text-stroke: 2px #fff;
+      paint-order: stroke fill;
+    }
+  }
+}
+
 @media (min-width: 1024px) {
   :is(
     [data-category-theme="zhivotnye"],
