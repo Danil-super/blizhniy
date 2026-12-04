@@ -134,3 +134,33 @@ test('signing out cancels a scheduled delivery receipt and return',async t=>{
  assert.deepEqual(h.receipts,[]);
  assert.deepEqual(h.redirects,[]);
 });
+
+test('a lost status response retries the same order and returns to the cabinet after delivery',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let reads=0;
+ const h=mount('return',{read:async()=>{
+  if(++reads===1)throw new ClientError('STATUS_NETWORK_UNAVAILABLE');
+  return {order:{...order,status:'succeeded'},deliveredAt:stamp};
+ }});
+ await h.settle();
+ assert.match(text(h.tree),/Связь прервалась/);
+ assert.deepEqual(h.redirects,[]);
+ t.mock.timers.tick(2000);
+ await h.settle();
+ assert.match(text(h.tree),/Отклик доставлен/);
+ assert.ok(h.calls.every(call=>call.method==='read'&&call.args[0]===owner&&call.args[1]===paymentId));
+ assert.equal(h.calls.length,2);
+ t.mock.timers.tick(2000);
+ await h.settle();
+ assert.deepEqual(h.redirects,['/cabinet/otkliki']);
+});
+
+test('authorization errors stop status checks without an automatic retry',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ const h=mount('return',{read:async()=>{throw new ClientError('UNAUTHENTICATED');}});
+ await h.settle();
+ t.mock.timers.tick(30000);
+ await h.settle();
+ assert.deepEqual(h.calls.map(call=>call.method),['read']);
+ assert.deepEqual(h.redirects,[]);
+});
