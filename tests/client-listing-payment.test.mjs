@@ -28,6 +28,19 @@ test('payment client refuses foreign, leaking, malformed and contradictory snaps
  for(const bad of [{...done,fulfillment:{...done.fulfillment,expiresAt:done.fulfillment.publishedAt}},{...done,fulfillment:{...done.fulfillment,expiresAt:'bad'}}])await assert.rejects(createListingPaymentClient(async()=>Response.json(bad)).read(owner,id),ListingPaymentClientError);
  assert.deepEqual(await createListingPaymentClient(async()=>Response.json({...done,order:{...done.order,status:'refunded'}})).read(owner,id),{...done,order:{...done.order,status:'refunded'}});
 });
+test('an unavailable receipt directs the user to the cabinet without suggesting a network failure',async()=>{
+ const errorResponse={error:{code:'CHECKOUT_NOT_READY'}};
+ const client=createListingPaymentClient(async()=>Response.json(errorResponse,{status:409}));
+ await assert.rejects(client.read(owner,id),error=>{
+  assert.ok(error instanceof ListingPaymentClientError);
+  assert.equal(error.code,'CHECKOUT_NOT_READY');
+  assert.match(error.message,/личном кабинете/);
+  assert.doesNotMatch(error.message,/соединение/);
+  return true;
+ });
+ const mismatched=createListingPaymentClient(async()=>Response.json(errorResponse,{status:500}));
+ await assert.rejects(mismatched.read(owner,id),error=>error.code==='UNKNOWN');
+});
 test('payment client bounds body/chunks, aborts before network and accepts only status-matched error codes',async()=>{
  for(const response of [()=>new Response('x'.repeat(16385)),()=>new Response('{'),()=>new Response(new Uint8Array([255]))])await assert.rejects(createListingPaymentClient(async()=>response()).read(owner,id),ListingPaymentClientError);
  let cancelled=false;await assert.rejects(createListingPaymentClient(async()=>new Response(new ReadableStream({pull(c){c.enqueue(new Uint8Array([32]));},cancel(){cancelled=true;}}))).read(owner,id),ListingPaymentClientError);assert.equal(cancelled,true);
