@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import type {PublicSearchPage} from "@/lib/public-search-contract";
+import { PublicSearchError, type PublicSearchPage } from "@/lib/public-search-contract";
+import { decodePublicSearchCursor } from "@/lib/public-search-cursor";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowRight, Search, UserRound } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { VacancyThumbnail } from "@/components/VacancyMedia";
@@ -73,6 +75,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   const skip = (page - 1) * pageSize;
   const selectedCity = cities.find((city) => city.slug === params.city);
   const cityName = selectedCity?.name;
+  const searchHref = (number: number, cursor?: string) => {
+    const nextParams = new URLSearchParams();
+    if (query) nextParams.set("q", query);
+    if (selectedCity) nextParams.set("city", selectedCity.slug);
+    if (number > 1) nextParams.set("page", String(number));
+    if (cursor) nextParams.set("cursor", cursor);
+    return `/poisk${nextParams.size ? `?${nextParams}` : ""}`;
+  };
   const matchesCity = (value?: string) => !cityName || value === cityName;
   const primary=process.env.BLIZHNIY_AUTH_MODE==='postgres';
   const fallbackEnabled = primary?false:shouldShowFallbackContent();
@@ -88,8 +98,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   const seenListingSlugs = new Set<string>();
 
   if(primary){
+    const cursor = typeof params.cursor === "string" ? params.cursor : undefined;
+    const searchInput = { query, cityName, page, ...(cursor === undefined ? {} : { cursor }) };
+    if (cursor !== undefined) {
+      try {
+        decodePublicSearchCursor(cursor, searchInput);
+      } catch (error) {
+        if (!(error instanceof PublicSearchError)) throw error;
+        redirect(searchHref(1));
+      }
+    }
     const {searchPrimaryPublications}=await import('@/lib/production-search-runtime');
-    primaryPage=await searchPrimaryPublications({query,cityName,page,...(typeof params.cursor==='string'?{cursor:params.cursor}:{})});
+    primaryPage=await searchPrimaryPublications(searchInput);
     results.push(...primaryPage.items);
   }else{
   await scanStoredResults(
@@ -197,15 +217,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
 
   const visibleResults = results.slice(0, pageSize);
   const hasMore=primaryPage?.hasMore??results.length>pageSize;
-  const searchHref = (number: number,cursor?:string) => {
-    const nextParams = new URLSearchParams();
-    if (query) nextParams.set("q", query);
-    if (selectedCity) nextParams.set("city", selectedCity.slug);
-    if (number > 1) nextParams.set("page", String(number));
-    if(cursor)nextParams.set("cursor",cursor);
-    return `/poisk${nextParams.size ? `?${nextParams}` : ""}`;
-  };
-
   return (
     <>
       <SiteHeader />

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {test} from 'node:test';
+import {PublicSearchError} from '../src/lib/public-search-contract.ts';
+import {decodePublicSearchCursor,encodePublicSearchCursor} from '../src/lib/public-search-cursor.ts';
 
 const ts=createRequire(import.meta.url)('typescript');
 const nodes=node=>!node||typeof node!=='object'?[]:[node,...[node.props?.children].flat(Infinity).flatMap(nodes)];
@@ -10,7 +12,7 @@ const cards=tree=>nodes(tree).filter(node=>node.type==='search-link'&&node.props
 const pager=tree=>nodes(tree).find(node=>node.type==='nav'&&node.props['aria-label']==='Страницы результатов');
 const links=tree=>nodes(tree).filter(node=>node.type==='search-link');
 const parsePage=value=>{const page=Number(value);return Number.isSafeInteger(page)&&page>=1&&page<=1000?page:1;};
-function fixture({items=[],hasMore=false,nextCursor,previousCursor,error,catalogSize=0,fallback=true}={}){
+function fixture({items=[],hasMore=false,nextCursor,previousCursor,error,catalogSize=0,fallback=true,validateCursor=()=>{}}={}){
  const calls={primary:[],reads:[],transferred:0,fallback:0,mock:0,legacyProbe:0,categories:0,professions:0,conversion:0};
  const rows=Array.from({length:catalogSize},(_,index)=>({
   id:String(index),slug:'synthetic-'+index,title:'Синтетическая публикация '+index,status:'published',city:'Краснодар',
@@ -24,6 +26,9 @@ function fixture({items=[],hasMore=false,nextCursor,previousCursor,error,catalog
  const mock=()=>{calls.mock++;return[];},jsx=(type,props)=>({type,props}),out={};
  const deps={
   'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'fragment'},
+  'next/navigation':{redirect:destination=>{throw Error(destination);}},
+  '@/lib/public-search-contract':{PublicSearchError},
+  '@/lib/public-search-cursor':{decodePublicSearchCursor:validateCursor},
   'next/link':{__esModule:true,default:'search-link'},'lucide-react':{ArrowRight:'arrow',Search:'search',UserRound:'person'},
   '@/components/SiteHeader':{SiteHeader:'site-header'},'@/components/VacancyMedia':{VacancyThumbnail:'vacancy-thumbnail'},
   '@/components/listings/ListingPages':{parseListingPage:parsePage,listPublicDemoListings:mock,toDemoListing:item=>{calls.conversion++;return item;}},
@@ -98,6 +103,18 @@ test('a primary SQL failure propagates instead of becoming a successful empty or
  const error=Error('Synthetic SQL search failure'),f=fixture({error,fallback:true});
  await assert.rejects(f.run({q:'мастер'}),found=>found===error);
  assert.equal(f.calls.primary.length,1);noScans(f.calls);
+});
+
+test('obsolete search links restart at the first page with the selected query and city',async()=>{
+ const anchor={id:'11111111-1111-4111-8111-111111111111',rank:6,publishedAt:null,createdAt:null,sortOrder:0,parent:'',name:'Инструменты'};
+ const cursor=encodePublicSearchCursor(anchor,{query:'мастер',page:1},'next');
+ const expected=new URLSearchParams({q:'мастер',city:'krasnodar'});
+ for(const outdated of [cursor,'','outdated-bookmark','a'.repeat(4097)]){
+  const f=fixture({validateCursor:decodePublicSearchCursor});
+  await assert.rejects(f.run({q:'мастер',city:'krasnodar',page:'2',cursor:outdated}),{message:'/poisk?'+expected});
+  assert.deepEqual(f.calls.primary,[]);
+  noScans(f.calls);
+ }
 });
 
 test('search preserves existing URL input bounds and ignores an unknown city slug',async()=>{
