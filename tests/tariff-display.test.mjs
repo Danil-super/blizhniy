@@ -4,17 +4,32 @@ import { createRequire } from "node:module";
 import { test } from "node:test";
 import { fairCategories } from "../src/lib/data.ts";
 import { nextFairEvent } from "../src/lib/fair-calendar.ts";
+import { readAccountTestPaymentConfig } from "../src/lib/account-test-payment-config.ts";
+import { readListingCheckoutConfig } from "../src/lib/listing-checkout-config.ts";
 
 const require = createRequire(import.meta.url), ts = require("typescript"), React = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const fair = { id: "fair-participation", action: "fair_participation", name: "Stored fair", price: 7.29, durationDays: null, active: true };
+const accountTestEnv = {
+  BLIZHNIY_AUTH_MODE: "postgres",
+  BLIZHNIY_AUTH_ORIGIN: "https://xn----9sbphbgks4a4a.xn--p1ai",
+  BLIZHNIY_LISTING_WORKFLOW: "postmoderation",
+  BLIZHNIY_LISTING_CHECKOUT: "prepare-only",
+  BLIZHNIY_LISTING_PAYMENT: "account-publication-test",
+  BLIZHNIY_PAYMENT_MODE: "test",
+  BLIZHNIY_PAYMENT_SHOP_ID: "12345",
+  BLIZHNIY_PAYMENT_RECEIPT_VAT: "1",
+  BLIZHNIY_PAYMENT_TEST_USER_ID: "11111111-1111-4111-8111-111111111111",
+  YOOKASSA_SHOP_ID: "12345",
+  YOOKASSA_SECRET_KEY: "test_private-fixture",
+};
 function display() {
   const exports = {};
   const source = readFileSync(new URL("../src/lib/tariff-display.ts", import.meta.url), "utf8");
   new Function("exports", ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText)(exports);
   return exports;
 }
-function page(kind, tariffs, specialistCheckout = false, readSpecialistAccountTest = () => null) {
+function page(kind, tariffs, specialistCheckout = false, readSpecialistAccountTest = () => null, env = accountTestEnv) {
   const paths = {
     fair: "src/components/FairPages.tsx",
     tariffs: "src/app/tarify/page.tsx",
@@ -27,6 +42,8 @@ function page(kind, tariffs, specialistCheckout = false, readSpecialistAccountTe
     "next/image": { __esModule: true, default: props => React.createElement("img", props) },
     "@/lib/public-tariffs": { getPublicTariffs: async () => tariffs },
     "@/lib/specialist-checkout-config": { readSpecialistCheckoutEnabled: () => specialistCheckout, readSpecialistAccountTest },
+    "@/lib/account-test-payment-config": { readAccountTestPaymentConfig },
+    "@/lib/listing-checkout-config": { readListingCheckoutConfig },
     "@/components/SiteHeader": { SiteHeader: () => React.createElement("header") },
     "@/components/BrandName": { BrandName: () => "БЛИЖНИЙ" },
     "@/components/FairApplicationForm": { FairApplicationForm: () => React.createElement("form") },
@@ -37,14 +54,14 @@ function page(kind, tariffs, specialistCheckout = false, readSpecialistAccountTe
     "@/lib/fair-application-store": { listStoredFairApplications: async () => [] },
     "@/lib/storage-upload": { publicMediaUrl: () => assert.fail("empty fixture must not fetch media") },
   };
-  new Function("require", "exports", ts.transpileModule(source, {
+  new Function("require", "exports", "process", ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText)(path => {
     if (Object.hasOwn(dependencies, path)) return dependencies[path];
     if (path === "@/lib/tariff-display") return display();
     if (["react/jsx-runtime", "lucide-react"].includes(path)) return require(path);
     throw new Error("Unapproved tariff presentation import");
-  }, exports);
+  }, exports, { env });
   return exports;
 }
 
@@ -120,6 +137,23 @@ test("public tariffs explain the limited TEST release before offering placement 
   assert.match(html, /Реальные деньги не списываются/);
   assert.match(html, /Результат теста указан на экране оплаты/);
   assert.doesNotMatch(html, /После подтверждения платежа размещение становится активным/);
+});
+test("public tariffs describe registered TEST access without advertising a private allowlist", async () => {
+  const env = { ...accountTestEnv, BLIZHNIY_TEST_ACCESS: "registered" };
+  const hosted = () => ({ merchant: readAccountTestPaymentConfig(env, readListingCheckoutConfig(env, env.BLIZHNIY_AUTH_ORIGIN)) });
+  const html = renderToStaticMarkup(await page("tariffs", [{ ...fair, action: "specialist_publication" }], false, hosted, env).default());
+  assert.match(html, /Тестовая оплата открыта зарегистрированным пользователям с подтверждённой почтой/);
+  assert.match(html, /Тестовая оплата анкеты доступна после одобрения её текущей версии/);
+  assert.match(html, /Реальные деньги не списываются/);
+  assert.doesNotMatch(html, /только участникам тестирования|участникам с допуском|test_private-fixture/);
+});
+
+test("public tariffs avoid advertising disabled or invalid TEST checkout", async () => {
+  for (const env of [{}, { ...accountTestEnv, BLIZHNIY_TEST_ACCESS: "registered", YOOKASSA_SECRET_KEY: "invalid-fixture" }]) {
+    const html = renderToStaticMarkup(await page("tariffs", [{ ...fair, action: "listing_publication" }], false, () => null, env).default());
+    assert.doesNotMatch(html, /только участникам тестирования|зарегистрированным пользователям|Результат теста|invalid-fixture/);
+    assert.match(html, /Создать объявление/);
+  }
 });
 test("local specialist tariff describes moderation and synthetic placement only when enabled", async () => {
   const tariffs = [{ ...fair, action: "specialist_publication", id: "specialist-publication" }];

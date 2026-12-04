@@ -2,15 +2,37 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CreditCard, ShieldCheck } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
+import { readAccountTestPaymentConfig } from "@/lib/account-test-payment-config";
+import { readListingCheckoutConfig } from "@/lib/listing-checkout-config";
 import { getPublicTariffs } from "@/lib/public-tariffs";
 import type { Tariff } from "@/lib/types";
 import { formatTariffPrice } from "@/lib/tariff-display";
 import { readSpecialistAccountTest, readSpecialistCheckoutEnabled } from "@/lib/specialist-checkout-config";
 
+function hostedCheckoutNotice(): string | undefined {
+  const origin = process.env.BLIZHNIY_AUTH_ORIGIN;
+  if (!origin) return;
+
+  try {
+    const checkout = readListingCheckoutConfig(process.env, origin);
+    const merchant = checkout && readAccountTestPaymentConfig(process.env, checkout);
+    if (merchant) {
+      return merchant.registeredAccounts
+        ? "Тестовая оплата открыта зарегистрированным пользователям с подтверждённой почтой. Реальные деньги не списываются."
+        : "Оплата пока доступна только участникам тестирования. Реальные деньги не списываются. Остальные пользователи могут сохранять черновики.";
+    }
+  } catch {
+    // Keep draft links usable when checkout configuration is invalid.
+  }
+}
+
 function specialistCheckoutNotice(): string | undefined {
   try {
-    if (readSpecialistAccountTest()) {
-      return "Тестовая оплата анкеты доступна участникам с допуском. Черновик можно сохранить без оплаты.";
+    const specialist = readSpecialistAccountTest();
+    if (specialist) {
+      return specialist.merchant.registeredAccounts
+        ? "Тестовая оплата анкеты доступна после одобрения её текущей версии. Черновик можно сохранить без оплаты."
+        : "Тестовая оплата анкеты доступна участникам с допуском. Черновик можно сохранить без оплаты.";
     }
     if (readSpecialistCheckoutEnabled()) {
       return "Локальная проверка: модерация, симуляция оплаты и публикация анкеты. Реальные деньги не списываются.";
@@ -66,6 +88,7 @@ export const metadata: Metadata = {
 
 export default async function Page() {
   const tariffs = await getPublicTariffs();
+  const testNotice = hostedCheckoutNotice();
   const specialistNotice = specialistCheckoutNotice();
 
   return (
@@ -78,9 +101,9 @@ export default async function Page() {
           <p className="mt-4 text-base leading-7 text-slate-600 sm:text-lg sm:leading-8">
             Выберите нужное действие и сохраните черновик. Доступность оплаты и условия размещения будут показаны перед оплатой.
           </p>
-          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-            Оплата пока доступна только участникам тестирования. Реальные деньги не списываются. Остальные пользователи могут сохранять черновики.
-          </p>
+          {testNotice ? (
+            <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">{testNotice}</p>
+          ) : null}
         </section>
 
         {tariffs.length ? (
@@ -127,7 +150,9 @@ export default async function Page() {
               Оплата размещений
             </h2>
             <p className="mt-3 text-sm leading-6 text-slate-700">
-              Перед оплатой проверьте сумму, срок и условия размещения. Результат теста указан на экране оплаты: проверка платежа и публикация — отдельные этапы.
+              Перед оплатой проверьте сумму, срок и условия размещения.{" "}
+              {testNotice && "Результат теста указан на экране оплаты. "}
+              Проверка платежа и публикация — отдельные этапы.
             </p>
           </article>
           <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">

@@ -39,3 +39,16 @@ test('invalid checkout and oversized or aborted replies do not become a successf
  const controller=new AbortController();controller.abort();await assert.rejects(client.read(owner,paymentId,{signal:controller.signal}),ApplicationPaymentClientError);assert.equal(calls,0);
  let writes=0;await assert.rejects(createApplicationPaymentClient(async()=>{writes++;throw Error('lost');}).prepare(owner,input),ApplicationPaymentClientError);assert.equal(writes,1);
 });
+
+test('only transport failures of a status read are retryable',async()=>{
+ const disconnect=()=>new TypeError('simulated disconnect');
+ const offline=createApplicationPaymentClient(async()=>{throw disconnect();});
+ await assert.rejects(offline.read(owner,paymentId),{code:'STATUS_NETWORK_UNAVAILABLE'});
+ await assert.rejects(offline.dispatch(owner,paymentId),{code:'UNKNOWN'});
+ const interrupted=createApplicationPaymentClient(async()=>new Response(new ReadableStream({
+  start(controller){controller.error(disconnect());},
+ })));
+ await assert.rejects(interrupted.read(owner,paymentId),{code:'STATUS_NETWORK_UNAVAILABLE'});
+ const invalid=createApplicationPaymentClient(async()=>new Response('invalid json'));
+ await assert.rejects(invalid.read(owner,paymentId),{code:'UNKNOWN'});
+});

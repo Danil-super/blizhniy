@@ -28,21 +28,25 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   const controller=new AbortController();
   let timer:ReturnType<typeof setTimeout>|undefined;
   let checks=0;
+  function scheduleRead(){
+   if(checks>=8)return false;
+   const delay=Math.min(2000*2**checks,30000);
+   checks++;
+   timer=setTimeout(()=>void read(),delay);
+   return true;
+  }
   async function read(){
    try{
     const value=await applicationPayment.read(owner,paymentId,{signal:controller.signal});
     if(controller.signal.aborted)return;
-    setSnapshot(value);setLoaded(true);
+    setSnapshot(value);setLoaded(true);setError(null);
     const delivered=value?.order.status==='succeeded'&&!!value.deliveredAt;
-    if(value&&!delivered&&!value.targetClosed&&(['pending','succeeded'].includes(value.order.status)||hosted&&value.order.status==='created')&&checks<8){
-     const delay=Math.min(2000*2**checks,30000);
-     checks++;
-     timer=setTimeout(()=>void read(),delay);
-    }
+    if(value&&!delivered&&!value.targetClosed&&(['pending','succeeded'].includes(value.order.status)||hosted&&value.order.status==='created'))scheduleRead();
    }catch(cause){
     if(controller.signal.aborted)return;
     if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}
-    setError(cause instanceof Error?cause.message:'Не удалось проверить заказ.');
+    const retrying=cause instanceof ApplicationPaymentClientError&&cause.code==='STATUS_NETWORK_UNAVAILABLE'&&scheduleRead();
+    setError(retrying?'Связь прервалась. Продолжим проверять статус этого заказа.':cause instanceof Error?cause.message:'Не удалось проверить заказ.');
     if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
    }finally{if(!controller.signal.aborted)setBusy(false);}
   }
