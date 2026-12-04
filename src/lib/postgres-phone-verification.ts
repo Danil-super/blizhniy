@@ -1,3 +1,4 @@
+import {hasTestPlacementPhoneAccess} from './test-placement-phone-access';
 import { createHash, randomBytes } from 'node:crypto';
 import { withAppSessionTransaction } from './app-session-transaction';
 import { hashSessionToken } from './identity';
@@ -35,7 +36,9 @@ export class PostgresPhoneVerificationStore {
       const binding = (await tx.query<{ phone: string }>('select phone from app.telegram_phone_bindings where user_id=$1', [id])).rows[0];
       const profile = (await tx.query<{ phone: string | null }>("select profile->>'phone' as phone from app.cabinet_profiles where user_id=$1", [id])).rows[0];
       const verified = Boolean(binding && binding.phone === normalizeProfilePhone(profile?.phone ?? ''));
-      return { available: true, required: (await this.policy(tx)).required, verified, phone: profile?.phone ?? '', verifiedPhone: verified ? binding.phone : null };
+      const testPlacementAccess = !verified && await hasTestPlacementPhoneAccess(tx,id);
+      return { available: true, required: (await this.policy(tx)).required, verified, phone: profile?.phone ?? '', verifiedPhone: verified ? binding.phone : null,
+        ...(testPlacementAccess ? {testPlacementAccess: true as const} : {}) };
     });
   }
   async start(token: string, owner: string, clientId: string, returnTo: unknown) {

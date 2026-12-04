@@ -26,6 +26,7 @@ const lastMigration=new Map([
  [87,'0087-push-delivery.sql'],
  [95,'0095-restricted-response-delivery.sql'],
  [99,'0099-registered-test-payment-policy.sql'],
+ [100,'0100-test-placement-phone-exception.sql'],
 ]);
 const compile=()=>compileRefundArtifact(root,['admin-refund-commands.ts','admin-passkey-operator-client.ts','postgres-admin-refund-journal.ts',
   'postgres-refund-approvals.ts','primary-refund-recovery.ts','postgres.ts','refund-merchant-preflight.ts'],'operator');
@@ -50,7 +51,7 @@ function writeRefundPackage(destination,{schema=55,localPrimary=false}={},compil
   if(createHash('sha256').update(bytes).digest('hex')!==sha256)throw Error('Refund migration changed during build');
   return{name,directory,bytes};
  });
- const expectedCount=({60:59,75:67,76:68,78:69,79:70,80:71,81:72,82:73,83:74,84:75,87:78,95:81,99:82})[schema]??schema;
+ const expectedCount=({60:59,75:67,76:68,78:69,79:70,80:71,81:72,82:73,83:74,84:75,87:78,95:81,99:82,100:83})[schema]??schema;
  if(migrations.length!==expectedCount||migrations.at(-1)?.name!==lastMigration.get(schema))throw Error('Unexpected refund migration boundary');
  // A new private directory is the ownership boundary. Existing destinations are never reused.
  mkdirSync(destination,{mode:0o700});

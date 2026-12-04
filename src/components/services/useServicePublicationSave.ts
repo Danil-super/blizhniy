@@ -12,7 +12,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
  useDraftLeaveGuard((dirty||active)&&!done);useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
  function finish(value:ServicePublicationSnapshot){if(!scope.current?.signal.aborted){setDone(true);onSaved(value);}}
  async function submitOrFinish(value:ServicePublicationSnapshot){
-  if(!draft.current)await ensurePhoneForPlacement(owner);
+  if(!draft.current)await ensurePhoneForPlacement(owner,kind==='specialist');
   if(!draft.current&&kind!=='specialist'){submission.current=true;setUncertain(true);await serviceModeration.submit(owner,kind,value.id,value.revision,{signal:scope.current?.signal});submission.current=false;setUncertain(false);}
   finish(value);
  }
@@ -26,7 +26,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
   if(pending.current||uncertain||!formRef.current)return;const element=formRef.current;if(!attempt.current&&!asDraft&&!element.reportValidity())return;
   if(element.querySelector('[data-photo-preparing="true"]')){setMessage('Дождитесь подготовки фотографий.');return;}
   await run(async()=>{
-   if(!attempt.current){const data=new FormData(element),form=readServicePublicationFormData(kind,data);if(kind==='specialist'&&!checkSpecialistApplicationForm(form).length)await ensurePhoneForPlacement(owner);if(!asDraft){const issues=kind==='specialist'?checkSpecialistApplicationForm(form):checkServicePublicationForm(form);if(issues.length)throw Error(issues.join(' '));}
+   if(!attempt.current){const data=new FormData(element),form=readServicePublicationFormData(kind,data);if(kind==='specialist'&&!checkSpecialistApplicationForm(form).length)await ensurePhoneForPlacement(owner,kind==='specialist');if(!asDraft){const issues=kind==='specialist'?checkSpecialistApplicationForm(form):checkServicePublicationForm(form);if(issues.length)throw Error(issues.join(' '));}
     const files=data.getAll('photos').filter((value):value is File=>value instanceof File&&value.size>0);draft.current=asDraft;
     attempt.current=createServicePublicationSave(owner,kind,form,files,{...servicePublications,upload:productionListingMedia.upload},initial,data.get('photoOrder'),kind==='specialist'?'profile':undefined);setActive(true);}
    await submitOrFinish(await attempt.current.save({signal:scope.current?.signal}));

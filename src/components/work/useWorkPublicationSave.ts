@@ -30,7 +30,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
   setDone(true);onSaved?.(value);
  }
  async function submitOrFinish(value:WorkPublicationSnapshot){
-  if(!draft.current)await ensurePhoneForPlacement(owner);
+  if(!draft.current)await ensurePhoneForPlacement(owner,true);
   if(!draft.current&&localPayment){
    const id=await startListingPayment(payment,owner,value.id,value.revision,checkout.current,{signal:scope.current?.signal});
    if(!scope.current?.signal.aborted){setNextPayment(id);setDone(true);}return;
