@@ -84,24 +84,29 @@ export function CategoryHeaderBand({ categorySlug, createHref, description, titl
   const isExchangeOrFreeCategory = categorySlug === "menyayu-ili-otdam-darom";
   const hasImageHero = isGardenCategory || isRitualCategory || isRealEstateCategory || isKidsCategory || isAnimalsCategory || isBeautyCategory || isTransportCategory || isToolsCategory || isDishesCategory || isBusinessCategory || isElectronicsCategory || isHomeAndDachaCategory || isExchangeOrFreeCategory;
   const usesRightAlignedHero = isRitualCategory || isRealEstateCategory || isKidsCategory || isAnimalsCategory || isBeautyCategory || isTransportCategory || isToolsCategory || isDishesCategory || isBusinessCategory || isElectronicsCategory || isHomeAndDachaCategory || isExchangeOrFreeCategory;
-  const heroActionSizeClassName = hasCompactHero ? "min-h-10 min-w-0 max-w-full px-2 py-2 text-xs leading-4 [text-shadow:none] md:h-10 md:px-4 md:text-sm" : isTransportCategory ? "h-9 min-w-0 max-w-full px-2 text-[11px] leading-4 sm:h-10 sm:px-3 sm:text-xs" : isBusinessCategory ? "h-9 min-w-0 max-w-full px-2 text-[11px] leading-4 sm:h-10 sm:px-4 sm:text-sm" : hasImageHero ? "h-10 min-w-0 max-w-full px-3 text-xs sm:px-4 sm:text-sm" : "h-11 px-4 text-sm";
+  const heroActionSizeClassName = `h-10 min-w-0 max-w-full gap-1.5 px-2 text-xs leading-4 sm:gap-2 ${
+    hasCompactHero ? "[text-shadow:none] md:px-4 md:text-sm"
+      : isTransportCategory ? "sm:px-3"
+        : hasImageHero ? "sm:px-4 sm:text-sm"
+          : "sm:h-11 sm:px-4 sm:text-sm"
+  }`;
   const workActionColorClassName = "border-[#b7d957] bg-[#dff39c] text-slate-600 hover:border-[#a8ca47] hover:bg-[#d3eb82]";
   const createAction = () => (
     <Link
       href={createHref}
-      className={`inline-flex items-center justify-center gap-2 rounded-lg font-bold shadow-sm shadow-black/10 transition ${isWorkCategory ? workActionColorClassName : "bg-[#d92d20] text-white hover:bg-[#b42318]"} ${heroActionSizeClassName}`}
+      className={`inline-flex items-center justify-center rounded-lg font-bold shadow-sm shadow-black/10 transition ${isWorkCategory ? workActionColorClassName : "bg-[#d92d20] text-white hover:bg-[#b42318]"} ${heroActionSizeClassName}`}
     >
       Разместить
-      <ArrowRight className={hasCompactHero ? "hidden h-4 w-4 shrink-0 md:block" : isTransportCategory || isBusinessCategory ? "hidden h-4 w-4 shrink-0 sm:block" : "h-4 w-4"} />
+      <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
     </Link>
   );
   const listingsAction = () => (
     <a
       href="#listings"
-      className={`inline-flex items-center justify-center gap-2 rounded-lg border font-bold transition ${isWorkCategory ? workActionColorClassName : "border-[#ef8c84] bg-white text-[#c6251a] hover:bg-[#fff1f0]"} ${heroActionSizeClassName}`}
+      className={`inline-flex items-center justify-center rounded-lg border font-bold transition ${isWorkCategory ? workActionColorClassName : "border-[#ef8c84] bg-white text-[#c6251a] hover:bg-[#fff1f0]"} ${heroActionSizeClassName}`}
     >
       Смотреть объявления
-      <ClipboardList className={hasCompactHero ? "hidden h-4 w-4 shrink-0 md:block" : isTransportCategory || isBusinessCategory ? "hidden h-4 w-4 shrink-0 sm:block" : "h-4 w-4"} />
+      <ClipboardList aria-hidden="true" className="h-4 w-4 shrink-0" />
     </a>
   );
   return (
