@@ -23,13 +23,31 @@ test('cabinet shell renders the payment notice above navigation and workspace',(
  const html=renderToStaticMarkup(React.createElement(Shell,{title:'Кабинет',description:'Описание',eyebrow:'Кабинет',nav:cabinetNav,notice},'Содержимое раздела'));
  assert.match(html,/<h2 tabindex="-1">Размещение выполнено<\/h2><nav\b[^>]*aria-label="Разделы"[^>]*>[\s\S]*?<\/nav>[\s\S]*?Содержимое раздела<\/div>/i);
 });
-test('cabinet entry displays the same listings section without dropping the settings URL',()=>{
+test('cabinet lists listings and routes privacy requests through public support',()=>{
  const widget=()=>null;
  const out=load('src/components/cabinet/CabinetPages.tsx',{'@/components/DashboardShell':{Shell:widget,cabinetNav:[]},'@/components/auth/CabinetAuthGate':{},'@/components/listings/CabinetDraftWorkspace':{CabinetDraftWorkspace:widget},'./CabinetPublicationWorkspace':{},'@/components/bookings/BookingsPanel':{},'@/components/payments/PlacementReturnNotice':{PlacementReturnNotice:()=>null},'./CabinetEntryClients':{},'./dashboard-rows':{}});
  assert.equal(out.CabinetPage().type,out.CabinetListingsPage);
  const list=out.CabinetListingsPage();assert.equal(list.props.activeHref,'/cabinet/obyavleniya');
- assert.ok(list.props.children.props.footer,'The account-deletion link must remain reachable after removing overview');
- const footer=renderToStaticMarkup(list.props.children.props.footer);
- assert.match(footer,/<a[^>]+href="\/cabinet\/moi-dannye"[^>]*>Мои персональные данные<\/a>/);
- assert.match(footer,/<a[^>]+href="\/cabinet\/udalit-akkaunt"[^>]*>Запросить удаление аккаунта<\/a>/);
+ assert.equal(list.props.children.props.footer,undefined);
+ let destination;
+ const settings=load('src/app/cabinet/udalit-akkaunt/page.tsx',{'next/navigation':{redirect:path=>{destination=path;}}});
+ settings.default();
+ assert.equal(destination,'/legal/privacy#obrashcheniya');
+ const {LegalDocumentPage}=load('src/components/LegalDocumentPage.tsx',{
+  '@/components/SiteHeader':{SiteHeader:widget},'@/components/BrandName':{renderBrandText:text=>text},
+  '@/lib/legal-documents':{legalDocuments:{privacy:{title:'Политика',body:[]}},supportEmail:'support@example.invalid'},
+ });
+ const html=renderToStaticMarkup(React.createElement(LegalDocumentPage,{documentKey:'privacy'}));
+ assert.match(html,/<section id="obrashcheniya"[^>]*>[\s\S]*?href="mailto:support@example.invalid"/);
+ assert.doesNotMatch(html,/href="\/cabinet\/(?:moi-dannye|udalit-akkaunt)"/);
+});
+
+test('old account deletion submission directs to support before accessing the store',async()=>{
+ const {POST}=load('src/app/api/account/deletion/[action]/route.ts',{
+  '@/lib/production-deletion-runtime':{handleProductionDeletion:()=>assert.fail('Submission must never reach storage')},
+  '@/lib/auth-http':{authJson:(data,status)=>Response.json(data,{status})},
+ });
+ const response=await POST(new Request('https://example.invalid/api/account/deletion/request',{method:'POST'}),{params:Promise.resolve({action:'request'})});
+ assert.equal(response.status,410);
+ assert.deepEqual(await response.json(),{error:{code:'CONTACT_SUPPORT'},support:'/legal/privacy#obrashcheniya'});
 });
