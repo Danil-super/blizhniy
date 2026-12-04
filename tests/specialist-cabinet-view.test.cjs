@@ -73,22 +73,23 @@ test('profile loading error remains recoverable without showing stale questionna
  const h=fixture({}, {ownerId:owner,profile:null,error:'Профиль недоступен',loading:false,reload(){}});await h.settle();assert.match(h.html,/Профиль недоступен/);assert.doesNotMatch(h.html,/Прежнее имя|Редактировать|data-create-form/);
 });
 
-test('a specialist sees the publication status and the paid period with checkout disabled',async()=>{
+test('a specialist sees the confirmed payment and its period with checkout disabled',async()=>{
  const publishedAt='2026-10-25T12:00:00.000000Z',expiresAt='2026-11-24T12:00:00.000000Z';
- for(const [status,label] of [['draft','Черновик'],['published','Опубликовано'],['expired','Истек срок']]){
+ for(const [status,label] of [['draft','Черновик'],['published','Оплачено'],['expired','Истек срок']]){
   const paid=status!=='draft';
   const h=fixture({read:async()=>({...snapshot,status,paid,publishedAt:paid?publishedAt:null,expiresAt:paid?expiresAt:null})});
   await h.settle();
   assert.ok(h.html.includes('>'+label+'<'),status);
+  assert.doesNotMatch(h.html,/>Опубликовано</);
   assert.equal(h.html.includes('aria-label="Срок размещения"'),paid);
   if(paid){assert.ok(h.html.includes(publishedAt));assert.ok(h.html.includes(expiresAt));}
  }
 });
 
 test('specialist checkout only opens for an approved, unpaid draft without a publication period',()=>{
- let stateIndex=0;
+ let stateIndex=0,moderationState='approved';
  const {ServiceModerationStatus}=moduleAt('ServiceModerationStatus.tsx',{
-  react:{...React,useState(initial){return [stateIndex++===0?{state:'approved'}:initial,()=>{}];},useEffect(){},useRef:current=>({current}),useCallback:fn=>fn},
+  react:{...React,useState(initial){return [stateIndex++===0?{state:moderationState}:initial,()=>{}];},useEffect(){},useRef:current=>({current}),useCallback:fn=>fn},
   'next/link':{__esModule:true,default:link},'@/lib/client-service-publications':{serviceModeration:{}},
   '@/components/listings/ListingWorkflowProvider':{useServiceCheckout:()=>false,useSpecialistCheckout:()=>true},
   '@/components/listings/PrivateDraftEditor':{draftButton:'min-h-11'},
@@ -102,4 +103,10 @@ test('specialist checkout only opens for an approved, unpaid draft without a pub
  assert.doesNotMatch(render({status:'draft',...period}),/Оплатить размещение/);
  assert.doesNotMatch(render({status:'published',paid:true,...period}),/Оплатить размещение/);
  assert.match(render({status:'expired',paid:true,...period}),/Срок размещения истёк/);
+ moderationState='outdated';
+ const awaitingReview=render({status:'published',paid:true,...period});
+ assert.match(awaitingReview,/Оплаченный срок сохранён/);
+ assert.match(awaitingReview,/Отправить на модерацию/);
+ assert.doesNotMatch(awaitingReview,/Оплатить размещение/);
+ assert.doesNotMatch(render({status:'draft'}),/Оплаченный срок сохранён/);
 });

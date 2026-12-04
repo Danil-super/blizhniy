@@ -29,6 +29,8 @@ function RevisionModeration({owner,snapshot}:ModerationProps){
  const specialistDraft=snapshot.kind==='specialist'&&snapshot.status==='draft'&&snapshot.publishedAt===null&&snapshot.expiresAt===null;
  return <section aria-label="Модерация материала" className="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4"><h3 className="font-bold">Модерация</h3>
   <p className="mt-2" role="status">{value?labels[value.state]:'Проверяем статус…'}</p>{value?.note&&<p className="mt-2 break-words">Причина: {value.note}</p>}
+  {snapshot.kind==='specialist'&&snapshot.paid&&snapshot.status==='published'&&value&&value.state!=='approved'&&
+   <p className="mt-2 text-sm text-slate-600">Оплаченный срок сохранён. Для возврата анкеты в каталог нужна проверка текущей версии.</p>}
   {value?.state==='approved'&&(snapshot.paid?
    <><p className="mt-2 text-sm text-slate-600">{snapshot.status==='published'?'Размещение оплачено.':snapshot.kind==='specialist'&&snapshot.status==='expired'?'Срок размещения истёк.':'Оплата сохранена. Проверьте статус размещения.'}</p>
     {specialistCheckout&&snapshot.canRepeat&&<PrivateListingCheckout owner={owner} id={snapshot.id} revision={snapshot.revision} attempt={attempt.current} specialist repeatSpecialist/>}</>:
