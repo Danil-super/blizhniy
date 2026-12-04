@@ -31,7 +31,8 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
    BLIZHNIY_AUTH_ORIGIN:'https://xn----9sbphbgks4a4a.xn--p1ai',BLIZHNIY_DB_HOST:'17e86f80f26733d39ef4b84d.twc1.net',BLIZHNIY_DB_PORT:'5432',BLIZHNIY_DB_NAME:'blizhniy_prod',BLIZHNIY_DB_USER:'blizhniy_runtime',
    BLIZHNIY_DB_PASSWORD:'synthetic-ui-db-password',BLIZHNIY_DB_SSL_MODE:'verify-full',BLIZHNIY_DB_CA_FILE:ca,BLIZHNIY_AUTH_MAIL_KEY_FILE:key,
    BLIZHNIY_AUTH_RATE_SECRET:'synthetic-ui-only-rate-secret-not-used-by-api',BLIZHNIY_MAIL_MODE:'timeweb',BLIZHNIY_SMTP_USER:'notifications@ближний-ру.рф',
-   BLIZHNIY_SMTP_PASSWORD:'synthetic-ui-smtp-password',TURNSTILE_SECRET_KEY:'synthetic-ui-captcha-secret',BLIZHNIY_PUBLIC_WORK_FIXTURE:fixture};
+   BLIZHNIY_SMTP_PASSWORD:'synthetic-ui-smtp-password',TURNSTILE_SECRET_KEY:'synthetic-ui-captcha-secret',BLIZHNIY_PUBLIC_WORK_FIXTURE:fixture,
+   BLIZHNIY_LISTING_WORKFLOW:'postmoderation'};
   app=spawn(process.execPath,['--experimental-strip-types','--require','./tests/public-work-browser-pg.cjs','node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{env,detached:true,stdio:['ignore','pipe','pipe']});
   app.stdout.on('data',chunk=>{output=(output+chunk).slice(-16000);});app.stderr.on('data',chunk=>{output=(output+chunk).slice(-16000);});
   const deadline=Date.now()+20000;
@@ -69,11 +70,23 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
   async function composer(kind='vacancy',options={}){
    const row=rows.find(row=>row.kind===kind),owner='10000000-0000-4000-8000-000000000005',specialist='10000000-0000-4000-8000-000000000006';
    const snapshot={name:'Синтетический специалист',profession:'Сантехник',price:'100.00',skills:'Ремонт',phone:'+79990000001',email:'fixture@example.invalid',messengerUrl:null};
-   const state={owner,authOffline:false,lost:false,nullIntent:false,foreignIntent:false,saved:null,writes:[],unexpected:[],errors:[],previewError:false,rejectCreate:false,...options};
+   const state={owner,authOffline:false,lost:false,nullIntent:false,foreignIntent:false,saved:null,writes:[],checkoutReads:[],unexpected:[],errors:[],previewError:false,rejectCreate:false,canPay:true,checkoutReady:false,...options};
+   const paymentId='10000000-0000-4000-8000-000000000009';
    const context=await browser.newContext({viewport:{width:320,height:1000}}),page=await context.newPage();page.setDefaultTimeout(5000);page.on('pageerror',error=>state.errors.push(error.message));
    await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());if(url.origin!==origin){state.unexpected.push(url.host);return route.abort();}
-    if(url.pathname==='/api/account/session')return route.fulfill(state.authOffline?{status:503,json:{error:{code:'AUTH_UNAVAILABLE'}}}:!state.owner?{status:401,json:{error:{code:'UNAUTHENTICATED'}}}:{json:{user:{id:state.owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+    if(url.pathname==='/api/account/session')return route.fulfill(state.authOffline?{status:503,json:{error:{code:'AUTH_UNAVAILABLE'}}}:!state.owner?{status:401,json:{error:{code:'UNAUTHENTICATED'}}}:{headers:state.canPay?{'X-Blizhniy-Application-Test':'1'}:{},json:{user:{id:state.owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+    if(url.pathname==='/api/account/application-checkout'){
+     const body=request.postDataJSON();
+     assert.equal(body.expectedOwnerId,state.owner);
+     assert.equal(body.applicationId,state.saved?.id);
+     state.checkoutReads.push(body.action ?? request.method());
+     if(!state.checkoutReady)return route.fulfill({status:409,json:{error:{code:'CHECKOUT_NOT_READY'}}});
+     if(body.action==='preview')return route.fulfill({json:{applicationId:state.saved.id,revision:'1',tariff:{id:'job-response',name:'Отклик',amount:'199.00',currency:'RUB',durationDays:null},activePayment:null}});
+     assert.equal(request.method(),'PUT');
+     return route.fulfill({json:{id:paymentId,creationKey:body.creationKey,targetId:body.applicationId,targetRevision:body.expectedRevision,tariffId:body.expectedTariffId,amount:body.expectedAmount,durationDays:null,status:'created',createdAt:'2026-10-19T00:00:00.123456Z'}});
+    }
+    if(url.pathname===`/oplata/${paymentId}`&&url.searchParams.get('type')==='application')return route.fulfill({contentType:'text/html',body:'<!doctype html><title>Страница TEST-оплаты</title>'});
     if(url.pathname===`/api/work-publications/${row.id}/photos/${photo}`)return route.fulfill({contentType:'image/webp',body:pixels});
     if(url.pathname==='/api/account/applications'){
      const body=request.postDataJSON();assert.equal(body.expectedOwnerId,state.owner);assert.equal(request.headers().authorization,undefined);
@@ -87,13 +100,13 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
     if(url.pathname.startsWith('/api/')){state.unexpected.push(url.pathname);return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});}return route.continue();
    });
    await page.goto(origin+(kind==='vacancy'?`/vakansiya/${row.id}`:`/rabota/zakazy/${row.id}`));
-   const panel=page.getByRole('region',{name:'Отклик на публикацию',exact:true});await (state.previewError?panel.getByRole('link',{name:'Заполнить анкету',exact:true}):panel.getByLabel('Сообщение',{exact:true})).waitFor();return{context,page,panel,state};
+   const panel=page.getByRole('region',{name:'Отклик на публикацию',exact:true});await (state.previewError?panel.getByRole('link',{name:'Заполнить анкету',exact:true}):panel.getByLabel('Сообщение',{exact:true})).waitFor();return{context,page,panel,state,paymentId};
   }
   for(const kind of ['vacancy','workRequest'])await suite.test(kind+' primary public action saves reviewed server snapshot and truthfully distinguishes payment from delivery',async()=>{
    const {context,page,panel,state}=await composer(kind);try{
     await panel.getByLabel('Сообщение',{exact:true}).fill('Могу помочь с ремонтом');
     if(kind==='vacancy'){await panel.getByLabel('Сообщение',{exact:true}).press('Tab');await page.keyboard.press('Enter');}
-    else await panel.getByRole('button',{name:'Сохранить отклик',exact:true}).click();
+    else await panel.getByRole('button',{name:'Оплатить и отправить',exact:true}).click();
     await panel.getByText('Отклик сохранён. Ожидает оплаты.',{exact:true}).waitFor();assert.equal(state.writes.length,1);assert.equal(state.writes[0].expectedTargetRevision,'9007199254740993');assert.equal(state.writes[0].expectedSpecialistRevision,'2');assert.equal(Object.hasOwn(state.writes[0],'snapshot'),false);assert.equal(Object.hasOwn(state.writes[0],'paid'),false);
     assert.equal(await panel.getByRole('link',{name:'Мои отклики',exact:true}).getAttribute('href'),'/cabinet/otkliki');assert.deepEqual(state.unexpected,[]);assert.deepEqual(state.errors,[]);
     await page.reload();await panel.getByText('Отклик сохранён. Ожидает оплаты.',{exact:true}).waitFor();assert.equal(await panel.getByLabel('Сообщение',{exact:true}).count(),0);assert.equal(state.writes.length,1);assert.deepEqual(state.unexpected,[]);assert.deepEqual(state.errors,[]);
@@ -101,7 +114,7 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
   });
   await suite.test('lost application write locks message; foreign readback is rejected and null recovery replays only the same intent',async()=>{
    const {context,panel,state}=await composer();try{
-    await panel.getByLabel('Сообщение',{exact:true}).fill('Мой исходный текст');state.lost=true;await panel.getByRole('button',{name:'Сохранить отклик',exact:true}).click();await panel.getByRole('button',{name:'Проверить сохранение',exact:true}).waitFor();
+    await panel.getByLabel('Сообщение',{exact:true}).fill('Мой исходный текст');state.lost=true;await panel.getByRole('button',{name:'Оплатить и отправить',exact:true}).click();await panel.getByRole('button',{name:'Проверить сохранение',exact:true}).waitFor();
     assert.equal(await panel.getByLabel('Сообщение',{exact:true}).isDisabled(),true);
     state.foreignIntent=true;await panel.getByRole('button',{name:'Проверить сохранение',exact:true}).click();await panel.getByRole('alert').waitFor();assert.equal(await panel.getByText('Отклик сохранён. Ожидает оплаты.',{exact:true}).count(),0);
     state.foreignIntent=false;state.nullIntent=true;await panel.getByRole('button',{name:'Проверить сохранение',exact:true}).click();await panel.getByRole('button',{name:'Повторить то же сохранение',exact:true}).click();await panel.getByText('Отклик сохранён. Ожидает оплаты.',{exact:true}).waitFor();assert.equal(state.writes.length,2);assert.deepEqual(state.writes[0],state.writes[1]);assert.deepEqual(state.unexpected,[]);assert.deepEqual(state.errors,[]);
@@ -126,11 +139,31 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
     assert.equal(await message.getAttribute('maxlength'),'500');
     await message.fill('x'.repeat(501));assert.equal((await message.inputValue()).length,500);
     await message.fill('<b>текст</b>');
-    await panel.getByRole('button',{name:'Сохранить отклик',exact:true}).click();
+    await panel.getByRole('button',{name:'Оплатить и отправить',exact:true}).click();
     await panel.getByText('Сообщение: до 500 символов, без HTML-разметки и скрытых управляющих знаков.',{exact:true}).waitFor();
     assert.equal(state.writes.length,0);assert.equal(await panel.getByLabel('Сообщение',{exact:true}).evaluate(node=>node===document.activeElement),true);
-    await panel.getByLabel('Сообщение',{exact:true}).fill('Не терять этот текст');state.rejectCreate=true;await panel.getByRole('button',{name:'Сохранить отклик',exact:true}).click();await panel.getByRole('button',{name:'Обновить данные отклика',exact:true}).waitFor();assert.equal(await panel.getByRole('button',{name:'Сохранить отклик',exact:true}).isDisabled(),true);assert.equal(await panel.getByLabel('Сообщение',{exact:true}).inputValue(),'Не терять этот текст');assert.equal(state.writes.length,1);
-    state.rejectCreate=false;await panel.getByRole('button',{name:'Обновить данные отклика',exact:true}).click();await panel.getByRole('button',{name:'Сохранить отклик',exact:true}).click();await panel.getByText('Отклик сохранён. Ожидает оплаты.',{exact:true}).waitFor();assert.equal(state.writes.length,2);assert.notEqual(state.writes[0].creationKey,state.writes[1].creationKey);assert.deepEqual(state.unexpected,[]);assert.deepEqual(state.errors,[]);
+    await panel.getByLabel('Сообщение',{exact:true}).fill('Не терять этот текст');state.rejectCreate=true;await panel.getByRole('button',{name:'Оплатить и отправить',exact:true}).click();await panel.getByRole('button',{name:'Обновить данные отклика',exact:true}).waitFor();assert.equal(await panel.getByRole('button',{name:'Оплатить и отправить',exact:true}).isDisabled(),true);assert.equal(await panel.getByLabel('Сообщение',{exact:true}).inputValue(),'Не терять этот текст');assert.equal(state.writes.length,1);
+    state.rejectCreate=false;await panel.getByRole('button',{name:'Обновить данные отклика',exact:true}).click();await panel.getByRole('button',{name:'Оплатить и отправить',exact:true}).click();await panel.getByText('Отклик сохранён. Ожидает оплаты.',{exact:true}).waitFor();assert.equal(state.writes.length,2);assert.notEqual(state.writes[0].creationKey,state.writes[1].creationKey);assert.deepEqual(state.unexpected,[]);assert.deepEqual(state.errors,[]);
+   }finally{await context.close();}
+  });
+  await suite.test('one explicit action creates the response and opens its TEST order without dispatching',async()=>{
+   const {context,page,panel,state,paymentId}=await composer('workRequest',{checkoutReady:true});try{
+    assert.equal(await panel.getByRole('button',{name:'Сохранить отклик',exact:true}).count(),0);
+    await panel.getByLabel('Сообщение',{exact:true}).fill('Проверка одной кнопки');
+    await panel.getByRole('button',{name:'Оплатить и отправить',exact:true}).click();
+    await page.waitForURL(origin+`/oplata/${paymentId}?type=application`);
+    assert.equal(state.writes.length,1);
+    assert.deepEqual(state.checkoutReads,['preview','PUT']);
+    assert.deepEqual(state.unexpected,[]);
+   }finally{await context.close();}
+  });
+  await suite.test('without a payment capability the only submit action is disabled',async()=>{
+   const {context,panel,state}=await composer('workRequest',{canPay:false});try{
+    assert.equal(await panel.getByRole('button',{name:'Сохранить отклик',exact:true}).count(),0);
+    assert.equal(await panel.getByRole('button',{name:'Оплатить и отправить',exact:true}).isDisabled(),true);
+    await panel.getByLabel('Сообщение',{exact:true}).press('Enter');
+    assert.deepEqual(state.writes,[]);
+    assert.deepEqual(state.checkoutReads,[]);
    }finally{await context.close();}
   });
   await suite.test('missing specialist is an explicit recoverable prerequisite rather than a silent empty form',async()=>{
