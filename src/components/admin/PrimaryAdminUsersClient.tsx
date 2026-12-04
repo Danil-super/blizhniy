@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
+import {DropdownSelect} from '@/components/DropdownSelect';
 import {adminUserDirectory,AdminUserDirectoryClientError} from '@/lib/client-admin-user-directory';
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import type {AdminUserQuery,AdminUserPage,AdminDirectoryUser} from '@/lib/admin-user-directory-contract';
@@ -8,7 +9,9 @@ import {AdminUserAccessPanel} from './AdminUserAccessPanel';
 import {AdminPasskeyEnrollmentForm} from './AdminPasskeyEnrollmentForm';
 
 const button='min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50';
-const field='mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600';
+const field='h-12 w-full rounded-lg border border-slate-300 bg-white px-4 text-sm text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600 sm:text-base';
+const roleOptions=[{value:'all',label:'Все роли'},{value:'user',label:'Пользователь'},{value:'admin',label:'Администратор'}];
+const statusOptions=[{value:'all',label:'Все статусы'},{value:'active',label:'Активен'},{value:'blocked',label:'Заблокирован'},{value:'pending',label:'Ожидает email'}];
 
 function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUserQuery;onNext:(cursor:AdminUserPage['nextCursor'])=>void;onFirst:()=>void;onRefresh:()=>void;onManage?:(user:AdminDirectoryUser)=>void}) {
   const [page,setPage]=useState<AdminUserPage|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
@@ -36,7 +39,7 @@ function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUse
       const status=user.isBlocked?'Заблокирован':user.emailVerified?'Активен':'Ожидает email';
       const color=user.isBlocked?'border-red-200 bg-red-50 text-red-800':user.emailVerified?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-900';
       return <li key={user.id} className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div className="grid gap-2">
           <div className="min-w-0"><h2 className="break-words font-bold text-slate-950">{user.name||'Имя не указано'}</h2>
             <p className="mt-1 break-all text-xs text-slate-500">ID: {user.id}</p></div>
           <div className="flex flex-wrap gap-1.5"><span className={`rounded-full border px-2 py-0.5 text-xs font-bold ${color}`}>{status}</span>
@@ -57,19 +60,36 @@ function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUse
   </section>;
 }
 function UserDirectory({actor,accessManagement=false,passkeyEnrollment=false}:{actor:string;accessManagement?:boolean;passkeyEnrollment?:boolean}) {
-  const [query,setQuery]=useState(''),[role,setRole]=useState<AdminUserQuery['role']>('all'),[status,setStatus]=useState<AdminUserQuery['status']>('all');
+  const [query,setQuery]=useState('');
   const [input,setInput]=useState<AdminUserQuery>({expectedAdminId:actor,query:'',role:'all',status:'all',cursor:null}),[revision,setRevision]=useState(0);
   const [selected,setSelected]=useState<{id:string;label:string}|null>(null);
+  useEffect(()=>{
+    const search=query.trim();
+    const timer=setTimeout(()=>setInput(current=>current.query===search?current:{...current,query:search,cursor:null}),300);
+    return ()=>clearTimeout(timer);
+  },[query]);
+  function applyFilters(change:Partial<Pick<AdminUserQuery,'role'|'status'>>={}){
+    setInput(current=>{
+      const next={...current,...change,query:query.trim(),cursor:null};
+      return !current.cursor&&current.query===next.query&&current.role===next.role&&current.status===next.status?current:next;
+    });
+  }
   return <div>
     <p className="text-sm leading-6 text-slate-600">Аккаунты сайта. Статус «Активен» означает подтверждённый email и отсутствие блокировки.</p>
     {passkeyEnrollment&&<AdminPasskeyEnrollmentForm/>}
-    <form className="mt-4 grid items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 xl:grid-cols-[2fr_1fr_1fr_auto]" onSubmit={event=>{event.preventDefault();setInput({expectedAdminId:actor,query:query.trim(),role,status,cursor:null});setRevision(value=>value+1);}}>
-      <label className="text-xs font-bold text-slate-600">Поиск<input id="admin-user-search" type="search" maxLength={120} value={query} onChange={event=>setQuery(event.target.value)} placeholder="Имя, email, телефон или ID" className={field}/></label>
-      <label className="text-xs font-bold text-slate-600">Роль<select value={role} onChange={event=>setRole(event.target.value as AdminUserQuery['role'])} className={field}>
-        <option value="all">Все роли</option><option value="user">Пользователь</option><option value="admin">Администратор</option></select></label>
-      <label className="text-xs font-bold text-slate-600">Статус<select value={status} onChange={event=>setStatus(event.target.value as AdminUserQuery['status'])} className={field}>
-        <option value="all">Все статусы</option><option value="active">Активен</option><option value="blocked">Заблокирован</option><option value="pending">Ожидает email</option></select></label>
-      <button type="submit" className={button}>Найти</button>
+    <form aria-label="Фильтры пользователей" className="mt-4 grid items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]" onSubmit={event=>{event.preventDefault();applyFilters();}}>
+      <label className="min-w-0 sm:col-span-2 lg:col-span-1">
+        <span className="mb-1 block text-xs font-bold text-slate-600">Поиск</span>
+        <input id="admin-user-search" type="search" maxLength={120} value={query} onChange={event=>setQuery(event.target.value)} placeholder="Имя, email, телефон или ID" className={field}/>
+      </label>
+      <div className="min-w-0">
+        <p id="admin-user-role-label" className="mb-1 text-xs font-bold text-slate-600">Роль</p>
+        <DropdownSelect labelledBy="admin-user-role-label" options={roleOptions} value={input.role} onValueChange={value=>applyFilters({role:value as AdminUserQuery['role']})}/>
+      </div>
+      <div className="min-w-0">
+        <p id="admin-user-status-label" className="mb-1 text-xs font-bold text-slate-600">Статус</p>
+        <DropdownSelect labelledBy="admin-user-status-label" options={statusOptions} value={input.status} onValueChange={value=>applyFilters({status:value as AdminUserQuery['status']})}/>
+      </div>
     </form>
     {accessManagement&&selected&&<AdminUserAccessPanel actor={actor} targetId={selected.id} targetLabel={selected.label} onChanged={()=>setRevision(value=>value+1)} onClose={()=>{
       setSelected(null);if(typeof document!=='undefined')(document.getElementById('user-access-'+selected.id)??document.getElementById('admin-user-search'))?.focus();
