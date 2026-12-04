@@ -151,6 +151,10 @@ test('primary payment return reads only its owner order, survives loss of respon
   await page.getByRole('link',{name:'Вернуться после оплаты',exact:true}).click();
   await page.getByRole('heading',{name:'Платёж обрабатывается',exact:true}).waitFor();
   assert.equal(await pay.count(),0,'provider return must not offer payment while confirmation is pending');
+  fail=true;
+  await page.getByRole('region',{name:'Статус оплаты',exact:true}).getByRole('alert').waitFor();
+  assert.equal(await pay.count(),0,'network loss must not reopen payment');
+  fail=false;
   snapshot={...snapshot,order:{...order,status:'succeeded'}};
   await page.getByRole('heading',{name:'Оплата подтверждена',exact:true}).waitFor();
   assert.equal(page.url(),paymentPage);
