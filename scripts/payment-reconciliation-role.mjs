@@ -6,7 +6,7 @@ import {getSpecialistCheckoutMigration,hasSpecialistCheckoutObjects} from './spe
 import {getRefundWorkerRolePlan} from './refund-worker-role.mjs';
 import {assertRefundSchema} from './refund-worker-schema.mjs';
 import {assertPaidResponseSchema} from './paid-response-schema.mjs';
-import {getHostedPublicationRestrictionMigrations} from './publication-test-release-plan.mjs';
+import {getHostedPublicationRestrictionMigrations,getRegisteredTestPaymentMigration} from './publication-test-release-plan.mjs';
 import {getHostedMarqueeQueueMigration,getHostedMarqueeAdmissionMigration,getHostedPlacementRenewalMigration,getHostedSpecialistRepeatMigration,getHostedRefundSchemaVersion,getHostedNotificationMigrations,getHostedSpecialistRefundMigration,getHostedPlacementRefundProofMigration,getHostedMarqueeRefundRecoveryMigration,getUndeliveredResponseCompensationMigration,getHostedRefundMigrationPlan,getPaymentReconciliationAlertMigration,getPaymentReconciliationRecoveryMigration,getCheckoutCancellationMigrations,getPaidResponseMigrations,getListingViewsMigration,getBookingLifecycleMigration,getPublicationTestMigrationPlan,assertPublicationTestSchema,assertExtendedPublicationTestSchema,hasInboxPreferenceObjects,getInboxPreferenceMigration,getSpecialistAccountTestMigration} from './publication-test-release-plan.mjs';
 
 const role='blizhniy_payment_reconciler';
@@ -55,9 +55,9 @@ export function getPaymentReconciliationRolePlan(database,{cabinet=false,publica
  * Approved managed-PG exception: bootstrap postgres -> gen_user ADMIN only, never INHERIT/SET.
  * It does not authenticate a merchant or turn TEST into database row-level isolation.
  */
-export async function verifyPaymentReconciliationDatabase(db,{database,publicationTest=false,specialistAccountTest=false}={},onMarqueeQueueVerified) {
+export async function verifyPaymentReconciliationDatabase(db,{database,publicationTest=false,specialistAccountTest=false,registeredAccounts=false}={},onMarqueeQueueVerified) {
  try {
-  if(!validDatabase(database)||typeof publicationTest!=='boolean'||typeof specialistAccountTest!=='boolean'||specialistAccountTest&&!publicationTest)throw new Error('Invalid reconciliation target');
+  if(!validDatabase(database)||typeof publicationTest!=='boolean'||typeof specialistAccountTest!=='boolean'||typeof registeredAccounts!=='boolean'||(specialistAccountTest||registeredAccounts)&&!publicationTest)throw new Error('Invalid reconciliation target');
   const plan=approved();
   return await db.transaction(async tx=>{
    if(publicationTest)await tx.query('set transaction isolation level repeatable read');
@@ -132,6 +132,7 @@ export async function verifyPaymentReconciliationDatabase(db,{database,publicati
     expectedJournal.push(getPaymentReconciliationAlertMigration());
    }
    const hostedSchema=hostedRefunds?getHostedRefundSchemaVersion(journal):0;
+   if(registeredAccounts&&hostedSchema<99)throw Error('Registered TEST payment schema unavailable');
    const marqueeRefunds=hostedSchema>=78,placementRefundProof=hostedSchema>=79,specialistRefunds=hostedSchema>=80,specialistRepeat=hostedSchema>=81,placementRenewals=hostedSchema>=82,marqueeAdmission=hostedSchema>=83,marqueeQueue=hostedSchema>=84;
    const undeliveredCompensation=hostedSchema>=76;
    if(hostedRefunds){
@@ -146,14 +147,15 @@ export async function verifyPaymentReconciliationDatabase(db,{database,publicati
     if(marqueeAdmission)expectedJournal.push(getHostedMarqueeAdmissionMigration());
     if(marqueeQueue)expectedJournal.push(getHostedMarqueeQueueMigration());
     if(hostedSchema>=87)expectedJournal.push(...getHostedNotificationMigrations());
-    if(hostedSchema===95)expectedJournal.push(...getHostedPublicationRestrictionMigrations());
+    if(hostedSchema>=95)expectedJournal.push(...getHostedPublicationRestrictionMigrations());
+    if(hostedSchema>=99)expectedJournal.push(getRegisteredTestPaymentMigration());
     expectedJournal.sort((a,b)=>a.name.localeCompare(b.name,'en'));
    }
    if(journal.length!==expectedJournal.length||journal.some((item,index)=>item.name!==expectedJournal[index].name||item.sha256!==expectedJournal[index].sha256))throw new Error('Invalid journal');
-   if(responses)await assertPaidResponseSchema(tx,{publicationRestrictions:hostedSchema===95});
+   if(responses)await assertPaidResponseSchema(tx,{publicationRestrictions:hostedSchema>=95,registeredAccounts:hostedSchema>=99});
    if(refundSchema)await assertRefundSchema(tx,schema);
    if(publicationTest)await assertPublicationTestSchema(tx,{hostedRefunds});
-   if(specialistTerms||inbox)await assertExtendedPublicationTestSchema(tx,{specialist:specialistTerms,inbox,enrollment,bookings,views,responses,cancellations,recovery,reconciliationAlert,hostedRefunds,undeliveredCompensation,marqueeRefunds,placementRefundProof,specialistRefunds,specialistRepeat,placementRenewals,marqueeAdmission,marqueeQueue,notifications:hostedSchema>=87});
+   if(specialistTerms||inbox)await assertExtendedPublicationTestSchema(tx,{specialist:specialistTerms,inbox,enrollment,bookings,views,responses,cancellations,recovery,reconciliationAlert,hostedRefunds,undeliveredCompensation,marqueeRefunds,placementRefundProof,specialistRefunds,specialistRepeat,placementRenewals,marqueeAdmission,marqueeQueue,notifications:hostedSchema>=87,registeredAccounts:hostedSchema>=99});
    await assertFinancialCatalogPrivileges(tx,{paidResponses:responses===true});
    const actual=(await tx.query(`select n.nspname||'.'||c.relname||'.'||a.attname||':'||p.privilege as key,
     has_column_privilege(c.oid,a.attnum,p.privilege||' WITH GRANT OPTION') as grantable

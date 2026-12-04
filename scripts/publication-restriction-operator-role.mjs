@@ -25,7 +25,9 @@ export async function verifyPublicationRestrictionDatabase(db,{database}={}){
     identity.rolconnlimit!==4||identity.connect!==true||
     ['rolsuper','rolcreatedb','rolcreaterole','rolinherit','rolreplication','rolbypassrls','membership','database_extra']
      .some(key=>identity[key]!==false))throw Error();
-   await assertPaidResponseSchema(tx,{publicationRestrictions:true});
+   const registered=(await tx.query(`select exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+    where n.nspname='app' and c.relname='registered_test_payment_policy' and c.relkind='r') as enabled`)).rows[0]?.enabled;
+   await assertPaidResponseSchema(tx,{publicationRestrictions:true,registeredAccounts:registered===true});
    await assertFinancialSystemPrivileges(tx);
    const schemas=(await tx.query(`select nspname as name,has_schema_privilege(oid,'USAGE') as usage,
     has_schema_privilege(oid,'CREATE,USAGE WITH GRANT OPTION') as extra from pg_namespace`)).rows;

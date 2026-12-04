@@ -31,7 +31,7 @@ async function createRuntime(config: ProductionAuthConfig): Promise<Runtime> {
   const db = createPostgresDatabase();
   const account: Runtime["account"] = { store: new RegistrationStore(db, cipher, { confirmationNotice }),
     async canBuyResponse(owner,token){
-      if(process.env.BLIZHNIY_APPLICATION_PAYMENT!=='account-response-test'||process.env.BLIZHNIY_PAYMENT_TEST_USER_ID!==owner)return false;
+      if(process.env.BLIZHNIY_APPLICATION_PAYMENT!=='account-response-test')return false;
       const {canShowApplicationTest}=await import('./application-test-config');
       return canShowApplicationTest(db,owner,token);
     },

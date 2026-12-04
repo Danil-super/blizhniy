@@ -23,9 +23,11 @@ export function readSpecialistAccountTest(env:NodeJS.ProcessEnv=process.env){
 }
 
 export function specialistTestShop(owner:string):string|undefined{
- if(process.env.BLIZHNIY_PAYMENT_TEST_USER_ID!==owner)return;
  // Invalid payment settings must leave sign-in and order history available.
- try{return readSpecialistAccountTest()?.merchant.shopId;}catch{return;}
+ try{
+  const merchant=readSpecialistAccountTest()?.merchant;
+  if(merchant&&(merchant.registeredAccounts||merchant.ownerId===owner))return merchant.shopId;
+ }catch{return;}
 }
 
 export function canShowSpecialistTest(owner:string){return specialistTestShop(owner)!==undefined;}

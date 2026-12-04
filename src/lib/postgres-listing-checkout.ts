@@ -67,7 +67,7 @@ export class PostgresListingCheckoutStore{
  private readonly intents:PostgresPaymentIntentStore;
  private readonly config:ListingCheckoutConfig;
  private readonly targetType:'listing'|'vacancy'|'workRequest'|'specialist';
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly policy:{postmoderation?:boolean;targetType?:'vacancy'|'workRequest'|'specialist';renewals?:boolean;publicationTestOwner?:string;testModeHistory?:boolean}={}){
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly policy:{postmoderation?:boolean;targetType?:'vacancy'|'workRequest'|'specialist';renewals?:boolean;publicationTestOwner?:string;testModeHistory?:boolean;registeredAccounts?:true}={}){
   if(typeof window!=='undefined')throw new ListingCheckoutUnavailableError();
   if(policy.publicationTestOwner!==undefined&&(!config.isTest||parseListingDraftId(policy.publicationTestOwner)!==policy.publicationTestOwner||!policy.postmoderation||!readPostmoderationEnabled()))throw new ListingCheckoutUnavailableError();
   this.targetType=policy.targetType??'listing';
@@ -89,7 +89,7 @@ export class PostgresListingCheckoutStore{
  }
  private owner<T>(token:string,expectedOwner:string,work:(tx:PostgresQueries,owner:string)=>Promise<T>){
   const owner=parseListingDraftId(expectedOwner);
-  if(this.policy.publicationTestOwner&&owner!==this.policy.publicationTestOwner)throw new ListingCheckoutUnavailableError();
+  if(this.policy.publicationTestOwner&&!this.policy.registeredAccounts&&owner!==this.policy.publicationTestOwner)throw new ListingCheckoutUnavailableError();
   return withAppSessionTransaction(this.db,token,(tx,user)=>{
    if(user.id!==owner)throw new AppSessionAccessError();return work(tx,user.id);
   });

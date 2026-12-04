@@ -21,11 +21,11 @@ export function readCheckoutCancellationPolicy(env:NodeJS.ProcessEnv=process.env
  if(env.BLIZHNIY_CHECKOUT_CANCELLATION==='local-v1')return readLocalCheckoutCancellationPolicy(env);
 
  const marquee=readHostedMarqueeCheckout(env);
- const marqueePolicy=marquee?{ad_marquee:{shopId:marquee.merchant.shopId,ownerId:marquee.merchant.ownerId}}:null;
+ const marqueePolicy=marquee?{ad_marquee:{shopId:marquee.merchant.shopId,...(!marquee.merchant.registeredAccounts?{ownerId:marquee.merchant.ownerId}:{})}}:null;
  const checkout=readListingCheckoutConfig(env,env.BLIZHNIY_AUTH_ORIGIN!);
  const merchant=checkout&&readAccountTestPaymentConfig(env,checkout);
  if(!merchant||!/^[1-9][0-9]{0,63}$/.test(merchant.shopId))return marqueePolicy;
- const admission={shopId:merchant.shopId,ownerId:merchant.ownerId};
+ const admission={shopId:merchant.shopId,...(!merchant.registeredAccounts?{ownerId:merchant.ownerId}:{})};
  const publication={...admission,publicationMode:'account-test-v1' as const};
  return{
   ...marqueePolicy,listing:merchant.publication?publication:admission,

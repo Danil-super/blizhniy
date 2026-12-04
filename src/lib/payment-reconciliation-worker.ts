@@ -9,11 +9,11 @@ type Code='provider_pending'|'capture_required'|'processing_unavailable'|'public
 type ProcessingStage=VerificationStage|'claim_ownership'|'fulfillment';
 type Result={state:'idle'|'lost'|'completed'}|{state:'deferred'|'blocked';code:Code};
 /** Explicit one-job tick. No poller/startup hook, provider POST or caller-supplied financial snapshot. */
-export function createPaymentReconciliationWorker(db:Pick<PostgresDatabase,'transaction'>,merchant:Merchant,fetcher:typeof fetch=globalThis.fetch,publicationTestOwner?:string,specialistAccountTest?:true,applicationAccountTest?:true,marqueeAccountTest?:true){
+export function createPaymentReconciliationWorker(db:Pick<PostgresDatabase,'transaction'>,merchant:Merchant,fetcher:typeof fetch=globalThis.fetch,publicationTestOwner?:string,specialistAccountTest?:true,applicationAccountTest?:true,marqueeAccountTest?:true,registeredAccounts?:true){
  const mode=process.env.BLIZHNIY_LISTING_WORKFLOW;if(mode!==undefined&&!['pre-moderation','postmoderation'].includes(mode))throw Error('Invalid worker publication mode');
  const publication=publicationTestOwner!==undefined;
- const queue=new PostgresPaymentReconciliationQueue(db,{shopId:merchant.shopId,isTest:merchant.isTest,publicationTestOwner,specialistAccountTest,applicationAccountTest,marqueeAccountTest}),verification=new PostgresPaymentVerificationStore(db,merchant,fetcher);
- const policy={postmoderation:mode==='postmoderation',...(publication?{publicationTestOwner}:{})};
+ const queue=new PostgresPaymentReconciliationQueue(db,{shopId:merchant.shopId,isTest:merchant.isTest,publicationTestOwner,specialistAccountTest,applicationAccountTest,marqueeAccountTest,registeredAccounts}),verification=new PostgresPaymentVerificationStore(db,merchant,fetcher);
+ const policy={postmoderation:mode==='postmoderation',...(publication?{publicationTestOwner,registeredAccounts}:{})};
  const fulfillments={listing:new PostgresListingPaymentFulfillmentStore(db,merchant,policy),...(publication?{
   ...(specialistAccountTest?{specialist:new PostgresListingPaymentFulfillmentStore(db,merchant,{...policy,targetType:'specialist',specialistAccountTest})}:{}),
   vacancy:new PostgresListingPaymentFulfillmentStore(db,merchant,{...policy,targetType:'vacancy'}),

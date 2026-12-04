@@ -13,9 +13,10 @@ export function readApplicationAccountTest(env:NodeJS.ProcessEnv=process.env){
 }
 
 export async function canShowApplicationTest(db:Pick<PostgresDatabase,'transaction'>,owner:string,token:string){
- if(process.env.BLIZHNIY_APPLICATION_PAYMENT!=='account-response-test'||process.env.BLIZHNIY_PAYMENT_TEST_USER_ID!==owner)return false;
+ if(process.env.BLIZHNIY_APPLICATION_PAYMENT!=='account-response-test')return false;
  try{
-  const config=readApplicationAccountTest();if(!config)return false;
+  const config=readApplicationAccountTest();
+  if(!config||(!config.merchant.registeredAccounts&&config.merchant.ownerId!==owner))return false;
   return await db.transaction(async tx=>(await tx.query<{allowed:boolean}>(
    'select app_response.can_prepare($1,$2,$3,$4) as allowed',
    [owner,hashSessionToken(token),config.merchant.shopId,config.checkout.receiptVatCode])).rows[0]?.allowed===true);

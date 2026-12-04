@@ -16,6 +16,8 @@ export async function createPaymentWorkerRuntime(environment=process.env,{loadMo
  try {
   const env={...environment};
   const publicationTest=env.BLIZHNIY_PAYMENT_WORKER==='account-publication-test';
+  const registeredAccounts=env.BLIZHNIY_TEST_ACCESS==='registered';
+  if(env.BLIZHNIY_TEST_ACCESS!==undefined&&(!registeredAccounts||!publicationTest))throw Error('Invalid TEST access configuration');
   const placement=env.BLIZHNIY_DB_PLACEMENT;
   const databaseHost=placement==='same-host'?'127.0.0.1':'17e86f80f26733d39ef4b84d.twc1.net';
   if(typeof window!=='undefined'||env.NODE_ENV!=='production'||!['queued-test','account-test','account-publication-test'].includes(env.BLIZHNIY_PAYMENT_WORKER)||env.BLIZHNIY_PAYMENT_MODE!=='test'||
@@ -44,8 +46,11 @@ export async function createPaymentWorkerRuntime(environment=process.env,{loadMo
   return{get worker(){return worker;},preflight:async()=>{
    worker=placementWorker;
    let marqueeQueue=false;
-   const responses=await verifyPaymentReconciliationDatabase(db,{database:config.database,...(publicationTest?{publicationTest:true}:{}),...(specialistAccountTest?{specialistAccountTest:true}:{})},()=>{marqueeQueue=true;});
-   if(responses===true)worker=createPaymentReconciliationWorker(db,merchant,undefined,env.BLIZHNIY_PAYMENT_TEST_USER_ID,specialistAccountTest||undefined,true,...(marqueeQueue?[true]:[]));
+   const responses=await verifyPaymentReconciliationDatabase(db,{database:config.database,...(publicationTest?{publicationTest:true}:{}),...(specialistAccountTest?{specialistAccountTest:true}:{}),...(registeredAccounts?{registeredAccounts:true}:{})},()=>{marqueeQueue=true;});
+   if(responses===true){
+    const coverage=registeredAccounts?[marqueeQueue||undefined,true]:marqueeQueue?[true]:[];
+    worker=createPaymentReconciliationWorker(db,merchant,undefined,env.BLIZHNIY_PAYMENT_TEST_USER_ID,specialistAccountTest||undefined,true,...coverage);
+   }
   },
    close:()=>closing??=db.close()};
  }catch {
