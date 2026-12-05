@@ -149,6 +149,11 @@ for(const scenario of [
     assert.deepEqual(body,{expectedOwnerId:owner});return route.fulfill({json:{exists:false,revision:null,
      profile:createDefaultCabinetProfile({name:'Технический профиль',email:'fixture@example.invalid'})}});
    }
+   if(url.pathname==='/api/account/publication-location'){
+    assert.deepEqual(body,{action:body.action,kind:scenario.kind,publicationId:id,expectedOwnerId:owner});
+    assert.ok(['status','publication-status'].includes(body.action),'the editor may only check privacy status');
+    return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});
+   }
    if(scenario.family==='work'&&url.pathname==='/api/account/work-cabinet'){
     assert.deepEqual(body,{kind:scenario.kind,expectedOwnerId:owner,after:null});
     return route.fulfill({json:{items:[{id,kind:scenario.kind,title:scenario.title,revision:snapshot.revision,status:'draft',paid:false,updatedAt:stamp,
