@@ -7,11 +7,12 @@ import type { ChangeEvent, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Camera, ImagePlus, Trash2, X } from "lucide-react";
 import { DropdownSelect } from "@/components/DropdownSelect";
+import { CitySelectField } from "@/components/CitySelectField";
 import { SquareImageCropper } from "@/components/SquareImageCropper";
 import {containDialogTab,openDialog} from '@/lib/dialog-keyboard';
 import {croppedPhotoFile} from '@/lib/image-data-url';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
-import { categories as fallbackCategories, cities, region } from "@/lib/data";
+import { categories as fallbackCategories } from "@/lib/data";
 import { extractListingPriceDigits } from "@/lib/listing-price";
 import { getRentalSubcategories, isRentalCategorySlug, isRentalSubcategorySlug } from "@/lib/listing-rental";
 import { filterListingMediaFiles, formPhotoLimitText, preparePhotoFiles } from "@/lib/media-limits";
@@ -35,19 +36,6 @@ const listingKindOptions: Array<{ value: ListingKind; label: string }> = [
   { value: "arenda", label: "Аренда" },
   { value: "otdam-darom", label: "Отдам даром" },
 ];
-
-const cityOptions = cities.map((city) => ({
-  value: `${city.name}, ${region.name}`,
-  label: `${city.name}, ${region.name}`,
-}));
-
-function formatCityValue(city?: string) {
-  if (!city?.trim()) {
-    return "";
-  }
-
-  return city.includes(region.name) ? city : `${city}, ${region.name}`;
-}
 
 function slugifySubcategoryValue(name: string) {
   const map: Record<string, string> = {
@@ -204,7 +192,7 @@ export function ListingLocationFields({
   defaultLng?: number;
   defaultExact?:boolean;
 }) {
-  const initialCity = formatCityValue(defaultCity);
+  const initialCity = defaultCity?.split(",")[0].trim() ?? "";
   const [city, setCity] = useState(initialCity);
   const [address, setAddress] = useState(defaultExact === false ? "" : defaultAddress ?? "");
   const keepPrivateLocation = defaultExact === false && city === initialCity && !address.trim() &&
@@ -213,20 +201,7 @@ export function ListingLocationFields({
   return (
     <fieldset className={`listing-location-fields grid min-w-0 gap-4 ${className}`}>
       <legend className="mb-2 text-sm font-bold text-slate-700">{addressLegend}</legend>
-      <label className="block min-w-0">
-        <span className="text-sm font-bold text-slate-700">{cityLabel}</span>
-        <span className="mt-2 block">
-          <DropdownSelect
-            name={cityFieldName}
-            value={city}
-            onValueChange={setCity}
-            options={city && !cityOptions.some(item => item.value === city)
-              ? [{ value: city, label: city }, ...cityOptions] : cityOptions}
-            placeholder="Выбрать"
-            required
-          />
-        </span>
-      </label>
+      <CitySelectField name={cityFieldName} label={cityLabel} defaultValue={defaultCity} required withRegion onValueChange={setCity} />
       <label className="block min-w-0">
         <span className="text-sm font-bold text-slate-700">Улица, дом (необязательно)</span>
         <ValidatedInput type="text" name="address" validation="listingAddress" value={address} onChange={event => setAddress(event.target.value)} maxLength={300}
