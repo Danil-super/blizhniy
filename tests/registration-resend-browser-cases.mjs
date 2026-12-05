@@ -115,7 +115,7 @@ export async function testRegistrationResendScenarios({ run, origin, password })
     const resendLink = page.locator('main a[href="/auth/register#resend"]').first();
     assert.equal(await resendLink.isVisible(), true, "unconfirmed or lost-email users can recover from the same generic login failure");
     assert.match(await resendLink.textContent(), /письм|подтвержд/i, "the recovery action explains its email-confirmation purpose");
-    assert.deepEqual(calls, [{ action: "login", body: { email: "owner@example.invalid", password, captchaToken: "fixture-captcha" } }]);
+    assert.deepEqual(calls, [{ action: "login", body: { email: "owner@example.invalid", password } }]);
     await resendLink.click();
     await page.getByRole("heading", { name: "Повторное письмо", exact: true }).waitFor();
     assert.equal(new URL(page.url()).pathname, "/auth/register");
