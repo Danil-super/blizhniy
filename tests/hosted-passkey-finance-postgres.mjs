@@ -281,7 +281,7 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
      try{await assert.rejects(verify(),/preflight failed/);}
      finally{await copy.query('drop foreign data wrapper fixture_restriction_wrapper cascade');}
      await verify();
-     await restrictions.test('registered TEST payments require the exact merchant, receipt and active account',async()=>{
+     await restrictions.test('registered TEST payments require the exact merchant, receipt and active account',async registered=>{
       const {verifyPaymentReconciliationDatabase}=await import('../scripts/payment-reconciliation-role.mjs');
       const reconciler=connect(restore,{user:profiles[0].role,password:profiles[0].password});
       const options={database:restore,publicationTest:true,specialistAccountTest:true,registeredAccounts:true};
@@ -318,6 +318,35 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
        assert.equal(await canPay(actors[0],hashes[0]),false);
        await copy.query('delete from app.registered_test_payment_policy');
        assert.equal(await canPay(actors[1],hashes[1]),false);
+       await registered.test('prepared finance packages accept both sides of the simplified-placement upgrade',async stage=>{
+        const {assertHostedRefundRelease,getTestPlacementPhoneAccessUpgradeSql,getSimplifiedPlacementUpgradeSql}=await import('../scripts/publication-test-release-plan.mjs');
+        await installer.query(await readFile(new URL('../database/candidates/0070-unpaid-draft-removal.sql',import.meta.url),'utf8'));
+        await installer.query(await readFile(new URL('../database/permissions/unpaid-draft-removal.sql',import.meta.url),'utf8'));
+        const validators=[{profile:profiles[0],verify:db=>verifyPaymentReconciliationDatabase(db,options)}];
+        for(const [kind,method] of [['worker','verifyRefundWorkerDatabase'],['operator','verifyRefundOperatorDatabase']]){
+         const profile=profiles.find(item=>item.kind===kind);
+         const destination=join(directory,'simplified-placement-'+kind);
+         assert.equal(profile.build(destination,{schema:103}).schema,103);
+         const bundle=await import(pathToFileURL(join(destination,'scripts/refund-'+kind+'-role.mjs')).href);
+         validators.push({profile,verify:db=>bundle[method](db,{database:restore,hostedRefunds:true,
+          merchant:{shopId:shop,isTest:true,marqueeRefunds:true,specialistRefunds:true}})});
+        }
+        validators.push({profile:{role,password:operatorPassword},verify:db=>api.verifyUserAccessDatabase(db,{database:restore,hosted})});
+        for(const [schema,migration] of [[100,getTestPlacementPhoneAccessUpgradeSql()],[103,getSimplifiedPlacementUpgradeSql()]]){
+         stage.diagnostic('Checking hosted schema '+schema);
+         await installer.query(migration);
+         await reconciler.readTransaction(async tx=>{
+          await tx.query("set local search_path='pg_catalog'");
+          const journal=(await tx.query('select name,sha256 from blizhniy_meta.migrations order by name')).rows;
+          assert.equal(await assertHostedRefundRelease(tx,journal),schema);
+         },{timeoutMs:5000});
+         for(const {profile,verify:admit} of validators){
+          const connection=connect(restore,{user:profile.role,password:profile.password});
+          try{await admit(connection);}finally{await connection.close();}
+         }
+         await verify();
+        }
+       });
       }finally{await Promise.all([installer.end(),reconciler.close()]);}
      });
     }finally{await executor.close();}
