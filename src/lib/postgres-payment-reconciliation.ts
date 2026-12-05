@@ -78,6 +78,13 @@ export class PostgresPaymentReconciliationQueue{
  async finish(claim:ReconciliationClaim,state:'completed'|'retry'|'blocked'|'waiting_phone',code:Code|null=null):Promise<boolean>{
   const id=parseListingDraftId(claim.intentId),token=parseListingDraftId(claim.claimId);
   if(!['completed','retry','blocked','waiting_phone'].includes(state)||(state==='completed'?code!==null:!['provider_pending','capture_required','processing_unavailable','publication_blocked','attempts_exhausted','phone_required'].includes(code??'')))throw new Error('Invalid reconciliation outcome');
+  const registeredPlacementRetry=state==='retry'&&this.merchant.isTest&&this.merchant.registeredAccounts&&
+   (claim.targetType==='listing'||claim.targetType==='vacancy'||claim.targetType==='workRequest');
+  const normalDelay='least(3600,30*power(2,attempts-1))::integer';
+  // A brief verification error should not strand a freshly paid TEST placement for a minute.
+  const retryDelay=registeredPlacementRetry?
+   `case when attempts<=3 and ($6='processing_unavailable' or
+    ($6='provider_pending' and q.last_code='processing_unavailable')) then 10 else ${normalDelay} end`:normalDelay;
   return this.db.transaction(async tx=>{
    // Same user -> queue order as phone confirmation. The SQL trigger closes the
    // confirmation/acknowledgement race without reopening terminal jobs.
@@ -85,7 +92,7 @@ export class PostgresPaymentReconciliationQueue{
    return (await tx.query(`update app.payment_reconciliation_jobs q set
    state=case when $5='retry' then case when attempts>=12 then 'blocked' else 'queued' end else $5 end,
    last_code=case when $5='retry' and attempts>=12 then 'attempts_exhausted' else $6 end,claim_id=null,lease_until=null,
-   next_attempt_at=clock_timestamp()+make_interval(secs=>least(3600,30*power(2,attempts-1))::integer)
+   next_attempt_at=clock_timestamp()+make_interval(secs=>${retryDelay})
    where q.intent_id=$3 and q.claim_id=$4 and q.state='processing' and q.lease_until>clock_timestamp()
     and exists(select 1 from app.payment_checkout_intents i where i.id=q.intent_id and ${this.scoped(7)})`,this.values(id,token,state,code))).rowCount===1;});
  }
