@@ -4,6 +4,14 @@ export function validPlainText(value:string,multiline=false):boolean {
  return value.isWellFormed()&&!controls.test(value)&&!/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/.test(value)&&
   !/<\s*(?:\/?[a-z][^<>]*|![^<>]*|\?[^<>]*)>/i.test(value);
 }
+const publicationTitle = /^[\p{L}\p{M}\p{N}\p{Zs}.,:;!?\/№#%&@+×·()'"«»‹›’„“”₽\-–—]+$/u;
+const publicationAddress = /^[\p{L}\p{M}\p{N}\p{Zs}.,:\/№#()'"«»’\-–—]+$/u;
+
+export function validPublicationLabel(field: "title" | "address", value: string): boolean {
+ const text = value.trim();
+ return validPlainText(value) && (!text || /[\p{L}\p{N}]/u.test(text) &&
+  (field === "title" ? publicationTitle : publicationAddress).test(text));
+}
 export const personNamePattern="[\\p{L}\\p{M}][\\p{L}\\p{M} .'’\\-–]{1,119}";
 export function validPersonName(value:string):boolean {
  return value.length>=2&&value.length<=120&&new RegExp(`^(?:${personNamePattern})$`,'u').test(value)&&validPlainText(value);

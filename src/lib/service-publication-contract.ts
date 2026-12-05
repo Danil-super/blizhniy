@@ -1,6 +1,6 @@
 import {parseListingFormDraft} from './listing-form-contract.ts';
 import {fairCategories} from './data.ts';
-import {validPlainText,validEmail,validWebUrl,validProfileName} from './cabinet-field-validation.ts';
+import {validPlainText,validEmail,validWebUrl,validProfileName,validPublicationLabel} from './cabinet-field-validation.ts';
 import {parseListingDraftId} from './listing-draft-contract.ts';
 export const servicePublicationStatuses = ['draft','pending_payment','paid','published','archived','expired','rejected'] as const;
 export type ServicePublicationKind='specialist'|'fair'|'marquee';
@@ -20,7 +20,7 @@ function text(value:unknown,max:number,multiline=false):string|null{
 function url(value:unknown){const result=text(value,500);if(!result)return null;
  if(!validWebUrl(result))return invalid();return new URL(result).toString();}
 /** Three actual service domains, with explicit independent field allowlists. Never identity/status/payment input. */
-export function parseServicePublicationForm(kind:ServicePublicationKind,value:unknown):ServicePublicationForm{
+export function parseServicePublicationForm(kind:ServicePublicationKind,value:unknown,validateLabels=false):ServicePublicationForm{
  try{
   if(!['specialist','fair','marquee'].includes(kind)||!value||typeof value!=='object'||Array.isArray(value)||![Object.prototype,null].includes(Object.getPrototypeOf(value)))return invalid();
   const row=value as Record<string,unknown>,allowed=['kind','title','placementRightConfirmed',...(kind==='marquee'?['href']:[...detailKeys,...(kind==='specialist'?['professionName','professionId','price','skills','experience']:['category','comment'])])];
@@ -28,10 +28,11 @@ export function parseServicePublicationForm(kind:ServicePublicationKind,value:un
   const placementRightConfirmed=Object.hasOwn(row,'placementRightConfirmed')?row.placementRightConfirmed:false;
   if(typeof placementRightConfirmed!=='boolean')return invalid();
   const title=text(row.title,kind==='marquee'?140:160)??'';
+  if(validateLabels&&kind==='marquee'&&!validPublicationLabel('title',title))return invalid();
   if(kind==='marquee')return{kind,title,placementRightConfirmed,href:url(row.href)};
   const core=parseListingFormDraft({kind:'prodam',title,description:row.description??'',price:kind==='specialist'?row.price??null:null,
    cityName:row.cityName,district:row.district,address:row.address,latitude:row.latitude,longitude:row.longitude,showExactAddress:row.showExactAddress,
-   contactPhone:row.contactPhone,messengerUrl:row.messengerUrl,photoIds:row.photoIds});
+   contactPhone:row.contactPhone,messengerUrl:row.messengerUrl,photoIds:row.photoIds},validateLabels);
   if(core.description.length>3000||core.photoIds.length>(kind==='specialist'?12:10))return invalid();
   const email=text(row.email,254);if(!validEmail(email??''))return invalid();
   const details:Details={title,placementRightConfirmed,description:core.description,cityName:core.cityName,district:core.district,address:core.address,

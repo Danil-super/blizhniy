@@ -1,4 +1,4 @@
-import type { LocalAccountUser } from "./local-account";
+import { LocalAccountError, type LocalAccountUser } from "./local-account.ts";
 
 export type AccountAuthSnapshot = {
   state: "loading" | "signed-out" | "signed-in" | "admin" | "unavailable";
@@ -18,7 +18,7 @@ export function canStartListingTest(account: AccountAuthSnapshot | null, owner: 
 /** Display state only: resource permissions remain server-owned, never inferred from this cache. */
 export function createAccountSessionState(session: (retryRead?: () => boolean) => Promise<LocalAccountUser | null>) {
   let snapshot: AccountAuthSnapshot = { state: "loading", userId: null };
-  let version = 0, changing = 0;
+  let version = 0, changing = 0, pending: number | undefined, verifiedAt = -Infinity;
   const listeners = new Set<(value: AccountAuthSnapshot) => void>();
   function publish(state: AccountAuthSnapshot["state"], user?: LocalAccountUser | null) {
     const userId=user?.id??null, specialistTest=user?.specialistTest, workPublicationTest=user?.workPublicationTest;
@@ -27,29 +27,43 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
     snapshot = { state, userId, ...(marqueeTest?{marqueeTest}:{}), ...(applicationTest?{applicationTest}:{}), ...(specialistTest?{specialistTest}:{}), ...(workPublicationTest?{workPublicationTest}:{}), ...(listingVerificationTest?{listingVerificationTest}:{}) };
     listeners.forEach(listener => listener(snapshot));
   }
-  async function refresh(background = false, retryPublicationRead = false) {
+  async function refresh(background = false, publication?: "editor" | "recent-editor") {
+    if (publication && pending === version) return;
     const current = ++version;
     // Anonymous UI holds no private identity. Publishing loading here would
     // unmount an embedded login form on focus or during its own submission.
-    const retryRead = snapshot.state === "loading" || (background && retryPublicationRead && snapshot.userId !== null);
+    const retryRead = snapshot.state === "loading" || (background && publication && snapshot.userId !== null);
     const anonymous = snapshot.state === "signed-out";
     // Focus checks retain the last verified view; explicit account changes still fence it immediately.
     if (!anonymous && !background) publish("loading");
     if (changing) return;
+    pending = current;
     try {
       const user = await session(retryRead ? () => current === version && changing === 0 : undefined);
       if (user && (user.isBlocked !== false || !["user", "admin"].includes(user.role))) throw new Error("Invalid session view");
-      if (current === version) publish(user ? user.role === "admin" ? "admin" : "signed-in" : "signed-out", user);
-    } catch {
-      if (current === version && !anonymous) publish("unavailable");
+      if (current === version) {
+        verifiedAt = user ? Date.now() : -Infinity;
+        publish(user ? user.role === "admin" ? "admin" : "signed-in" : "signed-out", user);
+      }
+    } catch (error) {
+      // Only a recent verified owner on an ordinary editor survives a temporary network or service failure.
+      const brieflyUnavailable = publication === "recent-editor" && snapshot.userId !== null && Date.now() - verifiedAt < 120000 &&
+        error instanceof LocalAccountError && error.transient;
+      if (current === version && !anonymous && !brieflyUnavailable) publish("unavailable");
+    } finally {
+      if (pending === current) pending = undefined;
     }
   }
   return {
     read: () => snapshot,
     subscribe(listener: (value: AccountAuthSnapshot) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     refresh,
+    async refreshPublication(skipRecent: boolean) {
+      if (skipRecent && snapshot.userId !== null && Date.now() - verifiedAt < 60000) return;
+      await refresh(true, "recent-editor");
+    },
     beginChange() { changing++; version++; if (snapshot.state !== "signed-out") publish("loading"); },
     async endChange() { if (changing) changing--; await refresh(); },
-    stop() { version++; changing = 0; listeners.clear(); snapshot = { state: "loading", userId: null }; },
+    stop() { version++; changing = 0; pending = undefined; verifiedAt = -Infinity; listeners.clear(); snapshot = { state: "loading", userId: null }; },
   };
 }

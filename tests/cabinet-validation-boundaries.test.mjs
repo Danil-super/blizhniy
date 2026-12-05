@@ -89,3 +89,23 @@ test('work and service draft descriptions enforce their visible 3000-character l
  for(const kind of ['specialist','fair'])assert.throws(()=>parseServicePublicationForm(kind,{description:'Я'.repeat(3001)}));
  assert.doesNotThrow(()=>parseListingFormDraft({kind:'prodam',description:'Я'.repeat(10000)}));
 });
+
+test('publication labels use the same character rules in forms and on write, preserving old reads',()=>{
+ const parsers=[
+  (form,write)=>parseListingFormDraft({kind:'prodam',...form},write),
+  (form,write)=>parseWorkPublicationForm('vacancy',form,write),
+  (form,write)=>parseWorkPublicationForm('workRequest',form,write),
+  (form,write)=>parseServicePublicationForm('specialist',form,write),
+  (form,write)=>parseServicePublicationForm('fair',form,write),
+ ];
+ const valid={title:'Ремонт C++ · O’Connor, скидка 20% (24/7)',address:'ул. О’Коннора, д. № 10/2, корп. Б'};
+ for(const parse of parsers){
+  const form=parse(valid,true);
+  assert.equal(form.title,valid.title);
+  assert.equal(form.address,valid.address);
+  for(const [field,value] of [['title','!!!'],['title','Посуда {товар}'],['address','ул. Красная @ 10'],['address','ул. Красная\u200b, 10']]){
+   assert.throws(()=>parse({...valid,[field]:value},true));
+   assert.doesNotThrow(()=>parse({...valid,[field]:value},false));
+  }
+ }
+});

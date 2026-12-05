@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createDefaultCabinetProfile, type CabinetProfile } from "./cabinet-profile";
 import { withAppSessionTransaction } from "./app-session-transaction";
 import type { PostgresDatabase, PostgresQueries } from "./postgres";
-import {normalizeProfileName,validPlainText,validWebUrl,validInn,validRegistrationNumber} from './cabinet-field-validation.ts';
+import {normalizeProfileName,validPlainText,validWebUrl,validInn,validRegistrationNumber,validPublicationLabel} from './cabinet-field-validation.ts';
 import {normalizeProfilePhone} from './phone-verification-contract.ts';
 
 export class ProfileInputError extends Error {
@@ -43,6 +43,7 @@ export function parseProductionProfile(value: unknown): StoredCabinetProfile {
     if (typeof text !== "string" || !validPlainText(text,field==='organizationDescription') || controls.test(text) || text.length > limit) throw new ProfileInputError();
     result[field] = text.trim();
   }
+  if (!validPublicationLabel('address', result.organizationAddress)) throw new ProfileInputError();
   if((result.phone&&!normalizeProfilePhone(result.phone))||!validWebUrl(result.organizationWebsite))throw new ProfileInputError();
   for (const field of booleans) {
     if (!Object.hasOwn(input, field)) continue;

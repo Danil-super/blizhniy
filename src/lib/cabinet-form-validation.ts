@@ -1,4 +1,4 @@
-import {PROFILE_NAME_ISSUE,normalizeProfileName,validPlainText,validPersonName,validPhone,validEmail,validWebUrl,validMoneyInput,validInn,validRegistrationNumber} from './cabinet-field-validation.ts';
+import {PROFILE_NAME_ISSUE,normalizeProfileName,validPlainText,validPersonName,validPhone,validEmail,validWebUrl,validMoneyInput,validInn,validRegistrationNumber,validPublicationLabel} from './cabinet-field-validation.ts';
 import {normalizeMessengerHref} from './messenger-url.ts';
 import {professions} from './data.ts';
 /** Explicit field semantics: never apply text restrictions to passwords, files or tokens. */
@@ -6,6 +6,8 @@ export function cabinetFieldIssue(name:string,value:string,multiline=false):stri
  if(!value||['password','newPassword','confirmPassword'].includes(name))return '';
  if(name==='name')return normalizeProfileName(value)?'':PROFILE_NAME_ISSUE;
  if(!validPlainText(value,multiline))return 'Введите обычный текст без HTML-разметки и скрытых управляющих символов.';
+ if(name==='title'&&!validPublicationLabel('title',value))return 'В названии допустимы буквы, цифры и обычные знаки препинания.';
+ if(['address','organizationAddress'].includes(name)&&!validPublicationLabel('address',value))return 'Введите адрес буквами и цифрами, например: ул. Красная, д. 10/2.';
  if(['contactPerson','personName'].includes(name)&&!validPersonName(value.trim()))return 'Введите имя буквами; допустимы пробел, дефис и апостроф.';
  if(['phone','contactPhone'].includes(name)&&!validPhone(value.trim()))return 'Введите российский телефон: 10 цифр или 11 цифр с 7/8.';
  if(name==='email'&&!validEmail(value))return 'Введите email в формате name@example.ru.';

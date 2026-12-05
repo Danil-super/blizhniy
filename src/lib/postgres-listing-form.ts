@@ -64,7 +64,7 @@ export class PostgresListingFormStore{
  async update(token:string,owner:string,listingId:unknown,expectedRevision:unknown,input:unknown,draftOnly=false){
   try{return await withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==owner)throw new ListingDraftAccessError();
-   const id=parseListingDraftId(listingId),revision=parseListingDraftRevision(expectedRevision),form=parseListingFormDraft(input);
+   const id=parseListingDraftId(listingId),revision=parseListingDraftRevision(expectedRevision),form=parseListingFormDraft(input,true);
    if(form.contactMethod==='messenger'&&!this.contactMethod)throw new ListingDraftInputError();
    const current=(await tx.query<{revision:string;status:string}>(`select l.revision::text as revision,l.status from app.listings l where l.id=$1 and l.author_id=$2 and ${this.editableStatus} for update`,[id,owner])).rows[0];
    if(!current)throw new ListingDraftAccessError();if(current.revision!==revision||revision==='9223372036854775807')throw new ListingDraftConflictError();

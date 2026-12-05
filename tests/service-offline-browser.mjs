@@ -1,4 +1,5 @@
 // One independent reproduction: real built specialist UI, isolated localhost APIs.
+import {focusAfterPublicationInterval} from './publication-session-browser-clock.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {spawn} from 'node:child_process';
@@ -148,6 +149,11 @@ for(const scenario of [
     assert.deepEqual(body,{expectedOwnerId:owner});return route.fulfill({json:{exists:false,revision:null,
      profile:createDefaultCabinetProfile({name:'Технический профиль',email:'fixture@example.invalid'})}});
    }
+   if(url.pathname==='/api/account/publication-location'){
+    assert.deepEqual(body,{action:body.action,kind:scenario.kind,publicationId:id,expectedOwnerId:owner});
+    assert.ok(['status','publication-status'].includes(body.action),'the editor may only check privacy status');
+    return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});
+   }
    if(scenario.family==='work'&&url.pathname==='/api/account/work-cabinet'){
     assert.deepEqual(body,{kind:scenario.kind,expectedOwnerId:owner,after:null});
     return route.fulfill({json:{items:[{id,kind:scenario.kind,title:scenario.title,revision:snapshot.revision,status:'draft',paid:false,updatedAt:stamp,
@@ -174,7 +180,7 @@ for(const scenario of [
   const title='Несохранённые правки '+scenario.kind;await form.locator('input[name="title"]').fill(title);
   state.unavailable=true;
   const failed=page.waitForResponse(response=>response.url()===origin+'/api/account/session'&&response.status()===503);
-  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await failed;await render(page);
+  await focusAfterPublicationInterval(page, 121000);await failed;await render(page);
   assert.equal(await form.isVisible(),false,'unverified session hides the selected private editor');
   assert.equal(await page.getByRole('heading',{name:'Нужно войти',exact:true}).count(),0,'a failed transport does not confirm logout');
   assert.deepEqual(state.puts,[],'session failure never autosaves an edit');

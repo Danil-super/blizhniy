@@ -22,7 +22,7 @@ export function createProductionServicePublicationHandler(config:{origin:string}
    if(keys.length!==Object.keys(row).length||keys.some(key=>!Object.hasOwn(row,key))||!['specialist','fair','marquee'].some(kind=>kind===row.kind))throw new AuthRequestError(422,'INVALID_INPUT');
    operation=chosen;const owner=parseListingDraftId(row.expectedOwnerId),kind=row.kind as ServicePublicationKind;
    const id=chosen==='read'||chosen==='update'?parseListingDraftId(row.publicationId):null,key=chosen==='intent'||chosen==='create'?parseListingDraftId(row.creationKey):null;
-   const revision=chosen==='update'?parseListingDraftRevision(row.expectedRevision):null,cursor=chosen==='list'?parseListingDraftCursor(row.after):null,form=writing?parseServicePublicationForm(kind,row.form):null;
+   const revision=chosen==='update'?parseListingDraftRevision(row.expectedRevision):null,cursor=chosen==='list'?parseListingDraftCursor(row.after):null,form=writing?parseServicePublicationForm(kind,row.form,true):null;
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
    switch(chosen){

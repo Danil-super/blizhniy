@@ -2,7 +2,7 @@ import {ListingDraftInputError,parseListingDraft} from './listing-draft-contract
 import {parseListingPhotoIds,type ListingDraftPhoto} from './listing-photo-contract.ts';
 import {normalizeMessengerHref} from './messenger-url.ts';
 import type {BookingDetails} from './types';
-import {validPlainText,validPhone} from './cabinet-field-validation.ts';
+import {validPlainText,validPhone,validPublicationLabel} from './cabinet-field-validation.ts';
 export type ListingFormDraft={kind:ReturnType<typeof parseListingDraft>['kind'];title:string;description:string;price:string|null;
  categorySlug:string|null;subcategoryName:string|null;cityName:string|null;district:string|null;address:string|null;
  latitude:number|null;longitude:number|null;showExactAddress:boolean;contactPhone:string|null;messengerUrl:string|null;contactMethod?:'messenger';booking:BookingDetails|null;photoIds:string[]};
@@ -40,16 +40,17 @@ function booking(value:unknown):BookingDetails|null{
  return out as BookingDetails;
 }
 /** Full private draft only. References resolve against PostgreSQL inside the owner transaction. */
-export function parseListingFormDraft(value:unknown):ListingFormDraft{
+export function parseListingFormDraft(value:unknown,validateLabels=false):ListingFormDraft{
  const row=plain(value),allowed=['kind','title','description','price','categorySlug','subcategoryName','cityName','district','address','latitude','longitude','showExactAddress','contactPhone','messengerUrl','contactMethod','booking','photoIds'];
  if(Reflect.ownKeys(row).some(key=>typeof key!=='string'||!allowed.includes(key)))return invalid();
- const core=parseListingDraft({kind:row.kind,...(Object.hasOwn(row,'title')?{title:row.title}:{}),...(Object.hasOwn(row,'description')?{description:row.description}:{}),...(Object.hasOwn(row,'price')?{price:row.price}:{})});
+ const core=parseListingDraft({kind:row.kind,...(Object.hasOwn(row,'title')?{title:row.title}:{}),...(Object.hasOwn(row,'description')?{description:row.description}:{}),...(Object.hasOwn(row,'price')?{price:row.price}:{})},validateLabels);
  const categorySlug=text(row.categorySlug,150),subcategoryName=text(row.subcategoryName,160);
  if((categorySlug&&!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug))||(!categorySlug&&subcategoryName))return invalid();
  const coordinate=(field:string,max:number)=>{const v=row[field];if(v===undefined||v===null)return null;
   if(typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>max)return invalid();return v;};
  const latitude=coordinate('latitude',90),longitude=coordinate('longitude',180),showExactAddress=row.showExactAddress??false;
  const address=text(row.address,300);
+ if(validateLabels&&address&&!validPublicationLabel('address',address))return invalid();
  if(typeof showExactAddress!=='boolean'||(latitude===null)!==(longitude===null)||(showExactAddress&&latitude===null&&!address))return invalid();
  const messenger=text(row.messengerUrl,500),messengerUrl=messenger?normalizeMessengerHref(messenger):null;if(messenger&&!messengerUrl)return invalid();
  if(row.contactMethod!==undefined&&row.contactMethod!=='phone'&&row.contactMethod!=='messenger')return invalid();

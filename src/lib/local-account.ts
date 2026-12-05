@@ -4,7 +4,13 @@ const errorStatuses: Record<string, number> = { UNAUTHENTICATED: 401, INVALID_CR
   HTTPS_REQUIRED: 503, INVALID_INPUT: 422, AUTH_UNAVAILABLE: 503, SYNTHETIC_EMAIL_REQUIRED: 422, CAPTCHA_REQUIRED: 403 };
 export class LocalAccountError extends Error {
   readonly code: string;
-  constructor(code: string) { super("Local account request failed"); this.name = "LocalAccountError"; this.code = Object.hasOwn(errorStatuses, code) ? code : "AUTH_UNAVAILABLE"; }
+  readonly transient: boolean;
+  constructor(code: string, transient = false) {
+    super("Local account request failed");
+    this.name = "LocalAccountError";
+    this.code = Object.hasOwn(errorStatuses, code) ? code : "AUTH_UNAVAILABLE";
+    this.transient = transient;
+  }
 }
 
 /** Display hint only. The HttpOnly proof remains unreadable and is verified by the server. */
@@ -35,15 +41,20 @@ async function request(action: "login" | "session" | "logout", body: unknown, an
       signal, headers: { "Content-Type": "application/json", "X-Blizhniy-Request": "1", ...(anonymousView ? { "X-Blizhniy-Session-View": "1" } : {}) }, body: JSON.stringify(body) });
     let response: Response;
     try { response = await send(); } catch (error) {
-      if (action !== "session" || !(error instanceof TypeError) || signal.aborted || !retryRead?.()) throw error;
-      response = await send();
+      if (action !== "session" || (!(error instanceof TypeError) && !signal.aborted)) throw error;
+      if (signal.aborted || !retryRead?.()) throw new LocalAccountError("AUTH_UNAVAILABLE", true);
+      try { response = await send(); }
+      catch (retryError) {
+        if (retryError instanceof TypeError || signal.aborted) throw new LocalAccountError("AUTH_UNAVAILABLE", true);
+        throw retryError;
+      }
     }
     consumeAccountCaptchaResponse(response);
     const payload = object(await response.json());
     if (!response.ok) {
       const error = object(payload.error);
       if (typeof error.code !== "string" || !Object.hasOwn(errorStatuses, error.code) || response.status !== errorStatuses[error.code]) throw new LocalAccountError("AUTH_UNAVAILABLE");
-      throw new LocalAccountError(error.code);
+      throw new LocalAccountError(error.code, action === "session" && error.code === "AUTH_UNAVAILABLE");
     }
     if (response.status !== 200) throw new LocalAccountError("AUTH_UNAVAILABLE");
     onSuccess?.(response);

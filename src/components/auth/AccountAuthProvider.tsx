@@ -25,13 +25,17 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
       previousOwner = value.userId;
     });
     const refresh = () => { void store.refresh(); };
-    const revalidate = () => {
+    const revalidate = (event: Event) => {
       // Moderation editors can hide private material and retain the same moderator's unsaved note.
       const strict = document.querySelector('[data-recheck-moderator]') !== null;
       const publicationOpen = document.querySelector('[data-publication-session-retry]') !== null;
-      void store.refresh(!strict, publicationOpen);
+      if (publicationOpen && !strict && channel) {
+        void store.refreshPublication(event.type !== "online");
+      } else {
+        void store.refresh(!strict, publicationOpen && !strict ? "editor" : undefined);
+      }
     };
-    const visibility = () => { if (document.visibilityState === "visible") revalidate(); };
+    const visibility = (event: Event) => { if (document.visibilityState === "visible") revalidate(event); };
     let cached = false;
     const pagehide = (event: PageTransitionEvent) => {
       if (!event.persisted || cached) return;
