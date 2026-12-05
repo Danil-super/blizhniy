@@ -18,7 +18,7 @@ const lifecycle = page => page.evaluate(() => {
   document.dispatchEvent(new Event("visibilitychange"));
   window.dispatchEvent(new Event("focus"));
 });
-const waitCaptcha = page => page.locator('[data-fixture-widget="captcha"]').waitFor();
+const waitLogin = page => page.getByLabel("Email", { exact: true }).waitFor();
 
 export async function testLoginFocusScenarios({ run, origin, password }) {
   await run("login from a saved work payment returns to that purchase", async ({ page, calls }) => {
@@ -31,7 +31,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
     });
     await page.goto(origin + payment);
     await page.getByRole('link',{name:'Войти и посмотреть платёж'}).click();
-    await waitCaptcha(page);
+    await waitLogin(page);
     await page.getByLabel("Email", { exact: true }).fill("owner@example.invalid");
     await page.getByLabel("Пароль", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Войти", exact: true }).click();
@@ -46,7 +46,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
     await page.goto(origin + "/auth/recover");
     await page.locator('main a[href="/auth"]').click();
     await page.getByRole("heading", { name: "Вход", exact: true }).waitFor();
-    await waitCaptcha(page);
+    await waitLogin(page);
     await page.getByLabel("Email", { exact: true }).fill("owner@example.invalid");
     await page.getByLabel("Пароль", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Войти", exact: true }).click();
@@ -78,7 +78,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(origin + "/auth");
     const email = page.getByLabel("Email", { exact: true }), secret = page.getByLabel("Пароль", { exact: true });
-    await waitCaptcha(page);
+    await waitLogin(page);
     await email.fill("owner@example.invalid");
     await secret.fill(password);
     await secret.press("Enter");
@@ -95,13 +95,12 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
     assert.equal(page.url(), origin + "/auth");
   });
 
-  await run("anonymous login survives tab activation and repeated lifecycle checks without clearing fields or remounting CAPTCHA", async ({ page, context, calls, state }) => {
-    await page.goto(origin + "/auth");await waitCaptcha(page);
+  await run("anonymous login survives tab activation and repeated lifecycle checks without clearing fields or showing CAPTCHA", async ({ page, context, calls, state }) => {
+    await page.goto(origin + "/auth");await waitLogin(page);
     await page.getByLabel("Email", { exact: true }).fill("owner@example.invalid");
     await page.getByLabel("Пароль", { exact: true }).fill(password);
     const emailNode = await page.getByLabel("Email", { exact: true }).elementHandle();
     const passwordNode = await page.getByLabel("Пароль", { exact: true }).elementHandle();
-    const captchaNode = await page.locator('[data-fixture-widget="captcha"]').elementHandle();
     const gate = deferred(), started = deferred(), pending = [];
     state.override = (route, action) => {
       assert.equal(action, "session", "focus never sends credentials or another account mutation");
@@ -114,13 +113,13 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       await page.bringToFront();await lifecycle(page);await started.promise;await render(page);
       assert.equal(await emailNode.evaluate(node => node.isConnected), true, "background anonymous recheck preserves the actual email control");
       assert.equal(await passwordNode.evaluate(node => node.isConnected), true, "password control is not removed on focus");
-      assert.equal(await captchaNode.evaluate(node => node.isConnected), true, "completed CAPTCHA is not remounted by a session recheck");
+      assert.equal(await page.locator('[data-fixture-widget="captcha"]').count(), 0);
       assert.equal(await page.getByLabel("Email", { exact: true }).inputValue(), "owner@example.invalid");
       assert.equal(await page.getByLabel("Пароль", { exact: true }).inputValue(), password);
       gate.resolve();await Promise.all(pending);await render(page);
       assert.equal(await page.getByLabel("Email", { exact: true }).evaluate((node, previous) => node === previous, emailNode), true);
       assert.equal(await page.getByLabel("Пароль", { exact: true }).evaluate((node, previous) => node === previous, passwordNode), true);
-      assert.equal(await page.locator('[data-fixture-widget="captcha"]').evaluate((node, previous) => node === previous, captchaNode), true);
+      assert.equal(await page.locator('[data-fixture-widget="captcha"]').count(), 0);
       assert.equal(await page.getByLabel("Email", { exact: true }).inputValue(), "owner@example.invalid");
       assert.equal(await page.getByLabel("Пароль", { exact: true }).inputValue(), password);
       assert.equal(await page.getByRole("button", { name: "Войти", exact: true }).isEnabled(), true);
@@ -142,7 +141,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       pending.push(completion);return completion;
     };
     try {
-      await page.goto(origin + "/auth");await waitCaptcha(page);
+      await page.goto(origin + "/auth");await waitLogin(page);
       await page.getByLabel("Email", { exact: true }).fill("owner@example.invalid");
       await page.getByLabel("Пароль", { exact: true }).fill(password);
       await page.getByRole("button", { name: "Войти", exact: true }).click();await loginStarted.promise;
@@ -154,7 +153,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       sessionGate.resolve();await Promise.all(pending);await render(page);
       assert.equal(await alert.isVisible(), true, "an anonymous session response cannot turn a failed login into an unexplained form refresh");
       assert.equal(page.url(), origin + "/auth", "a rejected login cannot navigate home");
-      assert.deepEqual(calls, [{ action: "login", body: { email: "owner@example.invalid", password, captchaToken: "fixture-captcha" } }]);
+      assert.deepEqual(calls, [{ action: "login", body: { email: "owner@example.invalid", password } }]);
     } finally { loginGate.resolve();sessionGate.resolve();await Promise.allSettled(pending); }
   });
 
@@ -173,7 +172,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       });pending.push(completion);return completion;
     };
     try {
-      await page.goto(origin + "/auth");await waitCaptcha(page);
+      await page.goto(origin + "/auth");await waitLogin(page);
       await page.getByLabel("Email", { exact: true }).fill(owner.email);
       await page.getByLabel("Пароль", { exact: true }).fill(password);
       await page.getByRole("button", { name: "Войти", exact: true }).click();await loginStarted.promise;
@@ -188,7 +187,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       assert.equal(await page.getByRole("link", { name: "Личный кабинет", exact: true }).isVisible(), true);
       // Next's route-announcer owns an unrelated role=alert outside main.
       assert.equal(await page.locator("main").getByRole("alert").count(), 0);
-      assert.deepEqual(calls, [{ action: "login", body: { email: owner.email, password, captchaToken: "fixture-captcha" } }]);
+      assert.deepEqual(calls, [{ action: "login", body: { email: owner.email, password } }]);
     } finally { loginGate.resolve();sessionGate.resolve();await Promise.allSettled(pending); }
   });
 
@@ -206,7 +205,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       assert.equal(await page.getByText(owner.email, { exact: true }).count(), 0, "private identity is hidden while its authority is unknown");
       assert.equal(await page.getByRole("link", { name: "Личный кабинет", exact: true }).count(), 0);
       gate.resolve();await Promise.all(pending);
-      await page.getByLabel("Email", { exact: true }).waitFor();await waitCaptcha(page);
+      await page.getByLabel("Email", { exact: true }).waitFor();await waitLogin(page);
       assert.equal(await page.getByLabel("Email", { exact: true }).inputValue(), "");
       assert.equal(await page.getByLabel("Пароль", { exact: true }).inputValue(), "");
       assert.equal(await page.getByText(owner.email, { exact: true }).count(), 0);
@@ -237,20 +236,18 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
     } finally { gate.resolve();await Promise.allSettled(pending); }
   });
 
-  await run("a rejected login retains email and its error, clears the submitted password and renews the consumed CAPTCHA", async ({ page, calls, state }) => {
+  await run("a rejected login retains email and its error, clears the submitted password without loading CAPTCHA", async ({ page, calls, state }) => {
     state.override = (route, action) => route.fulfill(action === "session" ? anonymous :
       { status: 401, json: { error: { code: "INVALID_CREDENTIALS" } } });
-    await page.goto(origin + "/auth");await waitCaptcha(page);
+    await page.goto(origin + "/auth");await waitLogin(page);
     await page.getByLabel("Email", { exact: true }).fill("owner@example.invalid");
     await page.getByLabel("Пароль", { exact: true }).fill(password);
-    const captcha = await page.locator('[data-fixture-widget="captcha"]').elementHandle();
     await page.getByRole("button", { name: "Войти", exact: true }).click();
     await page.getByRole("alert").filter({ hasText: "Неверный email или пароль" }).waitFor();
-    await waitCaptcha(page);
+    await waitLogin(page);
     assert.equal(await page.getByLabel("Email", { exact: true }).inputValue(), "owner@example.invalid");
     assert.equal(await page.getByLabel("Пароль", { exact: true }).inputValue(), "");
-    assert.equal(await captcha.evaluate(node => node.isConnected), false, "a submitted CAPTCHA cannot be reused");
-    assert.equal(await page.locator('[data-fixture-widget="captcha"]').count(), 1);
+    assert.equal(await page.locator('[data-fixture-widget="captcha"]').count(), 0);
     assert.equal(await page.locator('main a[href="/auth/recover"]').isVisible(), true);
     assert.equal(calls.length, 1);
   });
@@ -259,7 +256,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
     const owner = identity(false);
     state.override = (route, action) => route.fulfill(action === "session" ? anonymous :
       { json: { status: "authenticated", user: owner } });
-    await page.goto(origin + "/auth");await waitCaptcha(page);
+    await page.goto(origin + "/auth");await waitLogin(page);
     await page.getByLabel("Email", { exact: true }).fill(owner.email);
     await page.getByLabel("Пароль", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Войти", exact: true }).click();
@@ -280,7 +277,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       assert.equal(action, "login");submitted = true;
       return route.fulfill({ json: { status: "authenticated", user: owner } });
     };
-    await page.goto(origin + "/auth");await waitCaptcha(page);
+    await page.goto(origin + "/auth");await waitLogin(page);
     await page.getByLabel("Email", { exact: true }).fill(owner.email);
     await page.getByLabel("Пароль", { exact: true }).fill(password);
     await page.getByRole("button", { name: "Войти", exact: true }).click();
@@ -320,7 +317,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       pending.push(completion);return completion;
     };
     try {
-      await page.goto(origin + "/auth");await waitCaptcha(page);
+      await page.goto(origin + "/auth");await waitLogin(page);
       await page.getByLabel("Email", { exact: true }).fill(owner.email);
       await page.getByLabel("Пароль", { exact: true }).fill(password);
       await page.getByRole("button", { name: "Войти", exact: true }).click();await started.promise;
@@ -333,7 +330,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       assert.equal(await page.getByRole("button", { name: "Проверить сессию", exact: true }).isVisible(), true);
       assert.equal(await page.getByRole("link", { name: "Личный кабинет", exact: true }).count(), 0);
       assert.equal(await page.getByLabel("Пароль", { exact: true }).count(), 0);
-      assert.deepEqual(calls, [{ action: "login", body: { email: owner.email, password, captchaToken: "fixture-captcha" } }]);
+      assert.deepEqual(calls, [{ action: "login", body: { email: owner.email, password } }]);
     } finally { gate.resolve();await Promise.allSettled(pending); }
   });
 
@@ -349,7 +346,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       };
       try {
         const before = calls.length;
-        await page.goto(origin + "/auth");await waitCaptcha(page);
+        await page.goto(origin + "/auth");await waitLogin(page);
         await page.getByLabel("Email", { exact: true }).fill("owner@example.invalid");
         await page.getByLabel("Пароль", { exact: true }).fill(password);
         await page.getByRole("button", { name: "Войти", exact: true }).click();await started.promise;
@@ -362,7 +359,7 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
         assert.equal(await page.getByRole("link", { name: "Личный кабинет", exact: true }).count(), 0);
         assert.equal(await page.getByLabel("Пароль", { exact: true }).count(), 0);
         assert.equal(page.url(), origin + "/auth", "an unknown login outcome cannot navigate home");
-        assert.deepEqual(calls.slice(before), [{ action: "login", body: { email: "owner@example.invalid", password, captchaToken: "fixture-captcha" } }],
+        assert.deepEqual(calls.slice(before), [{ action: "login", body: { email: "owner@example.invalid", password } }],
           "unknown commits require explicit recovery, never an automatic credential retry");
       } finally { gate.resolve();await Promise.allSettled(pending); }
     }
@@ -378,28 +375,27 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
         started.resolve();const completion = route.abort();completed.push(completion);return completion;
       };
       const before = calls.length;
-      await page.goto(origin + "/auth");await waitCaptcha(page);
+      await page.goto(origin + "/auth");await waitLogin(page);
       await page.getByLabel("Email", { exact: true }).fill("owner@example.invalid");
       await page.getByLabel("Пароль", { exact: true }).fill(password);
       if (knownInvalid) {
         await page.getByRole("button", { name: "Войти", exact: true }).click();
-        await page.getByRole("alert").filter({ hasText: "Неверный email или пароль" }).waitFor();await waitCaptcha(page);
+        await page.getByRole("alert").filter({ hasText: "Неверный email или пароль" }).waitFor();await waitLogin(page);
         await page.getByLabel("Пароль", { exact: true }).fill(password);
       }
       const emailNode = await page.getByLabel("Email", { exact: true }).elementHandle();
       const passwordNode = await page.getByLabel("Пароль", { exact: true }).elementHandle();
-      const captchaNode = await page.locator('[data-fixture-widget="captcha"]').elementHandle();
       failSession = true;await lifecycle(page);await started.promise;await Promise.all(completed);await render(page);
       const warning = page.getByRole("alert").filter({ hasText: knownInvalid ? "Неверный email или пароль" : "Не удалось обновить состояние сессии" });
       await warning.waitFor();
       assert.equal(await emailNode.evaluate(node => node.isConnected), true);
       assert.equal(await passwordNode.evaluate(node => node.isConnected), true);
-      assert.equal(await captchaNode.evaluate(node => node.isConnected), true, "a failed background read cannot consume or reset a completed CAPTCHA");
+      assert.equal(await page.locator('[data-fixture-widget="captcha"]').count(), 0);
       assert.equal(await page.getByLabel("Email", { exact: true }).inputValue(), "owner@example.invalid");
       assert.equal(await page.getByLabel("Пароль", { exact: true }).inputValue(), password);
       assert.equal(await page.getByRole("button", { name: "Войти", exact: true }).isEnabled(), true);
       assert.equal(await page.locator("main").getByRole("alert").count(), 1, "a transport problem does not replace or duplicate a definitive login error");
-      assert.deepEqual(calls.slice(before), knownInvalid ? [{ action: "login", body: { email: "owner@example.invalid", password, captchaToken: "fixture-captcha" } }] : []);
+      assert.deepEqual(calls.slice(before), knownInvalid ? [{ action: "login", body: { email: "owner@example.invalid", password } }] : []);
     }
   });
 }

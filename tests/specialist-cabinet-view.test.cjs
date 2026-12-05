@@ -75,12 +75,12 @@ test('profile loading error remains recoverable without showing stale questionna
 
 test('a specialist sees the confirmed payment and its period with checkout disabled',async()=>{
  const publishedAt='2026-10-25T12:00:00.000000Z',expiresAt='2026-11-24T12:00:00.000000Z';
- for(const [status,label] of [['draft','Черновик'],['published','Оплачено'],['expired','Истек срок']]){
+ for(const [status,label] of [['draft',null],['published','Опубликовано'],['expired','Истек срок']]){
   const paid=status!=='draft';
   const h=fixture({read:async()=>({...snapshot,status,paid,publishedAt:paid?publishedAt:null,expiresAt:paid?expiresAt:null})});
   await h.settle();
-  assert.ok(h.html.includes('>'+label+'<'),status);
-  assert.doesNotMatch(h.html,/>Опубликовано</);
+  if(label)assert.ok(h.html.includes('>'+label+'<'),status);
+  assert.doesNotMatch(h.html,/>Черновик</);
   assert.equal(h.html.includes('aria-label="Срок размещения"'),paid);
   if(paid){assert.ok(h.html.includes(publishedAt));assert.ok(h.html.includes(expiresAt));}
  }

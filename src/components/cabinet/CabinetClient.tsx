@@ -3756,7 +3756,7 @@ export function CabinetContactsHint() {
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
       <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card">
         <Phone className="mt-0.5 h-5 w-5 shrink-0 text-[#0aa337]" />
-        <p className="text-sm leading-6 text-slate-600">Телефон из настроек можно подставлять в объявления и вакансии только после SMS-подтверждения.</p>
+        <p className="text-sm leading-6 text-slate-600">Телефон из настроек можно указать как контакт для объявлений и вакансий.</p>
       </div>
       <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card">
         <Mail className="mt-0.5 h-5 w-5 shrink-0 text-[#0875d1]" />
