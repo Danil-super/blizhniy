@@ -1,5 +1,4 @@
 // One independent reproduction: real built specialist UI, isolated localhost APIs.
-import {focusAfterPublicationInterval} from './publication-session-browser-clock.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {spawn} from 'node:child_process';
@@ -180,7 +179,7 @@ for(const scenario of [
   const title='Несохранённые правки '+scenario.kind;await form.locator('input[name="title"]').fill(title);
   state.unavailable=true;
   const failed=page.waitForResponse(response=>response.url()===origin+'/api/account/session'&&response.status()===503);
-  await focusAfterPublicationInterval(page, 121000);await failed;await render(page);
+  await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));await failed;await render(page);
   assert.equal(await form.isVisible(),false,'unverified session hides the selected private editor');
   assert.equal(await page.getByRole('heading',{name:'Нужно войти',exact:true}).count(),0,'a failed transport does not confirm logout');
   assert.deepEqual(state.puts,[],'session failure never autosaves an edit');

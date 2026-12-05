@@ -2,6 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
+import {ValidatedInput} from "@/components/ValidatedInput";
 import type { ChangeEvent, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Camera, ImagePlus, Trash2, X } from "lucide-react";
@@ -228,7 +229,7 @@ export function ListingLocationFields({
       </label>
       <label className="block min-w-0">
         <span className="text-sm font-bold text-slate-700">Улица, дом (необязательно)</span>
-        <input type="text" name="address" value={address} onChange={event => setAddress(event.target.value)} maxLength={300}
+        <ValidatedInput type="text" name="address" validation="listingAddress" value={address} onChange={event => setAddress(event.target.value)} maxLength={300}
           className="mt-2 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#0875d1]"
           placeholder="Например, ул. Красная, 10" />
         <span className="mt-1 block text-xs text-slate-600">Заполненный адрес может отображаться в публикации.</span>

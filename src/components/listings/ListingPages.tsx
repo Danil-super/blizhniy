@@ -1631,8 +1631,9 @@ function TextInput({
   name?: string;
   placeholder?: string;
   defaultValue?: string;
+  maxLength?: number;
   type?: string;
-  validation?: "phone" | "email" | "messenger";
+  validation?: "phone" | "email" | "messenger" | "listingTitle";
   compact?: boolean;
 }) {
   return (
@@ -1864,7 +1865,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
                 defaultSubcategorySlug={listing?.subcategorySlug ?? formDefaults.subcategorySlug}
               />
               <Field className="listing-title-field" label="Название" compact size="lg">
-                <TextInput name="title" defaultValue={listing?.title} placeholder="Например, турбаза у реки или комод из массива дуба" compact />
+                <TextInput name="title" validation="listingTitle" maxLength={120} defaultValue={listing?.title} placeholder="Например, турбаза у реки или комод из массива дуба" compact />
               </Field>
             </div>
 
@@ -1872,6 +1873,8 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
               <span className="text-sm font-bold text-slate-700">Описание</span>
               <CapitalizedTextarea
                 name="description"
+                listingDescription
+                maxLength={3000}
                 defaultValue={listing?.description}
                 className="mt-2 min-h-28 w-full rounded-lg border border-slate-300 px-4 py-3 outline-none focus:border-[#0875d1]"
                 placeholder="Опишите детали, условия, состояние или правила бронирования"

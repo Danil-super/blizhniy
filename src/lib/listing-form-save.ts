@@ -1,3 +1,4 @@
+import {ListingFormClientError} from './client-listing-form.ts';
 import {parseListingFormDraft,type ListingFormDraft,type ListingFormSnapshot} from './listing-form-contract.ts';
 import {mediaUploadTypes,type UploadedImage} from './media-upload-contract.ts';
 import {maxListingImageFileSize,maxListingMediaTotalSize} from './media-limits.ts';
@@ -13,6 +14,7 @@ type ListingEditor = {
  owner:string;
  sourceId:string|undefined;
  baseline:ListingFormSnapshot|undefined;
+ retryTarget?:{id:string;revision:string};
  readyFiles:WeakMap<Blob,UploadedImage>;
 };
 const editors=new WeakMap<HTMLFormElement,ListingEditor>();
@@ -29,22 +31,31 @@ export function sameListingForm(a:ListingFormDraft,b:ListingFormDraft):boolean{
  return JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
 }
 /** One owner-scoped in-memory intent. Never silently repeats a full-form write after an unknown reply. */
-export function createListingFormSave(owner:string,input:unknown,files:Blob[],dependencies:Dependencies,existing?:ListingFormSnapshot,photoOrder?:unknown){
+export function createListingFormSave(owner:string,input:unknown,files:Blob[],dependencies:Dependencies,existing?:ListingFormSnapshot,photoOrder?:unknown,retryTarget?:{id:string;revision:string}){
  const form=structuredClone(parseListingFormDraft(input));
  if(form.photoIds.some(id=>!existing?.form.photoIds.includes(id))||files.reduce((sum,file)=>sum+file.size,0)+(existing?.photos.filter(photo=>form.photoIds.includes(photo.id)).reduce((sum,photo)=>sum+photo.size,0)??0)>maxListingMediaTotalSize||files.some(file=>file.size<1||file.size>maxListingImageFileSize||!mediaUploadTypes.some(type=>type===file.type)))throw new Error('Выберите JPEG, PNG, WebP или статичный GIF до 10 МБ; общий объём до 160 МБ.');
  const creationKey=crypto.randomUUID(),uploads=files.map(file=>({file,intent:crypto.randomUUID(),ready:null as UploadedImage|null}));
  const order=parsePhotoOrder(photoOrder,form.photoIds,files.length);
- let created:{id:string;revision:string}|null=existing?{id:parseListingDraftId(existing.id),revision:parseListingDraftRevision(existing.revision)}:null,unknown=false,remote:ListingFormSnapshot|null=null,busy=false,complete:ListingFormSnapshot|null=null;
+ const target=retryTarget??existing;
+ let created:{id:string;revision:string}|null=target?{id:parseListingDraftId(target.id),revision:parseListingDraftRevision(target.revision)}:null,unknown=false,writeRejected=false,remote:ListingFormSnapshot|null=null,busy=false,complete:ListingFormSnapshot|null=null;
  const payload=()=>({...form,photoIds:resolvePhotoOrder(order,uploads.map(item=>{if(!item.ready)throw new Error('Загрузка не подтверждена.');return item.ready.id;}))});
  return{
-  get id(){return created?.id??null;},get uncertain(){return unknown;},get completed(){return complete;},
+  get target(){return created?{...created}:null;},get id(){return created?.id??null;},get uncertain(){return unknown;},get writeRejected(){return writeRejected;},get completed(){return complete;},
   async save(options?:Options){
-   if(busy||unknown)throw new Error('Сначала проверьте сохранённую версию.');if(complete)return complete;busy=true;
+   if(busy||unknown)throw new Error('Сначала проверьте сохранённую версию.');if(complete)return complete;busy=true;writeRejected=false;
    try{
     created??=await dependencies.create(owner,creationKey,options);
-    if(!existing&&created.revision!=='1'&&!remote){unknown=true;throw new Error('Создание уже выполнялось. Сверьте сохранённую версию.');}
+    if(!target&&created.revision!=='1'&&!remote){unknown=true;throw new Error('Создание уже выполнялось. Сверьте сохранённую версию.');}
     for(const item of uploads)item.ready??=await dependencies.upload(owner,item.intent,item.file,options);
-    unknown=true;const saved=await dependencies.write(owner,created.id,created.revision,payload(),options);
+    const input=payload();
+    unknown=true;
+    let saved:ListingFormSnapshot;
+    try{saved=await dependencies.write(owner,created.id,created.revision,input,options);}
+    catch(error){
+     writeRejected=error instanceof ListingFormClientError&&['INVALID_INPUT','RATE_LIMITED'].includes(error.code);
+     if(writeRejected)unknown=false;
+     throw error;
+    }
     if(!sameListingForm(saved.form,payload()))throw new Error('Сохранённая версия отличается. Проверьте результат.');
     complete=saved;unknown=false;return complete;
    }finally{busy=false;}

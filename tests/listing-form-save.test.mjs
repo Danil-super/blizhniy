@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';import {test} from 'node:test';
+import {ListingFormClientError} from '../src/lib/client-listing-form.ts';
 import {createListingFormSave} from '../src/lib/listing-form-save.ts';
 import {parseListingFormDraft} from '../src/lib/listing-form-contract.ts';
 const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222';
@@ -37,4 +38,24 @@ test('offline edit can retry the unchanged draft, but still checks the revision 
  await assert.rejects(save.save());await save.readback();
  assert.equal(save.uncertain,true);await assert.rejects(save.save());
  assert.deepEqual(revisions,['4','4']);
+});
+
+test('editing after a definite rejection reuses the known draft without creating another one',async()=>{
+ const owner='10000000-0000-4000-8000-000000000001',id='20000000-0000-4000-8000-000000000001';
+ let creates=0,writes=0;
+ const dependencies={
+  async create(){creates++;return{id,revision:'1'};},
+  async upload(){throw Error('No uploads expected');},
+  async read(){throw Error('No readback needed after a documented rejection');},
+  async write(_owner,target,revision,form){writes++;assert.equal(target,id);assert.equal(revision,'1');
+   if(writes===1)throw new ListingFormClientError('INVALID_INPUT');return{id,revision:'2',form,photos:[]};},
+ };
+ const first=createListingFormSave(owner,{kind:'prodam',title:'Требуется исправление'},[],dependencies);
+ await assert.rejects(first.save());
+ assert.equal(first.writeRejected,true);
+ assert.equal(first.uncertain,false);
+ const next=createListingFormSave(owner,{kind:'prodam',title:'Исправленное объявление'},[],dependencies,undefined,undefined,first.target);
+ assert.equal((await next.save()).form.title,'Исправленное объявление');
+ assert.equal(creates,1);
+ assert.equal(writes,2);
 });

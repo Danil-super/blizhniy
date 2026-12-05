@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import * as listingText from '../src/lib/listing-text-input.ts';
 import * as contract from '../src/lib/listing-form-contract.ts';
 import * as draftContract from '../src/lib/listing-draft-contract.ts';
 import * as drafts from './listing-draft-module.mjs';
@@ -13,7 +14,7 @@ import * as workflow from '../src/lib/listing-workflow-config.ts';
 import {loadLocalPrimaryModule} from '../scripts/local-primary-modules.cjs';
 const ts=createRequire(import.meta.url)('typescript');
 export function formModule(name,extra={}){
- const dependencies={'./publication-restriction-eligibility':loadLocalPrimaryModule('publication-restriction-eligibility'),'./placement-renewal-config':loadLocalPrimaryModule('placement-renewal-config'),'./specialist-purchase-eligibility':loadLocalPrimaryModule('specialist-purchase-eligibility'),'./specialist-checkout-config':loadLocalPrimaryModule('specialist-checkout-config'),'./identity':loadLocalPrimaryModule('identity'),'./postgres-service-publications':loadLocalPrimaryModule('postgres-service-publications'),'./booking-lifecycle.ts':loadLocalPrimaryModule('booking-lifecycle'),'./media-read-admission.ts':mediaAdmission,'./listing-form-contract.ts':contract,'./listing-draft-contract.ts':draftContract,'./postgres-listing-drafts':drafts,
+ const dependencies={'./listing-text-input.ts':listingText,'./publication-restriction-eligibility':loadLocalPrimaryModule('publication-restriction-eligibility'),'./placement-renewal-config':loadLocalPrimaryModule('placement-renewal-config'),'./specialist-purchase-eligibility':loadLocalPrimaryModule('specialist-purchase-eligibility'),'./specialist-checkout-config':loadLocalPrimaryModule('specialist-checkout-config'),'./identity':loadLocalPrimaryModule('identity'),'./postgres-service-publications':loadLocalPrimaryModule('postgres-service-publications'),'./booking-lifecycle.ts':loadLocalPrimaryModule('booking-lifecycle'),'./media-read-admission.ts':mediaAdmission,'./listing-form-contract.ts':contract,'./listing-draft-contract.ts':draftContract,'./postgres-listing-drafts':drafts,
   './app-session-transaction':loadAdminModule('app-session-transaction'),'./media-limits.ts':limits,'./listing-publication-check':publicationCheck,'./listing-workflow-config':workflow,'./booking-availability.ts':bookingAvailability,
   './work-publication-contract':loadLocalPrimaryModule('work-publication-contract'),'./vacancy-purchase-eligibility':loadLocalPrimaryModule('vacancy-purchase-eligibility'),'./postgres-work-publications':loadLocalPrimaryModule('postgres-work-publications'),...extra};
  dependencies['./publication-location-withdrawal']=loadLocalPrimaryModule('publication-location-withdrawal');

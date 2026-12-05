@@ -1,5 +1,5 @@
 // Real built placement form; only provider/SQL transports are owned synthetic fixtures.
-import {focusAfterPublicationInterval} from './publication-session-browser-clock.mjs';
+import {recheckAfterPublicationInterval} from './publication-session-browser-clock.mjs';
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';
 import {once} from 'node:events';import {createServer} from 'node:net';import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';import {createRequire} from 'node:module';
 import {tmpdir} from 'node:os';import {join} from 'node:path';import {rootCertificates} from 'node:tls';import {randomBytes} from 'node:crypto';
@@ -175,7 +175,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.route(sessionUrl,route=>route.abort('connectionreset'),{times:1});
   const recoveredSession=page.waitForResponse(item=>item.url()===sessionUrl&&item.ok());
   await page.locator('input[name="title"]').focus();
-  await focusAfterPublicationInterval(page);
+  await recheckAfterPublicationInterval(page);
   await recoveredSession;
   assert.equal(await page.locator('input[name="title"]').inputValue(),'Полная форма');
   assert.equal(await page.locator('input[name="title"]').evaluate(input=>document.activeElement===input),true);
@@ -250,8 +250,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.locator('form.listing-create-form').getByRole('alert').waitFor();assert.equal(writes.length,1);
   await page.locator('input[name="lat"]').evaluate(input=>{input.value='43.6';});
   rejectWrite=true;await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
-  await page.getByRole('button',{name:'Вернуться к исправлению полей',exact:true}).click();
-  await page.getByText('Поля доступны для исправления. Изменения ещё не сохранены.',{exact:true}).waitFor();
+  await page.getByText('Сервер отклонил данные объявления. Проверьте поля и отправьте форму снова.',{exact:true}).waitFor();
   await answerLeave(page,()=>page.getByRole('link',{name:'Назад',exact:true}).click());
   assert.equal(await page.locator('input[name="title"]').isDisabled(),false);assert.equal(writes.length,2);assert.equal(intents.length,2);
   await page.locator('input[name="placementRightsAccepted"]').uncheck();
@@ -327,7 +326,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   sessionGate=new Promise(resolve=>{release=resolve;});await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
   await page.getByText('Проверяем вход. Заполненная форма скрыта до подтверждения аккаунта.',{exact:true}).waitFor();assert.equal(await page.locator('input[name="title"]').isVisible(),false);
   release();sessionGate=null;await page.locator('input[name="title"]').waitFor();assert.equal(await page.locator('input[name="title"]').inputValue(),'Буфер обзора');
-  active='32345678-1234-4321-8765-123456789abc';await persist();await focusAfterPublicationInterval(page);
+  active='32345678-1234-4321-8765-123456789abc';await persist();await recheckAfterPublicationInterval(page);
   await page.getByText('Аккаунт изменился. Откройте своё объявление из личного кабинета.',{exact:true}).waitFor();
   assert.equal(await page.locator('input[name="title"]').count(),0);assert.equal(await page.getByText('Буфер обзора',{exact:true}).count(),0);
   const foreignDraft=await page.goto(origin+`/razmestit/obyavlenie?draft=${id}`);assert.equal(foreignDraft.status(),404);
@@ -335,7 +334,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.goto(origin+'/cabinet/obyavleniya');await page.getByText('Вы ещё не создали объявлений.',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);
   active=owner;await persist();await page.goto(origin+'/razmestit/obyavlenie');await page.locator('input[name="title"]').fill('Буфер предыдущего владельца');
-  active='32345678-1234-4321-8765-123456789abc';await focusAfterPublicationInterval(page);
+  active='32345678-1234-4321-8765-123456789abc';await recheckAfterPublicationInterval(page);
   await page.waitForFunction(()=>document.querySelector('input[name="title"]')?.value==='');
   assert.equal(await page.locator('input[name="photos"]').evaluate(input=>input.files.length),0);
   assert.equal(await page.getByText('Буфер предыдущего владельца',{exact:true}).count(),0);
@@ -364,7 +363,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.getByRole('button',{name:'Проверить отправку',exact:true}).waitFor();
   assert.equal(writes.length,beforeInitialWrites+1);assert.equal(submissions,beforeInitialSubmissions+1);
   const focusedSession=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/session');
-  await focusAfterPublicationInterval(page);await focusedSession;
+  await recheckAfterPublicationInterval(page);await focusedSession;
   await page.getByRole('button',{name:'Проверить отправку',exact:true}).waitFor();
   assert.equal(await page.getByRole('button',{name:'Сохранить черновик',exact:true}).isDisabled(),true);
   assert.equal(await page.locator('input[name="title"]').isDisabled(),true);

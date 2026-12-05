@@ -46,8 +46,8 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
         publish(user ? user.role === "admin" ? "admin" : "signed-in" : "signed-out", user);
       }
     } catch (error) {
-      // Only a recent verified owner on an ordinary editor survives a temporary network or service failure.
-      const brieflyUnavailable = publication === "recent-editor" && snapshot.userId !== null && Date.now() - verifiedAt < 120000 &&
+      // A transport failure carries no identity change. The editor's requests are authorized independently.
+      const brieflyUnavailable = publication === "recent-editor" && snapshot.userId !== null &&
         error instanceof LocalAccountError && error.transient;
       if (current === version && !anonymous && !brieflyUnavailable) publish("unavailable");
     } finally {

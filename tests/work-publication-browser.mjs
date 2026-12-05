@@ -1,6 +1,6 @@
 // Real production pages, owned localhost SQL/API/media fixtures only.
 // Build separately before running; this test never builds or contacts the real DB.
-import {focusAfterPublicationInterval} from './publication-session-browser-clock.mjs';
+import {recheckAfterPublicationInterval} from './publication-session-browser-clock.mjs';
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {spawn} from 'node:child_process';
@@ -269,7 +269,7 @@ test('work publication production pages preserve complete forms and use Russian 
     const response=await page.goto(origin+chosen[kind].path,{waitUntil:'domcontentloaded'});assert.equal(response.status(),200,output);
     await fillWorkForm(page,kind,pixels);
     const focused=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/session');
-    await focusAfterPublicationInterval(page);
+    await recheckAfterPublicationInterval(page);
     assert.equal((await focused).status(),200);
     assert.equal(await page.locator('input[name="title"]').inputValue(),chosen[kind].title);
     const gate=deferred();state.sessionGate=gate;
@@ -395,7 +395,7 @@ test('work publication production pages preserve complete forms and use Russian 
     await page.locator('input[name="title"]').fill('Буфер первого владельца');
     state.active=other;
     const checked=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/session');
-    await focusAfterPublicationInterval(page);await checked;await render(page);
+    await recheckAfterPublicationInterval(page);await checked;await render(page);
     if(kind==='vacancy'){
      await page.getByRole('button',{name:/Частное лицо/}).click();await page.getByRole('button',{name:'Продолжить',exact:true}).click();
     }
@@ -493,7 +493,7 @@ test('work publication production pages preserve complete forms and use Russian 
     await employerField(page,'organization').fill('Первый частный черновик');
     state.active=other;
     const rechecked=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/session');
-    await focusAfterPublicationInterval(page);
+    await recheckAfterPublicationInterval(page);
     await rechecked;
     await selectEmployer(page,/^Организация/);
     await page.waitForFunction(()=>document.querySelector('input[name="organization"]')?.value==='Данные второго владельца');

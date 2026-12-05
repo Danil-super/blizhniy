@@ -29,11 +29,12 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
       // Moderation editors can hide private material and retain the same moderator's unsaved note.
       const strict = document.querySelector('[data-recheck-moderator]') !== null;
       const publicationOpen = document.querySelector('[data-publication-session-retry]') !== null;
-      if (publicationOpen && !strict && channel) {
-        void store.refreshPublication(event.type !== "online");
-      } else {
-        void store.refresh(!strict, publicationOpen && !strict ? "editor" : undefined);
+      if (publicationOpen && !strict) {
+        // Without a channel, focus is the fallback for detecting a different owner.
+        if (!channel || event.type === "online") void store.refreshPublication(false);
+        return;
       }
+      void store.refresh(!strict);
     };
     const visibility = (event: Event) => { if (document.visibilityState === "visible") revalidate(event); };
     let cached = false;
