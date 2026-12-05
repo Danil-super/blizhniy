@@ -1,143 +1,140 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown } from "lucide-react";
-import { cities } from "@/lib/data";
+import {useEffect,useId,useRef,useState} from "react";
+import {ChevronDown} from "lucide-react";
+import {cities,region} from "@/lib/data";
 
-const sortedCities = [...cities].sort((left, right) => left.name.localeCompare(right.name, "ru"));
-
-function sanitizeCityQuery(value: string) {
-  return value.replace(/[^\p{L}\s-]/gu, "").replace(/\s{2,}/g, " ").replace(/-{2,}/g, "-").slice(0, 60);
-}
+const sortedCities = [...cities].sort((a,b) => a.name.localeCompare(b.name,"ru"));
+const normalize = (text:string) => text.trim().toLocaleLowerCase("ru").replaceAll("ё","е").replace(/[,\s]+/g," ");
+const cityRequired = "Выберите город из списка.";
 
 export function CitySelectField({
   defaultValue = "",
   label,
   name = "city",
   required = false,
+  withRegion = false,
+  onValueChange,
 }: {
   defaultValue?: string;
   label: string;
   name?: string;
   required?: boolean;
+  withRegion?: boolean;
+  onValueChange?: (value:string) => void;
 }) {
-  const initialValue = sortedCities.some((city) => city.name === defaultValue) ? defaultValue : "";
-  const [value, setValue] = useState(initialValue);
-  const [open, setOpen] = useState(false);
-  const listboxId = useId();
-  const rootRef = useRef<HTMLLabelElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const filteredCities = useMemo(() => {
-    const normalizedQuery = value.trim().toLowerCase();
+  const format = (city:string) => withRegion && city ? `${city}, ${region.name}` : city;
+  const defaultCity = withRegion ? defaultValue.split(",")[0].trim() : defaultValue;
+  const initialCity = withRegion || sortedCities.some(city => city.name === defaultCity) ? defaultCity : "";
+  const available = sortedCities.map(city => city.name);
+  if (initialCity && !available.includes(initialCity)) available.unshift(initialCity);
 
-    if (!normalizedQuery) {
-      return sortedCities;
-    }
-
-    return sortedCities.filter((city) => city.name.toLowerCase().startsWith(normalizedQuery));
-  }, [value]);
+  const [query,setQuery] = useState(format(initialCity));
+  const [selected,setSelected] = useState(initialCity);
+  const [open,setOpen] = useState(false);
+  const [active,setActive] = useState(-1);
+  const [invalid,setInvalid] = useState(false);
+  const id = useId(), listId = `${id}-cities`, errorId = `${id}-error`;
+  const root = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null);
+  const term = query === format(selected) ? "" : normalize(query);
+  const byCity = available.filter(city => normalize(city).includes(term));
+  const matches = byCity.length ? byCity : available.filter(city => normalize(format(city)).includes(term));
 
   useEffect(() => {
-    function handleDocumentClick(event: MouseEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
+    function closeOutside(event:PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
     }
-
-    document.addEventListener("mousedown", handleDocumentClick);
-    return () => document.removeEventListener("mousedown", handleDocumentClick);
+    document.addEventListener("pointerdown",closeOutside);
+    return () => document.removeEventListener("pointerdown",closeOutside);
   }, []);
 
   useEffect(() => {
-    if (open) {
-      inputRef.current?.focus();
-    }
-  }, [open]);
+    if (open && active >= 0) document.getElementById(`${listId}-${active}`)?.scrollIntoView({block:"nearest"});
+  }, [open,active,listId]);
 
-  function selectCity(cityName: string) {
-    setValue(cityName);
+  function select(city:string) {
+    setSelected(city);
+    onValueChange?.(city);
+  }
+
+  function choose(city:string) {
+    const field = input.current;
+    if (!field || field.matches(":disabled")) return;
+    field.setCustomValidity("");
+    field.value = format(city);
+    setQuery(field.value);
+    select(city);
     setOpen(false);
-    inputRef.current?.blur();
+    setInvalid(false);
+    field.dispatchEvent(new Event("input",{bubbles:true}));
   }
 
-  function syncValidity(input: HTMLInputElement) {
-    const valid = !input.value || sortedCities.some((city) => city.name === input.value);
-    input.setCustomValidity(valid ? "" : "Выберите город из списка.");
-  }
-
-  return (
-    <label ref={rootRef} className="form-field relative grid min-w-0 max-w-full gap-1.5 text-xs font-bold leading-4 text-slate-700 sm:gap-2 sm:text-sm" data-field-size="sm">
-      <span className="break-words [overflow-wrap:anywhere]">{label}</span>
-      <span className="relative block">
-        <input
-          ref={inputRef}
-          name={name}
-          value={value}
-          required={required}
-          onBlur={(event) => syncValidity(event.currentTarget)}
-          onChange={(event) => {
-            const nextValue = sanitizeCityQuery(event.currentTarget.value);
-
-            setValue(nextValue);
+  return <div ref={root} className="form-field relative grid min-w-0 max-w-full gap-1.5 sm:gap-2" data-field-size="sm"
+    onBlur={event => {
+      if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      setOpen(false);
+      if (input.current?.value && !input.current.validity.valid) setInvalid(true);
+    }}>
+    <label htmlFor={id} className="break-words text-sm font-bold text-slate-700">{label}</label>
+    <div className="relative min-w-0">
+      <input type="hidden" name={name} value={format(selected)} />
+      <input id={id} ref={input} role="combobox" data-city-selection
+        aria-autocomplete="list" aria-expanded={open} aria-controls={open ? listId : undefined}
+        aria-activedescendant={open && matches[active] ? `${listId}-${active}` : undefined}
+        aria-invalid={invalid || undefined} aria-describedby={invalid ? errorId : undefined}
+        value={query} required={required} maxLength={120} autoComplete="off"
+        placeholder={withRegion ? "Начните вводить город или регион" : "Начните вводить город"}
+        className="min-h-11 w-full min-w-0 rounded-xl border border-slate-300 bg-white py-2 pl-3 pr-11 text-base text-slate-950 outline-none placeholder:text-slate-500 focus:border-[#0875d1] focus:ring-2 focus:ring-blue-100"
+        onFocus={event => { if (selected) event.currentTarget.select(); setActive(-1); setOpen(true); }}
+        onChange={event => {
+          const next = event.target.value.replace(/[^\p{L}\s,-]/gu,"");
+          const city = available.find(item => normalize(item) === normalize(next) || normalize(format(item)) === normalize(next));
+          event.currentTarget.setCustomValidity(next && !city ? cityRequired : "");
+          setQuery(next);
+          select(city ?? "");
+          setActive(-1);
+          setOpen(true);
+          setInvalid(false);
+        }}
+        onInvalid={() => setInvalid(true)}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
             setOpen(true);
-            event.currentTarget.setCustomValidity("");
-          }}
-          onFocus={() => setOpen(true)}
-          className="h-10 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3 pr-10 text-sm font-normal text-slate-950 outline-none transition placeholder:text-slate-400 hover:bg-slate-50 focus:border-[#0875d1] focus:ring-2 focus:ring-blue-100 sm:h-12 sm:px-4 sm:pr-11 sm:text-base"
-          placeholder="Выберите город"
-          autoComplete="off"
-          role="combobox"
-          aria-controls={listboxId}
-          aria-expanded={open}
-          aria-haspopup="listbox"
-        />
-        <button
-          type="button"
-          onClick={() => {
-            if (open) {
-              setOpen(false);
-              inputRef.current?.blur();
-              return;
-            }
-
-            setOpen(true);
-            inputRef.current?.focus();
-          }}
-          className="absolute inset-y-0 right-2 inline-flex w-8 items-center justify-center text-slate-500"
-          aria-label={open ? "Закрыть список городов" : "Открыть список городов"}
-        >
-          <ChevronDown className={`h-4 w-4 transition ${open ? "rotate-180" : ""}`} />
-        </button>
-      </span>
-      {open ? (
-        <div id={listboxId} className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-xl shadow-slate-900/10" role="listbox">
-          <div className="max-h-56 overflow-y-auto">
-            {filteredCities.length ? (
-              filteredCities.map((city) => {
-                const active = city.name === value;
-
-                return (
-                  <button
-                    key={city.slug}
-                    type="button"
-                    onClick={() => selectCity(city.name)}
-                    className={`flex h-10 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition ${
-                      active ? "bg-blue-50 text-[#0875d1]" : "text-slate-700 hover:bg-slate-50 hover:text-[#0875d1]"
-                    }`}
-                    role="option"
-                    aria-selected={active}
-                  >
-                    <span className="min-w-0 break-words [overflow-wrap:anywhere]">{city.name}</span>
-                    {active ? <span className="h-2 w-2 shrink-0 rounded-full bg-[#0875d1]" /> : null}
-                  </button>
-                );
-              })
-            ) : (
-              <p className="px-3 py-3 text-sm font-semibold text-slate-500">Город не найден</p>
-            )}
-          </div>
-        </div>
-      ) : null}
-    </label>
-  );
+            const direction = event.key === "ArrowDown" ? 1 : -1;
+            if (!matches.length) return;
+            setActive(index => {
+              if (index < 0) return direction === 1 ? 0 : matches.length - 1;
+              return (index + direction + matches.length) % matches.length;
+            });
+          } else if (event.key === "Enter" && open) {
+            event.preventDefault();
+            if (matches[active]) choose(matches[active]);
+            else if (selected) setOpen(false);
+            else if (matches.length===1) choose(matches[0]);
+          } else if (event.key === "Escape" && open) {
+            event.preventDefault();
+            setOpen(false);
+          }
+        }} />
+      <button type="button" className="absolute inset-y-0 right-0 inline-flex w-11 items-center justify-center rounded-r-xl text-slate-500 hover:text-blue-700"
+        aria-label={`${label} — ${open ? "закрыть подсказки" : "открыть подсказки"}`} aria-expanded={open}
+        aria-controls={open ? listId : undefined} onMouseDown={event => event.preventDefault()}
+        onClick={() => { if (open) setOpen(false); else { input.current?.focus(); setActive(-1); setOpen(true); } }}>
+        <ChevronDown aria-hidden="true" className={`h-4 w-4 transition ${open ? "rotate-180" : ""}`} />
+      </button>
+    </div>
+    {open && <div className="absolute inset-x-0 top-full z-50 mt-1 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
+      <ul id={listId} role="listbox" aria-label="Населённые пункты" className="max-h-60 overflow-y-auto overscroll-contain p-1">
+        {matches.map((city,index) => <li key={city} id={`${listId}-${index}`} role="option" aria-selected={city===selected}
+          className={`min-h-11 cursor-pointer rounded-lg px-3 py-2 text-sm leading-6 [overflow-wrap:anywhere] ${index===active || city===selected ? "bg-blue-50 text-blue-800" : "text-slate-900 hover:bg-slate-50"}`}
+          onMouseDown={event => event.preventDefault()} onClick={() => {choose(city);input.current?.blur();}}>
+          <span className="font-semibold">{city}</span>{withRegion && <span className="text-slate-600">, {region.name}</span>}
+        </li>)}
+      </ul>
+      {!matches.length && <p role="status" className="px-3 py-2 text-sm text-slate-600">Город не найден в справочнике.</p>}
+    </div>}
+    {invalid && <p id={errorId} role="alert" className="text-sm text-rose-700">{cityRequired}</p>}
+  </div>;
 }

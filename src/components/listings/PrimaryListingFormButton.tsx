@@ -22,6 +22,7 @@ import {notifyAccountSessionChange} from '@/lib/local-account';
 import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
 function paymentIssue(form:HTMLFormElement):string|null {
+ if(form.querySelector<HTMLInputElement>('[data-city-selection]')?.validity.valid===false)return 'Выберите город из списка.';
  try{
   const data=new FormData(form),value=readListingFormData(data,true);
   const issue=checkListingFormContent(value,true,bookingTodayKey())[0];
@@ -165,7 +166,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   <button type="button" data-primary-control={draft?'save':'submit'} className={className??`${draftButton} bg-[#0875d1] text-white`} disabled={busy||!owner||paymentUnavailable||(!draft&&rejectedInput)||(!draft&&postmoderation&&!active&&validation!==null)||!!attempt.current?.uncertain||!!moderation.current?.uncertain||paymentUncertain} onClick={event=>{
    if(event.currentTarget.form)void save(event.currentTarget.form);
   }}>{busy?(draft?'Сохраняем поля и фотографии…':'Сохраняем объявление…'):(draft?label:submitLabel)}</button>
-  {!draft&&!active&&<p className="min-w-0 flex-1 basis-64 self-center text-sm text-slate-600 md:col-span-full">{paymentUnavailable?'Оплата пока недоступна. Попробуйте позже.':postmoderation?'Сначала проверим поля и сохраним фотографии. Перед тестовой оплатой вы увидите, предусмотрена ли публикация объявления.':'Сначала бесплатная проверка модератором. Отправка не публикует объявление и не списывает деньги.'}</p>}
+  {!draft&&!active&&<p className="min-w-0 flex-1 basis-64 self-center text-sm text-slate-600 md:col-span-full">{paymentUnavailable?'Оплата пока недоступна. Попробуйте позже.':postmoderation?'На следующем шаге покажем сумму и срок размещения. Тестовая оплата проходит без списания денег.':'Сначала бесплатная проверка модератором. Отправка не публикует объявление и не списывает деньги.'}</p>}
   {!draft&&postmoderation&&!active&&!paymentUnavailable&&validation&&
    <p role="status" className="text-sm text-slate-600 md:col-span-full">{validation}</p>}
   {busy&&active&&!done&&!checkoutBlocked&&<p className="text-sm text-slate-600 md:col-span-full" role="status">Сохраняется снимок формы на момент нажатия. До подтверждения результата не создавайте объявление повторно.</p>}

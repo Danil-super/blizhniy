@@ -56,12 +56,12 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
    {paidEdit&&<button type="button" className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'Сохранить изменения'}</button>}
    {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||localPayment&&!canPay}>{save.busy?'Сохраняем…':localPayment?(kind==='workRequest'?'Оплатить':'Перейти к оплате'):'Отправить на модерацию'}</button>}
   </div>
-  <p className="text-sm text-slate-600">{paidEdit
+  <p className="text-sm text-slate-600" role={save.busy ? 'status' : undefined}>{paidEdit
    ? 'Изменения сохранятся без повторной оплаты. Срок размещения не изменится.'
    : !localPayment
    ? 'Сначала бесплатная проверка модератором. Сохранение и отправка не списывают деньги и не публикуют материал.'
    : canPay
-   ? 'Сначала сохраним данные и фотографии, затем откроем тестовую оплату без списания денег.'
+   ? save.busy ? 'Сохраняем данные и фотографии. Затем откроется страница оплаты.' : 'На следующем шаге покажем сумму. Тестовая оплата проходит без списания денег.'
    : 'Оплата временно недоступна. Попробуйте позже.'}</p>
  </>;
  return <form ref={formRef} className="grid min-w-0 gap-4 [&_a]:text-blue-800 [&_.uppercase]:text-blue-800" aria-label={initial?'Редактирование публикации':kind==='vacancy'?'Создание вакансии':'Создание заказа'}
