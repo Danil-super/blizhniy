@@ -45,7 +45,8 @@ export async function testUnpaidDraftRemoval(suite,{admin,config,owner,other,pur
    const listing=(await draft('listing')).id,{id:marquee,key}=await draft('marquee');
    assert.equal((await drafts.read(owner.token,owner.id,listing)).revision,'1');
    assert.equal((await services.readIntent(owner.token,owner.id,'marquee',key)).id,marquee);
-   const listingCount=(await cabinet.list(owner.token,owner.id,null)).items.length;
+   const listingsBefore=await cabinet.list(owner.token,owner.id,null);
+   assert.equal(listingsBefore.items.some(item=>item.id===listing),false);
    const marqueeCount=(await services.list(owner.token,owner.id,'marquee',null)).items.length;
    for(const [id,target] of [[listing,'listing'],[marquee,'marquee']]){
     assert.deepEqual(await read(id,target),{id,revision:'1',removed:false});
@@ -54,7 +55,7 @@ export async function testUnpaidDraftRemoval(suite,{admin,config,owner,other,pur
     assert.deepEqual(await read(id,target),expected);
     await assert.rejects(remove(id,target,'2'),{name:'ListingDraftConflictError'});
    }
-   assert.equal((await cabinet.list(owner.token,owner.id,null)).items.length,listingCount-1);
+   assert.deepEqual(await cabinet.list(owner.token,owner.id,null),listingsBefore);
    assert.equal((await services.list(owner.token,owner.id,'marquee',null)).items.length,marqueeCount-1);
    assert.equal((await drafts.list(owner.token,owner.id,null)).items.some(item=>item.id===listing),false);
    await assert.rejects(forms.readEditable(owner.token,owner.id,listing),{name:'ListingDraftAccessError'});
@@ -119,11 +120,16 @@ export async function testUnpaidDraftRemoval(suite,{admin,config,owner,other,pur
    assert.deepEqual((await admin.query('select * from app.listings where id=$1',[id])).rows[0],before);
   });
   await suite.test('prepared, possibly dispatched and pending payments stop removal, with safe cancellation preserving history',async()=>{
-   const {id}=await draft('listing'),binding=await purchase({targetId:id});
+   const {id}=await draft('listing');
+   const cabinetItem=async()=>(await cabinet.list(owner.token,owner.id,null)).items.find(item=>item.id===id);
+   assert.equal(await cabinetItem(),undefined);
+   const binding=await purchase({targetId:id});
+   assert.equal((await cabinetItem()).card.status,'pending_payment');
    await assert.rejects(remove(id,'listing'),{name:'DraftRemovalCheckoutActiveError'});
    await assert.rejects(read(id,'listing'),{name:'DraftRemovalCheckoutActiveError'});
    const source=(await admin.query('select * from app.payment_checkout_intents where id=$1',[binding.id])).rows[0];
    await cancel(owner,binding);
+   assert.equal(await cabinetItem(),undefined);
    assert.deepEqual(await remove(id,'listing'),{id,revision:'1',removed:true});
    assert.deepEqual((await admin.query('select * from app.payment_checkout_intents where id=$1',[binding.id])).rows[0],source);
    assert.equal((await admin.query('select status from app.payment_orders where id=$1',[binding.id])).rows[0].status,'failed');
