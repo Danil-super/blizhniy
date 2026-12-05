@@ -95,6 +95,40 @@ test('production-shaped TEST admission: new marked payments publish each placeme
    }
   });
   assert.equal(posts,3);assert.equal(gets,3);
+  await suite.test('a temporary verification failure gets two prompt retries for registered TEST placement, then normal backoff',async()=>{
+   process.env.BLIZHNIY_LISTING_WORKFLOW='postmoderation';
+   const d=await draft('workRequest'),s=store(d.kind),quote=await s.preview(d.token,d.owner,d.id,d.revision);
+   const order=await s.prepare(d.token,d.owner,{listingId:d.id,expectedRevision:d.revision,creationKey:randomUUID(),
+    expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays});
+   const payment=load('account-test-listing-payment').createAccountTestListingPayment(db,s,{...merchant,ownerId:current.owner},fetcher);
+   await payment.dispatch(d.token,d.owner,order.id);
+   const [providerId,entry]=[...provider.entries()].at(-1);
+   const states=['pending','invalid','pending','invalid','succeeded'];
+   const stages=[];
+   let reads=0;
+   const recovering=load('payment-reconciliation-worker').createPaymentReconciliationWorker(db,merchant,async(url,request)=>{
+    assert.equal(request.method,'GET');assert.equal(url,'https://api.yookassa.ru/v3/payments/'+providerId);
+    entry.status=states[reads++];
+    return fetcher(url,request);
+   },current.owner,undefined,undefined,undefined,true);
+
+   for(const [code,seconds] of [['provider_pending',30],['processing_unavailable',10],['provider_pending',10],['processing_unavailable',240]]){
+    assert.deepEqual(await recovering.tick(stage=>stages.push(stage)),{state:'deferred',code});
+    const {remaining}=(await admin.query('select extract(epoch from (next_attempt_at-clock_timestamp()))::float as remaining from app.payment_reconciliation_jobs where intent_id=$1',[order.id])).rows[0];
+    assert.ok(remaining>seconds-3&&remaining<=seconds,`expected about ${seconds}s, got ${remaining}s`);
+    const status=await s.readOrder(d.token,d.owner,order.id);
+    assert.equal(status.order.status,'pending');assert.equal(status.fulfillment,null);
+    assert.equal((await recovering.tick()).state,'idle');
+    await admin.query("update app.payment_reconciliation_jobs set next_attempt_at=clock_timestamp()-interval '1 second' where intent_id=$1",[order.id]);
+   }
+   assert.deepEqual(stages,['validate_response','validate_response']);
+   assert.deepEqual(await recovering.tick(),{state:'completed'});
+   assert.equal((await s.readOrder(d.token,d.owner,order.id)).order.status,'succeeded');
+   assert.equal((await admin.query('select count(*)::int as n from app.payment_fulfillments where intent_id=$1',[order.id])).rows[0].n,1);
+   assert.equal(posts,4);assert.equal(reads,5);
+   assert.deepEqual(await recovering.tick(),{state:'idle'});
+  });
+
  }finally{
   for(const key of variables){if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key];}globalThis.fetch=originalFetch;
   await db?.close();await admin?.end();if(container){const metadata=JSON.parse(await docker(['inspect',container]))[0];assert.equal(metadata.Id,container);assert.equal(metadata.Config.Labels[label],name);await docker(['rm','--force','--volumes',container]);}
