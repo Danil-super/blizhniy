@@ -68,7 +68,7 @@ export class PostgresListingDraftStore {
   async create(token: string, expectedOwnerId: string, input: unknown): Promise<ListingDraftSnapshot> {
     return withReferenceErrors(() => withAppSessionTransaction(this.db, token, async (tx, user) => {
       if (user.id !== expectedOwnerId) throw new ListingDraftAccessError();
-      const draft = parseListingDraft(input);
+      const draft = parseListingDraft(input,true);
       const saved = await tx.query<DraftRow>(`insert into app.listings
         (author_id,listing_type,category_id,city_id,title,description,price) values($1,$2,$3,$4,$5,$6,$7) returning ${columns}`,
       [user.id, dbKinds[draft.kind], draft.categoryId, draft.cityId, draft.title, draft.description, draft.price]);
@@ -90,7 +90,7 @@ export class PostgresListingDraftStore {
   async update(token: string, expectedOwnerId: string, listingId: unknown, expectedRevision: unknown, input: unknown): Promise<ListingDraftSnapshot> {
     return withReferenceErrors(() => withAppSessionTransaction(this.db, token, async (tx, user) => {
       if (user.id !== expectedOwnerId) throw new ListingDraftAccessError();
-      const id = parseListingDraftId(listingId), revision = parseListingDraftRevision(expectedRevision), draft = parseListingDraft(input);
+      const id = parseListingDraftId(listingId), revision = parseListingDraftRevision(expectedRevision), draft = parseListingDraft(input,true);
       const current = (await tx.query<DraftRow>(`select ${columns} from app.listings
         where id=$1 and author_id=$2 and status='draft' for update`, [id, user.id])).rows[0];
       if (!current) throw new ListingDraftAccessError();

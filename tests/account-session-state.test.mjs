@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { LocalAccountError } from "../src/lib/local-account.ts";
 import { createAccountSessionState } from "../src/lib/account-session-state.ts";
 
 const user = (id, role = "user") => ({ id, role, email: "synthetic@example.invalid", isBlocked: false });
@@ -136,4 +137,44 @@ test("initially unknown failure is unavailable and an old anonymous response can
   await state.refresh(); const previous = state.refresh(); await state.refresh();
   old.resolve(null); await previous;
   assert.deepEqual(state.read(), { state: "signed-in", userId: "B" });
+});
+
+test("a recently verified publication form skips tab churn and keeps one outstanding read", async t => {
+  let now = 100000, calls = 0;
+  t.mock.method(Date, "now", () => now);
+  const pending = deferred();
+  const state = createAccountSessionState(() => ++calls === 1 ? Promise.resolve(user("A")) : pending.promise);
+  await state.refresh();
+  await state.refreshPublication(true);
+  assert.equal(calls, 1);
+  now += 61000;
+  const first = state.refreshPublication(true);
+  await state.refreshPublication(true);
+  assert.equal(calls, 2);
+  assert.equal(state.read().userId, "A");
+  pending.resolve(null);
+  await first;
+  assert.deepEqual(state.read(), {state: "signed-out", userId: null});
+});
+
+test("a transient background failure preserves a recent editor but a strict read and expiry still fence it", async t => {
+  let now = 100000;
+  t.mock.method(Date, "now", () => now);
+  const error = new LocalAccountError("AUTH_UNAVAILABLE", true);
+  const queue = [user("A"), error, user("A"), error, user("A"), error];
+  const state = createAccountSessionState(async () => {
+    const next = queue.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  });
+  await state.refresh();
+  await state.refreshPublication(false);
+  assert.equal(state.read().userId, "A");
+  await state.refreshPublication(false);
+  await state.refresh();
+  assert.equal(state.read().state, "unavailable");
+  await state.refresh();
+  now += 121000;
+  await state.refreshPublication(true);
+  assert.equal(state.read().state, "unavailable");
 });

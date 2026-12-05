@@ -73,7 +73,7 @@ export class PostgresWorkPublicationStore{
  create(token:string,owner:string,kind:WorkPublicationKind,creationKey:unknown,input:unknown){
   return this.write(()=>withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==owner)throw new WorkPublicationAccessError();validKind(kind);
-   const key=parseListingDraftId(creationKey),parsed=parseWorkPublicationForm(kind,input);
+   const key=parseListingDraftId(creationKey),parsed=parseWorkPublicationForm(kind,input,true);
    const prior=(await tx.query<{id:string}>('select id from app.work_publications where author_id=$1 and kind=$2 and creation_key=$3 and deleted_at is null',[owner,kind,key])).rows[0];
    if(prior)return this.snapshot(tx,owner,kind,prior.id);
    const refs=await this.references(tx,parsed),form={...parsed,professionName:refs.professionName};
@@ -117,7 +117,7 @@ export class PostgresWorkPublicationStore{
  update(token:string,owner:string,kind:WorkPublicationKind,publicationId:unknown,expectedRevision:unknown,input:unknown){
   return this.write(()=>withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==owner)throw new WorkPublicationAccessError();validKind(kind);
-   const id=parseListingDraftId(publicationId),revision=parseListingDraftRevision(expectedRevision),form=parseWorkPublicationForm(kind,input);
+   const id=parseListingDraftId(publicationId),revision=parseListingDraftRevision(expectedRevision),form=parseWorkPublicationForm(kind,input,true);
    const row=(await tx.query<{revision:string;paid:boolean;professionId:string|null;professionName:string|null}>(`select revision::text as revision,is_paid as paid,profession_id as "professionId",form->>'professionName' as "professionName"
     from app.work_publications where id=$1 and author_id=$2 and kind=$3 and deleted_at is null for update`,[id,owner,kind])).rows[0];
    if(!row)throw new WorkPublicationAccessError();if(row.revision!==revision||revision==='9223372036854775807')throw new WorkPublicationConflictError();

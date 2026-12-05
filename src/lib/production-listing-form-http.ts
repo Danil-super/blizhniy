@@ -22,7 +22,7 @@ export function createProductionListingFormHandler(config:{origin:string},runtim
    if(draftOnly)keys.push('draftOnly');
    if(Object.keys(row).length!==keys.length||keys.some(key=>!Object.hasOwn(row,key)))throw new AuthRequestError(422,'INVALID_INPUT');
    const owner=parseListingDraftId(row.expectedOwnerId),id=parseListingDraftId(row.listingId),revision=writing?parseListingDraftRevision(row.expectedRevision):null;
-   const form=writing?parseListingFormDraft(row.form):null,ip=getTrustedProxyIp(request.headers);
+   const form=writing?parseListingFormDraft(row.form,true):null,ip=getTrustedProxyIp(request.headers);
    if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
    return reply(form?await store.update(token,owner,id,revision,form,draftOnly):await store.read(token,owner,id),200);

@@ -1,3 +1,4 @@
+import {validPlainText} from './cabinet-field-validation.ts';
 import {withAppSessionTransaction} from './app-session-transaction';
 import {AdminAccessError} from './admin-authorization';
 import {PostgresListingFormStore} from './postgres-listing-form';
@@ -7,7 +8,7 @@ import type {PostgresDatabase,PostgresQueries} from './postgres';
 import type {MediaFileRecord} from './media-files';
 export class ListingModerationInputError extends Error{constructor(){super('Listing moderation input invalid');this.name='ListingModerationInputError';}}
 export function parseModerationDecision(state:unknown,note:unknown):{state:'approved'|'rejected';note:string|null}{
- if((state!=='approved'&&state!=='rejected')||(state==='approved'?note!==null:typeof note!=='string'||!note.isWellFormed()||note!==note.trim()||note.length<1||note.length>1000||/[\x00-\x1f\x7f]/.test(note)))throw new ListingModerationInputError();
+ if((state!=='approved'&&state!=='rejected')||(state==='approved'?note!==null:typeof note!=='string'||!validPlainText(note)||note!==note.trim()||note.length<1||note.length>1000))throw new ListingModerationInputError();
  return{state,note:note as string|null};
 }
 type Row={id:string;listingId:string;revision:string;state:'pending'|'approved'|'rejected';note:string|null};

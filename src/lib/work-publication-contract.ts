@@ -19,14 +19,14 @@ function text(value:unknown,max:number,multiline=false):string|null{
  return value.trim()||null;
 }
 /** Draft allowlist only: cookie authority, moderation and financial state are never form fields. */
-export function parseWorkPublicationForm(kind:WorkPublicationKind,value:unknown):WorkPublicationForm{
+export function parseWorkPublicationForm(kind:WorkPublicationKind,value:unknown,validateLabels=false):WorkPublicationForm{
  try{
   if(!['vacancy','workRequest'].includes(kind)||!value||typeof value!=='object'||Array.isArray(value)||![Object.prototype,null].includes(Object.getPrototypeOf(value)))return invalid();
   const row=value as Record<string,unknown>,allowed=[...commonKeys,...(kind==='vacancy'?vacancyKeys:['budget'])];
   if(Reflect.ownKeys(row).some(key=>typeof key!=='string'||!allowed.includes(key))||(row.kind!==undefined&&row.kind!==kind))return invalid();
   const core=parseListingFormDraft({kind:'prodam',title:row.title??'',description:row.description??'',price:row[kind==='vacancy'?'salary':'budget']??null,
    cityName:row.cityName,district:row.district,address:row.address,latitude:row.latitude,longitude:row.longitude,showExactAddress:row.showExactAddress,
-   contactPhone:row.contactPhone,messengerUrl:row.messengerUrl,photoIds:row.photoIds});
+   contactPhone:row.contactPhone,messengerUrl:row.messengerUrl,photoIds:row.photoIds},validateLabels);
   if(core.title.length>120||core.description.length>3000||core.photoIds.length>(kind==='vacancy'?20:6))return invalid();
   const placementRightConfirmed=Object.hasOwn(row,'placementRightConfirmed')?row.placementRightConfirmed:false;
   if(typeof placementRightConfirmed!=='boolean')return invalid();

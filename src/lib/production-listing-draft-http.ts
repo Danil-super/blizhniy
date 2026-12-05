@@ -35,7 +35,7 @@ export function createProductionListingDraftHandler(config: { origin: string; co
       if (Object.keys(body).length !== keys.length || keys.some(key => !Object.hasOwn(body, key))) throw new AuthRequestError(422, "INVALID_INPUT");
       const expectedOwnerId = parseListingDraftId(body.expectedOwnerId), listingId = collection ? null : parseListingDraftId(body.listingId);
       const revision = writing && !collection ? parseListingDraftRevision(body.expectedRevision) : null;
-      const draft = writing && !collection ? parseListingDraft(body.draft) : null;
+      const draft = writing && !collection ? parseListingDraft(body.draft,true) : null;
       const creationKey = collection && writing ? parseListingDraftId(body.creationKey) : null;
       const cursor = collection && !writing ? parseListingDraftCursor(body.cursor) : null;
       const ip = getTrustedProxyIp(request.headers);

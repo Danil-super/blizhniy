@@ -1,5 +1,5 @@
 import type { ListingKind } from "./types";
-import {validPlainText} from './cabinet-field-validation.ts';
+import {validPlainText,validPublicationLabel} from './cabinet-field-validation.ts';
 
 export class ListingDraftInputError extends Error {
   constructor() { super("Invalid listing draft input"); this.name = "ListingDraftInputError"; }
@@ -44,7 +44,7 @@ export function parseListingDraftRevision(value: unknown): string {
 }
 
 /** Replacement of the editable core only. Billing, ownership and other feature fields are not input. */
-export function parseListingDraft(value: unknown): ListingDraftInput {
+export function parseListingDraft(value: unknown, validateTitle = false): ListingDraftInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ListingDraftInputError();
   const prototype = Object.getPrototypeOf(value);
   if (prototype !== Object.prototype && prototype !== null) throw new ListingDraftInputError();
@@ -58,6 +58,7 @@ export function parseListingDraft(value: unknown): ListingDraftInput {
     const result = input[field];
     const controls = multiline ? /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/ : /[\u0000-\u001f\u007f]/;
     if (typeof result !== "string" || result.length > limit || !validPlainText(result,multiline) || controls.test(result)) throw new ListingDraftInputError();
+    if (validateTitle && field === "title" && !validPublicationLabel("title", result)) throw new ListingDraftInputError();
     return multiline ? result : result.trim();
   };
   const reference = (field: "categoryId" | "cityId") => !Object.hasOwn(input, field) || input[field] === null

@@ -91,7 +91,7 @@ export class PostgresServicePublicationStore{
   if(!row.referencesActive)issues.push('Выберите действующие город и профессию.');return{snapshot,issues};
  }
  create(token:string,owner:string,kind:ServicePublicationKind,creationKey:unknown,input:unknown){return this.write(()=>withAppSessionTransaction(this.db,token,async(tx,user)=>{
-  if(user.id!==owner)throw new ServicePublicationAccessError();kindOf(kind);const key=parseListingDraftId(creationKey),inputForm=parseServicePublicationForm(kind,input);
+  if(user.id!==owner)throw new ServicePublicationAccessError();kindOf(kind);const key=parseListingDraftId(creationKey),inputForm=parseServicePublicationForm(kind,input,true);
   const prior=(await tx.query<{id:string}>("select id from app.service_publications where author_id=$1 and kind=$2 and (creation_key=$3 or kind='specialist') and deleted_at is null",[owner,kind,key])).rows[0];
   if(prior)return this.snapshot(tx,owner,kind,prior.id);
   const parsed=await this.profileBoundForm(tx,owner,inputForm),refs=await this.references(tx,parsed),form=parsed.kind==='specialist'?{...parsed,professionName:refs.professionName}:parsed,ids=photoIds(form);
@@ -122,7 +122,7 @@ export class PostgresServicePublicationStore{
   const items=rows.slice(0,20),last=items.at(-1);return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null};
  });}
  update(token:string,owner:string,kind:ServicePublicationKind,publicationId:unknown,expectedRevision:unknown,input:unknown){return this.write(()=>withAppSessionTransaction(this.db,token,async(tx,user)=>{
-  if(user.id!==owner)throw new ServicePublicationAccessError();kindOf(kind);const id=parseListingDraftId(publicationId),revision=parseListingDraftRevision(expectedRevision),form=await this.profileBoundForm(tx,owner,parseServicePublicationForm(kind,input));
+  if(user.id!==owner)throw new ServicePublicationAccessError();kindOf(kind);const id=parseListingDraftId(publicationId),revision=parseListingDraftRevision(expectedRevision),form=await this.profileBoundForm(tx,owner,parseServicePublicationForm(kind,input,true));
   const row=(await tx.query<{revision:string;professionId:string|null;professionName:string|null}>(`select revision::text as revision,profession_id as "professionId",form->>'professionName' as "professionName"
    from app.service_publications where id=$1 and author_id=$2 and kind=$3 and deleted_at is null for update`,[id,owner,kind])).rows[0];
   if(!row)throw new ServicePublicationAccessError();if(row.revision!==revision||revision==='9223372036854775807')throw new ServicePublicationConflictError();

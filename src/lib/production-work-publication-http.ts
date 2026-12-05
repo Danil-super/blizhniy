@@ -30,7 +30,7 @@ export function createProductionWorkPublicationHandler(config:{origin:string},ru
    const key=chosen==='intent'||chosen==='create'?parseListingDraftId(row.creationKey):null;
    const revision=chosen==='update'?parseListingDraftRevision(row.expectedRevision):null;
    const cursor=chosen==='list'?parseListingDraftCursor(row.after):null;
-   const form=writing?parseWorkPublicationForm(kind,row.form):null;
+   const form=writing?parseWorkPublicationForm(kind,row.form,true):null;
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
