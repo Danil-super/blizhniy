@@ -5,6 +5,7 @@ import type {ServicePublicationSnapshot} from './postgres-service-publications';
 import {ServiceClientError} from './client-service-publications.ts';
 import {parsePhotoOrder,resolvePhotoOrder} from './photo-order.ts';
 import {sameProfessionForm} from './profession-catalog-contract.ts';
+import {readPublicationAddress} from './publication-form-address.ts';
 type Options={signal?:AbortSignal};
 type Dependencies={upload:(owner:string,intent:string,file:Blob,options?:Options)=>Promise<UploadedImage>;
  create:(owner:string,kind:ServicePublicationKind,key:string,form:ServicePublicationForm,options?:Options)=>Promise<ServicePublicationSnapshot>;
@@ -44,10 +45,8 @@ export function createServicePublicationSave(owner:string,kind:ServicePublicatio
 export function readServicePublicationFormData(kind:ServicePublicationKind,data:FormData){
  const read=(name:string)=>String(data.get(name)??'').trim(),placementRightConfirmed=['1','on'].includes(read('placementRightConfirmed'));
  if(kind==='marquee')return parseServicePublicationForm(kind,{title:read('title'),href:read('href')||null,placementRightConfirmed});
- const exact=read('locationMode')==='exact'&&read('mapPointSelected')==='1';
- const coordinate=(name:string)=>{const value=read(name);if(!value)throw new ServicePublicationInputError();return Number(value.replace(',','.'));};
  const common={kind,title:read('title'),description:String(data.get('description')??''),cityName:read('city').split(',')[0].trim()||null,district:read('district')||null,
-  address:exact?read('address')||null:null,latitude:exact?coordinate('lat'):null,longitude:exact?coordinate('lng'):null,showExactAddress:exact,
+  ...readPublicationAddress(data),
   contactPhone:read('phone')||null,email:read('email')||null,messengerUrl:read('messengerUrl')||null,videoUrl:read('videoUrl')||null,
   photoIds:data.getAll('keepPhotoIds').map(String),placementRightConfirmed};
  return parseServicePublicationForm(kind,kind==='specialist'?{...common,professionName:read('profession')||null,...(read('professionId')?{professionId:read('professionId')}:{}),price:read('price').replace(/\s/g,'').replace(',','.')||null,

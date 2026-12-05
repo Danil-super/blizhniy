@@ -53,7 +53,7 @@ export async function verifyUserAccessDatabase(db,{database,deadline,tariffs=fal
    if(JSON.stringify(admin)!==JSON.stringify(plan.journal))throw Error();
    const {signatures}=plan;
    if(hosted){
-    if(![87,95,99,100].includes(await assertHostedRefundRelease(tx,main)))throw Error();
+    if(![87,95,99,100,103].includes(await assertHostedRefundRelease(tx,main)))throw Error();
    }else{
     if(JSON.stringify(main)!==JSON.stringify(plan.appJournal))throw Error();
     await assertRefundSchema(tx,60,{localPrimary:true});

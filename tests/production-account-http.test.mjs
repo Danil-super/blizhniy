@@ -24,7 +24,11 @@ function fixture(options = {}) {
     identity: { login: async (...args) => { calls.login.push(args); return options.issued ?? null; },
       resolveSession: async () => options.user ?? null,
       revokeSession: async value => { if (options.revokeFailure) throw new Error("synthetic secret failure"); calls.revoke.push(value); } },
-    limiter: { allowProduction: async (...args) => { calls.limits.push(args); return !options.limited; } },
+    limiter: {
+      allowProduction: async (...args) => { calls.limits.push(args); return !options.limited; },
+      allowProductionAttempt: async (...args) => { calls.limits.push(['attempt', ...args]); return !options.limited; },
+      allowProductionVerifiedCredential: async (...args) => { calls.limits.push(['credential', ...args]); return !options.limited; },
+    },
     verifyCaptcha: async (...args) => { calls.captchas.push(args); return options.captcha ?? true; },
   };
   const handle = createProductionAccountHandler({ origin, rateSecret: "s".repeat(64), mailKeyFile: "/private/key.bin" },
@@ -94,7 +98,8 @@ test("shared rate denial runs before CAPTCHA/KDF; CAPTCHA outage and nonboolean 
 test("login issues only an app-scope host cookie, sanitizes user fields and does not echo the session token", async () => {
   const user = { id: "synthetic-user", email: "synthetic@example.invalid", role: "user", isBlocked: false, passwordHash: "synthetic secret" };
   const f = fixture({ issued: { user, token, scope: "app", expiresAt: new Date(Date.now()+8*3600000) } });
-  const response = await f.handle(f.request(credentials, { cookie: `__Host-blizhniy_session=${"b".repeat(64)}` }), "login");
+  const { email, password } = credentials;
+  const response = await f.handle(f.request({ email, password }, { cookie: `__Host-blizhniy_session=${"b".repeat(64)}` }), "login");
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.status, "authenticated");
@@ -103,6 +108,11 @@ test("login issues only an app-scope host cookie, sanitizes user fields and does
   assert.match(response.headers.get("set-cookie"), /HttpOnly; Secure; SameSite=Lax/);
   assert.equal(response.headers.get("set-cookie").includes("Domain="), false);
   assert.equal(f.calls.login[0][2], "b".repeat(64));
+  assert.deepEqual(f.calls.captchas, []);
+  assert.deepEqual(f.calls.limits, [
+    ["attempt", "login", "192.0.2.1"],
+    ["credential", "login", "synthetic@xn--e1afmkfd.xn--p1ai"],
+  ]);
   const privacy = fixture({ issued: { user, token, scope: "data-subject", expiresAt: new Date(Date.now()+3600000) } });
   assert.equal((await privacy.handle(privacy.request(credentials), "login")).status, 503);
 });

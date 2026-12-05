@@ -9,7 +9,6 @@ import { DropdownSelect } from "@/components/DropdownSelect";
 import { SquareImageCropper } from "@/components/SquareImageCropper";
 import {containDialogTab,openDialog} from '@/lib/dialog-keyboard';
 import {croppedPhotoFile} from '@/lib/image-data-url';
-import { YandexMapPicker } from "@/components/YandexMapPicker";
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import { categories as fallbackCategories, cities, region } from "@/lib/data";
 import { extractListingPriceDigits } from "@/lib/listing-price";
@@ -192,7 +191,6 @@ export function ListingLocationFields({
   defaultCity,
   defaultLat,
   defaultLng,
-  inlineControls = false,
   defaultExact,
 }: {
   addressLegend?: string;
@@ -203,99 +201,46 @@ export function ListingLocationFields({
   defaultCity?: string;
   defaultLat?: number;
   defaultLng?: number;
-  inlineControls?: boolean;
   defaultExact?:boolean;
 }) {
-  const coordinatePoint=hasMapCoordinates(defaultLat,defaultLng);
-  const hasInitialPoint = coordinatePoint&&(defaultExact!==undefined||Boolean(defaultAddress?.trim()));
-  const addressGroupId = useId();
-  const [mode, setMode] = useState<"city" | "exact">(hasInitialPoint&&defaultExact!==false ? "exact" : "city");
-  const [privatePoint,setPrivatePoint]=useState(defaultExact===false&&(!!defaultAddress||coordinatePoint));
-  const [cityValue, setCityValue] = useState(formatCityValue(defaultCity));
-  const [pointSelected, setPointSelected] = useState(hasInitialPoint);
-  const optionClassName = (active: boolean) =>
-    `listing-location-option flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border bg-white text-sm font-bold transition ${inlineControls ? "h-11 px-3" : "p-3"} ${active ? "border-[#0875d1] text-[#0875d1] ring-2 ring-blue-100" : "border-slate-200 text-slate-700 hover:border-blue-200"}`;
-  const addressOptions = (
-    <div className="listing-location-options grid gap-2 sm:grid-cols-2">
-      <label className={optionClassName(mode === "city")}>
-        <input
-          type="radio"
-          name="locationMode"
-          value="city"
-          checked={mode === "city"}
-          onChange={() => {
-            setMode("city");
-            setPointSelected(false);
-            setPrivatePoint(false);
-          }}
-          className="h-4 w-4 shrink-0 accent-[#0875d1]"
-        />
-        Только город
-      </label>
-      <label className={optionClassName(mode === "exact")}>
-        <input
-          type="radio"
-          name="locationMode"
-          value="exact"
-          checked={mode === "exact"}
-          onChange={() => setMode("exact")}
-          className="h-4 w-4 shrink-0 accent-[#0875d1]"
-        />
-        Точный адрес
-      </label>
-    </div>
-  );
+  const initialCity = formatCityValue(defaultCity);
+  const [city, setCity] = useState(initialCity);
+  const [address, setAddress] = useState(defaultExact === false ? "" : defaultAddress ?? "");
+  const keepPrivateLocation = defaultExact === false && city === initialCity && !address.trim() &&
+    (Boolean(defaultAddress) || hasMapCoordinates(defaultLat, defaultLng));
 
   return (
-    <div className={`listing-location-fields grid gap-4 ${inlineControls ? "listing-location-fields--inline" : ""} ${className}`}>
-      {inlineControls ? (
-        <div className="listing-location-address-group" role="group" aria-labelledby={addressGroupId}>
-          <span id={addressGroupId} className="listing-location-label text-sm font-bold text-slate-700">
-            {addressLegend}
-          </span>
-          <div className="mt-2">{addressOptions}</div>
-        </div>
-      ) : (
-        <fieldset className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
-          <legend className="px-1 text-sm font-bold text-slate-700">{addressLegend}</legend>
-          <div className="mt-2">{addressOptions}</div>
-        </fieldset>
-      )}
-      {mode === "city" ? (
-        <>
-        {privatePoint&&<><input type="hidden" name="privateMapPoint" value="1"/><input type="hidden" name="address" value={defaultAddress??''}/><input type="hidden" name="lat" value={defaultLat??''}/><input type="hidden" name="lng" value={defaultLng??''}/><p className="text-sm text-slate-500">Сохранённая точка на карте скрыта: на сайте будет указан только город.</p></>}
-        <label className="block min-w-0">
-          <span className="text-sm font-bold text-slate-700">{cityLabel}</span>
-          <span className="mt-2 block">
-            <DropdownSelect
-              name={cityFieldName}
-              value={cityValue}
-              onValueChange={value=>{if(value!==cityValue)setPrivatePoint(false);setCityValue(value);}}
-              options={cityValue&&!cityOptions.some(item=>item.value===cityValue)?[{value:cityValue,label:cityValue},...cityOptions]:cityOptions}
-              placeholder="Выбрать"
-              required
-            />
-          </span>
-        </label>
-        </>
-      ) : null}
-      {mode === "exact" ? (
-        <>
-          <input type="hidden" name={cityFieldName} value={cityValue}/>
-          <YandexMapPicker defaultAddress={defaultAddress} defaultLat={defaultLat} defaultLng={defaultLng} onPointSelectedChange={setPointSelected} />
-          <input
-            className="pointer-events-none absolute h-px w-px -translate-x-[200vw] opacity-0"
-            tabIndex={-1}
-            aria-hidden="true"
-            value={pointSelected ? "1" : ""}
-            onChange={() => undefined}
-            readOnly
+    <fieldset className={`listing-location-fields grid min-w-0 gap-4 ${className}`}>
+      <legend className="mb-2 text-sm font-bold text-slate-700">{addressLegend}</legend>
+      <label className="block min-w-0">
+        <span className="text-sm font-bold text-slate-700">{cityLabel}</span>
+        <span className="mt-2 block">
+          <DropdownSelect
+            name={cityFieldName}
+            value={city}
+            onValueChange={setCity}
+            options={city && !cityOptions.some(item => item.value === city)
+              ? [{ value: city, label: city }, ...cityOptions] : cityOptions}
+            placeholder="Выбрать"
             required
           />
-          {!pointSelected ? <p className="text-sm font-semibold text-amber-700">Введите точный адрес в поиске карты или поставьте точку кликом по карте.</p> : null}
-        </>
-      ) : null}
-    </div>
+        </span>
+      </label>
+      <label className="block min-w-0">
+        <span className="text-sm font-bold text-slate-700">Улица, дом (необязательно)</span>
+        <input type="text" name="address" value={address} onChange={event => setAddress(event.target.value)} maxLength={300}
+          className="mt-2 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 focus:border-[#0875d1]"
+          placeholder="Например, ул. Красная, 10" />
+        <span className="mt-1 block text-xs text-slate-600">Заполненный адрес может отображаться в публикации.</span>
+      </label>
+      <input type="hidden" name="locationMode" value={keepPrivateLocation ? "city" : "text"} />
+      {keepPrivateLocation && <>
+        <input type="hidden" name="privateMapPoint" value="1" />
+        <input type="hidden" name="privateAddress" value={defaultAddress ?? ""} />
+        <input type="hidden" name="lat" value={defaultLat ?? ""} />
+        <input type="hidden" name="lng" value={defaultLng ?? ""} />
+      </>}
+    </fieldset>
   );
 }
 

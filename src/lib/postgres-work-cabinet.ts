@@ -18,7 +18,13 @@ export class PostgresWorkCabinetStore{
    if(user.id!==owner)throw new WorkPublicationAccessError();
    const renewal=this.renewals&&includeRenewal?`,${await publicationRenewalBlockedSql(tx,'w')} as "renewalBlocked"`:'';
    const original=effectivePublicationStatusSql('w'),effective=this.renewals?`case when w.status='archived' and w.is_paid and w.expires_at<=statement_timestamp() then 'expired' else ${original} end`:original;
-   const status=readPostmoderationEnabled()&&kind==='workRequest'?`case when exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null) then 'assigned' else ${effective} end`:effective;
+   const postmoderation=readPostmoderationEnabled();
+   const checkout=postmoderation?`left join lateral(select p.status from app.payment_orders p
+    where p.target_id=w.id and p.target_type=w.kind and p.owner_id=w.author_id and p.status in ('created','pending','succeeded')
+    order by p.created_at desc,p.id desc limit 1) checkout on w.status='draft' and not w.is_paid`:'';
+   const withPayment=postmoderation?`case when checkout.status='succeeded' then 'paid'
+    when checkout.status in ('created','pending') then 'pending_payment' else ${effective} end`:effective;
+   const status=postmoderation&&kind==='workRequest'?`case when exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null) then 'assigned' else ${withPayment} end`:withPayment;
    const rows=(await tx.query<WorkCabinetItem>(`select w.id,w.kind,w.revision::text as revision,${status} as status,w.is_paid as paid,w.title,
     to_char(w.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt",
     w.form->>(case when w.kind='vacancy' then 'salary' else 'budget' end) as amount,
@@ -27,7 +33,9 @@ export class PostgresWorkCabinetStore{
     photo.id as "coverPhotoId"${renewal} from app.work_publications w
     left join lateral(select m.id from app.work_publication_photos p join app.media_objects m on m.id=p.media_id
      where p.publication_id=w.id and m.owner_id=w.author_id and m.state='ready' order by p.position limit 1) photo on true
-    where w.author_id=$1 and w.kind=$2 and w.deleted_at is null ${cursor?'and (w.updated_at,w.id)<($3::timestamptz,$4::uuid)':''}
+    ${checkout}
+    where w.author_id=$1 and w.kind=$2 and w.deleted_at is null
+    ${postmoderation?"and (w.status<>'draft' or w.is_paid or checkout.status is not null)":''} ${cursor?'and (w.updated_at,w.id)<($3::timestamptz,$4::uuid)':''}
     order by w.updated_at desc,w.id desc limit 21`,cursor?[owner,kind,cursor.updatedAt,cursor.id]:[owner,kind])).rows;
    const items=rows.slice(0,20),last=items.at(-1);
    return parseWorkCabinetPage({items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null},kind);

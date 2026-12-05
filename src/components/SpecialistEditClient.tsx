@@ -205,7 +205,7 @@ export function SpecialistEditClient({ specialistId }: { specialistId: string })
             defaultCity={specialist.city}
             defaultLat={specialist.showExactAddress && (specialist.hasMapPoint ?? true) && hasMapCoordinates(specialist.lat, specialist.lng) ? specialist.lat : undefined}
             defaultLng={specialist.showExactAddress && (specialist.hasMapPoint ?? true) && hasMapCoordinates(specialist.lat, specialist.lng) ? specialist.lng : undefined}
-            inlineControls
+
           />
           <PhotoField defaultPhotos={specialist.images} label="Фото специалиста и работ" description="Добавьте портфолио, фото выполненных работ или рабочей зоны." />
           <TextAreaField name="skills" label="Навыки" placeholder="Монтаж, ремонт, замена" defaultValue={specialist.skills} minLength={3} maxLength={120} required />

@@ -10,7 +10,7 @@ const source=`from app.service_publications s
  left join app.cities city on city.id=s.city_id and city.name=s.form->>'cityName'
  left join app.specialist_categories profession on profession.id=s.profession_id and profession.active
   and (not(s.form ? 'professionId') or s.form->>'professionId'=s.profession_id::text)
- join app.service_moderation review on review.publication_id=s.id and review.revision=s.revision and review.state='approved'`;
+ join app.service_moderation review on review.publication_id=s.id and review.revision=s.revision`;
 const live=`s.status='published' and s.is_paid and s.deleted_at is null and s.published_at<=statement_timestamp() and s.expires_at>statement_timestamp()
  and (s.kind='marquee' or city.id is not null) and (s.kind<>'specialist' or profession.id is not null)`;
 const columns=`s.id,s.kind,${professionFormSql('s')} as form,s.profession_id as "professionId",s.status,s.is_paid as paid,
@@ -20,9 +20,18 @@ const columns=`s.id,s.kind,${professionFormSql('s')} as form,s.profession_id as 
  array(select attachment.media_id::text from app.service_publication_photos attachment join app.media_objects image
  on image.id=attachment.media_id and image.owner_id=s.author_id and image.state='ready' where attachment.publication_id=s.id order by attachment.position) as "mediaIds"`;
 function checkKind(kind:ServicePublicationKind){if(!['specialist','fair','marquee'].includes(kind))throw new ListingDraftInputError();}
-/** Only current approved, paid, live rows; private editor reads never authorize public output. */
+export async function hasSpecialistPendingPublication(db:PostgresQueries):Promise<boolean>{
+ return (await db.query<{enabled:boolean}>(`select coalesce(has_function_privilege(
+  to_regprocedure('app.specialist_has_current_test_placement(uuid,bigint)'),'EXECUTE'),false) as enabled`,[], "bounded-read")).rows[0]?.enabled===true;
+}
+/** Public service reads require a paid live period and an eligible review for the current revision. */
 export class PostgresPublicServiceStore{
- constructor(private readonly db:PostgresQueries,private readonly options:{specialistProfileIdentity?:boolean;testPublicationLabels?:boolean;enforcePublicationRestrictions?:boolean;enforceLocationWithdrawals?:boolean}={}){if(typeof window!=='undefined')throw Error('Public service storage is server-only');}
+ constructor(private readonly db:PostgresQueries,private readonly options:{specialistProfileIdentity?:boolean;testPublicationLabels?:boolean;enforcePublicationRestrictions?:boolean;enforceLocationWithdrawals?:boolean;specialistPendingPublication?:boolean}={}){if(typeof window!=='undefined')throw Error('Public service storage is server-only');}
+ private get source(){
+  const pending=this.options.specialistPendingPublication
+   ?" or (s.kind='specialist' and review.state='pending' and app.specialist_has_current_test_placement(s.id,s.revision))":'';
+  return `${source} and (review.state='approved'${pending})`;
+ }
  private privacyColumn(summary=false){const enabled=this.options.enforceLocationWithdrawals;
   return locationWithdrawalColumn('s',enabled,summary)+withdrawnPhotoColumn('s',enabled)+publicTextColumn('s',enabled)+publicLinkColumn('s',enabled)+publicTermsColumn('s',enabled);}
  private get eligible(){return live+publicationRestrictionEligibility('s',this.options.enforcePublicationRestrictions)+publicationWithdrawalEligibility('s',this.options.enforceLocationWithdrawals);}
@@ -53,7 +62,7 @@ export class PostgresPublicServiceStore{
  private async listRows(kind:ServicePublicationKind,limit:number,offset:number){
   checkKind(kind);if(!Number.isSafeInteger(limit)||limit<1||limit>(kind==='marquee'?5:1000)||!Number.isSafeInteger(offset)||offset<0||offset>1000000||kind==='marquee'&&offset!==0)throw new ListingDraftInputError();
   const order=kind==='marquee'?'s.published_at,s.created_at,s.id':'s.published_at desc,s.created_at desc,s.id desc';
-  const rows=(await this.db.query<PublicServiceRow>(`select ${columns}${this.privacyColumn(true)}${this.identityColumn()}${await this.testLabel(kind)} ${source} where ${this.eligible} and s.kind=$1 order by ${order} limit $2 offset $3`,[kind,limit,offset], "bounded-read")).rows;
+  const rows=(await this.db.query<PublicServiceRow>(`select ${columns}${this.privacyColumn(true)}${this.identityColumn()}${await this.testLabel(kind)} ${this.source} where ${this.eligible} and s.kind=$1 order by ${order} limit $2 offset $3`,[kind,limit,offset], "bounded-read")).rows;
   return rows;
  }
  list(kind:'specialist',limit?:number,offset?:number):Promise<SpecialistProfile[]>;
@@ -63,12 +72,12 @@ export class PostgresPublicServiceStore{
  async list(kind:ServicePublicationKind,limit=kind==='marquee'?5:24,offset=0):Promise<PublicServiceMaterial[]>{
   return (await this.listRows(kind,limit,offset)).map(row=>mapPublicServicePublication(row,Date.now())).filter((row):row is PublicServiceMaterial=>row!==null);
  }
- searchScope(){return{source,eligible:this.eligible,profileIdentity:this.profileIdentity};}
+ searchScope(){return{source:this.source,eligible:this.eligible,profileIdentity:this.profileIdentity};}
  async readMany(values:unknown[],kind?:'fair'):Promise<Array<SpecialistProfile|FairApplication>>{
   if(!Array.isArray(values)||values.length>25)throw new ListingDraftInputError();
   const ids=values.map(parseListingDraftId);if(new Set(ids).size!==ids.length)throw new ListingDraftInputError();if(!ids.length)return[];
   const kinds=kind==='fair'?"s.kind='fair'":"s.kind in ('specialist','fair')";
-  const rows=(await this.db.query<PublicServiceRow>(`select ${columns}${this.privacyColumn(true)}${this.identityColumn()}${await this.testLabel(kind)} ${source}
+  const rows=(await this.db.query<PublicServiceRow>(`select ${columns}${this.privacyColumn(true)}${this.identityColumn()}${await this.testLabel(kind)} ${this.source}
    where s.id=any($1::uuid[]) and ${kinds} and ${this.eligible} limit 25`,[ids])).rows;
   return rows.map(row=>mapPublicServicePublication(row,Date.now())).filter((row):row is SpecialistProfile|FairApplication=>row!==null&&('profession'in row||'participantName'in row));
  }
@@ -81,7 +90,7 @@ export class PostgresPublicServiceStore{
  async professionPage(professionId:unknown,limit=24,offset=0){
   const id=parseListingDraftId(professionId);
   if(!Number.isSafeInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw new ListingDraftInputError();
-  const rows=(await this.db.query<PublicServiceRow>(`select ${columns}${this.privacyColumn(true)}${this.identityColumn()}${await this.testLabel('specialist')} ${source}
+  const rows=(await this.db.query<PublicServiceRow>(`select ${columns}${this.privacyColumn(true)}${this.identityColumn()}${await this.testLabel('specialist')} ${this.source}
    where ${this.eligible} and s.kind='specialist' and s.profession_id=$1 order by s.published_at desc,s.created_at desc,s.id desc limit $2 offset $3`,[id,limit+1,offset])).rows;
   return{items:rows.slice(0,limit).map(row=>mapPublicServicePublication(row,Date.now())).filter((row):row is SpecialistProfile=>row!==null&&'profession' in row),hasMore:rows.length>limit};
  }
@@ -91,14 +100,14 @@ export class PostgresPublicServiceStore{
  read(kind:ServicePublicationKind,id:unknown):Promise<PublicServiceMaterial|undefined>;
  async read(kind:ServicePublicationKind,publication:unknown):Promise<PublicServiceMaterial|undefined>{
   checkKind(kind);let id:string;try{id=parseListingDraftId(publication);}catch{return undefined;}
-  const row=(await this.db.query<PublicServiceRow>(`select ${columns}${this.privacyColumn()}${this.identityColumn(true)}${await this.testLabel(kind)} ${source} where ${this.eligible} and s.kind=$1 and s.id=$2 limit 1`,[kind,id])).rows[0];
+  const row=(await this.db.query<PublicServiceRow>(`select ${columns}${this.privacyColumn()}${this.identityColumn(true)}${await this.testLabel(kind)} ${this.source} where ${this.eligible} and s.kind=$1 and s.id=$2 limit 1`,[kind,id])).rows[0];
   return row?mapPublicServicePublication(row,Date.now())??undefined:undefined;
  }
  async photoRecord(publication:unknown,file:unknown):Promise<{record:MediaFileRecord;revision:string;expiresAt:string}|undefined>{
   let id:string,media:string;try{id=parseListingDraftId(publication);media=parseListingDraftId(file);}catch{return undefined;}
   const row=(await this.db.query<PublicServiceRow&{record:MediaFileRecord;revision:string}>(`select ${columns},s.revision::text as revision,
    json_build_object('id',image.id,'mimeType',image.mime_type,'width',image.width,'height',image.height,'size',image.size,'sha256',image.sha256) as record
-   ${source} join app.service_publication_photos attachment on attachment.publication_id=s.id
+   ${this.source} join app.service_publication_photos attachment on attachment.publication_id=s.id
    join app.media_objects image on image.id=attachment.media_id and image.owner_id=s.author_id and image.state='ready'
    where ${this.eligible} and s.kind<>'marquee' ${this.profileIdentity?"and s.kind<>'specialist'":''} and s.id=$1 and image.id=$2${publicPhotoEligibility('s','image.id',this.options.enforceLocationWithdrawals)} limit 1`,[id,media])).rows[0];
   if(!row||!mapPublicServicePublication(row,Date.now())||!row.mediaIds.includes(media))return undefined;

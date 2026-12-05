@@ -51,7 +51,7 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
       {profile.avatarDataUrl?<StoredMediaImage src={profile.avatarDataUrl} alt="Фото из профиля" width={64} height={64} className="h-full w-full object-cover"/>:<span aria-hidden="true">{profile.name.slice(0,1)}</span>}
      </div>
      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="break-words text-xl font-bold text-slate-950">{profile.name}</h2>
-      <StatusBadge status={snapshot.status==='published'&&snapshot.paid?'paid':snapshot.status}/>
+      {snapshot.status!=='draft'&&<StatusBadge status={snapshot.status}/> }
      </div><p className="mt-1 break-words text-sm text-slate-700">{form.professionName||'Профессия пока не указана'}</p></div>
      <Link href={`/rabota/specialisty/anketa?draft=${snapshot.id}`} prefetch={false} className={draftButton}>Редактировать</Link>
     </header>

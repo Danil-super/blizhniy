@@ -29,7 +29,7 @@ function display(row:OrderRow,targetType='listing'):ListingPaymentOrder{
 
 /** Reads the purchased period and fulfillment from durable records, independently of checkout availability. */
 export async function readPlacementOrder(tx:PostgresQueries,owner:string,id:string,target:'listing'|'vacancy'|'workRequest'|'specialist',
- options:{merchant?:{shopId:string;isTest:boolean};renewals?:boolean;includeTestFlag?:boolean;specialistShop?:string}):Promise<ListingPaymentSnapshot|null>{
+ options:{merchant?:{shopId:string;isTest:boolean};renewals?:boolean;includeTestFlag?:boolean;specialistShop?:string;returning?:true}):Promise<ListingPaymentSnapshot|null>{
  const merchant=options.merchant;
  // Owner history also runs on databases from before the optional specialist migration.
  const specialistTerms=target==='specialist'&&(merchant!==undefined||
@@ -52,6 +52,11 @@ export async function readPlacementOrder(tx:PostgresQueries,owner:string,id:stri
   where o.id=$1 and o.owner_id=$2 and o.target_type=$3 ${merchant?'and i.merchant_shop_id=$4 and i.is_test=$5':''}`,
   merchant?[id,owner,target,merchant.shopId,merchant.isTest]:[id,owner,target])).rows[0];
  if(!row)return null;
+ if(options.returning&&row.testPublication&&!row.publishedAt&&['created','pending','succeeded'].includes(row.status)){
+  const {rows:[capability]}=await tx.query<{enabled:boolean}>(`select coalesce(has_function_privilege(
+   to_regprocedure('app.prioritize_test_placement_return(uuid,uuid)'),'EXECUTE'),false) as enabled`);
+  if(capability?.enabled)await tx.query('select app.prioritize_test_placement_return($1,$2)',[owner,id]);
+ }
  return{order:display(row,target),fulfillment:row.publishedAt&&row.expiresAt?{publishedAt:row.publishedAt,expiresAt:row.expiresAt}:null,
   ...(options.specialistShop&&row.testPublication&&row.storedShop===options.specialistShop&&row.publicationMode==='specialist-account-test-v1'&&['created','pending'].includes(row.status)?{canResumeSpecialist:true as const}:{}),
   ...(row.testPublication?{testPublication:true as const}:{}),...(options.includeTestFlag&&row.testOnly?{testOnly:true as const}:{})};
@@ -196,10 +201,10 @@ export class PostgresListingCheckoutStore{
     tariffId:intent.tariffId,amount:intent.amount,durationDays:intent.durationDays,shopId:intent.shopId,isTest:intent.isTest};
   });
  }
- async readOrder(token:string,owner:string,paymentId:unknown):Promise<ListingPaymentSnapshot|null>{
+ async readOrder(token:string,owner:string,paymentId:unknown,returning?:true):Promise<ListingPaymentSnapshot|null>{
   const id=parseListingDraftId(paymentId);
   return this.owner(token,owner,(tx,actor)=>readPlacementOrder(tx,actor,id,this.targetType,{
-   merchant:this.config,renewals:this.policy.renewals,includeTestFlag:this.policy.testModeHistory,
+   merchant:this.config,renewals:this.policy.renewals,includeTestFlag:this.policy.testModeHistory,returning,
   }));
  }
  private async intent(tx:PostgresQueries,owner:string,id:string,input:ListingCheckoutInput,offer:Offer):Promise<PaymentIntent>{

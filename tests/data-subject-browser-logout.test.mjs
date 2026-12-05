@@ -83,9 +83,13 @@ test('successful normal login discards the prior limited identity before the sha
 });
 
 test('failed normal login preserves both existing identities instead of silently signing their owner out', async () => {
-  for (const [options, status] of [[{ successfulLogin: false }, 401], [{ captcha: false }, 403], [{ limited: true }, 429]]) {
+  for (const [options, body, status] of [
+    [{ successfulLogin: false }, credentials, 401],
+    [{}, { ...credentials, password: null }, 422],
+    [{ limited: true }, credentials, 429],
+  ]) {
     const f = fixture(options);
-    const response = await f.handler(f.request('login', `${appCookie}; ${limitedCookie}`, credentials), 'login');
+    const response = await f.handler(f.request('login', `${appCookie}; ${limitedCookie}`, body), 'login');
     assert.equal(response.status, status);
     assert.deepEqual(f.revoked, []);
     for (const name of [accountSessionCookieName, dataSubjectCookieName]) {

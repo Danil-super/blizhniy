@@ -150,7 +150,7 @@ export default async function CreateVacancyPage({ searchParams }: PageProps) {
                   </div>
                 </div>
                 <PhotoField label="Фото работодателя или рабочего места" description="Добавьте логотип, фасад, рабочее место или реальные фото работодателя. Первое фото будет обложкой вакансии." required autoOpenCropper={false} maxPhotos={12} />
-                <ListingLocationFields className="vacancy-location-fields" addressLegend="Адрес вакансии" cityLabel="Город / район" defaultCity="Краснодар" inlineControls />
+                <ListingLocationFields className="vacancy-location-fields" addressLegend="Адрес вакансии" cityLabel="Город / район" defaultCity="Краснодар" />
                 <TextAreaField name="description" label="Описание задачи или вакансии" placeholder="Коротко расскажите, кого ищете, где работать и что важно знать соискателю." minLength={30} maxLength={1800} required />
                 <TextAreaField name="responsibilities" label="Обязанности" placeholder="Что нужно делать каждый день." minLength={20} maxLength={1400} required />
                 <TextAreaField name="requirements" label="Требования" placeholder="Опыт, документы, навыки, график готовности." minLength={10} maxLength={1400} required />

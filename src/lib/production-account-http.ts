@@ -28,7 +28,7 @@ export type ProductionAccountRuntime = {
 type AuthEvent = { event: "account_request"; requestId: string; operation: string; status: number; durationMs: number; code?: string };
 const inputKeys = {
   register: ["email", "password", "acceptedAgreement", "acknowledgedPrivacy", "agreementVersion", "privacyVersion", "captchaToken"],
-  resend: ["email", "password", "captchaToken"], login: ["email", "password", "captchaToken"],
+  resend: ["email", "password", "captchaToken"], login: ["email", "password"],
   confirm: ["token"], recover: ["email", "captchaToken"], reset: ["token", "password", "captchaToken"], session: [], logout: [],
 };
 type Action = keyof typeof inputKeys;
@@ -36,9 +36,11 @@ type Action = keyof typeof inputKeys;
 function parseBody(action: Action, input: unknown, remembered = false): Record<string, unknown> {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new AuthRequestError(422, "INVALID_INPUT");
   const row = input as Record<string, unknown>;
-  const keys: readonly string[] = action === "register" && Object.hasOwn(row, "name") ? [...inputKeys.register, "name"] : inputKeys[action];
+  const keys: readonly string[] = action === "register" && Object.hasOwn(row, "name") ? [...inputKeys.register, "name"]
+    : action === "login" && Object.hasOwn(row, "captchaToken") ? [...inputKeys.login, "captchaToken"] : inputKeys[action];
   if (Object.keys(row).length !== keys.length || keys.some(key => !Object.hasOwn(row, key))) throw new AuthRequestError(422, "INVALID_INPUT");
-  if (keys.includes("captchaToken") && (typeof row.captchaToken !== "string" || (!remembered && !row.captchaToken.trim()) || row.captchaToken.length > 2048)) {
+  if (keys.includes("captchaToken") && (typeof row.captchaToken !== "string" ||
+      (action !== "login" && !remembered && !row.captchaToken.trim()) || row.captchaToken.length > 2048)) {
     throw new AuthRequestError(422, "INVALID_INPUT");
   }
   if (keys.includes("password") && (typeof row.password !== "string" || row.password.length > 256)) throw new AuthRequestError(422, "INVALID_INPUT");
@@ -115,9 +117,9 @@ export function createProductionAccountHandler(config: ProductionAuthConfig, get
         return respond({ status: "logged_out" }, 200, { "Set-Cookie": createAccountSessionCookie("", 0) });
       }
       const email = typeof input.email === "string" ? input.email : undefined;
-      const credential = Object.hasOwn(input, "captchaToken");
+      const credential = action !== "login" && Object.hasOwn(input, "captchaToken");
       proofBoundary = Boolean(config.rememberedCaptcha && credential);
-      const allowed = proofBoundary
+      const allowed = action === "login" || proofBoundary
         ? await state.limiter.allowProductionAttempt(action as CredentialAction, ip)
         : await state.limiter.allowProduction(action === "session" ? "session" : "credential", ip, email);
       if (!allowed) throw new AuthRequestError(429, "RATE_LIMITED");
@@ -164,6 +166,7 @@ export function createProductionAccountHandler(config: ProductionAuthConfig, get
         return respond({ status: "password_reset" }, 200);
       }
       if (action === "login") {
+        if (!await state.limiter.allowProductionVerifiedCredential("login", email)) throw new AuthRequestError(429, "RATE_LIMITED");
         const issued = await state.identity.login(email!, input.password as string, presented ?? undefined);
         if (!issued) throw new AuthRequestError(401, "INVALID_CREDENTIALS");
         const maxAge = Math.min(8*3600, Math.floor((issued.expiresAt.getTime()-Date.now())/1000));

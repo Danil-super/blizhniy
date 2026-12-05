@@ -88,12 +88,12 @@ test("server rendering the account form never reads a session or includes a prev
   assert.doesNotMatch(source, /supabase|localStorage|sessionStorage|document\.cookie/i);
 });
 
-test("production cookie client accepts canonical public email, sends CAPTCHA only on login and never exposes a token", async () => {
+test("production cookie client accepts canonical public email, submits sign-in without CAPTCHA and never exposes a token", async () => {
   const publicUser = { ...user, email: "notifications@xn----9sbphbgks4a4a.xn--p1ai" };
   const app = setup({ status: "authenticated", user: publicUser });
   assert.ok(app.production, "production adapter exists");
-  assert.deepEqual(JSON.parse(JSON.stringify(await app.production.login(publicUser.email, "  Synthetic passphrase 2026!  ", "fixture-captcha"))), publicUser);
-  assert.deepEqual(JSON.parse(app.calls[0].init.body), { email: publicUser.email, password: "  Synthetic passphrase 2026!  ", captchaToken: "fixture-captcha" });
+  assert.deepEqual(JSON.parse(JSON.stringify(await app.production.login(publicUser.email, "  Synthetic passphrase 2026!  "))), publicUser);
+  assert.deepEqual(JSON.parse(app.calls[0].init.body), { email: publicUser.email, password: "  Synthetic passphrase 2026!  " });
   assert.equal(app.calls[0].init.redirect, "error");
   await assert.rejects(app.api.login(publicUser.email, "Synthetic passphrase 2026!"), { code: "AUTH_UNAVAILABLE" }, "local adapter remains synthetic-only");
   for (const change of [{ email: "Name <owner@example.ru>" }, { email: "owner@example.ru\r\nBcc:x@example.ru" }, { email: "x" }, { token: "secret" }, { role: "superadmin" }, { isBlocked: true }]) {

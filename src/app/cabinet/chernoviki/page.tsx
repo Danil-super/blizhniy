@@ -1,9 +1,5 @@
-import { notFound } from "next/navigation";
-import { PrivateDraftsPage } from "@/components/listings/PrivateDraftsPage";
+import { redirect } from "next/navigation";
 
-export const dynamic = "force-dynamic";
-export const metadata = { title: "Черновики объявлений", robots: { index: false, follow: false } };
 export default function Page() {
-  if (process.env.BLIZHNIY_AUTH_MODE !== "postgres") notFound();
-  return <PrivateDraftsPage />;
+  redirect("/cabinet/obyavleniya");
 }

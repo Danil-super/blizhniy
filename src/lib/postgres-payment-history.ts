@@ -7,12 +7,12 @@ import type {PostgresDatabase} from './postgres';
 /** History reads never dispatch, verify or refund a payment. */
 export class PostgresPaymentHistoryStore{
  constructor(private readonly db:Pick<PostgresDatabase,'transaction'>){}
- async readSpecialistOrder(token:string,expectedOwnerId:string,paymentId:string){
+ async readSpecialistOrder(token:string,expectedOwnerId:string,paymentId:string,returning?:true){
   const owner=parseListingDraftId(expectedOwnerId),id=parseListingDraftId(paymentId);
   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==owner)throw new AppSessionAccessError();
    const {readPlacementOrder}=await import('./postgres-listing-checkout');
-   return readPlacementOrder(tx,user.id,id,'specialist',{includeTestFlag:true,specialistShop:specialistTestShop(user.id)});
+   return readPlacementOrder(tx,user.id,id,'specialist',{includeTestFlag:true,specialistShop:specialistTestShop(user.id),returning});
   });
  }
  async list(token:string,expectedOwnerId:string,selection:PaymentHistoryCursor|PaymentHistoryReceipt|null){

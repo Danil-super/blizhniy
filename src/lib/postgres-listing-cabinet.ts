@@ -12,6 +12,7 @@ export class PostgresListingCabinetStore{
   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==expected)throw new AppSessionAccessError();
    const renewal=includeRenewal?`,${await publicationRenewalBlockedSql(tx,'l')} as "renewalBlocked"`:'';
+   const openOrder="exists(select 1 from app.payment_orders p where p.target_type='listing' and p.target_id=l.id and p.owner_id=l.author_id and p.status in ('created','pending','succeeded'))";
    const rows=(await tx.query<Row>(`select l.id,l.revision::text,
     case l.listing_type when 'sell' then 'prodam' when 'buy' then 'kuplyu' when 'rent' then 'arenda' when 'free' then 'otdam-darom' end as kind,
     l.title,l.price::text,city.name as city,l.district,
@@ -28,7 +29,8 @@ export class PostgresListingCabinetStore{
     to_char(l.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt"${renewal}
     from app.listings l left join app.cities city on city.id=l.city_id
     ${this.postmoderation?'left join app.listing_blocks block on block.listing_id=l.id':''}
-    where l.author_id=$1 and l.status<>'removed' ${this.postmoderation?'and not exists(select 1 from app.listing_owner_removals removed where removed.listing_id=l.id)':''} ${cursor?'and (l.updated_at,l.id)<($2::timestamptz,$3::uuid)':''}
+    where l.author_id=$1 and l.status<>'removed' ${this.postmoderation?`and not exists(select 1 from app.listing_owner_removals removed where removed.listing_id=l.id)
+     and (l.status<>'draft' or l.is_paid or block.listing_id is not null or ${openOrder})`:''} ${cursor?'and (l.updated_at,l.id)<($2::timestamptz,$3::uuid)':''}
     order by l.updated_at desc,l.id desc limit 21`,cursor?[user.id,cursor.updatedAt,cursor.id]:[user.id])).rows;
    const page=rows.slice(0,20),last=page.at(-1);
    const items=page.map(row=>({id:row.id,revision:row.revision,kind:row.kind,title:row.title,price:row.price,card:{

@@ -63,10 +63,10 @@ for (const kind of ['workRequest', 'vacancy']) {
   });
 }
 
-test('a published-looking status without a confirmed paid flag still offers draft and payment', () => {
+test('a published-looking status without a confirmed paid flag only offers payment', () => {
   const { nodes } = formTree(snapshot({ paid: false, status: 'published' }));
   const labels = nodes.filter(node => node.type === 'button').map(node => node.props.children);
-  assert.ok(labels.includes('Сохранить черновик'));
+  assert.ok(!labels.includes('Сохранить черновик'));
   assert.ok(labels.includes('Оплатить'));
   assert.ok(!labels.includes('Сохранить изменения'), 'status text alone must not count as paid authority');
 });

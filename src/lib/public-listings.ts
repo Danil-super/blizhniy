@@ -19,11 +19,12 @@ export function mapPublicListing(row:PublicListingRow,now:number,options:{postmo
    if(typeof row.authorName!=='string'||!row.authorName.trim()||row.authorName.length>120||!row.authorName.isWellFormed()||/[\x00-\x1f\x7f]/.test(row.authorName))return null;author=row.authorName.trim();
   }
   const showExactAddress=form.showExactAddress&&row.locationWithdrawn!==true;
+  const hasMapPoint=showExactAddress&&form.latitude!==null&&form.longitude!==null;
   const publicationTerms=parsePublicPublicationTerms(row.publicationTerms);
   const title=(row.publicText?.title??form.title)||'Объявление';
   return{id,...(publicationTerms?{publicationTerms}:{}),...(row.testPublication===true?{testPublication:true}:{}),slug:id,ownerKey,kind:form.kind,categorySlug:form.categorySlug!,subcategory:form.subcategoryName??'',isSubcategory:row.isSubcategory,author,title:row.testPublication===true?`ТЕСТ · ${title}`:title,description:row.publicText?.description??form.description,city:form.cityName!,
-   ...(form.district?{district:form.district}:{}),showExactAddress,hasMapPoint:showExactAddress,
-   ...(showExactAddress?{...(form.address?{address:form.address}:{}),lat:form.latitude!,lng:form.longitude!}:{}),
+   ...(form.district?{district:form.district}:{}),showExactAddress,hasMapPoint,
+   ...(showExactAddress&&form.address?{address:form.address}:{}),...(hasMapPoint?{lat:form.latitude!,lng:form.longitude!}:{}),
    price:form.booking?formatBookingPrice(form.booking):money(form.price),images:form.photoIds.map(photo=>`/api/listings/${id}/photos/${photo}`),
    ...(form.booking?{booking:form.booking}:{}),imageTone:'blue',...(form.contactPhone&&row.phoneHidden!==true?{phone:form.contactPhone}:{}),
    ...(form.messengerUrl&&row.messengerHidden!==true?{messengerUrl:form.messengerUrl}:{}),

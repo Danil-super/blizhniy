@@ -23,7 +23,7 @@ function ProfileReadyForm(props:ComponentProps<typeof ServicePublicationForm>){
  return <ServicePublicationForm {...props}/>;
 }
 
-function Editor({owner,kind,id,visible,embedded}:{owner:string;kind:ServicePublicationKind;id?:string;visible:boolean;embedded?:{emptyForOwner:string}}){
+function Editor({owner,kind,id,visible,embedded,specialistPayment}:{specialistPayment:boolean;owner:string;kind:ServicePublicationKind;id?:string;visible:boolean;embedded?:{emptyForOwner:string}}){
  const specialistCheckout=useSpecialistCheckout();
  const needsLookup=!!id||(kind==='specialist'&&embedded?.emptyForOwner!==owner);
  const [snapshot,setSnapshot]=useState<ServicePublicationSnapshot|undefined>(),[ready,setReady]=useState(!needsLookup),[error,setError]=useState<string|null>(null),[retry,setRetry]=useState(0),[dirty,setDirty]=useState(false),[saved,setSaved]=useState(false);
@@ -45,7 +45,7 @@ function Editor({owner,kind,id,visible,embedded}:{owner:string;kind:ServicePubli
   {error?<div><p role="alert" className="mb-3 text-rose-800">{error}</p><button type="button" className="min-h-11 font-semibold text-blue-800 underline" onClick={()=>setRetry(value=>value+1)}>Повторить загрузку</button></div>:
    ready?<div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">{snapshot&&<PublicationPlacementPeriod publishedAt={snapshot.publishedAt} expiresAt={snapshot.expiresAt} status={snapshot.status}/>}
     {visible&&snapshot&&<PublicationPrivacyActions key={snapshot.id} owner={owner} kind={kind} publicationId={snapshot.id} onPublicationWithdrawn={hideRepeat}/>}
-    <ProfileReadyForm owner={owner} kind={kind} initial={snapshot} onDirtyChange={setDirty}
+    <ProfileReadyForm owner={owner} kind={kind} initial={snapshot} directCheckout={kind==='specialist'&&specialistPayment&&!snapshot?.paid} onDirtyChange={setDirty}
     onSaved={()=>setSaved(true)}/>
     {snapshot&&!dirty&&(kind==='specialist'?<><SpecialistApplicationStatus form={snapshot.form}/>{specialistCheckout&&<ServiceModerationStatus owner={owner} snapshot={snapshot}/>}</>:<ServiceModerationStatus owner={owner} snapshot={snapshot}/>)}</div>:<p role="status">Загружаем сохранённую форму…</p>}
  </section>;
@@ -56,5 +56,5 @@ export function PrimaryServicePublicationEditor({kind,initialId,embedded}:{kind:
  if(owner&&owner!==scope)setScope(owner);if(auth?.state==='signed-out'&&scope)setScope(null);const visible=!!owner&&owner===scope;
  return <>{!visible&&<div role="status"><p>{auth?.state==='signed-out'?'Войдите в аккаунт.':'Проверяем вход. Введённые данные временно скрыты.'}</p>
   {auth?.state==='unavailable'&&<button type="button" onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>}</div>}
-  {scope&&<Editor key={`${scope}:${kind}:${initialId??'new'}`} owner={scope} kind={kind} id={initialId} visible={visible} embedded={embedded}/>}</>;
+  {scope&&<Editor key={`${scope}:${kind}:${initialId??'new'}`} owner={scope} kind={kind} id={initialId} visible={visible} embedded={embedded} specialistPayment={visible&&auth?.specialistTest===true}/>}</>;
 }

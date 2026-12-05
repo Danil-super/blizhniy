@@ -1604,7 +1604,7 @@ export function ListingDetailPage({ bookingRequests = [], slug, listingOverride,
               listingSlug={listing.slug}
               profileHref={sellerProfileHref(listing)}
             />
-            {hasMapPoint ? <LocationMap location={listing} exactLabel="Точный адрес частного лица по умолчанию не показывается" /> : null}
+            {hasMapPoint || listing.showExactAddress&&listing.address ? <LocationMap location={listing} exactLabel="Точный адрес частного лица по умолчанию не показывается" /> : null}
             {listing.booking ? <BookingCalculator booking={listing.booking} initialRequests={bookingRequests} listingId={listing.slug} listingTitle={listing.title} listingOwnerId={listing.ownerKey} /> : null}
             {showDeliveryUi ? <DeliveryInfoCard delivery={listing.delivery} /> : null}
           </aside>
@@ -1885,7 +1885,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
               defaultLat={savedDraft?listing?.lat:listing?.showExactAddress && listing.hasMapPoint ? listing.lat : undefined}
               defaultLng={savedDraft?listing?.lng:listing?.showExactAddress && listing.hasMapPoint ? listing.lng : undefined}
               defaultExact={savedDraft?.snapshot.form.showExactAddress}
-              inlineControls
+
             />
 
             {showDeliveryUi ? <ListingDeliveryFields delivery={listing&&'delivery' in listing?listing.delivery:undefined} defaultCity={listing?.city ?? "Краснодар"} /> : null}
@@ -1937,18 +1937,18 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <AdminDemoPublishButton
+              {savedDraft?.placed&&<AdminDemoPublishButton
                 listingDraft={savedDraft?.snapshot}
                 listingOwnerId={savedDraft?.owner}
                 listingPlaced={savedDraft?.placed}
                 publicationType="listing"
                 returnHref="/cabinet/obyavleniya"
-                label={savedDraft?.placed?"Сохранить изменения":"Сохранить черновик"}
+                label="Сохранить изменения"
                 status="Черновик"
                 requireCaptcha={false}
                 validateForm={false}
                 buttonClassName="inline-flex h-12 w-fit items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 font-bold text-slate-800 transition hover:border-blue-200 hover:bg-blue-50 disabled:cursor-wait disabled:bg-slate-100"
-              />
+              />}
               {savedDraft?.placed?null:adminMode ? (
                 <AdminDemoPublishButton publicationType="listing" returnHref="/cabinet/obyavleniya" label="Опубликовать без оплаты" />
               ) : (

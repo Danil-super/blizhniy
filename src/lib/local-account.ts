@@ -71,8 +71,8 @@ export async function dismissAccountPushNotices(): Promise<void> {
 
 // The browser owns the HttpOnly cookie; this adapter never receives or persists its token.
 function accountClient(production: boolean) { return {
-  async login(email: string, password: string, captchaToken?: string): Promise<LocalAccountUser> {
-    const payload = await request("login", production ? { email, password, captchaToken } : { email, password });
+  async login(email: string, password: string): Promise<LocalAccountUser> {
+    const payload = await request("login", { email, password });
     if (Object.keys(payload).length !== 2 || payload.status !== "authenticated") throw new LocalAccountError("AUTH_UNAVAILABLE");
     const user = userView(payload.user, production);
     if (production) void dismissAccountPushNotices();

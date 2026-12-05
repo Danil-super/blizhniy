@@ -33,13 +33,13 @@ function snapshot(value:unknown,id:string):ListingPaymentSnapshot|null{
  return{order,fulfillment,...(marked?{testPublication:true as const}:{}),...(testOnly?{testOnly:true as const}:{})};
 }
 export function createListingPaymentClient(transport:typeof fetch,action:'order'|'specialistOrder'='order'){return{
- async read(owner:string,paymentId:string,options:{signal?:AbortSignal}={}):Promise<ListingPaymentSnapshot|null>{
+ async read(owner:string,paymentId:string,options:{signal?:AbortSignal;returning?:boolean}={}):Promise<ListingPaymentSnapshot|null>{
   try{
    const expectedOwnerId=parseListingDraftId(owner),id=parseListingDraftId(paymentId);
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
    const networkUnavailable = (): never => { throw new ListingPaymentClientError('STATUS_NETWORK_UNAVAILABLE'); };
    const response=await transport('/api/account/listing-checkout',{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1'},body:JSON.stringify({expectedOwnerId,action,paymentId:id})}).catch(networkUnavailable);
+    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(options.returning?{'X-Blizhniy-Placement-Return':'1'}:{})},body:JSON.stringify({expectedOwnerId,action,paymentId:id})}).catch(networkUnavailable);
    if(!response.body)throw Error();const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let text='',size=0,chunks=0,complete=false;
    try{for(;;){signal.throwIfAborted();const part=await reader.read().catch(networkUnavailable);signal.throwIfAborted();if(part.done){complete=true;text+=decoder.decode();break;}size+=part.value.byteLength;if(size>16384||++chunks>1024)throw Error();text+=decoder.decode(part.value,{stream:true});}}
    finally{try{if(!complete)await reader.cancel().catch(()=>undefined);}finally{reader.releaseLock();}}

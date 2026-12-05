@@ -163,8 +163,8 @@ export function VacancyDetailClient({ vacancyId }: { vacancyId: string }) {
                 </p>
               </div>
             </section>
-            {hasPoint ? (
-              <div className="hidden lg:block">
+            {hasPoint || vacancy.showExactAddress&&vacancy.address ? (
+              <div className={hasPoint ? "hidden lg:block" : undefined}>
                 <LocationMap location={{ city: vacancy.city, district: undefined, address: vacancy.address, lat: vacancy.lat, lng: vacancy.lng, showExactAddress: Boolean(vacancy.showExactAddress), hasMapPoint: hasPoint }} exactLabel="Для вакансий можно показывать точный адрес" />
               </div>
             ) : placeLabel !== vacancy.city ? (

@@ -47,7 +47,8 @@ export function createListingCheckoutHandler(config:{origin:string},runtime:()=>
     execute=({store},token)=>store.readIntent(token,owner,key);
    }else if(row.action==='order'){
     exact(row,['expectedOwnerId','action','paymentId']);const id=parseListingDraftId(row.paymentId);
-    execute=({store},token)=>store.readOrder(token,owner,id);
+    const returning=request.headers.get('x-blizhniy-placement-return')==='1';
+    execute=({store},token)=>returning?store.readOrder(token,owner,id,true):store.readOrder(token,owner,id);
    }else throw new AuthRequestError(422,'INVALID_INPUT');
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');

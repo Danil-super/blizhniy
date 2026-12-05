@@ -28,6 +28,7 @@ const lastMigration=new Map([
  [95,'0095-restricted-response-delivery.sql'],
  [99,'0099-registered-test-payment-policy.sql'],
  [100,'0100-test-placement-phone-exception.sql'],
+ [103,'0103-prioritize-returning-test-placement.sql'],
 ]);
 const compile=()=>compileRefundArtifact(root,['placement-refund-worker.ts','application-compensation-worker.ts','postgres.ts','refund-merchant-preflight.ts'],'worker');
 

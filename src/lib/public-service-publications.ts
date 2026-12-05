@@ -24,8 +24,9 @@ export function mapPublicServicePublication(row:PublicServiceRow,now:number):Pub
    return{id,...terms,text:row.testPublication===true?'ТЕСТ · '+text:text,publishedAt:row.publishedAt!,expiresAt:row.expiresAt!,...(form.href&&row.linkHidden!==true?{href:form.href}:{})};
   }
   const showExactAddress=form.showExactAddress&&row.locationWithdrawn!==true;
+  const hasMapPoint=showExactAddress&&form.latitude!==null&&form.longitude!==null;
   const images=form.photoIds.filter(photo=>!row.withdrawnPhotos?.includes(photo)).map(photo=>`/api/service-publications/${id}/photos/${photo}`),location={showExactAddress,...(form.district&&!profileBound?{district:form.district}:{}),
-   ...(showExactAddress?{address:form.address!,lat:form.latitude!,lng:form.longitude!}:{})};
+   ...(showExactAddress&&form.address?{address:form.address}:{}),...(hasMapPoint?{lat:form.latitude!,lng:form.longitude!}:{})};
   const description=row.publicText?.description??form.description;
   if(form.kind==='fair')return{id,...terms,participantName:(row.publicText?.title??form.title)||'Участник Ярмарки',city:form.cityName!,category:form.category!,description,productPhotos:images,
    ...(form.videoUrl&&row.linkHidden!==true?{videoUrl:form.videoUrl}:{}),phone:'',email:'',status:'published',paymentStatus:'succeeded',createdAt:row.createdAt,...location};
@@ -45,6 +46,6 @@ export function mapPublicServicePublication(row:PublicServiceRow,now:number):Pub
    experience:form.experience&&originalDescription.includes(form.experience.trim())?null:experience,
   }):description;
   return{id,...terms,...(row.testPublication===true?{testPublication:true}:{}),name:row.testPublication===true?'ТЕСТ · '+name:name,profession:form.professionName!,...(row.professionId?{professionId:parseListingDraftId(row.professionId)}:{}),skills:profileBound?'':skills!,description:about,city:form.cityName!,price:`от ${display}`,imageSeed:'',images:specialistImages,
-   ...(form.videoUrl&&!profileBound&&row.linkHidden!==true?{videoUrl:form.videoUrl}:{}),status:'published',createdAt:row.createdAt,publishedAt:row.publishedAt!,hasMapPoint:showExactAddress,...location};
+   ...(form.videoUrl&&!profileBound&&row.linkHidden!==true?{videoUrl:form.videoUrl}:{}),status:'published',createdAt:row.createdAt,publishedAt:row.publishedAt!,hasMapPoint,...location};
  }catch{return null;}
 }

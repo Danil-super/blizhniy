@@ -8,8 +8,9 @@ import {specialistAbout} from '@/lib/specialist-application-profile';
 import type {ServicePublicationKind} from '@/lib/service-publication-contract';import type {ServicePublicationSnapshot} from '@/lib/postgres-service-publications';
 import {draftButton} from '@/components/listings/PrivateDraftEditor';import {PublicationPhotoEditor} from '@/components/PublicationPhotoEditor';import {useServicePublicationSave} from './useServicePublicationSave';
 export const serviceFormLabels={specialist:'Анкета специалиста',fair:'Заявка на ярмарку',marquee:'Рекламный текст'};
-export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange}:{owner:string;kind:ServicePublicationKind;initial?:ServicePublicationSnapshot;onSaved:(value:ServicePublicationSnapshot)=>void;onDirtyChange?:(value:boolean)=>void}){
- const element=useRef<HTMLFormElement>(null),[dirty,setDirty]=useState(false),save=useServicePublicationSave(owner,kind,element,dirty,initial,onSaved);
+export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange,directCheckout=false}:{owner:string;kind:ServicePublicationKind;initial?:ServicePublicationSnapshot;onSaved:(value:ServicePublicationSnapshot)=>void;onDirtyChange?:(value:boolean)=>void;directCheckout?:boolean}){
+ const element=useRef<HTMLFormElement>(null),[dirty,setDirty]=useState(false);
+ const save=useServicePublicationSave(owner,kind,element,dirty,initial,onSaved,directCheckout);
  const form=initial?.form,details=form&&form.kind!=='marquee'?form:null,specialist=form?.kind==='specialist'?form:null,fair=form?.kind==='fair'?form:null;
  const context=useCookieCabinetProfile(),profile=context?.ownerId===owner?context.profile:null;
  const about=specialist?specialistAbout(specialist):'';
@@ -30,8 +31,8 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
      <Field name="price" label="Стоимость работ, ₽" defaultValue={specialist?.price?.replace(/\.00$/,'').replace('.',',')??''} inputMode="decimal" maxLength={13} pattern="[0-9]+([.,][0-9]{1,2})?" title="Сумма цифрами; допускается до двух знаков после запятой." placeholder="Например, 1500" required/>
      </>:
      <label className="grid gap-2 text-sm font-bold text-slate-700">Категория ярмарки<select name="category" defaultValue={fair?.category??''} required className="min-h-11 min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-base font-normal"><option value="" disabled>Выберите категорию</option>{fairCategories.map(item=><option key={item} value={item}>{item}</option>)}</select></label>}
-    <ListingLocationFields cityFieldName="city" defaultCity={details?.cityName??profile?.city??'Краснодар'} defaultAddress={details?.showExactAddress?details.address??undefined:undefined}
-     defaultLat={details?.showExactAddress?details.latitude??undefined:undefined} defaultLng={details?.showExactAddress?details.longitude??undefined:undefined} addressLegend="Город и адрес" inlineControls/>
+    <ListingLocationFields cityFieldName="city" defaultCity={details?.cityName??profile?.city??'Краснодар'} defaultAddress={details?.address??undefined}
+     defaultLat={details?.latitude??undefined} defaultLng={details?.longitude??undefined} defaultExact={details?.showExactAddress} addressLegend="Город и адрес"/>
     {kind==='fair'&&<input type="hidden" name="district" value={fair?.district??''}/>}
     <TextAreaField name="description" label={kind==='specialist'?'О себе':'Описание работ или товаров'} defaultValue={kind==='specialist'?about:details?.description??''} minLength={kind==='specialist'?20:1} maxLength={3000} required/>
     {kind==='specialist'&&<p className="-mt-2 text-sm text-slate-600">Расскажите, с какими задачами работаете, о своём опыте и условиях. От 20 до 3000 символов.</p>}
@@ -47,13 +48,20 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
    <label className="flex items-start gap-3 text-sm text-slate-700"><input name="placementRightConfirmed" type="checkbox" value="1" defaultChecked={form?.placementRightConfirmed??false} className="mt-1 h-4 w-4 shrink-0"/>
     <span>Подтверждаю право размещать этот материал, фотографии и контактные данные.</span></label>
    <LegalConsentCheckbox name="serviceLegalAccepted"><span>Соглашаюсь с <LegalLink href="/legal/agreement">пользовательским соглашением</LegalLink> и <LegalLink href="/legal/privacy">политикой обработки персональных данных</LegalLink>.</span></LegalConsentCheckbox>
+   {directCheckout&&<LegalConsentCheckbox name="specialistPublicOfferAccepted">
+    Принимаю условия <LegalLink href="/legal/offer">публичной оферты</LegalLink> на размещение анкеты.
+   </LegalConsentCheckbox>}
   </fieldset>
   <CabinetFormValidation/>
-  <div className="flex flex-wrap gap-3"><button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain||kind==='specialist'&&!profile} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'Сохранить черновик'}</button>
-   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||kind==='specialist'&&!profile}>{kind==='specialist'?'Сохранить анкету':'Отправить на модерацию'}</button>}</div>
-  <p className="text-sm text-slate-600">{kind==='specialist'?'Заполненная сохранённая анкета доступна для откликов сразу. Модерация и оплата анкеты для этого не требуются.':'Сохранение и модерация бесплатны. Оплата — отдельным шагом после одобрения.'}</p>
+  <div className="flex flex-wrap gap-3">
+   {kind!=='specialist'&&<button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'Сохранить черновик'}</button>}
+   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||kind==='specialist'&&!profile}>{save.busy?'Сохраняем…':kind==='specialist'?(directCheckout?'Перейти к оплате':'Сохранить анкету'):'Отправить на модерацию'}</button>}
+  </div>
+  <p className="text-sm text-slate-600">{kind==='specialist'
+   ?directCheckout?'Анкета появится в каталоге после подтверждения оплаты.':'Заполненная сохранённая анкета доступна для откликов сразу. Модерация и оплата анкеты для этого не требуются.'
+   :'Сохранение и модерация бесплатны. Оплата — отдельным шагом после одобрения.'}</p>
   {save.message&&<p role="alert" className="break-words text-sm font-semibold text-rose-700">{save.message}</p>}
-  {save.uncertain&&<button type="button" className={draftButton} disabled={save.busy} onClick={()=>void save.readback()}>Проверить сохранённую форму</button>}
+  {save.uncertain&&<button type="button" className={draftButton} disabled={save.busy} onClick={()=>void save.readback()}>{save.paymentUncertain?'Проверить сохранённый заказ':'Проверить сохранённую форму'}</button>}
   {save.remote&&<section aria-label="Сохранённая версия" className="min-w-0 rounded-lg border border-amber-400 bg-amber-50 p-4"><p>В БД другая версия. Ваши правки сохранены в этой вкладке.</p>
    <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(save.remote.form,null,2)}</pre><button type="button" className={`${draftButton} mt-3`} disabled={save.busy} onClick={save.acceptRemote}>Оставить мои правки вместо показанной версии</button></section>}
  </form>;
