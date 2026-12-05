@@ -16,6 +16,7 @@ pg.Pool=class{
   if(sql==="select to_regclass('app.listing_blocks') is not null as installed"||
      sql==="select to_regclass('app.specialist_test_enrollment') is not null as installed")return{rows:[{installed:false}]};
   if(sql==="select pg_catalog.to_regnamespace('app_publication_restriction') is not null as installed")return{rows:[{installed:false}]};
+  if(sql.includes("to_regprocedure('app.specialist_has_current_test_placement(uuid,bigint)')"))return{rows:[{enabled:false}]};
   if(sql==="select true as installed where pg_catalog.to_regnamespace('app_publication_privacy') is not null")return{rows:[]};
   if(/from app\.categories\b/.test(sql))return{rows};
   if(/from app\.tariffs\b/.test(sql))return{rows:tariffs.map(t=>({id:uuid(t.action),action:t.action,name:t.name,price:Number(t.price).toFixed(2),duration_days:t.durationDays,active:t.active}))};
