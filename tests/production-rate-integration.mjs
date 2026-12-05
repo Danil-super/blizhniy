@@ -101,15 +101,19 @@ export async function testProductionRateSchema(suite, db, applyMigration) {
   await suite.test('real PG counts provider checks and verified credentials independently across limiter instances', async () => {
     const f = await owned();
     const credential = f.digest('production:credential:all'), provider = f.digest('production:captcha:all');
+    const login = f.digest('production:credential:login:all');
     try {
       const email = 'limited@example.invalid';
       for (let i = 0; i < 5; i++) assert.equal(await f.first.allowProductionVerifiedCredential('login', email), true);
       assert.equal(await f.first.allowProductionCaptchaCheck(), true);
-      await db.query('update app.auth_rate_limits set attempts=599 where key_hash=any($1::text[])', [[credential, provider]]);
+      assert.equal(await f.first.allowProductionVerifiedCredential('reset'), true);
+      await db.query('update app.auth_rate_limits set attempts=599 where key_hash=any($1::text[])', [[credential, provider, login]]);
       assert.equal(await f.second.allowProductionCaptchaCheck(), true);
       assert.equal(await f.second.allowProductionVerifiedCredential('login', email), false);
       assert.equal(await f.first.allowProductionCaptchaCheck(), false);
       assert.equal(await f.first.allowProductionVerifiedCredential('login', 'independent@example.invalid'), true);
+      assert.equal(await f.second.allowProductionVerifiedCredential('login', 'another@example.invalid'), false);
+      assert.equal(await f.second.allowProductionVerifiedCredential('reset'), true);
       assert.equal(await f.second.allowProductionVerifiedCredential('reset'), false);
     } finally { await f.clear(); }
   });
