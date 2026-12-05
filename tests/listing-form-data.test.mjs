@@ -6,3 +6,15 @@ test('existing placement form maps category, chosen city, contacts, exact decima
  data.set('locationMode','exact');data.set('mapPointSelected','1');data.set('address','Сочи, улица 1');data.set('lat','43.6');data.set('lng','39.7');data.delete('location');
  const exact=readListingFormData(data);assert.equal(exact.showExactAddress,true);assert.equal(exact.cityName,'Сочи');assert.equal(exact.address,'Сочи, улица 1');assert.equal(exact.latitude,43.6);
 });
+
+test('listing writes reject symbols-only descriptions and unexpected title characters',()=>{
+ const input=new FormData();
+ input.set('title','Тестовое объявление @#&^%$');
+ input.set('description','Описание для проверки');
+ assert.throws(()=>readListingFormData(input,true));
+ input.set('title','Стол, 120 × 80 см');
+ input.set('description',';%@#&^%$!@#$%^');
+ assert.throws(()=>readListingFormData(input,true));
+ input.set('description','Деревянный стол.\nРазмер 120 × 80 см.');
+ assert.equal(readListingFormData(input,true).title,'Стол, 120 × 80 см');
+});

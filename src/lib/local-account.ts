@@ -50,6 +50,9 @@ async function request(action: "login" | "session" | "logout", body: unknown, an
       }
     }
     consumeAccountCaptchaResponse(response);
+    const gatewayUnavailable = [502, 504].includes(response.status) ||
+      response.status === 503 && !response.headers?.get("content-type")?.includes("application/json");
+    if (action === "session" && gatewayUnavailable) throw new LocalAccountError("AUTH_UNAVAILABLE", true);
     const payload = object(await response.json());
     if (!response.ok) {
       const error = object(payload.error);

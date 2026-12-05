@@ -6,7 +6,7 @@ type Options={signal?:AbortSignal};
 type SaveOptions=Options&{draftOnly?:boolean};
 export class ListingFormClientError extends Error{
  readonly code:string;
- constructor(code:string){super(code==='INVALID_INPUT'?'Проверьте поля формы: категорию, город, контакты и параметры аренды.':code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':
+ constructor(code:string){super(code==='INVALID_INPUT'?'Сервер отклонил данные объявления. Проверьте поля и отправьте форму снова.':code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':
   code==='CHECKOUT_ACTIVE'?'Для этой публикации уже начата оплата. Вернитесь к ней в личном кабинете; после завершения оплаты можно сохранить изменения.':
   code==='DRAFT_CHANGED'?'Черновик изменён. Сверьте сохранённую версию.':code==='RATE_LIMITED'?'Слишком много запросов. Попробуйте позже.':'Результат не подтверждён. Проверьте сохранённую версию перед повтором.');this.code=code;}
 }

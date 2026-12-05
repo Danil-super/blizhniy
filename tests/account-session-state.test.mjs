@@ -161,7 +161,7 @@ test("a transient background failure preserves a recent editor but a strict read
   let now = 100000;
   t.mock.method(Date, "now", () => now);
   const error = new LocalAccountError("AUTH_UNAVAILABLE", true);
-  const queue = [user("A"), error, user("A"), error, user("A"), error];
+  const queue = [user("A"), error, user("A"), error, user("A"), error, error];
   const state = createAccountSessionState(async () => {
     const next = queue.shift();
     if (next instanceof Error) throw next;
@@ -176,5 +176,7 @@ test("a transient background failure preserves a recent editor but a strict read
   await state.refresh();
   now += 121000;
   await state.refreshPublication(true);
+  assert.equal(state.read().userId, "A");
+  await state.refresh(true, "editor");
   assert.equal(state.read().state, "unavailable");
 });

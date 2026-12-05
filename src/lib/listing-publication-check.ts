@@ -1,3 +1,4 @@
+import {validListingText} from './listing-text-input.ts';
 import {validateBookingDetailsForPublication} from './booking-details';
 import type {ListingFormDraft,ListingFormSnapshot} from './listing-form-contract';
 export type ListingPublicationIssue={field:'title'|'description'|'category'|'city'|'contact'|'booking'|'tariff';message:string};
@@ -24,7 +25,11 @@ export function checkListingFormContent(form:ListingFormDraft,categoryActive:boo
  return issues;
 }
 export function checkListingPublication(snapshot:ListingFormSnapshot,categoryActive:boolean,offer:PublicationTariffRow|null,bookingDay?:string):ListingPublicationCheck{
- const issues=checkListingFormContent(snapshot.form,categoryActive,bookingDay);
+ const {form}=snapshot;
+ const issues=checkListingFormContent(form,categoryActive,bookingDay);
+ if(form.title&&!validListingText('title',form.title))issues.push({field:'title',message:'Уберите лишние символы из названия объявления.'});
+ if(form.description&&!validListingText('description',form.description))issues.push({field:'description',message:'Напишите описание обычным текстом без лишних символов.'});
+ if(form.contactMethod==='messenger'&&!form.messengerUrl)issues.push({field:'contact',message:'Укажите ссылку или имя пользователя в выбранном мессенджере.'});
  let tariff:ListingPublicationCheck['tariff']=null;
  if(offer&&offer.active===true&&offer.action==='listing_publication'&&typeof offer.id==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(offer.id)&&offer.id.length<=100&&
   typeof offer.name==='string'&&offer.name.trim().length>0&&offer.name.length<=200&&typeof offer.amount==='string'&&/^(0|[1-9]\d{0,9})\.\d{2}$/.test(offer.amount)&&
