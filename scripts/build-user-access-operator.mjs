@@ -5,7 +5,7 @@ import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
 import {getUserAccessRolePlan} from './user-access-role.mjs';
 import {getAdminPasskeyUpgradeSql} from './admin-user-access-release.mjs';
-import {getHostedPublicationRestrictionMigrations,getRegisteredTestPaymentMigration,getTestPlacementPhoneAccessMigration,paymentMigrationDirectory} from './publication-test-release-plan.mjs';
+import {getHostedPublicationRestrictionMigrations,getRegisteredTestPaymentMigration,getTestPlacementPhoneAccessMigration,getSimplifiedPlacementMigrations,paymentMigrationDirectory} from './publication-test-release-plan.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 /** Offline source package only; no credentials, role installation or connection. */
 export function buildUserAccessOperator(destination,{tariffs=false,hosted=false}={}){
@@ -18,7 +18,7 @@ export function buildUserAccessOperator(destination,{tariffs=false,hosted=false}
  if(ts.getPreEmitDiagnostics(program).length)throw Error('User operator compilation failed');
  const sources=program.getSourceFiles().filter(file=>!file.isDeclarationFile).map(file=>({name:relative(root,file.fileName),sha256:createHash('sha256').update(file.text).digest('hex')}));
  const available=hosted?plan:getUserAccessRolePlan('blizhniy_prod',{tariffs:true});
- const appUpgrade=hosted?[...getHostedPublicationRestrictionMigrations(),getRegisteredTestPaymentMigration(),getTestPlacementPhoneAccessMigration()].map(({name,sha256})=>({name,sha256})):[];
+ const appUpgrade=hosted?[...getHostedPublicationRestrictionMigrations(),getRegisteredTestPaymentMigration(),getTestPlacementPhoneAccessMigration(),...getSimplifiedPlacementMigrations()].map(({name,sha256})=>({name,sha256})):[];
  const migrations=[...plan.appJournal,...appUpgrade,...available.journal,...(plan.passkeyMigrations??[])].map(row=>{
   const folder=/^(0058|0061|0062|008[89]|009[012])-/.test(row.name)?'candidates':paymentMigrationDirectory(row.name);
   const bytes=readFileSync(join(root,'database',folder,row.name));

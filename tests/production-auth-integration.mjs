@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { AuthRateLimiter } from "../src/lib/auth-http.ts";
 import * as cookies from "../src/lib/account-cookie.ts";
 import * as proxy from "../src/lib/trusted-proxy-ip.ts";
@@ -81,13 +82,14 @@ export async function testProductionAuth(suite, db) {
       origin: config.productionAuthOrigin, rateSecret: key, rememberedCaptcha: true, mailKeyFile: "/synthetic/key.bin",
     }, () => ({ ...state, limiter: new AuthRateLimiter(db, key), verifyCaptcha: async () => false }), () => {});
     const first = makeHandler(), second = makeHandler();
-    const response = (handle, real, forwarded) => handle(new Request(`${config.productionAuthOrigin}/api/account/login`, {
-      method: "POST", headers: {
-        host: new URL(config.productionAuthOrigin).host, origin: config.productionAuthOrigin,
-        "x-blizhniy-request": "1", "content-type": "application/json",
-        "x-forwarded-for": forwarded, "cf-connecting-ip": forwarded, ...(real ? { "x-real-ip": real } : {}),
-      }, body: JSON.stringify({ email: "same-nat@example.invalid", password, captchaToken }),
-    }), "login");
+    const response = (handle, real, forwarded, action = "recover", email = "same-nat@example.invalid") =>
+      handle(new Request(`${config.productionAuthOrigin}/api/account/${action}`, {
+        method: "POST", headers: {
+          host: new URL(config.productionAuthOrigin).host, origin: config.productionAuthOrigin,
+          "x-blizhniy-request": "1", "content-type": "application/json",
+          "x-forwarded-for": forwarded, "cf-connecting-ip": forwarded, ...(real ? { "x-real-ip": real } : {}),
+        }, body: JSON.stringify(action === "login" ? { email, password } : { email, captchaToken }),
+      }), action);
     const burst = await Promise.all(Array.from({ length: 24 }, (_, i) =>
       response(i % 2 ? first : second, "192.0.2.105", `198.51.100.${i+1}`)));
     assert.equal(burst.filter(reply => reply.status === 403).length, 20);
@@ -102,6 +104,30 @@ export async function testProductionAuth(suite, db) {
     assert.deepEqual(await (await response(restarted, "192.0.2.106", "198.51.100.55")).json(),
       { error: { code: "CAPTCHA_REQUIRED" } });
     assert.deepEqual(await (await response(restarted, null, "198.51.100.55")).json(),
+      { error: { code: "UNTRUSTED_INGRESS" } });
+
+    const { rows: [clock] } = await db.query(
+      "select ceil((900 - mod(extract(epoch from clock_timestamp()), 900)) * 1000)::int as remaining_ms"
+    );
+    if (clock.remaining_ms < 15000) await delay(clock.remaining_ms + 1);
+    // Keep password hashing below its concurrency limit and exercise the shared IP budget across emails.
+    const loginBurst = [];
+    for (let i = 0; i < 24; i++) {
+      loginBurst.push(await response(i % 2 ? first : second, "192.0.2.105", `198.51.100.${i+1}`, "login",
+        `nat-login-${i}@example.invalid`));
+    }
+    assert.equal(loginBurst.filter(reply => reply.status === 401).length, 20);
+    const limitedLogins = loginBurst.filter(reply => reply.status === 429);
+    assert.equal(limitedLogins.length, 4);
+    for (const reply of limitedLogins) {
+      assert.equal(reply.headers.get("Retry-After"), "900");
+      assert.match(reply.headers.get("Cache-Control"), /no-store/);
+      assert.deepEqual(await reply.json(), { error: { code: "RATE_LIMITED" } });
+    }
+    assert.equal((await response(restarted, "192.0.2.105", "198.51.100.55", "login")).status, 429);
+    assert.deepEqual(await (await response(restarted, "192.0.2.106", "198.51.100.55", "login")).json(),
+      { error: { code: "INVALID_CREDENTIALS" } });
+    assert.deepEqual(await (await response(restarted, null, "198.51.100.55", "login")).json(),
       { error: { code: "UNTRUSTED_INGRESS" } });
   });
   await suite.test("production IP/email limits persist across two instances and namespaces without plaintext identifiers", async () => {

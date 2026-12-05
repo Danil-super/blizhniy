@@ -34,7 +34,7 @@ const hostedRefundSuffix=[
  ['0075-hosted-refund-compatibility.sql','45ef880212da7927092fb91f82b113ec4ac73e8973b38fb150a051c32509a262'],
 ];
 export function paymentMigrationDirectory(name){
- return /^(?:00(?:59|60|64|65|66|67|71|72|73|75|76|78|79|80|81|82|83|84|85|86|87|93|94|95|99)|0100)-/.test(name)?'candidates':'migrations';
+ return /^(?:00(?:59|60|64|65|66|67|71|72|73|75|76|78|79|80|81|82|83|84|85|86|87|93|94|95|99)|010[0-3])-/.test(name)?'candidates':'migrations';
 }
 function readReleaseMigration(name,sha256){
  const directory=paymentMigrationDirectory(name);
@@ -125,6 +125,7 @@ export function getHostedPublicationRestrictionMigrations(){
 
 export function getHostedRefundSchemaVersion(journal){
  switch(journal.at(-1)?.name){
+  case '0103-prioritize-returning-test-placement.sql':return 103;
   case '0100-test-placement-phone-exception.sql':return 100;
   case '0099-registered-test-payment-policy.sql':return 99;
   case '0095-restricted-response-delivery.sql':return 95;
@@ -148,7 +149,7 @@ function hostedRefundBaseline(){
 }
 
 export function getHostedRefundReleasePlan(schema=75){
- if(![75,76,78,79,80,81,82,83,84,87,95,99,100].includes(schema))throw Error('Invalid hosted refund schema');
+ if(![75,76,78,79,80,81,82,83,84,87,95,99,100,103].includes(schema))throw Error('Invalid hosted refund schema');
  const plan=[...hostedRefundBaseline(),...getHostedRefundMigrationPlan()];
  if(schema>=76)plan.push(getUndeliveredResponseCompensationMigration());
  if(schema>=78)plan.push(getHostedMarqueeRefundRecoveryMigration());
@@ -162,6 +163,7 @@ export function getHostedRefundReleasePlan(schema=75){
  if(schema>=95)plan.push(...getHostedPublicationRestrictionMigrations());
  if(schema>=99)plan.push(getRegisteredTestPaymentMigration());
  if(schema>=100)plan.push(getTestPlacementPhoneAccessMigration());
+ if(schema===103)plan.push(...getSimplifiedPlacementMigrations());
  return plan.sort((a,b)=>a.name.localeCompare(b.name,'en'));
 }
 
@@ -221,6 +223,18 @@ export function getTestPlacementPhoneAccessMigration(){
  );
 }
 
+export function getSimplifiedPlacementMigrations(){
+ return [
+  readReleaseMigration('0101-publication-address-text.sql','99b383f6834cd99a67d7ddf69dd81426944950a821accfd39bd0767aa060426a'),
+  readReleaseMigration('0102-test-placement-without-phone.sql','cc7a527dd68ac23fa8f5f1e2fe82d80cd68a47beae99948b579a79c8dd8241e7'),
+  readReleaseMigration('0103-prioritize-returning-test-placement.sql','c1b4d8f24314b9e36a921108939b2269930cebbc77f91d5723dc90245cea4e92'),
+ ];
+}
+
+export function getSimplifiedPlacementUpgradeSql(){
+ return composeHostedRefundSql(getHostedRefundReleasePlan(100),getSimplifiedPlacementMigrations());
+}
+
 export function getTestPlacementPhoneAccessUpgradeSql(){
  return composeHostedRefundSql(getHostedRefundReleasePlan(99),[getTestPlacementPhoneAccessMigration()]);
 }
@@ -261,7 +275,7 @@ export async function assertHostedRefundRelease(tx,journal){
  if(JSON.stringify(journal)!==JSON.stringify(expected))throw Error('Invalid hosted refund journal');
  await assertPaidResponseSchema(tx,{publicationRestrictions:schema>=95,registeredAccounts:schema>=99});
  await assertExtendedPublicationTestSchema(tx,{specialist:true,inbox:true,enrollment:true,bookings:true,views:true,
-  responses:true,cancellations:true,recovery:true,reconciliationAlert:true,hostedRefunds:true,undeliveredCompensation:schema>=76,marqueeRefunds,placementRefundProof,specialistRefunds,specialistRepeat,placementRenewals,marqueeAdmission,marqueeQueue,notifications:schema>=87,registeredAccounts:schema>=99,testPlacementPhoneAccess:schema>=100});
+  responses:true,cancellations:true,recovery:true,reconciliationAlert:true,hostedRefunds:true,undeliveredCompensation:schema>=76,marqueeRefunds,placementRefundProof,specialistRefunds,specialistRepeat,placementRenewals,marqueeAdmission,marqueeQueue,notifications:schema>=87,registeredAccounts:schema>=99,testPlacementPhoneAccess:schema>=100,simplifiedPlacement:schema===103});
  return schema;
 }
 export async function assertPublicationTestSchema(tx,{hostedRefunds=false}={}){
@@ -298,6 +312,7 @@ export async function assertPublicationTestSchema(tx,{hostedRefunds=false}={}){
 // PostgreSQL 18 emits different parentheses for six existing CHECK constraints after a logical restore.
 // Each pair pins the full installed and restored app catalog for exactly one reviewed journal.
 const fingerprints={
+ simplifiedPlacement:['9ac53f3c184185cc79f68a12e43f6f9ff8e8d67541b4f84b587e4b9c0f5fbefe'],
  testPlacementPhoneAccess:[
   '45da380a8e69484db1716e5f76d22c66d0d19dd3d3e6eec08c2a3f77b1008119',
  ],
@@ -534,7 +549,7 @@ async function assertReconcilerFunctionAccess(tx,signature){
  if(rights.length!==1||rights[0].role!=='blizhniy_payment_reconciler'||rights[0].privilege!=='EXECUTE'||rights[0].grantable!==false)throw Error('Unexpected reconciliation function access');
 }
 
-export async function assertExtendedPublicationTestSchema(tx,{specialist,inbox,enrollment=false,bookings=false,views=false,responses=false,cancellations=false,recovery=false,reconciliationAlert=false,hostedRefunds=false,undeliveredCompensation=false,marqueeRefunds=false,placementRefundProof=false,specialistRefunds=false,specialistRepeat=false,placementRenewals=false,marqueeAdmission=false,marqueeQueue=false,notifications=false,registeredAccounts=false,testPlacementPhoneAccess=false}){
+export async function assertExtendedPublicationTestSchema(tx,{specialist,inbox,enrollment=false,bookings=false,views=false,responses=false,cancellations=false,recovery=false,reconciliationAlert=false,hostedRefunds=false,undeliveredCompensation=false,marqueeRefunds=false,placementRefundProof=false,specialistRefunds=false,specialistRepeat=false,placementRenewals=false,marqueeAdmission=false,marqueeQueue=false,notifications=false,registeredAccounts=false,testPlacementPhoneAccess=false,simplifiedPlacement=false}){
  const catalog=await readRefundSchema(tx);
  const hash=createHash('sha256').update(JSON.stringify(catalog)).digest('hex');
  const key=enrollment?(inbox?'specialistTestInbox':'specialistTest'):specialist&&inbox?'both':specialist?'specialist':'inbox';
@@ -613,6 +628,11 @@ export async function assertExtendedPublicationTestSchema(tx,{specialist,inbox,e
   if(!registeredAccounts)throw Error('Unsupported TEST placement access deployment');
   accepted=fingerprints.testPlacementPhoneAccess;
  }
+ if(simplifiedPlacement){
+  if(!testPlacementPhoneAccess)throw Error('Unsupported simplified TEST placement deployment');
+  accepted=fingerprints.simplifiedPlacement;
+  await assertSimplifiedPlacementAccess(tx);
+ }
  if(!accepted.includes(hash))throw Error('Unexpected extended publication TEST schema');
  if(testPlacementPhoneAccess)await assertTestPlacementPhoneAccessSchema(tx);
  if(notifications)await assertHostedNotificationSchema(tx);
@@ -652,6 +672,17 @@ export async function assertExtendedPublicationTestSchema(tx,{specialist,inbox,e
  }
 }
 
+
+async function assertSimplifiedPlacementAccess(tx){
+ const signatures=['app.specialist_has_current_test_placement(uuid,bigint)','app.prioritize_test_placement_return(uuid,uuid)'];
+ for(const signature of signatures){
+  const rights=(await tx.query(`select a.grantee::regrole::text as role,a.privilege_type as privilege,a.is_grantable as grantable
+   from pg_proc p cross join lateral aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+   where p.oid=to_regprocedure($1) and a.grantee<>p.proowner`,[signature])).rows;
+  if(rights.length!==1||rights[0].role!=='blizhniy_runtime'||rights[0].privilege!=='EXECUTE'||rights[0].grantable)
+   throw Error('Unexpected TEST placement function access');
+ }
+}
 
 export async function assertTestPlacementPhoneAccessSchema(tx){
  const namespace='app_test_placement';

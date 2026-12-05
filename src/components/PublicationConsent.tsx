@@ -13,7 +13,7 @@ type Consent={
  notice:{version:string;operator:string;purpose:string;resource:string;fileResource?:string;term:string;statement:string};
  email:string;fingerprint:string;revisionFingerprint:string;expiresAt:string|null;terms:PublicationTermsChoice|null;
 };
-type Location={city:string;address:string|null;latitude:number;longitude:number};
+type Location={city:string;address:string|null;latitude:number|null;longitude:number|null};
 const labels={
  location:{title:'Согласие на публикацию точного адреса',term:'адреса',missing:'сохраните точку',hidden:''},
  phone:{title:'Согласие на публикацию телефона',term:'телефона',missing:'сохраните номер телефона',hidden:'Телефон скрыт.'},
@@ -112,7 +112,8 @@ export function PublicationConsent({category,photoId,field,...target}:Publicatio
    const location=next.location;
    const value=category==='photo'?(next.photoValue===photoId?photoId:null):category==='link'?next.linkValue:category==='text'?next.textValue:
     profile?next.profileValue:category?next.contact:location&&
-    `${location.city}${location.address?', '+location.address:''}. Координаты ${location.latitude}, ${location.longitude}.`;
+    `${location.city}${location.address?', '+location.address:''}.`+
+    (location.latitude!==null&&location.longitude!==null?` Координаты ${location.latitude}, ${location.longitude}.`:'');
    if(!value&&operation==='confirm'||value&&(!/^[0-9a-f]{64}$/.test(next.fingerprint)||
      !/^[0-9a-f]{64}$/.test(next.revisionFingerprint)||
      (next.expiresAt? !isPublicationTermsChoice(next.terms):next.terms!==null)||

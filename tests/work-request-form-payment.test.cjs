@@ -15,11 +15,11 @@ function render(initial){
  function walk(node){if(!node||typeof node!=='object')return;nodes.push(node);[node.props?.children].flat(Infinity).forEach(walk);}
  walk(root);return{nodes,select};
 }
-test('a new local work request uses the shared searchable profession and explicit draft/pay actions, not moderation',()=>{
+test('a new local work request uses the shared searchable profession and a single payment action',()=>{
  const {nodes,select}=render();
  assert.equal(nodes.filter(node=>node.type===select).length,1);
  const text=JSON.stringify(nodes.filter(node=>node.type==='button').map(node=>node.props.children));
- assert.match(text,/Сохранить черновик/);assert.match(text,/Оплатить/);assert.doesNotMatch(text,/модерацию/);
+ assert.equal(text,JSON.stringify(['Оплатить']));
  assert.equal(nodes.some(node=>node.type==='datalist'),false);
 });
 test('a saved unpaid work request still offers payment from its canonical edit form',()=>{

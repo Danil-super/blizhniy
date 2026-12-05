@@ -12,12 +12,11 @@ import {placementProviderReturnKey,TestPaymentLaunch} from './TestPaymentLaunch'
 import {vacancyPaymentStatus,workRequestPaymentStatus} from '@/lib/client-vacancy-payment';
 import {CheckoutCancellation,CheckoutCancellationFeedback} from './CheckoutCancellation';
 import {specialistPaymentStatus} from '@/lib/client-specialist-payment';
-import {PhonePaymentNotice} from '@/components/phone/PhonePaymentNotice';
 import {usePlacementReturnNotice} from './PlacementReturnNotice';
 
 const button='inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60';
-// Keep early confirmation fast and cover the worker's 30s and 60s retry intervals.
-const statusCheckDelaysMs = [2000, 2000, 2000, 4000, 8000, 16000, 30000, 30000, 30000, 30000];
+// Watch closely after return, then back off for a provider that is still processing.
+const statusCheckDelaysMs = [1500, 1500, 1500, 2000, 4000, 8000, 16000, 30000, 30000, 56000];
 
 function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,specialist,cancellationEnabled}:{owner:string;paymentId:string;visible:boolean;testCheckout:boolean;vacancy:boolean;workRequest:boolean;specialist:boolean;cancellationEnabled:boolean}){
  const cabinet=specialist?'/cabinet/specialist':workRequest?'/cabinet/zakazy':vacancy?'/cabinet/vakansii':'/cabinet/obyavleniya';
@@ -35,7 +34,7 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
   try{returningFromProvider=sessionStorage.getItem(placementProviderReturnKey)===paymentId;}
   catch{/* Browser storage is optional for checking the payment. */}
   setProviderReturn(returningFromProvider?'waiting':null);
-  void (specialist?specialistPaymentStatus:workRequest?workRequestPaymentStatus:vacancy?vacancyPaymentStatus:listingPayment).read(owner,paymentId,{signal:controller.signal}).then(value=>{
+  void (specialist?specialistPaymentStatus:workRequest?workRequestPaymentStatus:vacancy?vacancyPaymentStatus:listingPayment).read(owner,paymentId,{signal:controller.signal,returning:returningFromProvider}).then(value=>{
    if(controller.signal.aborted)return;
    setSnapshot(value);setLoaded(true);
    if(returningFromProvider&&value?.order.status==='succeeded'&&value.fulfillment)setProviderReturn('confirmed');
@@ -78,7 +77,6 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
   {(testCheckout||hostedSpecialist)&&!waitingForProvider&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch publishes={snapshot.testPublication} disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist} resuming={providerReturn==='waiting'}/>}
   {/* Keep the cancellation readback while the session temporarily has no admission flags. */}
   {cancellationEnabled&&(localOrEnrolled||!visible)&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'} visible={visible} checkingOrder={busy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRetry(value=>value+1);}}/>}
-  {snapshot?.order.status==='succeeded'&&!verificationOnly&&!snapshot.fulfillment&&<PhonePaymentNotice owner={owner} onVerified={()=>setRetry(value=>value+1)}/>}
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   {cancellationFocus===null&&loaded&&!snapshot&&!error&&!busy&&<p role="status" className="text-sm leading-6 text-slate-700">Платёж недоступен. Проверьте ссылку и убедитесь, что вошли в аккаунт, из которого оформляли заказ.</p>}
   <div className="mt-5 flex flex-wrap gap-3">{(!confirmed||error)&&<button type="button" className={`${button} aria-disabled:opacity-60`} aria-disabled={busy||undefined} disabled={cancellationPending} onClick={()=>{

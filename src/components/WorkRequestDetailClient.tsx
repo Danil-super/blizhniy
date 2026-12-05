@@ -139,8 +139,8 @@ export function WorkRequestDetailClient({ requestId }: { requestId: string }) {
                   )}
                 </div>
               </section>
-              {hasPoint ? (
-                <div className="hidden lg:block">
+              {hasPoint || request.showExactAddress&&request.address ? (
+                <div className={hasPoint ? "hidden lg:block" : undefined}>
                   <LocationMap location={{ city: request.city, district: undefined, address: request.address, lat: request.lat, lng: request.lng, showExactAddress: Boolean(request.showExactAddress), hasMapPoint: hasPoint }} exactLabel="Точный адрес заказа показывается только если заказчик разрешил" />
                 </div>
               ) : placeLabel !== request.city ? (

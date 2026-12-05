@@ -3,7 +3,6 @@ import {CabinetOrganizationView} from "./CabinetOrganization";
 import {CabinetProfileView} from "./CabinetProfileBar";
 import {WorkPublicationsPanel} from '@/components/work/WorkPublicationsPanel';
 import {ServicePublicationsPanel} from '@/components/services/ServicePublicationsPanel';
-import {PhoneVerificationButton} from '@/components/phone/PhoneVerificationButton';
 import {ApplicationsPanel} from '@/components/applications/ApplicationsPanel';
 
 /* eslint-disable @next/next/no-img-element */
@@ -861,16 +860,6 @@ function formatDateTime(value?: string) {
   }
 
   return new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(date);
-}
-
-function toRussianPhoneE164(value: string) {
-  const digits = value.replace(/\D/g, "");
-
-  if (digits.length !== 11 || digits[0] !== "7") {
-    return "";
-  }
-
-  return `+${digits}`;
 }
 
 function sanitizeCityQuery(value: string) {
@@ -2703,15 +2692,9 @@ export function SettingsPanel({ identity, profile, onClose, saveProfile }: { ide
   const [localForm, setLocalForm] = useState(profile);
   const form = cookie ? cookie.settingsDraft ?? profile : localForm;
   const setForm = (next: CabinetProfile) => { if (cookie) cookie.setSettingsDraft(next); else setLocalForm(next); };
-  const [verificationCode, setVerificationCode] = useState("");
-  const [phoneVerificationOpen, setPhoneVerificationOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
-  const [sendingPhoneCode, setSendingPhoneCode] = useState(false);
-  const [verifyingPhone, setVerifyingPhone] = useState(false);
-  const phoneIsVerified = Boolean(form.phone && form.phoneVerified && form.verifiedPhone === form.phone);
-  const phoneCanBeVerified = Boolean(toRussianPhoneE164(form.phone));
   const name = normalizeProfileName(form.name);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -2795,83 +2778,6 @@ export function SettingsPanel({ identity, profile, onClose, saveProfile }: { ide
     }
   }
 
-  async function handleStartPhoneVerification() {
-    if (saveProfile) { setMessage("SMS-подтверждение в новом контуре ещё не подключено."); return; }
-    const phone = form.phone.trim();
-    const e164Phone = toRussianPhoneE164(phone);
-
-    if (!e164Phone) {
-      setMessage("Введите телефон в формате +7-(999)-999-99-99.");
-      return;
-    }
-
-    setSendingPhoneCode(true);
-    setMessage("");
-
-    try {
-      const supabase = getSupabaseBrowserClient();
-      const { error } = await supabase.auth.updateUser({ phone: e164Phone });
-
-      if (error) {
-        throw error;
-      }
-
-      setVerificationCode("");
-      setPhoneVerificationOpen(true);
-      setMessage("Отправили SMS-код. Введите 6 цифр из сообщения.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Не удалось отправить SMS-код. Проверьте настройки Phone/SMS в Supabase.");
-    } finally {
-      setSendingPhoneCode(false);
-    }
-  }
-
-  async function handleVerifyPhoneCode() {
-    if (saveProfile) { setMessage("SMS-подтверждение в новом контуре ещё не подключено."); return; }
-    const phone = form.phone.trim();
-    const e164Phone = toRussianPhoneE164(phone);
-    const token = verificationCode.replace(/\D/g, "");
-
-    if (!e164Phone) {
-      setMessage("Введите телефон в формате +7-(999)-999-99-99.");
-      return;
-    }
-
-    if (token.length !== 6) {
-      setMessage("Код подтверждения должен состоять из 6 цифр.");
-      return;
-    }
-
-    setVerifyingPhone(true);
-    setMessage("");
-
-    try {
-      const supabase = getSupabaseBrowserClient();
-      const { error } = await supabase.auth.verifyOtp({ phone: e164Phone, token, type: "phone_change" });
-
-      if (error) {
-        throw error;
-      }
-
-      const nextProfile = {
-        ...form,
-        phone,
-        phoneVerified: true,
-        verifiedPhone: phone,
-      };
-
-      const saved = await saveCabinetProfile(identity.ownerKey, nextProfile);
-      setForm(saved);
-      setVerificationCode("");
-      setPhoneVerificationOpen(false);
-      setMessage("Телефон подтвержден и сохранен.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Не удалось подтвердить телефон.");
-    } finally {
-      setVerifyingPhone(false);
-    }
-  }
-
   async function handlePasswordReset() {
     if (saveProfile) { window.location.assign("/auth/recover"); return; }
     const email = form.email.trim().toLowerCase();
@@ -2933,43 +2839,20 @@ export function SettingsPanel({ identity, profile, onClose, saveProfile }: { ide
           {name === null && <p id="account-settings-name-help" className="text-xs text-rose-800">{PROFILE_NAME_ISSUE}</p>}
         </AvatarEditor>
         <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
-          <div className="grid min-w-0 gap-1.5 text-sm font-bold text-slate-700">
-            <span className="flex min-h-4 items-center justify-between gap-2 leading-4">
-              <span>Телефон</span>
-              <span className={`truncate text-[11px] font-bold ${phoneIsVerified ? "text-green-800" : "text-amber-700"}`}>
-                {!form.phone ? "не указан" : phoneIsVerified ? "подтвержден" : "не подтвержден"}
-              </span>
-            </span>
-            <div className={saveProfile?"grid":"grid grid-cols-[minmax(0,1fr)_auto] gap-2"}>
-              <ValidatedInput
-                className="h-11 min-w-0 rounded-lg border border-slate-300 px-2 text-sm font-normal outline-none focus:border-[#0875d1] sm:px-3 sm:text-base"
-                value={form.phone}
-                name="phone"
-                aria-label="Телефон"
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    phone: event.target.value,
-                    phoneVerified: form.verifiedPhone === event.target.value ? form.phoneVerified : false,
-                  })
-                }
-                placeholder="+7-(999)-123-45-67"
-                validation="phone"
-              />
-              {!saveProfile&&<button
-                type="button"
-                onClick={phoneIsVerified ? undefined : handleStartPhoneVerification}
-                disabled={Boolean(saveProfile) || phoneIsVerified || sendingPhoneCode || !phoneCanBeVerified}
-                aria-describedby={saveProfile ? "phone-verification-availability" : undefined}
-                className={phoneIsVerified ? "inline-flex h-11 min-w-11 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-[#0a8f32]" : "inline-flex h-11 min-w-11 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 text-[#0875d1] transition hover:border-blue-300 disabled:cursor-not-allowed disabled:opacity-45"}
-                title={phoneIsVerified ? "Телефон подтвержден" : "Подтвердить номер"}
-                aria-label={phoneIsVerified ? "Телефон подтвержден" : "Подтвердить номер"}
-              >
-                {saveProfile ? <span className="text-xs">Подтвердить</span> : <Check className="h-5 w-5" />}
-              </button>}
-            </div>
-            {saveProfile ? <PhoneVerificationButton compact owner={identity.ownerKey} displayedPhone={form.phone} returnTo="/cabinet" onVerified={async()=>{await cookie?.refreshVerifiedPhone();setMessage('Данные телефона обновлены.');}}/> : null}
-          </div>
+          <label className="grid min-w-0 gap-1.5 text-sm font-bold text-slate-700">
+            <span className="leading-4">Телефон</span>
+            <ValidatedInput
+              className="h-11 min-w-0 rounded-lg border border-slate-300 px-2 text-sm font-normal outline-none focus:border-[#0875d1] sm:px-3 sm:text-base"
+              value={form.phone}
+              name="phone"
+              onChange={(event) => {
+                const phone = event.target.value;
+                setForm({ ...form, phone, phoneVerified: form.verifiedPhone === phone && form.phoneVerified });
+              }}
+              placeholder="+7-(999)-123-45-67"
+              validation="phone"
+            />
+          </label>
           <label className="grid min-w-0 gap-1.5 text-sm font-bold text-slate-700">
             <span className="leading-4">Город</span>
             <CitySearchSelect value={form.city} onChange={(city) => setForm({ ...form, city })} />
@@ -3047,56 +2930,6 @@ export function SettingsPanel({ identity, profile, onClose, saveProfile }: { ide
           </button>
           {message ? <p role="status" className="text-sm font-semibold text-slate-600">{message}</p> : null}
         </div>
-        {phoneVerificationOpen ? (
-          <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/40 p-4">
-            <section className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h3 className="text-xl font-bold text-[#060b27]">Подтверждение телефона</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-600">Введите 6 цифр из SMS, отправленного на номер {form.phone}.</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setPhoneVerificationOpen(false)}
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-xl font-bold text-slate-500"
-                  aria-label="Закрыть окно подтверждения"
-                >
-                  ×
-                </button>
-              </div>
-              <label className="mt-5 grid gap-2 text-sm font-bold text-slate-700">
-                Код из SMS
-                <input
-                  className="h-12 rounded-lg border border-slate-300 bg-white px-4 text-center text-lg font-bold tracking-[0.35em] outline-none focus:border-[#0875d1]"
-                  value={verificationCode}
-                  onChange={(event) => setVerificationCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
-                  placeholder="000000"
-                  inputMode="numeric"
-                  maxLength={6}
-                  autoFocus
-                />
-              </label>
-              <div className="mt-5 grid gap-2 sm:grid-cols-2">
-                <button
-                  type="button"
-                  onClick={handleVerifyPhoneCode}
-                  disabled={verifyingPhone}
-                  className="inline-flex h-11 items-center justify-center rounded-lg bg-[#0875d1] px-4 text-sm font-bold text-white transition hover:bg-[#0664b3] disabled:cursor-not-allowed disabled:bg-slate-300"
-                >
-                  {verifyingPhone ? "Проверяем..." : "Подтвердить"}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleStartPhoneVerification}
-                  disabled={sendingPhoneCode}
-                  className="inline-flex h-11 items-center justify-center rounded-lg border border-blue-200 bg-white px-4 text-sm font-bold text-[#0875d1] transition hover:border-blue-300 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {sendingPhoneCode ? "Отправляем..." : "Отправить еще раз"}
-                </button>
-              </div>
-            </section>
-          </div>
-        ) : null}
       </form>
     </section>
   );
@@ -3923,7 +3756,7 @@ export function CabinetContactsHint() {
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
       <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card">
         <Phone className="mt-0.5 h-5 w-5 shrink-0 text-[#0aa337]" />
-        <p className="text-sm leading-6 text-slate-600">Телефон из настроек можно подставлять в объявления и вакансии только после SMS-подтверждения.</p>
+        <p className="text-sm leading-6 text-slate-600">Телефон из настроек можно указать как контакт для объявлений и вакансий.</p>
       </div>
       <div className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card">
         <Mail className="mt-0.5 h-5 w-5 shrink-0 text-[#0875d1]" />

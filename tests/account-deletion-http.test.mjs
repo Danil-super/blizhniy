@@ -146,12 +146,9 @@ test('rights login uses the ordinary login budgets for each CAPTCHA configuratio
     const response = await f.handler(request({ email: ' OWNER@LOCAL.INVALID ', password, captchaToken: 'provider-proof' },
       { headers: { cookie: appCookie } }), 'login');
     assert.equal(response.status, 200);
-    assert.deepEqual(f.calls, remembered ? [
+    assert.deepEqual(f.calls, [
       ['allowProductionAttempt', 'login', '192.0.2.31'], ['verifyCaptcha', 'provider-proof', '192.0.2.31'],
       ['allowProductionVerifiedCredential', 'login', email], ['loginForDataSubject', email, password],
-    ] : [
-      ['allowProduction', 'credential', '192.0.2.31', email], ['verifyCaptcha', 'provider-proof', '192.0.2.31'],
-      ['loginForDataSubject', email, password],
     ]);
     assert.deepEqual(f.captchaChecks, remembered ? [1] : []);
     const data = await response.json();

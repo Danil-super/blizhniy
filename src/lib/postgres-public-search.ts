@@ -3,7 +3,7 @@ import {hasPublicationRestrictionSchema} from './publication-restriction-eligibi
 import {hasLocationWithdrawalSchema} from './publication-location-withdrawal';
 import {PostgresPublicListingStore} from './postgres-public-listings';
 import {PostgresPublicWorkStore} from './postgres-public-work';
-import {PostgresPublicServiceStore} from './postgres-public-service';
+import {PostgresPublicServiceStore,hasSpecialistPendingPublication} from './postgres-public-service';
 import {parseListingDraftId} from './listing-draft-contract.ts';
 import {parseProfessionCatalog} from './profession-catalog-contract.ts';
 import {parsePublicSearchInput,PublicSearchError,type PublicSearchInput,type PublicSearchResult,type PublicSearchPage} from './public-search-contract.ts';
@@ -20,7 +20,7 @@ const databasesWithPublicationRestrictions=new WeakSet<Pick<PostgresDatabase,'re
 
 /** SQL selects only matching candidates; existing public readers authorize/materialize bounded batches. */
 export class PostgresPublicSearchStore{
- constructor(private readonly db:Pick<PostgresDatabase,'readTransaction'>,private readonly options:{postmoderation?:boolean;specialistProfileIdentity?:boolean}={}){
+ constructor(private readonly db:Pick<PostgresDatabase,'readTransaction'>,private readonly options:{postmoderation?:boolean;specialistProfileIdentity?:boolean;checkSpecialistPendingPublication?:true}={}){
   if(typeof window!=='undefined')throw new PublicSearchError();
  }
  async search(value:PublicSearchInput,options:{onComplete?:()=>void;timeoutMs?:number;deadline?:number;verifyListingBlocks?:boolean}={}):Promise<PublicSearchPage>{
@@ -46,7 +46,7 @@ export class PostgresPublicSearchStore{
     if(enforcePublicationRestrictions)databasesWithPublicationRestrictions.add(this.db);
     const listings=new PostgresPublicListingStore(tx,visibility),
      work=new PostgresPublicWorkStore(tx,{vacancyPostmoderation:this.options.postmoderation,enforcePublicationRestrictions,enforceLocationWithdrawals}),
-     services=new PostgresPublicServiceStore(tx,{specialistProfileIdentity:this.options.specialistProfileIdentity,testPublicationLabels:true,enforcePublicationRestrictions,enforceLocationWithdrawals});
+     services=new PostgresPublicServiceStore(tx,{specialistProfileIdentity:this.options.specialistProfileIdentity,specialistPendingPublication:this.options.checkSpecialistPendingPublication&&await hasSpecialistPendingPublication(tx),testPublicationLabels:true,enforcePublicationRestrictions,enforceLocationWithdrawals});
     const scopes={listing:listings.searchScope(),work:work.searchScope(),service:services.searchScope()};
     let position:PublicSearchAnchor|null=cursor?anchorOf({...cursor,metadata:{}}):null,skip=cursor?0:(input.page-1)*24,exhausted=false;
     const accepted:Array<{candidate:Candidate;result:PublicSearchResult}>=[];

@@ -159,8 +159,8 @@ export default async function VacancyDetailPage({ params }: { params: Promise<{ 
                 <PublicationComplaintLink section="vakansiya" slug={vacancy.id} />
               </div>
             </section>
-            {hasPoint ? (
-              <div className="hidden lg:block">
+            {hasPoint || vacancy.showExactAddress&&vacancy.address ? (
+              <div className={hasPoint ? "hidden lg:block" : undefined}>
                 <LocationMap location={{ city: vacancy.city, district: vacancy.district, address: vacancy.address, lat: vacancy.lat, lng: vacancy.lng, showExactAddress: Boolean(vacancy.showExactAddress), hasMapPoint: hasPoint }} exactLabel="Для вакансий организаций можно показывать точный адрес" />
               </div>
             ) : placeLabel !== vacancy.city ? (

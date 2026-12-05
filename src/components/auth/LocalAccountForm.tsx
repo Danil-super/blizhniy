@@ -4,11 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { LocalAccountError, localAccount, productionAccount, notifyAccountSessionChange, openAccountAuthChannel } from "@/lib/local-account";
 import type { LocalAccountUser } from "@/lib/local-account";
-import { TurnstileWidget } from "@/components/TurnstileWidget";
 import Link from "next/link";
 import { isValidAccountPassword, PASSWORD_MIN_LENGTH } from "@/lib/account-validation";
 import { PasswordField } from "./PasswordField";
-import { useAccountCaptcha } from "./AccountCaptchaProvider";
 
 type View = { kind: "checking" | "anonymous" | "switch" | "unavailable" } | { kind: "active"; user: LocalAccountUser };
 const buttonStyle = "min-h-11 scroll-mb-28 rounded-xl bg-brand-blue px-5 py-3 font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue disabled:cursor-wait disabled:opacity-60";
@@ -20,7 +18,6 @@ const errors: Record<string, string> = {
   RATE_LIMITED: "Слишком много попыток входа. Повторите вход через 15 минут или восстановите пароль — восстановление доступно отдельно.",
   INVALID_INPUT: "Проверьте email и пароль.",
   SYNTHETIC_EMAIL_REQUIRED: "На локальном стенде используйте адрес, заканчивающийся на .invalid.",
-  CAPTCHA_REQUIRED: "Повторите проверку безопасности и отправьте форму ещё раз.",
 };
 
 export function LocalAccountForm({ production = false, headingLevel = "h1", onLoginVerified }: {
@@ -28,14 +25,11 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
 } = {}) {
   const Heading = headingLevel;
   const account = production ? productionAccount : localAccount;
-  const rememberedCaptcha = useAccountCaptcha();
   const [view, setView] = useState<View>({ kind: "checking" });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [issue, setIssue] = useState("");
   const [busy, setBusy] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaRevision, setCaptchaRevision] = useState(0);
   const viewRef = useRef<View>({ kind: "checking" });
   const mounted = useRef(false);
   const version = useRef(0);
@@ -121,7 +115,7 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
     let completed = false;
     let expectedOwnerId: string | undefined;
     try {
-      if (action === "login") expectedOwnerId = (await account.login(email, password, captchaToken)).id;
+      if (action === "login") expectedOwnerId = (await account.login(email, password)).id;
       else await account.logout();
       completed = true;
     } catch (error) {
@@ -135,9 +129,8 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
       if (production) notifyAccountSessionChange(false, channel.current);
       else channel.current?.postMessage({ type: "changed" });
       busyRef.current = false;
-      setCaptchaToken("");
       if (mounted.current) {
-        setPassword(""); setCaptchaRevision(value => value + 1);
+        setPassword("");
         setBusy(false);
         const superseded = current !== version.current;
         const deferredBackgroundCheck = pendingCheck.current && viewRef.current.kind !== "unavailable";
@@ -152,7 +145,6 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
     event.preventDefault();
     if (busyRef.current) return;
     if (!isValidAccountPassword(password)) { setIssue("Пароль должен содержать от 8 до 128 символов."); return; }
-    if (production && !rememberedCaptcha && !captchaToken) { setIssue(errors.CAPTCHA_REQUIRED); return; }
     void mutate("login");
   }
   const form = view.kind === "anonymous" || view.kind === "switch";
@@ -174,8 +166,7 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
         <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className={inputStyle} placeholder={production ? "you@example.ru" : "test@example.invalid"} />
       </label>
       <PasswordField label="Пароль" value={password} onChange={setPassword} autoComplete="current-password" minLength={PASSWORD_MIN_LENGTH} />
-      {production && !rememberedCaptcha && <div className="-mx-3 flex justify-center sm:mx-0"><TurnstileWidget requireProvider manualRetry size="normal" inline resetKey={captchaRevision} onVerify={setCaptchaToken} /></div>}
-      <button type="submit" disabled={busy || (production && !rememberedCaptcha && !captchaToken)} className={`${buttonStyle} w-full`}>Войти</button>
+      <button type="submit" disabled={busy} className={`${buttonStyle} w-full`}>Войти</button>
       {view.kind === "switch" && <button type="button" disabled={busy} onClick={() => { void reconcile(); }} className={`${secondaryStyle} w-full`}>Отменить смену аккаунта</button>}
       </fieldset>
     </form>}

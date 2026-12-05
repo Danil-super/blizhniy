@@ -53,11 +53,9 @@ export function PublicationChoicePage({ adminMode = false }: { adminMode?: boole
       <SiteHeader />
       <main className="page-container py-6 sm:py-10">
         <h1 className="text-2xl font-bold text-[#060b27] sm:text-4xl">Что разместить?</h1>
-        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600 sm:text-lg sm:leading-8">
-          {adminMode
-            ? "Выберите тип публикации. В админ-режиме формы можно сохранить без оплаты для служебной проверки."
-            : "Выберите тип публикации. После заполнения формы сайт создаст черновик или заказ на оплату, если для публикации нужен тариф."}
-        </p>
+        {adminMode && <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600 sm:text-lg sm:leading-8">
+          В админ-режиме формы можно сохранить без оплаты для служебной проверки.
+        </p>}
         <section className="mt-5 grid gap-2.5 sm:mt-6 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
           {publicationTypes.map((type, index) => {
             const Icon = type.icon;

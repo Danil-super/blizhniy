@@ -47,7 +47,7 @@ export async function searchPrimaryPublications(value:PublicSearchInput){
     error=>{initializing=false;clearTimeout(timer);if(expired){release();return;}reject(error);});
   });
   const timeoutMs=Math.ceil(deadline-performance.now());if(timeoutMs<=0)throw new PublicSearchError();
-  const store=new PostgresPublicSearchStore(db,{postmoderation:readPostmoderationEnabled(),specialistProfileIdentity:true});
+  const store=new PostgresPublicSearchStore(db,{postmoderation:readPostmoderationEnabled(),specialistProfileIdentity:true,checkSpecialistPendingPublication:true});
   delegated=true;return await store.search(input,{onComplete:release,timeoutMs,deadline,verifyListingBlocks:true});
  }finally{if(!delegated&&!initializing)release();}
 }

@@ -123,8 +123,8 @@ export default async function Page({ params }: PageProps) {
                   <PublicationComplaintLink section="rabota/zakazy" slug={request.id} />
                 </div>
               </section>
-              {hasPoint ? (
-                <div className="hidden lg:block">
+              {hasPoint || request.showExactAddress&&request.address ? (
+                <div className={hasPoint ? "hidden lg:block" : undefined}>
                   <LocationMap location={{ city: request.city, district: request.district, address: request.address, lat: request.lat, lng: request.lng, showExactAddress: Boolean(request.showExactAddress), hasMapPoint: hasPoint }} exactLabel="Точный адрес заказа показывается только если заказчик разрешил" />
                 </div>
               ) : placeLabel !== request.city ? (

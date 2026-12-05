@@ -91,7 +91,8 @@ export function SpecialistProfileDetail({ fallbackHref = "/rabota/specialisty", 
   const publishedLabel = formatPublicationDateTime(specialist.publishedAt ?? specialist.createdAt, "10:00");
   const writeHref = messageHref(specialist);
   const hasContacts = Boolean(specialist.phone || writeHref);
-  const showSidebar = publicPage || hasContacts || specialist.hasMapPoint;
+  const hasAddress = specialist.showExactAddress && specialist.address;
+  const showSidebar = publicPage || hasContacts || specialist.hasMapPoint || hasAddress;
 
   return (
     <main className="page-container py-5 sm:py-10">
@@ -166,7 +167,7 @@ export function SpecialistProfileDetail({ fallbackHref = "/rabota/specialisty", 
                 <Link href="/rabota/zakazy/sozdat" prefetch={false} className="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-[#08732e] px-3 font-bold text-white hover:bg-[#075e27]">Разместить заказ</Link>
               </section>
             )}
-            {specialist.hasMapPoint ? (
+            {specialist.hasMapPoint || hasAddress ? (
               <div className="hidden lg:block">
                 <LocationMap location={specialist} exactLabel="Точный адрес специалиста по умолчанию не показывается" />
               </div>

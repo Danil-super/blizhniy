@@ -49,11 +49,12 @@ export function parseListingFormDraft(value:unknown):ListingFormDraft{
  const coordinate=(field:string,max:number)=>{const v=row[field];if(v===undefined||v===null)return null;
   if(typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>max)return invalid();return v;};
  const latitude=coordinate('latitude',90),longitude=coordinate('longitude',180),showExactAddress=row.showExactAddress??false;
- if(typeof showExactAddress!=='boolean'||(latitude===null)!==(longitude===null)||(showExactAddress&&latitude===null))return invalid();
+ const address=text(row.address,300);
+ if(typeof showExactAddress!=='boolean'||(latitude===null)!==(longitude===null)||(showExactAddress&&latitude===null&&!address))return invalid();
  const messenger=text(row.messengerUrl,500),messengerUrl=messenger?normalizeMessengerHref(messenger):null;if(messenger&&!messengerUrl)return invalid();
  if(row.contactMethod!==undefined&&row.contactMethod!=='phone'&&row.contactMethod!=='messenger')return invalid();
  const contactPhone=text(row.contactPhone,40);if(contactPhone&&!validPhone(contactPhone))return invalid();
  return{kind:core.kind,title:core.title,description:core.description,price:core.price,categorySlug,subcategoryName,cityName:text(row.cityName,160),
-  district:text(row.district,160),address:text(row.address,300),latitude,longitude,showExactAddress,contactPhone,messengerUrl:messengerUrl??null,
+  district:text(row.district,160),address,latitude,longitude,showExactAddress,contactPhone,messengerUrl:messengerUrl??null,
   ...(row.contactMethod==='messenger'?{contactMethod:'messenger' as const}:{}),booking:booking(row.booking),photoIds:parseListingPhotoIds(row.photoIds??[])};
 }

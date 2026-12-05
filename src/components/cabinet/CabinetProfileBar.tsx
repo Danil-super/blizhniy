@@ -87,11 +87,7 @@ export function CabinetProfileView({ data }: { data: CabinetProfileData }) {
             <p className="text-sm font-bold uppercase text-[#0a7b2b]">Ваш профиль</p>
             <h2 className="truncate text-xl font-bold text-[#060b27]">{profile.name}</h2>
             <p className="truncate text-sm text-slate-500">{profile.email || "Email не указан"}</p>
-            {profile.phone ? (
-              <p className={profile.phoneVerified && profile.verifiedPhone === profile.phone ? "mt-1 text-xs font-bold text-[#0a7b2b]" : "mt-1 text-xs font-bold text-amber-700"}>
-                {profile.phone} · {profile.phoneVerified && profile.verifiedPhone === profile.phone ? "подтвержден" : "не подтвержден"}
-              </p>
-            ) : null}
+            {profile.phone && <p className="mt-1 text-xs text-slate-600">{profile.phone}</p>}
           </div>
         </div>
         <button type="button" disabled={Boolean(profileError)} onClick={() => setOpen((value) => !value)} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-5 text-sm font-bold text-slate-800 transition hover:border-blue-200 hover:text-[#0875d1] disabled:cursor-not-allowed disabled:opacity-50">

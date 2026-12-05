@@ -15,8 +15,13 @@ export async function inspectSpecialistPurchase(db:Pick<PostgresDatabase,'transa
  if(snapshot.form.kind!=='specialist')throw new ServicePublicationAccessError();
  if(city?.name!==snapshot.form.cityName||!profession?.active||!profile?.name||profile.name!==snapshot.form.title)issues.push('Данные профиля, города или профессии изменились. Сохраните анкету заново.');
  if(snapshot.form.photoIds.length||snapshot.form.skills!==null||snapshot.form.experience!==null)issues.push('Сохраните анкету в текущем формате с единым полем «О себе».');
- if(!(await tx.query('select app.phone_is_confirmed($1) ready',[owner])).rows[0]?.ready&&
-   !(allowTestPlacement&&snapshot.status==='draft'&&!snapshot.paid&&await hasTestPlacementPhoneAccess(tx,owner)))issues.push('Подтвердите телефон.');
- if((await tx.query("select id from app.service_moderation where publication_id=$1 and revision=$2::bigint and state='approved' for share",[id,revision])).rowCount!==1)issues.push('Дождитесь одобрения текущей версии анкеты.');
+ const firstPlacement=snapshot.status==='draft'&&!snapshot.paid;
+ const policy=(await tx.query<{installed:boolean;phoneReady:boolean}>(`select installed,
+  app.phone_is_confirmed($1) or (installed and not (select required from app.phone_verification_policy where singleton)) as "phoneReady"
+  from (select to_regprocedure('app.specialist_has_current_test_placement(uuid,bigint)') is not null as installed) capabilities`,[owner])).rows[0];
+ if(!policy?.phoneReady&&!(allowTestPlacement&&firstPlacement&&await hasTestPlacementPhoneAccess(tx,owner)))issues.push('Подтвердите телефон.');
+ const postmoderation=allowTestPlacement&&firstPlacement&&policy?.installed===true;
+ if((await tx.query(`select id from app.service_moderation where publication_id=$1 and revision=$2::bigint
+  and (state='approved' or ($3 and state='pending')) for share`,[id,revision,postmoderation])).rowCount!==1)issues.push('Текущая версия анкеты ещё недоступна для оплаты.');
  return{snapshot,issues};
 }

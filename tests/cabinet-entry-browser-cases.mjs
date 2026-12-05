@@ -22,18 +22,16 @@ export async function testCabinetEntryScenarios({ run, origin }) {
     assert.equal(state.draftRequests.filter(row => row.collection && row.method === 'PUT').length, 0,
       'opening a creation form must not store an unnamed listing');
   });
-  await run('profile displays the saved registration name and explains unavailable phone verification next to its control', async ({ page, state }) => {
+  await run('profile displays the registration name and contact phone without requiring verification', async ({ page, state }) => {
     state.active = owner;
     state.profiles.set(owner.id, { ...createDefaultCabinetProfile({ name: 'Имя регистрации', email: owner.email }), phone: '+7-(999)-000-00-00' });
     await page.goto(origin + '/cabinet');
     await page.getByRole('heading', { name: 'Имя регистрации', exact: true }).waitFor();
     assert.equal(await page.getByText('Ваш профиль', { exact: true }).isVisible(), true);
     await page.getByRole('button', { name: 'Настройки', exact: true }).click();
-    const phone = page.getByRole('button', { name: 'Подтвердить через Telegram', exact: true });
-    assert.equal(await phone.isDisabled(), true);
-    await page.getByRole('status').filter({hasText:'Подтверждение через Telegram пока не настроено.'}).waitFor();
-    assert.equal(await page.getByRole('status').filter({hasText:'Подтверждение через Telegram пока не настроено.'}).isVisible(), true);
-    assert.equal(await phone.getAttribute('aria-describedby'),await page.getByRole('status').filter({hasText:'Подтверждение через Telegram пока не настроено.'}).getAttribute('id'));
+    const phone = page.getByRole('textbox', { name: 'Телефон', exact: true });
+    assert.equal((await phone.inputValue()).replace(/\D/g,''),'79990000000');
+    assert.equal(await page.getByRole('button', { name: /Подтвердить через Telegram/ }).count(),0);
     assert.equal(await page.getByLabel('Имя', { exact: true }).inputValue(), 'Имя регистрации');
     for (const width of [320, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });

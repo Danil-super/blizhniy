@@ -61,9 +61,7 @@ export function createAccountDeletionHandler(config:ProductionAuthConfig,getRunt
    const state=await getRuntime();
    if(operation==='login'){
     // Share normal login budgets. The alternate rights route is not a password-throttle bypass.
-    const allowed=config.rememberedCaptcha?await state.limiter.allowProductionAttempt('login',ip):
-     await state.limiter.allowProduction('credential',ip,email!);
-    if(!allowed)throw new AuthRequestError(429,'RATE_LIMITED');
+    if(!await state.limiter.allowProductionAttempt('login',ip))throw new AuthRequestError(429,'RATE_LIMITED');
     proofExpiry=config.rememberedCaptcha?readBrowserProof(request.headers,config.rateSecret,ip)||undefined:undefined;
     if(!proofExpiry){
      if(!body.captchaToken)throw new AuthRequestError(403,'CAPTCHA_REQUIRED');
@@ -71,7 +69,7 @@ export function createAccountDeletionHandler(config:ProductionAuthConfig,getRunt
      if(await state.verifyCaptcha(body.captchaToken,ip)!==true)throw new AuthRequestError(403,'CAPTCHA_REQUIRED');
      if(config.rememberedCaptcha){const issued=issueBrowserProof(config.rateSecret,ip,request.headers.get('user-agent')??'');proofCookie=issued.cookie;proofExpiry=issued.expiresAt;}
     }
-    if(config.rememberedCaptcha&&!await state.limiter.allowProductionVerifiedCredential('login',email!))throw new AuthRequestError(429,'RATE_LIMITED');
+    if(!await state.limiter.allowProductionVerifiedCredential('login',email!))throw new AuthRequestError(429,'RATE_LIMITED');
     const issued=await state.identity.loginForDataSubject(email!,body.password as string);
     if(!issued)throw new AuthRequestError(401,'INVALID_CREDENTIALS');
     const maxAge=Math.min(3600,Math.floor((issued.expiresAt.getTime()-Date.now())/1000));

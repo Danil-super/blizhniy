@@ -48,25 +48,29 @@ function fixture(options = {}) {
   return { calls, handle, request, setCaptcha: value => { captcha = value; } };
 }
 
-test('valid CAPTCHA on a failed login issues human proof and permits recovery without another provider call', async () => {
+test('valid recovery CAPTCHA issues remembered proof; login works independently of it', async () => {
   const f = fixture();
   const before = Date.now();
-  const login = await f.handle(f.request('login'), 'login');
+  const recovery = await f.handle(f.request('recover'), 'recover');
   const after = Date.now();
-  assert.equal(login.status, 401);
-  assert.deepEqual(await login.json(), { error: { code: 'INVALID_CREDENTIALS' } });
-  const cookie = humanCookie(login);
+  assert.equal(recovery.status, 202);
+  const cookie = humanCookie(recovery);
   assert.ok(cookie);
-  assert.equal(login.headers.getSetCookie().some(value => value.startsWith('__Host-blizhniy_session=')), false);
-  const expires = Number(login.headers.get('X-Blizhniy-Human-Proof'));
+  const expires = Number(recovery.headers.get('X-Blizhniy-Human-Proof'));
   assert.ok(expires >= before + 900000 && expires <= after + 900000);
   assert.equal(readBrowserProof(new Headers({ cookie: cookiePair(cookie), 'user-agent': agent }), secret, ip), expires);
 
-  const recovery = await f.handle(f.request('recover', { captchaToken: '' }, { cookie: cookiePair(cookie) }), 'recover');
-  assert.equal(recovery.status, 202);
-  assert.deepEqual(await recovery.json(), { status: 'accepted' });
-  assert.equal(recovery.headers.get('X-Blizhniy-Human-Proof'), String(expires));
-  assert.deepEqual(f.calls.recovery, [email]);
+  const repeated = await f.handle(f.request('recover', { captchaToken: '' }, { cookie: cookiePair(cookie) }), 'recover');
+  assert.equal(repeated.status, 202);
+  assert.deepEqual(await repeated.json(), { status: 'accepted' });
+  assert.equal(repeated.headers.get('X-Blizhniy-Human-Proof'), String(expires));
+  assert.deepEqual(f.calls.recovery, [email, email]);
+
+  const login = await f.handle(f.request('login', { captchaToken: undefined }), 'login');
+  assert.equal(login.status, 401);
+  assert.deepEqual(await login.json(), { error: { code: 'INVALID_CREDENTIALS' } });
+  assert.deepEqual(login.headers.getSetCookie(), []);
+  assert.equal(login.headers.get('X-Blizhniy-Human-Proof'), null);
   assert.deepEqual(f.calls.captchas, [['synthetic-proof', ip]]);
 });
 
@@ -88,73 +92,70 @@ test('missing, expired, changed-IP, changed-agent and tampered proofs require CA
   }
 });
 
-test('rejected CAPTCHA attempts do not spend the five verified-attempt email allowance', async () => {
+test('rejected recovery CAPTCHA attempts do not spend the five verified-attempt email allowance', async () => {
   const f = fixture({ captcha: false });
   for (let attempt = 0; attempt < 5; attempt++) {
-    const response = await f.handle(f.request('login'), 'login');
+    const response = await f.handle(f.request('recover'), 'recover');
     assert.equal(response.status, 403);
     assert.deepEqual(await response.json(), { error: { code: 'CAPTCHA_REQUIRED' } });
   }
-  assert.equal(f.calls.logins.length, 0);
+  assert.equal(f.calls.recovery.length, 0);
   f.setCaptcha(true);
   for (let attempt = 0; attempt < 5; attempt++) {
-    assert.equal((await f.handle(f.request('login'), 'login')).status, 401);
+    assert.equal((await f.handle(f.request('recover'), 'recover')).status, 202);
   }
-  assert.equal((await f.handle(f.request('login'), 'login')).status, 429);
-  assert.equal(f.calls.logins.length, 5);
+  assert.equal((await f.handle(f.request('recover'), 'recover')).status, 429);
+  assert.equal(f.calls.recovery.length, 5);
 });
 
-test('five failed logins preserve a proof until throttling clears it, while recovery retains an independent budget', async () => {
+test('five failed logins are throttled without clearing a recovery proof or spending the recovery budget', async () => {
   const f = fixture();
-  const first = await f.handle(f.request('login'), 'login');
-  assert.equal(first.status, 401);
+  const first = await f.handle(f.request('recover'), 'recover');
+  assert.equal(first.status, 202);
   const cookie = cookiePair(humanCookie(first));
-  for (let attempt = 1; attempt < 5; attempt++) {
-    assert.equal((await f.handle(f.request('login', { captchaToken: '' }, { cookie }), 'login')).status, 401);
+  for (let attempt = 0; attempt < 5; attempt++) {
+    assert.equal((await f.handle(f.request('login', { captchaToken: undefined }, { cookie }), 'login')).status, 401);
   }
-  const limited = await f.handle(f.request('login', { captchaToken: '' }, { cookie }), 'login');
+  const limited = await f.handle(f.request('login', { captchaToken: undefined }, { cookie }), 'login');
   assert.equal(limited.status, 429);
   assert.deepEqual(await limited.json(), { error: { code: 'RATE_LIMITED' } });
-  assert.equal(limited.headers.get('X-Blizhniy-Human-Proof'), '0');
-  assert.match(humanCookie(limited), /^__Host-blizhniy_human=;.*Max-Age=0/);
+  assert.equal(limited.headers.get('X-Blizhniy-Human-Proof'), null);
+  assert.deepEqual(limited.headers.getSetCookie(), []);
   assert.equal(limited.headers.get('Retry-After'), '900');
-  assert.equal(f.calls.captchas.length, 1);
   assert.equal(f.calls.logins.length, 5);
-
-  const recovery = await f.handle(f.request('recover'), 'recover');
-  assert.equal(recovery.status, 202);
-  assert.deepEqual(await recovery.json(), { status: 'accepted' });
-  assert.deepEqual(f.calls.recovery, [email]);
-  assert.equal(f.calls.captchas.length, 2);
+  assert.equal((await f.handle(f.request('recover', { captchaToken: '' }, { cookie }), 'recover')).status, 202);
+  assert.deepEqual(f.calls.recovery, [email, email]);
+  assert.equal(f.calls.captchas.length, 1);
 });
 
 test('a forged proof hint grants neither CAPTCHA acceptance nor an account session', async () => {
   const f = fixture();
   const forged = { 'X-Blizhniy-Human-Proof': String(Date.now() + 900000) };
-  const login = await f.handle(f.request('login', { captchaToken: '' }, forged), 'login');
-  assert.equal(login.status, 403);
-  assert.deepEqual(await login.json(), { error: { code: 'CAPTCHA_REQUIRED' } });
+  const recovery = await f.handle(f.request('recover', { captchaToken: '' }, forged), 'recover');
+  assert.equal(recovery.status, 403);
+  assert.deepEqual(await recovery.json(), { error: { code: 'CAPTCHA_REQUIRED' } });
+  assert.equal(f.calls.recovery.length, 0);
   assert.equal(f.calls.captchas.length, 0);
   assert.equal(f.calls.logins.length, 0);
-  assert.equal(login.headers.getSetCookie().some(value => value.startsWith('__Host-blizhniy_session=')), false);
+  assert.equal(recovery.headers.getSetCookie().some(value => value.startsWith('__Host-blizhniy_session=')), false);
   const proof = cookiePair(issueBrowserProof(secret, ip, agent).cookie);
   const session = await f.handle(f.request('session', {}, { ...forged, cookie: proof }), 'session');
   assert.equal(session.status, 401);
   assert.equal(f.calls.session, 0);
 });
 
-test('successful login retains both its account session cookie and the separate human proof cookie', async () => {
+test('successful login issues only the secure app session and never calls the CAPTCHA provider', async () => {
   const user = { id: 'synthetic-user', email, role: 'user', isBlocked: false };
-  const f = fixture({ issued: { user, token: 'a'.repeat(64), scope: 'app', expiresAt: new Date(Date.now() + 3600000) } });
-  const response = await f.handle(f.request('login'), 'login');
+  const f = fixture({ captcha: false, issued: { user, token: 'a'.repeat(64), scope: 'app', expiresAt: new Date(Date.now() + 3600000) } });
+  const response = await f.handle(f.request('login', { captchaToken: undefined }), 'login');
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { status: 'authenticated', user });
   const issuedCookies = response.headers.getSetCookie();
-  assert.equal(issuedCookies.length, 2);
-  assert.ok(issuedCookies.some(value => value.startsWith('__Host-blizhniy_session=')));
-  assert.ok(issuedCookies.some(value => value.startsWith('__Host-blizhniy_human=')));
-  for (const value of issuedCookies) assert.match(value, /Secure; HttpOnly|HttpOnly; Secure/);
-  assert.ok(Number(response.headers.get('X-Blizhniy-Human-Proof')) > Date.now());
+  assert.equal(issuedCookies.length, 1);
+  assert.match(issuedCookies[0], /^__Host-blizhniy_session=/);
+  assert.match(issuedCookies[0], /Secure; HttpOnly|HttpOnly; Secure/);
+  assert.equal(response.headers.get('X-Blizhniy-Human-Proof'), null);
+  assert.deepEqual(f.calls.captchas, []);
 });
 
 test('cross-site requests are rejected before creating runtime, touching proof, or invoking the CAPTCHA provider', async () => {

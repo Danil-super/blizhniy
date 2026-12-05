@@ -475,7 +475,7 @@ export function VacancyEditClient({ initialVacancy, vacancyId }: VacancyEditClie
               defaultCity={vacancy.city}
               defaultLat={vacancy.showExactAddress && vacancy.hasMapPoint ? vacancy.lat : undefined}
               defaultLng={vacancy.showExactAddress && vacancy.hasMapPoint ? vacancy.lng : undefined}
-              inlineControls
+
             />
             <PhotoField
               defaultPhotos={vacancy.images}

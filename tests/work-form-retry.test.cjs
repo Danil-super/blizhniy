@@ -18,5 +18,5 @@ test('a frozen saved intent still allows explicit retry after null readback; act
   if(node.type==='button')buttons.push({type:node.props.type,disabled:locked||!!node.props.disabled});
   [node.props?.children].flat(Infinity).forEach(child=>walk(child,locked));
  }
- walk(render());assert.equal(buttons.find(button=>button.type==='submit').disabled,false);assert.equal(buttons.find(button=>button.type==='button').disabled,false);
+ walk(render());assert.deepEqual(buttons,[{type:'submit',disabled:false}]);
 });

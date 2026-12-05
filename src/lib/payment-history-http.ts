@@ -18,7 +18,10 @@ export function createPaymentHistoryHandler(config:{origin:string},runtime:()=>P
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
-   const result='paymentId' in input?await store.readSpecialistOrder(token,input.expectedOwnerId,input.paymentId):await store.list(token,input.expectedOwnerId,'receipt' in input?input.receipt:input.cursor);
+   const returning=request.headers.get('x-blizhniy-placement-return')==='1';
+   const result='paymentId' in input
+    ? await store.readSpecialistOrder(token,input.expectedOwnerId,input.paymentId,...(returning?[true as const]:[]))
+    : await store.list(token,input.expectedOwnerId,'receipt' in input?input.receipt:input.cursor);
    if(result&&'canResumeSpecialist' in result&&result.canResumeSpecialist){
     const {order,fulfillment,testOnly,testPublication}=result;
     return reply({order,fulfillment,testOnly,testPublication},200,{'X-Blizhniy-Specialist-Resume':'1'});

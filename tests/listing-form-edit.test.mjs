@@ -17,7 +17,7 @@ test('additional editor replaces nullable contacts/location and normalizes messe
  for(const key of ['title','description','kind','price','photoIds','booking'])assert.deepEqual(result[key],original[key]);
 });
 test('additional editor rejects malformed, unpaired or out-of-range coordinates and malformed booking rather than silently erasing them',()=>{
- for(const patch of [{latitude:' '},{latitude:'0x10'},{latitude:'Infinity'},{latitude:'91'},{longitude:''},{latitude:'',longitude:''}]){
+ for(const patch of [{latitude:' '},{latitude:'0x10'},{latitude:'Infinity'},{latitude:'91'},{longitude:''},{latitude:'',longitude:'',address:''}]){
   assert.throws(()=>replaceListingExtraFields(original,{...listingExtraFields(original),...patch}));
  }
  for(const [key,value] of [['minNights','1.5'],['priceWeekday','abc'],['availableFrom','2026-02-30'],['checkInTime','25:00'],['blockedDates','2026-12-01,wrong']]){

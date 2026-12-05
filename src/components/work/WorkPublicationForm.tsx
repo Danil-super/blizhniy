@@ -33,7 +33,7 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
    <Field name="title" label={kind==='vacancy'?'Название':'Название заказа'} defaultValue={form?.title} minLength={3} maxLength={120} placeholder={kind==='vacancy'?'Мастер по ремонту':'Нужен ремонт ванной'} required/>
    <PrimaryProfessionSelect defaultValue={form?.professionName??''} defaultId={initial?.professionId} required/>
    <ListingLocationFields cityFieldName={kind==='vacancy'?'location':'city'} defaultCity={form?.cityName??'Краснодар'} defaultAddress={form?.address??undefined}
-    defaultLat={form?.latitude??undefined} defaultLng={form?.longitude??undefined} defaultExact={form?.showExactAddress} addressLegend="Место работы" inlineControls/>
+    defaultLat={form?.latitude??undefined} defaultLng={form?.longitude??undefined} defaultExact={form?.showExactAddress} addressLegend="Место работы"/>
     {kind==='vacancy'?<Field name="district" label="Район" defaultValue={form?.district??''} maxLength={200}/>:<input type="hidden" name="district" value={form?.district??''}/>}
    {localPayment&&kind==='vacancy'?<VacancyTermsFields salary={amountInput} schedule={vacancy?.schedule} workFormat={vacancy?.workFormat}/>:<>
     <WorkAmountField kind={kind} value={amountInput}/>
@@ -53,8 +53,8 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
  </>;
  const actions=<>
   <div className="flex flex-wrap gap-3">
-   <button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain||save.lockedAction==='submit'} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':paidEdit?'Сохранить изменения':'Сохранить черновик'}</button>
-   {(!initial||localPayment&&!initial.paid)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||localPayment&&!canPay}>{save.busy?'Сохраняем…':localPayment?(kind==='workRequest'?'Оплатить':'Перейти к оплате'):'Отправить на модерацию'}</button>}
+   {paidEdit&&<button type="button" className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'Сохранить изменения'}</button>}
+   {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||localPayment&&!canPay}>{save.busy?'Сохраняем…':localPayment?(kind==='workRequest'?'Оплатить':'Перейти к оплате'):'Отправить на модерацию'}</button>}
   </div>
   <p className="text-sm text-slate-600">{paidEdit
    ? 'Изменения сохранятся без повторной оплаты. Срок размещения не изменится.'
@@ -62,10 +62,10 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
    ? 'Сначала бесплатная проверка модератором. Сохранение и отправка не списывают деньги и не публикуют материал.'
    : canPay
    ? 'Сначала сохраним данные и фотографии, затем откроем тестовую оплату без списания денег.'
-   : 'Сохраните черновик. Оплата из этой формы пока недоступна.'}</p>
+   : 'Оплата временно недоступна. Попробуйте позже.'}</p>
  </>;
  return <form ref={formRef} className="grid min-w-0 gap-4 [&_a]:text-blue-800 [&_.uppercase]:text-blue-800" aria-label={initial?'Редактирование публикации':kind==='vacancy'?'Создание вакансии':'Создание заказа'}
-  onInput={()=>{setDirty(true);onDirtyChange?.(true);}} onChange={()=>{setDirty(true);onDirtyChange?.(true);}} onSubmit={event=>{event.preventDefault();if(localPayment&&!paidEdit&&!canPay)return;void save.start(paidEdit||(!localPayment&&!!initial));}}>
+  onInput={()=>{setDirty(true);onDirtyChange?.(true);}} onChange={()=>{setDirty(true);onDirtyChange?.(true);}} onSubmit={event=>{event.preventDefault();if(localPayment&&!paidEdit&&!canPay)return;void save.start(paidEdit);}}>
   {localPayment&&kind==='vacancy'?<VacancyEmployerFlow defaults={defaults} prefill={prefill} disabled={editable} actions={actions}>{body}</VacancyEmployerFlow>:<>
    <fieldset disabled={editable} className="grid min-w-0 gap-4"><legend className="sr-only">Поля публикации</legend>
     {kind==='vacancy'?<VacancyEmployerFields defaults={defaults} prefill={prefill}>{body}</VacancyEmployerFields>:body}

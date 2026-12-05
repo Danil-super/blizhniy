@@ -16,18 +16,19 @@ export function mapPublicWorkPublication(row:PublicWorkRow,now:number):JobVacanc
    !Number.isFinite(Date.parse(row.createdAt))||checkWorkPublicationForm(form).length||!form.cityName||!form.professionName||!Array.isArray(row.mediaIds)||JSON.stringify(row.mediaIds)!==JSON.stringify(form.photoIds))return null;
   const images=form.photoIds.filter(photo=>!row.withdrawnPhotos?.includes(photo)).map(photo=>`/api/work-publications/${id}/photos/${photo}`);
   const showExactAddress=form.showExactAddress&&row.locationWithdrawn!==true;
+  const hasMapPoint=showExactAddress&&form.latitude!==null&&form.longitude!==null;
   const publicationTerms=parsePublicPublicationTerms(row.publicationTerms);
   const title=(row.publicText?.title??form.title)||(form.kind==='vacancy'?'Вакансия':'Заказ');
   const common={id,...(publicationTerms?{publicationTerms}:{}),...(row.testPublication===true?{testPublication:true}:{}),title:row.testPublication===true?`ТЕСТ · ${title}`:title,description:row.publicText?.description??form.description,profession:form.professionName,...(row.professionId?{professionId:parseListingDraftId(row.professionId)}:{}),city:form.cityName,
    ...(form.district?{district:form.district}:{}),showExactAddress,
-   ...(showExactAddress?{address:form.address!,lat:form.latitude!,lng:form.longitude!}:{}),images,status:'published' as const,createdAt:row.createdAt,publishedAt:row.publishedAt!};
+   ...(showExactAddress&&form.address?{address:form.address}:{}),...(hasMapPoint?{lat:form.latitude!,lng:form.longitude!}:{}),images,status:'published' as const,createdAt:row.createdAt,publishedAt:row.publishedAt!};
   if(form.kind==='workRequest')return{...common,author:'Автор заказа',budget:money(form.budget),...(row.contentEdited!==false&&row.updatedAt&&Number.isFinite(Date.parse(row.updatedAt))&&Date.parse(row.updatedAt)>published?{updatedAt:row.updatedAt}:{})};
   const organization=(row.publicText?.organization??form.organization)||'Работодатель';
   const text={...form};
   for(const field of ['schedule','workFormat','requirements','responsibilities','conditions'] as const)
    text[field]=row.publicText?.[field]??form[field];
   return{...common,organization,employerType:form.employerType,salary:form.salary&&form.salary!=='0.00'?`от ${money(form.salary)}`:money(null),
-   logoText:organization.split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]??'').join('').toLocaleUpperCase('ru'),logoTone:'blue',hasMapPoint:showExactAddress,
+   logoText:organization.split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]??'').join('').toLocaleUpperCase('ru'),logoTone:'blue',hasMapPoint,
    ...(form.website&&row.linkHidden!==true?{website:form.website}:{}),...(text.schedule?{schedule:text.schedule}:{}),...(text.workFormat?{workFormat:text.workFormat}:{}),
    ...(text.requirements?{requirements:text.requirements}:{}),...(text.responsibilities?{responsibilities:text.responsibilities}:{}),...(text.conditions?{conditions:text.conditions}:{})};
  }catch{return null;}

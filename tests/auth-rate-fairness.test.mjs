@@ -22,7 +22,7 @@ function fixture(counters=new Map()){
 function account(limiter,rememberedCaptcha){
  return createProductionAccountHandler({origin,rateSecret:secret,mailKeyFile:'/synthetic/key.bin',rememberedCaptcha},()=>({
   limiter,verifyCaptcha:async token=>token==='valid-synthetic-proof',
-  recovery:{requestRecovery:async()=>null},identity:{resolveSession:async()=>null},
+  recovery:{requestRecovery:async()=>null},identity:{resolveSession:async()=>null,login:async()=>null},
  }),()=>{});
 }
 function request(action,ip,captchaToken='invalid-synthetic-proof',email=`fairness-${action}@example.invalid`){
@@ -36,7 +36,7 @@ for(const remembered of [false,true])test(`IP-denied login traffic leaves recove
  const handle=account(fixture(),remembered);
  const statuses=[];
  for(let i=0;i<620;i++)statuses.push((await handle(request('login','192.0.2.1'),'login')).status);
- assert.ok(statuses.includes(403));assert.equal(statuses.at(-1),429);
+ assert.deepEqual(statuses.slice(0,6),[401,401,401,401,401,429]);assert.equal(statuses.at(-1),429);
  assert.equal((await handle(request('recover','192.0.2.2','valid-synthetic-proof'),'recover')).status,202);
 });
 test('fabricated-session flood denied per IP leaves another session request available',async()=>{

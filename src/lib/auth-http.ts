@@ -147,7 +147,7 @@ export class AuthRateLimiter {
     return this.consume("production:captcha:all", 600);
   }
 
-  /** Charge only verified human attempts; login cannot lock the recovery channel. */
+  /** Credential actions have separate email budgets. */
   async allowProductionEmail(action: CredentialAction, email: string): Promise<boolean> {
     if (!credentialActions.includes(action) || typeof email !== "string" || !email || email.length > 254) {
       throw new Error("Invalid production rate limit key");
@@ -158,7 +158,7 @@ export class AuthRateLimiter {
   /** A denied email must leave the shared budget available to other accounts. */
   async allowProductionVerifiedCredential(action: CredentialAction, email?: string): Promise<boolean> {
     if (email !== undefined && !await this.allowProductionEmail(action, email)) return false;
-    return this.consume("production:credential:all", 600);
+    return this.consume(action === "login" ? "production:credential:login:all" : "production:credential:all", 600);
   }
 
   async allowListingView(ip: string): Promise<boolean> {

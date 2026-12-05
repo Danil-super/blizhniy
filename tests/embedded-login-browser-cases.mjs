@@ -13,7 +13,6 @@ const lifecycle = page => page.evaluate(() => {
 });
 const fill = async (page, origin, password) => {
   await page.goto(origin + "/rabota/zakazy/sozdat");
-  await page.locator('[data-fixture-widget="captcha"]').waitFor();
   await page.getByLabel("Email", { exact: true }).fill("owner@example.invalid");
   await page.getByLabel("Пароль", { exact: true }).fill(password);
 };
@@ -30,11 +29,10 @@ export async function testEmbeddedLoginScenarios({ run, origin, password }) {
     assert.equal(await page.getByLabel("Email", { exact: true }).count(), 0);
   });
 
-  await run("embedded anonymous login retains controls and CAPTCHA when its outer publication gate rechecks session on focus", async ({ page, calls, state }) => {
+  await run("embedded anonymous login retains controls when its outer publication gate rechecks session on focus", async ({ page, calls, state }) => {
     await fill(page, origin, password);
     const email = await page.getByLabel("Email", { exact: true }).elementHandle();
     const secret = await page.getByLabel("Пароль", { exact: true }).elementHandle();
-    const captcha = await page.locator('[data-fixture-widget="captcha"]').elementHandle();
     const gate = deferred(), started = deferred(), pending = [];
     state.override = (route, action) => {
       assert.equal(action, "session");started.resolve();
@@ -44,11 +42,11 @@ export async function testEmbeddedLoginScenarios({ run, origin, password }) {
       await lifecycle(page);await started.promise;await render(page);
       assert.equal(await email.evaluate(node => node.isConnected), true, "parent background loading cannot unmount an anonymous email input");
       assert.equal(await secret.evaluate(node => node.isConnected), true);
-      assert.equal(await captcha.evaluate(node => node.isConnected), true);
+      assert.equal(await page.locator('[data-fixture-widget="captcha"]').count(), 0);
       gate.resolve();await Promise.all(pending);await render(page);
       assert.equal(await page.getByLabel("Email", { exact: true }).evaluate((node, previous) => node === previous, email), true);
       assert.equal(await page.getByLabel("Пароль", { exact: true }).evaluate((node, previous) => node === previous, secret), true);
-      assert.equal(await page.locator('[data-fixture-widget="captcha"]').evaluate((node, previous) => node === previous, captcha), true);
+      assert.equal(await page.locator('[data-fixture-widget="captcha"]').count(), 0);
       assert.equal(await page.getByLabel("Email", { exact: true }).inputValue(), "owner@example.invalid");
       assert.equal(await page.getByLabel("Пароль", { exact: true }).inputValue(), password);
       assert.equal(await page.getByRole("button", { name: "Войти", exact: true }).isEnabled(), true);
@@ -69,14 +67,13 @@ export async function testEmbeddedLoginScenarios({ run, origin, password }) {
     assert.equal(await error.isVisible(), true, "parent session refresh cannot swallow a known credential rejection");
     assert.equal(await page.getByLabel("Email", { exact: true }).inputValue(), "owner@example.invalid");
     assert.equal(await page.locator('main a[href="/auth/register#resend"]').isVisible(), true);
-    assert.deepEqual(calls, [{ action: "login", body: { email: "owner@example.invalid", password, captchaToken: "fixture-captcha" } }]);
+    assert.deepEqual(calls, [{ action: "login", body: { email: "owner@example.invalid", password } }]);
   });
 
-  await run("embedded login preserves entered fields and CAPTCHA with an explicit warning when the background session read fails", async ({ page, calls, state }) => {
+  await run("embedded login preserves entered fields with an explicit warning when the background session read fails", async ({ page, calls, state }) => {
     await fill(page, origin, password);
     const email = await page.getByLabel("Email", { exact: true }).elementHandle();
     const secret = await page.getByLabel("Пароль", { exact: true }).elementHandle();
-    const captcha = await page.locator('[data-fixture-widget="captcha"]').elementHandle();
     const gate = deferred(), started = deferred(), pending = [];
     state.override = (route, action) => {
       assert.equal(action, "session");started.resolve();
@@ -86,7 +83,7 @@ export async function testEmbeddedLoginScenarios({ run, origin, password }) {
       await lifecycle(page);await started.promise;gate.resolve();await Promise.all(pending);await render(page);
       assert.equal(await email.evaluate(node => node.isConnected), true, "anonymous account checks cannot replace the form with a parent unavailable screen");
       assert.equal(await secret.evaluate(node => node.isConnected), true);
-      assert.equal(await captcha.evaluate(node => node.isConnected), true);
+      assert.equal(await page.locator('[data-fixture-widget="captcha"]').count(), 0);
       await page.locator("main").getByRole("alert").filter({ hasText: "Не удалось обновить состояние сессии" }).waitFor();
       assert.equal(await page.getByLabel("Email", { exact: true }).inputValue(), "owner@example.invalid");
       assert.equal(await page.getByLabel("Пароль", { exact: true }).inputValue(), password);
