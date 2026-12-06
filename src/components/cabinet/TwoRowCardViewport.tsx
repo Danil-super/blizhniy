@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type CSSProperties,type ReactNode} from 'react';
 
 /** Size follows actual cards, not the browser height; cursor pages stay server-bounded. */
 export function TwoRowCardViewport({label,gridClassName,children,hasMore=false,loading=false,error=false,onLoadMore,enabled=true,className=''}:{
@@ -21,11 +21,11 @@ export function TwoRowCardViewport({label,gridClassName,children,hasMore=false,l
  },[]);
  useEffect(()=>{
   if(!canLoad||!root.current||!end.current)return;
-  const observer=new IntersectionObserver(entries=>{if(allowed.current&&entries.some(entry=>entry.isIntersecting))load.current?.();},{root:root.current,threshold:0.1});
+  const observer=new IntersectionObserver(entries=>{if(allowed.current&&entries.some(entry=>entry.isIntersecting))load.current?.();},{threshold:0.1});
   observer.observe(end.current);return()=>observer.disconnect();
  },[canLoad,children]);
- return <div ref={root} role="region" aria-label={label} tabIndex={0} style={{maxHeight:height}}
-  className={`max-h-[65vh] min-w-0 overflow-y-auto overscroll-contain rounded-xl p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${className}`}
+ return <div ref={root} role="region" aria-label={label} tabIndex={0} style={height?{'--cabinet-card-viewport':`${height}px`} as CSSProperties:undefined}
+  className={`min-w-0 rounded-xl p-1.5 ${height?'sm:max-h-[var(--cabinet-card-viewport)]':'sm:max-h-[65vh]'} sm:overflow-y-auto sm:p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${className}`}
   onScroll={event=>{const node=event.currentTarget;if(canLoad&&node.scrollHeight-node.scrollTop-node.clientHeight<48)load.current?.();}}>
   <ul ref={grid} className={gridClassName}>{children}</ul>
   {hasMore&&<div ref={end} aria-hidden="true" className="h-px"/>}

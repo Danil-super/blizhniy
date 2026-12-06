@@ -19,7 +19,7 @@ export function WorkOwnerActions({owner,item,onChanged}:{owner:string;item:WorkC
   finally{sending.current=false;setBusy(false);}
  }
  return <>
-  <button type="button" className={button} onClick={open} aria-label={`Действия: ${item.title||'Без названия'}`}>Действия</button>
+  <button type="button" className={`${button} w-full sm:w-auto`} onClick={open} aria-label={`Действия: ${item.title||'Без названия'}`}>Действия</button>
   <dialog ref={dialog} aria-labelledby={`${id}-title`} className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-slate-200 bg-white p-5 text-slate-900 shadow-xl backdrop:bg-slate-900/40" onCancel={event=>{if(busy)event.preventDefault();else setAction(null);}} onClose={()=>setAction(null)}>
    <h2 id={`${id}-title`} className="break-words text-lg font-bold">{item.title||'Без названия'}</h2>
    <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Действие с публикацией">

@@ -1,5 +1,5 @@
 const bytesInMegabyte = 1024 * 1024;
-export {preparePhotoFiles} from './prepare-photo.ts';
+export const placementPhotoAccept='image/jpeg,image/png,image/webp,image/gif,image/avif,image/bmp,image/tiff,image/heic,image/heif,.avif,.bmp,.tif,.tiff,.heic,.heif';
 
 export const maxListingImageFileSize = 10 * bytesInMegabyte;
 export const maxListingVideoFileSize = 80 * bytesInMegabyte;
@@ -19,7 +19,7 @@ export function listingMediaLimitText() {
 }
 
 export function formPhotoLimitText() {
-  return 'Фото сжимаются автоматически. JPEG, PNG и WebP до 50 МБ; статичный GIF до 8 МБ.';
+  return 'Фото сжимаются автоматически. JPEG, PNG, WebP, HEIC, AVIF, BMP и TIFF до 50 МБ. Статичный GIF до 8 МБ.';
 }
 
 function fileLimitForType(file: File) {

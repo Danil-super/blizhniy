@@ -15,7 +15,8 @@ import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import { categories as fallbackCategories } from "@/lib/data";
 import { extractListingPriceDigits } from "@/lib/listing-price";
 import { getRentalSubcategories, isRentalCategorySlug, isRentalSubcategorySlug } from "@/lib/listing-rental";
-import { filterListingMediaFiles, formPhotoLimitText, preparePhotoFiles } from "@/lib/media-limits";
+import { filterListingMediaFiles, formPhotoLimitText, placementPhotoAccept } from "@/lib/media-limits";
+import { preparePhotoFiles } from "@/lib/prepare-photo";
 import { mediaOwnerQuotaText } from "@/lib/media-upload-contract";
 import { hasMapCoordinates } from "@/lib/map-location";
 import type { BookingDetails, Category, ListingKind } from "@/lib/types";
@@ -808,14 +809,14 @@ export function ListingPhotoUploader({savedPhotos}:{savedPhotos?:ReactNode}={}) 
 
   return (
     <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      <input ref={inputRef} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/gif" name="photos" aria-label="Фотографии объявления" data-photo-preparing={preparing?'true':undefined} disabled={preparing} multiple onChange={handleFiles} />
+      <input ref={inputRef} className="sr-only" type="file" accept={placementPhotoAccept} name="photos" aria-label="Фотографии объявления" data-photo-preparing={preparing?'true':undefined} disabled={preparing} multiple onChange={handleFiles} />
       {savedPhotos}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
           <Camera className="h-5 w-5 shrink-0 text-[#0875d1]" />
           <div>
             <h2 className="font-bold text-slate-800">Фото объявления</h2>
-            <p className="mt-1 text-sm text-slate-500">{media.length ? `${media.length} из ${maxFiles}` : "Файлы не выбраны"}. {formPhotoLimitText()} Единый кадр 4:3; рекомендуемый размер — 1600×1200. Кадр можно настроить перед сохранением.</p>
+            <p className="mt-1 text-sm text-slate-500">{media.length ? `${media.length} из ${maxFiles}` : "Файлы не выбраны"}. {formPhotoLimitText()} Единый кадр 4:3. Кадр можно настроить перед сохранением. <a href="/licenses/photo-decoders.txt" target="_blank" rel="noopener" className="underline">Лицензии</a></p>
             {primary&&<p className="mt-1 text-sm text-slate-500">{mediaOwnerQuotaText}</p>}
           </div>
         </div>

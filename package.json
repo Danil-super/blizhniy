@@ -25,6 +25,7 @@
     "@fastify/busboy": "3.2.4",
     "@simplewebauthn/server": "14.1.0",
     "@supabase/supabase-js": "^2.106.2",
+    "heic-to": "1.6.7",
     "lottie-web": "^5.13.0",
     "lucide-react": "^0.468.0",
     "next": "^15.5.29",
@@ -35,6 +36,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "sharp": "0.35.5",
+    "utif2": "4.1.0",
     "web-push": "3.6.7"
   },
   "devDependencies": {

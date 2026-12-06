@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from 'react';
 import {mediaOwnerQuotaText} from "@/lib/media-upload-contract";
+import {formPhotoLimitText,placementPhotoAccept} from "@/lib/media-limits";
 import {productionListingMedia} from '@/lib/client-listing-media';
 import type {usePrivateDraftPhotos} from './usePrivateDraftPhotos';
 import {draftButton} from './PrivateDraftEditor';
@@ -22,7 +23,7 @@ export function PrivateDraftPhotos({owner,photos,disabled}:{owner:string;photos:
  return <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4 sm:p-6" aria-label="Фотографии черновика">
   <h2 className="text-xl font-bold">Фотографии</h2>
   <p className="mt-2 text-sm text-slate-600">{mediaOwnerQuotaText}</p>
-  <p className="mt-2 text-sm text-slate-600">Пока объявление в черновиках, фото доступны только вам. JPEG, PNG, WebP или статичный GIF до 10 МБ. Координаты и другие метаданные удаляются.</p>
+  <p className="mt-2 text-sm text-slate-600">Пока объявление в черновиках, фото доступны только вам. {formPhotoLimitText()} Координаты и другие метаданные удаляются. <a href="/licenses/photo-decoders.txt" target="_blank" rel="noopener" className="underline">Лицензии</a></p>
   <button type="button" className={`${draftButton} mt-3`} disabled={blocked} onClick={photos.reload}>Обновить фотографии</button>
   {photos.message&&<p role="status" className="mt-3 break-words">{photos.message}</p>}
   {photos.busy&&<p role="status" className="mt-3">Обрабатываем фотографии…</p>}
@@ -35,7 +36,7 @@ export function PrivateDraftPhotos({owner,photos,disabled}:{owner:string;photos:
   </li>)}</ol>
   <div className="mt-4 space-y-3">
    <label className="block" htmlFor="draft-photo-file">Добавить фотографию</label>
-   <input id="draft-photo-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={blocked||!!photos.selection} className="max-w-full" onChange={event=>{
+   <input id="draft-photo-file" type="file" accept={placementPhotoAccept} disabled={blocked||!!photos.selection} className="max-w-full" onChange={event=>{
     const file=event.currentTarget.files?.[0];if(file)photos.choose(file);event.currentTarget.value='';
    }}/>
    {photos.selection&&<div className="space-y-3"><p className="break-words">Выбран файл: {photos.selection.file.name}</p>

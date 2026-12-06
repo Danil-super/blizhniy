@@ -15,7 +15,7 @@ import {ListingOwnerVisibilityButton} from './ListingOwnerVisibilityButton';
 import {ListingOwnerRemoveButton} from './ListingOwnerRemoveButton';
 import {useDraftRemovals,usePlacementRenewals} from './ListingWorkflowProvider';
 
-const action = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-blue-800 transition hover:border-blue-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700';
+const action = 'inline-flex min-h-11 max-w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-2 text-center text-xs sm:px-3 sm:text-sm font-semibold text-blue-800 transition hover:border-blue-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700';
 const readThumbnail = createListingThumbnailQueue(productionListingMedia.read);
 
 /** Private thumbnails never use a public media URL or persist an identity/token in the browser. */
@@ -37,7 +37,7 @@ function CabinetThumbnail({owner, photoId, title}: {owner: string; photoId: stri
     return () => {active = false; controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl);};
   }, [owner, photoId]);
 
-  return <span data-listing-photo-frame className="flex aspect-video w-full items-center justify-center overflow-hidden rounded-t-xl bg-slate-100 sm:aspect-[4/3]">
+  return <span data-listing-photo-frame className="flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-t-xl bg-slate-100">
     {url && !failed ? <Image src={url} unoptimized alt={title} width={400} height={300} className="h-full w-full object-cover object-center" onError={() => setFailed(true)}/> :
       <span className="flex flex-col items-center gap-1 px-1 text-center text-xs text-slate-600"><ImageIcon className="h-7 w-7" aria-hidden="true"/>
         {photoId ? failed ? 'Фото недоступно' : 'Загрузка фото…' : 'Без фото'}</span>}
@@ -85,8 +85,8 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
       {href ? <Link href={href} className="block rounded-t-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700" aria-label={title}>
         <CabinetThumbnail owner={owner} photoId={item.card.coverPhotoId} title={title}/>
       </Link> : <CabinetThumbnail owner={owner} photoId={item.card.coverPhotoId} title={title}/>}
-      <div className="flex min-w-0 flex-1 flex-col p-2.5 sm:p-3">
-        <div className="flex flex-wrap gap-1.5"><ListingKindBadge kind={item.kind}/><StatusBadge status={item.card.status}/></div>
+      <div className="flex min-w-0 flex-1 flex-col p-2 sm:p-3">
+        <div className="flex flex-wrap gap-1.5"><ListingKindBadge kind={item.kind}/><StatusBadge status={item.card.status} compact/></div>
         <h3 className="mt-2 line-clamp-2 break-words text-base font-bold leading-5 text-[#060b27] sm:min-h-10">
           {href ? <Link href={href} className="hover:text-[#0875d1] hover:underline">{title}</Link> : title}
         </h3>
@@ -102,16 +102,16 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
       {!managePublication&&item.card.status === 'published' && <Link href={`/obyavlenie/${item.id}`} className={action}>Посмотреть</Link>}
       {['draft','pending_payment','paid'].includes(item.card.status)&&<button ref={opener} type="button" className={action} aria-haspopup="dialog" aria-expanded={open} aria-controls={detailsId} onClick={onToggle}>Статус и оплата</button>}
       {!managePublication&&<button ref={addressTrigger} type="button" aria-haspopup="dialog" className={action} onClick={openAddress}>Публичный доступ</button>}
-      {managePublication&&<details ref={addressMenu} data-listing-actions name={`listing-actions-${owner}`} className="relative min-w-0 flex-1"><summary className={`${action} w-full cursor-pointer list-none`}>Действия</summary>
-       <div className="absolute bottom-full right-0 z-30 mb-2 w-60 max-w-[80vw] rounded-xl border border-slate-200 bg-white p-1 shadow-xl">
-        {['draft','published','archived','blocked'].includes(item.card.status)&&<Link href={`/razmestit/obyavlenie?draft=${item.id}`} className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-blue-800 hover:bg-blue-50">Редактировать</Link>}
-        {item.card.status==='published'&&<Link href={`/obyavlenie/${item.id}`} className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-blue-800 hover:bg-blue-50">Посмотреть</Link>}
-        {renewals&&!item.card.renewalBlocked&&!publicationWithdrawn&&placement!==null&&['published','expired'].includes(item.card.status)&&<Link href={`/cabinet/prodlit?type=listing&id=${item.id}&revision=${item.revision}`} className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-blue-800 hover:bg-blue-50">Продлить размещение</Link>}
+      {managePublication&&<details ref={addressMenu} data-listing-actions name={`listing-actions-${owner}`} className="relative w-full min-w-0 sm:w-auto sm:flex-1"><summary className={`${action} w-full cursor-pointer list-none`}>Действия</summary>
+       <div className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-0.5 sm:absolute sm:bottom-full sm:right-0 sm:z-30 sm:mb-2 sm:mt-0 sm:w-60 sm:max-w-[80vw] sm:rounded-xl sm:p-1 sm:shadow-xl">
+        {['draft','published','archived','blocked'].includes(item.card.status)&&<Link href={`/razmestit/obyavlenie?draft=${item.id}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Редактировать</Link>}
+        {item.card.status==='published'&&<Link href={`/obyavlenie/${item.id}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Посмотреть</Link>}
+        {renewals&&!item.card.renewalBlocked&&!publicationWithdrawn&&placement!==null&&['published','expired'].includes(item.card.status)&&<Link href={`/cabinet/prodlit?type=listing&id=${item.id}&revision=${item.revision}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Продлить размещение</Link>}
         {canChangeVisibility&&['published','archived'].includes(item.card.status)&&<ListingOwnerVisibilityButton owner={owner} id={item.id} revision={item.revision} restore={item.card.status==='archived'} onChanged={onChanged}/>}
         {item.card.status==='blocked'&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} onChanged={onChanged}/>}
         {editable&&draftRemovals&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="listing" onChanged={onChanged}/>}
         {!['draft','published','archived','blocked'].includes(item.card.status)&&<p className="px-3 py-2 text-sm text-slate-600">Статус объявления указан в карточке.</p>}
-        <button type="button" aria-haspopup="dialog" className="flex min-h-11 w-full items-center rounded-lg px-3 text-left text-sm font-semibold text-blue-800 hover:bg-blue-50" onClick={openAddress}>Публичный доступ</button>
+        <button type="button" aria-haspopup="dialog" className="flex min-h-11 w-full items-center break-words rounded-lg px-1.5 text-left text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm" onClick={openAddress}>Публичный доступ</button>
        </div>
       </details>}
     </div>

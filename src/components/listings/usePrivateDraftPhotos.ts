@@ -1,8 +1,9 @@
 "use client";
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {productionListingMedia,ListingMediaClientError} from '@/lib/client-listing-media';
 import type {ListingDraftPhotos} from '@/lib/listing-photo-contract';
 import type {UploadedImage} from '@/lib/media-upload-contract';
+import {preparePhotoFile} from '@/lib/prepare-photo';
 
 /** Lives in the owner-keyed workspace, not the temporarily hidden editor DOM. */
 export function usePrivateDraftPhotos(owner:string,id:string|undefined,revision:string|undefined,
@@ -20,10 +21,6 @@ export function usePrivateDraftPhotos(owner:string,id:string|undefined,revision:
   }else setBusy(false);
   return()=>{generation.current=epoch+1;controller.abort();};
  },[owner,id,revision,refresh,onConflict]);
- const choose=useCallback((file:File)=>{
-  if(locked.current)return;
-  try{setSelection({file,intent:crypto.randomUUID()});setMessage(null);}catch{setMessage('Не удалось подготовить загрузку. Обновите страницу.');}
- },[]);
  const write=async(ids:string[])=>{
   if(!id||!revision||!saved||saved.revision!==revision)throw new ListingMediaClientError('DRAFT_CHANGED');
   const value=await productionListingMedia.replace(owner,id,revision,ids,{signal:scope.current?.signal});
@@ -36,6 +33,15 @@ export function usePrivateDraftPhotos(owner:string,id:string|undefined,revision:
    if(failure.code==='DRAFT_CHANGED'||failure.code==='UNKNOWN')onConflict(id);
   }}finally{if(epoch===generation.current){locked.current=false;setBusy(false);}}
  }
+ const choose=(file:File)=>void run(async()=>{
+  const controller=scope.current;
+  try{
+   const prepared=await preparePhotoFile(file);
+   if(!controller?.signal.aborted)setSelection({file:prepared,intent:crypto.randomUUID()});
+  }catch(error){
+   if(!controller?.signal.aborted)setMessage(error instanceof Error?error.message:'Не удалось подготовить фотографию.');
+  }
+ });
  return{saved,selection,busy,message,choose,
   uncertain:selection!==null,
   reload:()=>{if(!busy)setRefresh(value=>value+1);},

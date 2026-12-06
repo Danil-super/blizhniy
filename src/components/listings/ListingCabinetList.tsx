@@ -83,7 +83,7 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
   {page&&<section className="mt-6" aria-label={enriched?'Список моих объявлений':'Сохранённые объявления'}><h2 className="text-xl font-bold">{enriched?'Мои объявления':'Сохранённые объявления'}</h2>
    {!page.items.length?<p className="mt-3 text-slate-600">Вы ещё не создали объявлений.</p>:<TwoRowCardViewport label="Прокручиваемый список моих объявлений" className="mt-4 border border-slate-200 bg-slate-50"
     hasMore={!!page.nextCursor} loading={busy} error={!!error} onLoadMore={()=>void next()}
-    gridClassName={enriched?'grid auto-rows-fr grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5':'grid auto-rows-fr gap-4'}>{page.items.map(item=>{
+    gridClassName={enriched?'grid min-w-0 grid-cols-2 items-stretch gap-2 sm:auto-rows-fr sm:gap-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5':'grid auto-rows-fr gap-4'}>{page.items.map(item=>{
     const checkout=checkouts.current.get(item.id)!;
     const toggle=()=>setSelected(value=>value===item.id?null:item.id);
     const changed=()=>setRefresh(value=>value+1);
