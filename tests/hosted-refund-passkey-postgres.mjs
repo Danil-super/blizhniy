@@ -81,13 +81,14 @@ export async function testHostedRefundPasskey({admin,config,load,directory,Postg
     assert.equal((await check(token,{action:'refund-approve',command,credential})).status,'approved');
    },
   });
-  runtime=await createHostedRefundOperatorRuntime({
+  const operatorEnv={
    NODE_ENV:'production',BLIZHNIY_REFUND_OPERATOR:'hosted-passkey-test-v1',BLIZHNIY_ADMIN_PASSKEYS:'hosted-v1',
    BLIZHNIY_DB_PLACEMENT:'same-host',BLIZHNIY_DB_HOST:'127.0.0.1',BLIZHNIY_DB_PORT:'5432',
    BLIZHNIY_DB_NAME:'blizhniy_prod',BLIZHNIY_DB_USER:operatorProfile.role,BLIZHNIY_DB_PASSWORD:operatorProfile.password,
    BLIZHNIY_DB_SSL_MODE:'verify-full',BLIZHNIY_DB_CA_FILE:'/fixture/ca.pem',
    BLIZHNIY_PAYMENT_MODE:'test',BLIZHNIY_PAYMENT_SHOP_ID:merchant.shopId,BLIZHNIY_PAYMENT_SECRET_KEY:merchant.secretKey,
-  },{loadModules,fetcher:async(url,init)=>{
+  };
+  runtime=await createHostedRefundOperatorRuntime(operatorEnv,{loadModules,fetcher:async(url,init)=>{
    assert.equal(init.method,'GET');
    fetches.push(String(url));assert.equal(offline,false,'No provider request on readback');
    return String(url).endsWith('/v3/me')
@@ -163,6 +164,30 @@ export async function testHostedRefundPasskey({admin,config,load,directory,Postg
   assert.equal(readback.status,200);assert.deepEqual(await readback.json(),receipt);
   assert.equal(fetches.length,before);assert.equal(remote.posts(),1);
   assert.equal((await admin.query('select 1 from app.payment_refund_effects where operation_id=$1',[approvalId])).rowCount,1);
+  const sessionPayment=await seedHostedRefundCommand(admin,load,merchant,{
+   phone:'+79995550161',subject:'hosted-refund-admin-session',
+  });
+  const sessionRuntime=await createHostedRefundOperatorRuntime({...operatorEnv,
+   BLIZHNIY_REFUND_OPERATOR:'hosted-session-test-v1',BLIZHNIY_REFUND_FISCAL_MODE:'kit-invest-automatic-full',
+  },{loadModules,fetcher:async(url,init)=>{
+   assert.equal(init.method,'GET');assert.equal(String(url),'https://api.yookassa.ru/v3/me');
+   return Response.json({account_id:merchant.shopId,test:true,status:'enabled',
+    fiscalization:{enabled:true,provider:'kit_invest'}});
+  }});
+  try{
+   const decision={id:randomUUID(),paymentIntentId:sessionPayment.item.id,reason:'Синтетическая проверка сессии'};
+   const {payer,reviewer:adminWithoutKey}=sessionPayment;
+   await assert.rejects(sessionRuntime.approve(payer.token,payer.id,decision));
+   await assert.rejects(sessionRuntime.approve(adminWithoutKey.token,reviewer.id,decision));
+   assert.equal((await admin.query('select 1 from app_admin_passkey.credentials where admin_id=$1',[adminWithoutKey.id])).rowCount,0);
+   const approved=await sessionRuntime.approve(adminWithoutKey.token,adminWithoutKey.id,decision);
+   assert.equal(approved.id,decision.id);
+   assert.equal(approved.fiscalMode,'provider-automatic-full');
+   assert.deepEqual(await sessionRuntime.approve(adminWithoutKey.token,adminWithoutKey.id,decision),approved);
+   await admin.query('delete from app.sessions where user_id=$1',[adminWithoutKey.id]);
+   await assert.rejects(sessionRuntime.approve(adminWithoutKey.token,adminWithoutKey.id,decision));
+   assert.equal((await admin.query('select 1 from app.payment_refund_approvals where payment_intent_id=$1',[sessionPayment.item.id])).rowCount,1);
+  }finally{await sessionRuntime.close();}
  }finally{
   if(operator)await operator.close();else await runtime?.close();
   await verifier?.close();await browser?.close();await verifierDb.close();await issuerDb.close();await workerDb.close();

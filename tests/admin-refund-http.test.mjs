@@ -66,3 +66,17 @@ test('hosted refund actions require the TEST journal and the fixed private opera
   {BLIZHNIY_PAYMENT_MODE:'live'},{BLIZHNIY_PAYMENT_SHOP_ID:undefined},{NODE_ENV:'test'}])
   assert.throws(()=>readLocalRefundJournalConfig({...env,...change}));
 });
+
+test('session-only TEST refunds can coexist with passkey protection for user access',()=>{
+ const {readLocalRefundJournalConfig}=load('local-refund-admin-config');
+ const {readUserAccessOperatorConfig}=load('hosted-user-access-config');
+ const env={NODE_ENV:'production',BLIZHNIY_REFUND_ADMIN:'hosted-session-test-v1',
+  BLIZHNIY_AUTH_MODE:'postgres',BLIZHNIY_AUTH_ORIGIN:'https://xn----9sbphbgks4a4a.xn--p1ai',
+  BLIZHNIY_ADMIN_PAYMENT_JOURNAL:'test-v1',BLIZHNIY_PAYMENT_MODE:'test',BLIZHNIY_PAYMENT_SHOP_ID:'fixture',
+  BLIZHNIY_ADMIN_PASSKEYS:'hosted-v1',BLIZHNIY_USER_ACCESS_OPERATOR:'hosted-passkey-v1'};
+ assert.deepEqual(readLocalRefundJournalConfig(env),{hosted:true,shopId:'fixture',
+  socketPath:'/run/blizhniy-refund-operator/operator.sock'});
+ assert.equal(readUserAccessOperatorConfig(env).socketPath,'/run/blizhniy-user-access-passkey/operator.sock');
+ assert.throws(()=>readLocalRefundJournalConfig({...env,BLIZHNIY_PAYMENT_MODE:'live'}));
+ assert.throws(()=>readLocalRefundJournalConfig({...env,BLIZHNIY_REFUND_OPERATOR_SOCKET:'/tmp/other.sock'}));
+});

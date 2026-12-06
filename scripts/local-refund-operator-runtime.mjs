@@ -40,14 +40,15 @@ async function createRuntime(environment,options,database,certificate,hosted=fal
   const env={...environment};
   const refundFiscalMode=env.BLIZHNIY_REFUND_FISCAL_MODE;
   const guarded=hosted&&env.BLIZHNIY_REFUND_OPERATOR==='hosted-passkey-test-v1';
+  const sessionOnly=hosted&&env.BLIZHNIY_REFUND_OPERATOR==='hosted-session-test-v1';
   const specialistRefunds=hosted||env.BLIZHNIY_REFUND_OPERATOR==='hosted-specialist-schema-local-test';
   const marqueeRefunds=specialistRefunds||env.BLIZHNIY_REFUND_OPERATOR==='hosted-marquee-schema-local-test';
   const hostedRefunds=hosted||(env.BLIZHNIY_REFUND_OPERATOR==='hosted-schema-local-test'||marqueeRefunds)&&database==='blizhniy_test'&&certificate===undefined;
-  const validTarget=hosted?(guarded?env.BLIZHNIY_ADMIN_PASSKEYS==='hosted-v1':
-   env.BLIZHNIY_REFUND_OPERATOR==='hosted-test-v1'&&env.BLIZHNIY_ADMIN_PASSKEYS===undefined)&&isHostedRefundDatabase(env):
+  const validTarget=hosted?(sessionOnly||(guarded?env.BLIZHNIY_ADMIN_PASSKEYS==='hosted-v1':
+   env.BLIZHNIY_REFUND_OPERATOR==='hosted-test-v1'&&env.BLIZHNIY_ADMIN_PASSKEYS===undefined))&&isHostedRefundDatabase(env):
    (env.BLIZHNIY_REFUND_OPERATOR==='local-test'||hostedRefunds)&&env.BLIZHNIY_DB_HOST==='127.0.0.1';
   if(typeof window!=='undefined'||env.NODE_ENV!=='production'||!validTarget||env.BLIZHNIY_PAYMENT_MODE!=='test'||
-   (refundFiscalMode!==undefined&&(!guarded||refundFiscalMode!=='kit-invest-automatic-full'))||
+   (refundFiscalMode!==undefined&&(!(guarded||sessionOnly)||refundFiscalMode!=='kit-invest-automatic-full'))||
    env.BLIZHNIY_DB_NAME!==database||env.BLIZHNIY_DB_USER!=='blizhniy_refund_operator'||
    !/^\d{1,5}$/.test(env.BLIZHNIY_DB_PORT??'')||Number(env.BLIZHNIY_DB_PORT)<1||Number(env.BLIZHNIY_DB_PORT)>65535||!env.BLIZHNIY_DB_PASSWORD||
    env.BLIZHNIY_DB_SSL_MODE!=='verify-full'||!env.BLIZHNIY_DB_CA_FILE||!isAbsolute(env.BLIZHNIY_DB_CA_FILE)||
