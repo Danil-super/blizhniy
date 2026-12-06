@@ -233,7 +233,7 @@ export async function seedHostedRefundCommand(admin,load,merchant,{phone='+79995
  await admin.query("insert into app.work_publications(id,author_id,kind,creation_key,form,city_id,profession_id) values($1,$2,'vacancy',$3,$4,$5,$6)",
   [targetId,payer.id,randomUUID(),form,city,profession]);
  const item=await captureHostedPlacement({admin,load,merchant,origin,payer,targetId,targetType:'vacancy',tariffId:'vacancy-publication'});
- return {item,reviewer};
+ return {item,payer,reviewer};
 }
 
 async function hostedSpecialistCard(admin,load,payer,profession,phone,subject){

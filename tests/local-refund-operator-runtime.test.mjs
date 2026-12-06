@@ -192,7 +192,7 @@ test('guarded hosted refunds require confirmation before merchant admission or a
  }finally{await runtime.close();}
 });
 
-test('KIT Invest receipt mode is limited to the passkey-guarded hosted TEST operator',async()=>{
+test('KIT Invest rejects the local and legacy hosted operators and works with the guarded hosted mode',async()=>{
  const {createHostedRefundOperatorRuntime}=await import('../scripts/local-refund-operator-runtime.mjs');
  const fiscal='kit-invest-automatic-full';
  const local={...env,BLIZHNIY_REFUND_FISCAL_MODE:fiscal};
@@ -209,4 +209,22 @@ test('KIT Invest receipt mode is limited to the passkey-guarded hosted TEST oper
  const runtime=await createHostedRefundOperatorRuntime(guarded,options);
  try{await runtime.preflight();assert.ok(f.calls.some(([kind])=>kind==='merchant'));}
  finally{await runtime.close();}
+});
+
+test('the explicit session-only hosted TEST operator accepts KIT Invest and keeps live administrator authorization in the store',async()=>{
+ const {createHostedRefundOperatorRuntime}=await import('../scripts/local-refund-operator-runtime.mjs');
+ const config={...env,BLIZHNIY_REFUND_OPERATOR:'hosted-session-test-v1',BLIZHNIY_DB_NAME:'blizhniy_prod',
+  BLIZHNIY_DB_PLACEMENT:'same-host',BLIZHNIY_ADMIN_PASSKEYS:'hosted-v1',
+  BLIZHNIY_REFUND_FISCAL_MODE:'kit-invest-automatic-full'};
+ const f=fixture(),options={loadModules:()=>f.modules};
+ f.modules.authorizeRefundPasskey=()=>assert.fail('Only this explicit TEST mode omits the key');
+ for(const change of [{BLIZHNIY_PAYMENT_MODE:'live'},{BLIZHNIY_PAYMENT_SECRET_KEY:'live_fixture'},{BLIZHNIY_DB_SSL_MODE:'disable'}])
+  await assert.rejects(createHostedRefundOperatorRuntime({...config,...change},options));
+ const runtime=await createHostedRefundOperatorRuntime(config,options);
+ try{
+  assert.equal(runtime.passkey,undefined);
+  assert.deepEqual(await runtime.approve(token,actor,input),{id:input.id});
+  assert.deepEqual(f.calls.at(-1),['approve',[token,actor,input]]);
+  assert.equal(f.calls.find(([kind])=>kind==='store')[1].refundFiscalMode,'kit-invest-automatic-full');
+ }finally{await runtime.close();}
 });
