@@ -45,14 +45,8 @@ export class PostgresPublicServiceStore{
   end as "profileIdentity"`;
  }
  private async testLabel(kind?:ServicePublicationKind){
-  if(!this.options.testPublicationLabels||kind==='fair')return '';
-  if(kind==='marquee'){
-   if(!(await this.db.query<{installed:boolean}>("select to_regclass('app.marquee_test_admissions') is not null as installed", [], "bounded-read")).rows[0]?.installed)return '';
-   return `,exists(select 1 from app.marquee_test_admissions a join app.payment_checkout_intents i on i.id=a.intent_id
-    join app.payment_fulfillments f on f.intent_id=i.id where i.target_type='ad_marquee' and i.target_id=s.id and i.is_test
-    and f.published_at=s.published_at and f.expires_at=s.expires_at) as "testPublication"`;
-  }
-  // Earlier public-reader roles have no financial privileges. Only an installed specialist rollout can have labelled purchases.
+  if(!this.options.testPublicationLabels||kind==='fair'||kind==='marquee')return '';
+  // Only an installed specialist rollout can supply the flag used by robots metadata and the sitemap.
   if(!(await this.db.query<{installed:boolean}>("select to_regclass('app.specialist_test_enrollment') is not null as installed", [], "bounded-read")).rows[0]?.installed)return '';
   return `,exists(select 1 from app.payment_checkout_intents i join app.payment_fulfillments f on f.intent_id=i.id
    where s.kind='specialist' and i.target_type=s.kind and i.target_id=s.id and i.owner_id=s.author_id and i.is_test

@@ -917,7 +917,7 @@ export async function testHostedMarqueeAdmission({admin,config,load,reconciler,c
   assert.equal(Date.parse(snapshot.fulfillment.expiresAt)-Date.parse(snapshot.fulfillment.publishedAt),order.durationDays*86400000);
   const published=await publicStore.read('marquee',target);
   assert.equal(published.id,target);
-  assert.equal(published.text,'ТЕСТ · '+form.title);
+  assert.equal(published.text,form.title);
   assert.equal(published.publishedAt,snapshot.fulfillment.publishedAt);
   assert.equal(published.expiresAt,snapshot.fulfillment.expiresAt);
   const refundMerchant={...merchant,marqueeRefunds:true,specialistRefunds:true};

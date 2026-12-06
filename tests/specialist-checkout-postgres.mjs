@@ -430,7 +430,7 @@ for(const full of [false,true])test('specialist synthetic checkout on '+(full?'f
    const snapshot=await new(load('postgres-payment-history').PostgresPaymentHistoryStore)(web).readSpecialistOrder(owner.token,owner.owner,binding.id);
    assert.equal(snapshot.testOnly,true);assert.equal(snapshot.testPublication,true);
    const publicProfiles=new(load('postgres-public-service').PostgresPublicServiceStore)(web,{specialistProfileIdentity:true,testPublicationLabels:true});
-   const publicName='ТЕСТ · Тестовый специалист';
+   const publicName='Тестовый специалист';
    assert.equal((await publicProfiles.read('specialist',owner.id)).name,publicName);
    assert.equal((await publicProfiles.readMany([owner.id]))[0].name,publicName);
    assert.equal((await publicProfiles.professionPage(profession)).items.find(item=>item.id===owner.id)?.name,publicName);

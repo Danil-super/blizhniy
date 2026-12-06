@@ -50,7 +50,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
   {busy&&<p role="status" className="mb-3 text-sm text-slate-700">Проверяем отклик…</p>}
   {error&&<p ref={alert} tabIndex={-1} role="alert" className="mb-3 break-words rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
   {saved?<div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><h3 ref={success} tabIndex={-1} className="font-semibold text-slate-950">{saved.withdrawn?'Отклик отозван':saved.targetClosed&&!saved.sentAt?'Заказ закрыт':saved.status==='pending_payment'?'Отклик сохранён. Ожидает оплаты.':`Ваш отклик: ${applicationLabels[saved.status]}.`}</h3>
-   {!saved.sentAt&&!saved.withdrawn&&<p className="mt-2 text-sm text-slate-800">Получатель ещё не получил отклик. {saved.targetClosed?'Заказчик уже выбрал исполнителя. Новая оплата и доставка недоступны; история сохранена.':saved.paid?'Отправку должен подтвердить сервер.':hosted?'Продолжите TEST-оплату через ЮKassa.':simulation?'Продолжите локальную TEST-оплату для доставки отклика.':'Оплата этого отклика сейчас недоступна для вашего аккаунта.'}</p>}
+   {!saved.sentAt&&!saved.withdrawn&&<p className="mt-2 text-sm text-slate-800">Получатель ещё не получил отклик. {saved.targetClosed?'Заказчик уже выбрал исполнителя. Новая оплата и доставка недоступны; история сохранена.':saved.paid?'Отправку должен подтвердить сервер.':hosted?'Продолжите оплату через ЮKassa.':simulation?'Продолжите локальную TEST-оплату для доставки отклика.':'Оплата этого отклика сейчас недоступна для вашего аккаунта.'}</p>}
     {canPay&&!saved.targetClosed&&!saved.withdrawn&&!saved.paid&&saved.status==='pending_payment'&&<ApplicationCheckout owner={owner} id={saved.id} revision={saved.revision} autoStart={payAfterSave}/>}
    <Link href="/cabinet/otkliki" className={`${applicationButton} mt-3`}>Мои отклики</Link></div>:<>
    {needsProfile&&<Link href="/cabinet/specialist" className={`${applicationButton} mb-3`}>Заполнить анкету</Link>}
@@ -58,7 +58,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
    {review&&<form noValidate className="grid min-w-0 gap-3" onSubmit={event=>{event.preventDefault();submit();}}>
     <p className="break-words text-sm text-slate-800">В отклик попадёт ваша сохранённая анкета: <strong>{review.specialist.snapshot.name}</strong>, {review.specialist.snapshot.profession}.</p>
      <p className="text-sm text-slate-700">{canPay
-      ? 'После подтверждения TEST-оплаты отклик автоматически получит автор публикации вместе с вашей анкетой.'
+      ? 'После подтверждения оплаты автор публикации получит ваш отклик и анкету.'
       : 'Оплата и отправка отклика сейчас недоступны для вашего аккаунта.'}</p>
      <div className="grid min-w-0 gap-1"><label htmlFor={`${prefix}-message`} className="text-sm font-semibold text-slate-950">Сообщение</label><textarea id={`${prefix}-message`} name="message" maxLength={500} ref={message} value={text} disabled={locked} aria-invalid={!!issue} aria-describedby={`${prefix}-hint${issue?` ${prefix}-error`:''}`} onChange={event=>{if(!visible||locked)return;setText(event.target.value);setIssue(null);setError(null);}} className="min-h-28 w-full min-w-0 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:bg-slate-100"/></div>
      <p id={`${prefix}-hint`} className="text-sm text-slate-600">{text.length} / 500 символов. Контакты будут взяты из вашей анкеты.</p>

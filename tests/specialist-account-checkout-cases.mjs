@@ -175,7 +175,7 @@ export async function checkSpecialistAccountCheckout({load,db,worker,admin,owner
    assert.equal(receipt.state,'fulfilled');assert.deepEqual(completed.fulfillment,receipt.period);
    assert.equal(Date.parse(receipt.period.expiresAt)-Date.parse(receipt.period.publishedAt),first.durationDays*86400000);
    const card=await publicProfiles.read('specialist',owner.id);
-   assert.equal(card.testPublication,true);assert.equal(card.name,'ТЕСТ · Тестовый специалист');
+   assert.equal(card.testPublication,true);assert.equal(card.name,'Тестовый специалист');
    assert.equal(card.description,description);assert.deepEqual(card.images,[avatar]);
    assert.equal((await admin.query('select count(*)::int as n from app.payment_fulfillments where intent_id=$1',[first.id])).rows[0].n,1);
   }else{

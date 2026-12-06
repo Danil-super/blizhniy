@@ -257,6 +257,31 @@ const reviewedListingArtifacts = [
     "file": "tests/cookie-notice-ui.test.mjs",
     "before": "45704c9b6c9123ca99ce4bccd7e2795952a832461e904b6c2786632ed3309ec0",
     "after": "a7c6980c5bfb461be17fec44d54f5e7b24c7a54254032602f8c22abbc361cbd0"
+  },
+  {
+    "file": "tests/ad-marquee-controls.test.cjs",
+    "before": "d9b012aab93b7e7c5a800d877e865d5e61496b9936ca9d68759e319e9d88f793",
+    "after": "deef208a12c73bc276acfe844800e376943035a61830b3ab8252d31ee500cf75"
+  },
+  {
+    "file": "tests/hosted-refund-workflow-cases.mjs",
+    "before": "8041e1c0f0f7655afcd437583d4c2ad90641a8572ecf86d892a11596ddb2e572",
+    "after": "662baa6db165a8ed853d19554781d7e2fa5a2a5820dc329a784f892ab85be926"
+  },
+  {
+    "file": "tests/publication-test-postgres.mjs",
+    "before": "314b9a0a995f2cfa199d14c52ed0b6e59921ae0987f2dc325e9d05d06505f420",
+    "after": "0c17c47fd340f629cb99c9161fea98776fad272fd5853be1d201c1475d295eb7"
+  },
+  {
+    "file": "tests/publication-test-release-postgres.mjs",
+    "before": "1afc72be0f7e598bdcc5a652b8e644b188f460c8845c60f66744b9f1e1d55036",
+    "after": "09b3c4a4f4ddf0ec766ce22bacd5a823cc18d69e3855a15d20ebd09186605c85"
+  },
+  {
+    "file": "tests/specialist-account-checkout-cases.mjs",
+    "before": "15b43dae2f07a1712ad42ece9fa7aa7063d023dd46a765d5dbbde72c9777aa34",
+    "after": "b07542af0a2f49f15d29e2f433cc9b00263db906bec6c54f581102fb3596d4f8"
   }
 ];
 const reviewedArtifactCache = new Map();

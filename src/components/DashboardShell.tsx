@@ -41,7 +41,7 @@ export function Shell({
   children,
 }: {
   title: string;
-  description: string;
+  description?: string;
   eyebrow: string;
   nav?: typeof cabinetNav;
   activeHref?: string;
@@ -58,7 +58,7 @@ export function Shell({
         <div className="mt-2 flex flex-col gap-4 sm:mt-3 lg:flex-row lg:items-end lg:justify-between">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold leading-tight text-[#060b27] sm:text-4xl">{title}</h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 [overflow-wrap:anywhere] sm:mt-3 sm:text-lg sm:leading-7">{description}</p>
+            {description && <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 [overflow-wrap:anywhere] sm:mt-3 sm:text-lg sm:leading-7">{description}</p>}
           </div>
           {nav!==cabinetNav&&<div className={nav ? "grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:gap-3" : "grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:gap-3"}>
             {nav ? (

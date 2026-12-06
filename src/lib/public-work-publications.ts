@@ -19,7 +19,7 @@ export function mapPublicWorkPublication(row:PublicWorkRow,now:number):JobVacanc
   const hasMapPoint=showExactAddress&&form.latitude!==null&&form.longitude!==null;
   const publicationTerms=parsePublicPublicationTerms(row.publicationTerms);
   const title=(row.publicText?.title??form.title)||(form.kind==='vacancy'?'Вакансия':'Заказ');
-  const common={id,...(publicationTerms?{publicationTerms}:{}),...(row.testPublication===true?{testPublication:true}:{}),title:row.testPublication===true?`ТЕСТ · ${title}`:title,description:row.publicText?.description??form.description,profession:form.professionName,...(row.professionId?{professionId:parseListingDraftId(row.professionId)}:{}),city:form.cityName,
+  const common={id,...(publicationTerms?{publicationTerms}:{}),...(row.testPublication===true?{testPublication:true}:{}),title,description:row.publicText?.description??form.description,profession:form.professionName,...(row.professionId?{professionId:parseListingDraftId(row.professionId)}:{}),city:form.cityName,
    ...(form.district?{district:form.district}:{}),showExactAddress,
    ...(showExactAddress&&form.address?{address:form.address}:{}),...(hasMapPoint?{lat:form.latitude!,lng:form.longitude!}:{}),images,status:'published' as const,createdAt:row.createdAt,publishedAt:row.publishedAt!};
   if(form.kind==='workRequest')return{...common,author:'Автор заказа',budget:money(form.budget),...(row.contentEdited!==false&&row.updatedAt&&Number.isFinite(Date.parse(row.updatedAt))&&Date.parse(row.updatedAt)>published?{updatedAt:row.updatedAt}:{})};

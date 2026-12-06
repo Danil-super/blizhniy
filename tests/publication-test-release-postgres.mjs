@@ -1111,7 +1111,7 @@ for(const {name:layout,specialistTerms,inbox,account} of layouts)test((account?'
    const fulfillment=new(load('postgres-listing-payment-fulfillment').PostgresListingPaymentFulfillmentStore)(workerDb,merchant,{postmoderation:true,publicationTestOwner:current.owner,...(kind==='listing'?{}:{targetType:kind})});assert.equal((await fulfillment.fulfill(order.id)).state,'fulfilled');assert.deepEqual(await s.readOrder(d.token,d.owner,order.id),read);
    assert.equal((await admin.query('select count(*)::int n from app.payment_fulfillments where intent_id=$1',[order.id])).rows[0].n,1);
    const publicRow=kind==='listing'?await new(load('postgres-public-listings').PostgresPublicListingStore)(db,{postmoderation:true}).read(d.id):await new(load('postgres-public-work').PostgresPublicWorkStore)(db,{vacancyPostmoderation:true}).read(kind,d.id);
-   assert.ok(publicRow);assert.match(publicRow.title,/^ТЕСТ · /);
+   assert.ok(publicRow);assert.equal(publicRow.title,'ТЕСТ: новое размещение');assert.equal(publicRow.testPublication,true);
    assert.deepEqual(await worker.tick(),{state:'idle'});
   });
   await suite.test('old unmarked TEST success cannot enter discovery, claim or direct publication',async()=>{
@@ -1178,7 +1178,7 @@ for(const {name:layout,specialistTerms,inbox,account} of layouts)test((account?'
      assert.equal((await restored.query('select count(*)::int n from app.payment_fulfillments where intent_id=$1',[order.id])).rows[0].n,1);
      const card=kind==='listing'?await new(load('postgres-public-listings').PostgresPublicListingStore)(restored,{postmoderation:true}).read(item.id)
       :await new(load('postgres-public-work').PostgresPublicWorkStore)(restored,{vacancyPostmoderation:true}).read(kind,item.id);
-     assert.ok(card);assert.match(card.title,/^ТЕСТ · /);
+     assert.ok(card);assert.equal(card.title,'ТЕСТ: новое размещение');assert.equal(card.testPublication,true);
      assert.deepEqual(await store(kind).readOrder(item.token,item.owner,order.id),original);
     }
    }finally{await restoredWorker.close();await restored.close();}
