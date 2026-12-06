@@ -18,11 +18,12 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
   browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage(),actor=randomUUID(),errors=[],foreign=[],prepared=new Map(),writes=[],reads=[];page.on('pageerror',e=>errors.push(e.message));
   const conflictingId=randomUUID(),conflicts=[];let enrolled=!hosted;
   const cabinetId=randomUUID(),expiresAt='2027-01-25T21:00:00.000001Z';
-  let withdrawnAt=null;
+  let withdrawnAt=null,phoneChecks=0;
   await context.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==origin){foreign.push(url.hostname);return route.abort();}
    if(url.pathname==='/api/account/session')return route.fulfill({headers:hosted&&enrolled?{'X-Blizhniy-Work-Publication-Test':'1'}:{},json:{user:{id:actor,email:'synthetic-renewal@example.invalid',role:'user',isBlocked:false}}});
    if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,profile:createDefaultCabinetProfile({name:'Локальный пользователь',email:'synthetic-renewal@example.invalid'}),revision:null}});
+   if(url.pathname==='/api/account/phone/status'){phoneChecks++;return route.abort('connectionclosed');}
    if(url.pathname==='/api/account/listings'){
     assert.equal(request.headers()['x-blizhniy-listing-renewal'],'1');
     return route.fulfill({json:{items:[{id:cabinetId,revision:'2',kind:'prodam',title:'Проверка продления',price:'100.00',card:{city:'Сочи',district:null,coverPhotoId:null,status:'published',blockReason:null,renewalBlocked:false,placement:{expiresAt,active:true}}}],nextCursor:null,workflow:'postmoderation'}});
@@ -60,6 +61,20 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
    await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Проверить начатую оплату',exact:true}).waitFor();assert.equal(writes.length,count+1);assert.equal(await page.getByRole('button',{name:'Оплатить продление',exact:true}).count(),0);
    await page.getByRole('button',{name:'Проверить начатую оплату',exact:true}).click();await page.waitForURL(origin+'/oplata/'+prepared.get(key).id+(kind==='listing'?'':'?type='+kind),{waitUntil:'domcontentloaded',timeout:15000}).catch(async error=>{console.error(JSON.stringify({at:page.url(),readKeys:reads,lastKey:key,alerts:await page.getByRole('alert').allTextContents(),statuses:await page.getByRole('status').allTextContents()}));throw error;});assert.equal(reads.at(-1),key);assert.equal(writes.length,count+1);
   }
+  await page.goto(origin+`/cabinet/prodlit?type=listing&id=${randomUUID()}&revision=2`,{waitUntil:'domcontentloaded'});
+  await page.evaluate(()=>{
+   const meta=document.querySelector('meta[name="blizhniy-phone-verification"]')??document.createElement('meta');
+   meta.name='blizhniy-phone-verification';meta.content='enabled';document.head.append(meta);
+  });
+  const writesBeforePhoneFailure=writes.length;
+  const retryRenewal=page.getByRole('button',{name:'Оплатить продление',exact:true});
+  await retryRenewal.click();
+  await page.getByRole('alert').getByText('Не удалось проверить номер телефона. Оплата ещё не начата. Попробуйте ещё раз.',{exact:true}).waitFor();
+  assert.equal(phoneChecks,1);
+  assert.equal(writes.length,writesBeforePhoneFailure);
+  assert.equal(new URL(page.url()).hash,'');
+  assert.equal(await retryRenewal.isEnabled(),true);
+  assert.equal(await page.getByRole('button',{name:'Проверить начатую оплату',exact:true}).count(),0);
   await page.goto(origin+`/cabinet/prodlit?type=listing&id=${conflictingId}&revision=2`,{waitUntil:'domcontentloaded'});
   await page.getByRole('button',{name:'Оплатить продление',exact:true}).click();
   await page.getByRole('alert').getByText('Условия продления изменились.',{exact:false}).waitFor({timeout:5000});

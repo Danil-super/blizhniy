@@ -2,6 +2,10 @@
 import {phoneVerification,PhoneClientError} from './client-phone-verification';
 export const phonePlacementEvent='blizhniy-phone-placement';
 export type PhonePlacementRequest={owner:string;resolve:()=>void;reject:(error:Error)=>void};
+export function getCheckoutPhoneError(error:unknown):string|undefined{
+ if(!(error instanceof PhoneClientError))return;
+ return error.code==='UNAVAILABLE'?'Не удалось проверить номер телефона. Оплата ещё не начата. Попробуйте ещё раз.':error.message;
+}
 /** UX only: SQL rechecks actual phone authority at every publication transition. */
 export async function ensurePhoneForPlacement(owner:string,allowTestPlacement=false):Promise<void>{
  if(typeof document==='undefined'||document.querySelector<HTMLMetaElement>('meta[name="blizhniy-phone-verification"]')?.content!=='enabled')return;
