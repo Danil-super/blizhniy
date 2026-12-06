@@ -80,7 +80,7 @@ test('published marquee links stay reachable outside the pause button',async()=>
  assert.ok(html.indexOf('</button>')>=0);
  assert.equal((html.match(/<a\b/g)||[]).length,1);
  assert.doesNotMatch(html.slice(0,html.indexOf('</button>')),/<a\b/);
- assert.match(html,/<a[^>]*href="https:\/\/example\.invalid\/workshop\?a=1&amp;b=2"[^>]*rel="[^"]*noreferrer[^"]*"[^>]*>ТЕСТ · Переход к мастерской<\/a>/);
- assert.match(html,/ТЕСТ · Ссылка скрыта/);
+ assert.match(html,/<a[^>]*href="https:\/\/example\.invalid\/workshop\?a=1&amp;b=2"[^>]*rel="[^"]*noreferrer[^"]*"[^>]*>Переход к мастерской<\/a>/);
+ assert.match(html,/>Ссылка скрыта<\/span>/);
  assert.doesNotMatch(html,/example\.invalid\/withdrawn/);
 });

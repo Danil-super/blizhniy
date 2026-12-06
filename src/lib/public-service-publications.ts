@@ -21,7 +21,7 @@ export function mapPublicServicePublication(row:PublicServiceRow,now:number):Pub
   const terms=publicationTerms?{publicationTerms}:{};
   if(form.kind==='marquee'){
    const text=(row.publicText?.title??form.title)||'Рекламная запись';
-   return{id,...terms,text:row.testPublication===true?'ТЕСТ · '+text:text,publishedAt:row.publishedAt!,expiresAt:row.expiresAt!,...(form.href&&row.linkHidden!==true?{href:form.href}:{})};
+   return{id,...terms,text,publishedAt:row.publishedAt!,expiresAt:row.expiresAt!,...(form.href&&row.linkHidden!==true?{href:form.href}:{})};
   }
   const showExactAddress=form.showExactAddress&&row.locationWithdrawn!==true;
   const hasMapPoint=showExactAddress&&form.latitude!==null&&form.longitude!==null;
@@ -45,7 +45,7 @@ export function mapPublicServicePublication(row:PublicServiceRow,now:number):Pub
    skills:form.skills&&originalDescription.includes(form.skills.trim())?null:skills,
    experience:form.experience&&originalDescription.includes(form.experience.trim())?null:experience,
   }):description;
-  return{id,...terms,...(row.testPublication===true?{testPublication:true}:{}),name:row.testPublication===true?'ТЕСТ · '+name:name,profession:form.professionName!,...(row.professionId?{professionId:parseListingDraftId(row.professionId)}:{}),skills:profileBound?'':skills!,description:about,city:form.cityName!,price:`от ${display}`,imageSeed:'',images:specialistImages,
+  return{id,...terms,...(row.testPublication===true?{testPublication:true}:{}),name,profession:form.professionName!,...(row.professionId?{professionId:parseListingDraftId(row.professionId)}:{}),skills:profileBound?'':skills!,description:about,city:form.cityName!,price:`от ${display}`,imageSeed:'',images:specialistImages,
    ...(form.videoUrl&&!profileBound&&row.linkHidden!==true?{videoUrl:form.videoUrl}:{}),status:'published',createdAt:row.createdAt,publishedAt:row.publishedAt!,hasMapPoint,...location};
  }catch{return null;}
 }

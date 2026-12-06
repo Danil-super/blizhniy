@@ -60,7 +60,7 @@ test('production-shaped TEST admission: new marked payments publish each placeme
    const fulfillment=new(load('postgres-listing-payment-fulfillment').PostgresListingPaymentFulfillmentStore)(db,merchant,{postmoderation:true,publicationTestOwner:current.owner,...(kind==='listing'?{}:{targetType:kind})});assert.equal((await fulfillment.fulfill(order.id)).state,'fulfilled');assert.deepEqual(await s.readOrder(d.token,d.owner,order.id),read);
    assert.equal((await admin.query('select count(*)::int n from app.payment_fulfillments where intent_id=$1',[order.id])).rows[0].n,1);
    const publicRow=kind==='listing'?await new(load('postgres-public-listings').PostgresPublicListingStore)(db,{postmoderation:true}).read(d.id):await new(load('postgres-public-work').PostgresPublicWorkStore)(db,{vacancyPostmoderation:true}).read(kind,d.id);
-   assert.ok(publicRow);assert.match(publicRow.title,/^ТЕСТ · /);
+   assert.ok(publicRow);assert.equal(publicRow.title,'ТЕСТ: новое размещение');assert.equal(publicRow.testPublication,true);
    assert.deepEqual(await worker.tick(),{state:'idle'});
   });
   await suite.test('old unmarked TEST success cannot enter discovery, claim or direct publication',async()=>{

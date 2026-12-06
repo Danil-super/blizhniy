@@ -42,5 +42,7 @@ test('search engines can identify a TEST publication from the payment flag indep
   assert.ok(ordinary);
   assert.equal(ordinary.testPublication,undefined);
   assert.equal(mapPublicWorkPublication({...base,testPublication:true},now)?.testPublication,true);
+  assert.equal(ordinary.title,'ТЕСТ · Проверка воды');
+  assert.equal(mapPublicWorkPublication({...base,testPublication:true},now)?.title,base.form.title);
  }
 });

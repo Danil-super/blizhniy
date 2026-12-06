@@ -13,7 +13,7 @@ export function CabinetPage() {
 
 export function CabinetListingsPage() {
   return (
-    <Shell title="Мои объявления" description="Статусы публикаций, просмотры и быстрые действия по объявлениям пользователя." eyebrow="Кабинет" nav={cabinetNav} activeHref="/cabinet/obyavleniya" createHref="/razmestit/obyavlenie" createLabel="Создать объявление" notice={<PlacementReturnNotice />}>
+    <Shell title="Мои объявления" eyebrow="Кабинет" nav={cabinetNav} activeHref="/cabinet/obyavleniya" createHref="/razmestit/obyavlenie" createLabel="Создать объявление" notice={<PlacementReturnNotice />}>
       <CabinetDraftWorkspace><CabinetPublicationsClient type="listing" /></CabinetDraftWorkspace>
     </Shell>
   );
