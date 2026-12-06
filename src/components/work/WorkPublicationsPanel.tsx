@@ -19,7 +19,7 @@ import {TwoRowCardViewport} from '@/components/cabinet/TwoRowCardViewport';
 
 export function WorkCabinetList({owner,page,disabled,onDetails,onLoadMore,error=false,visible=true,onChanged}:{owner:string;page:WorkCabinetPage;disabled:boolean;onDetails:(id:string)=>void;onLoadMore?:()=>void;error?:boolean;visible?:boolean;onChanged?:(result:WorkOwnerActionResult)=>void}){
  return <TwoRowCardViewport label={page.items[0]?.kind==='workRequest'?'Список заказов':'Список вакансий'} className="mt-5"
-  gridClassName="grid auto-rows-fr min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5"
+  gridClassName="grid min-w-0 items-stretch gap-2 max-sm:grid-cols-2 sm:auto-rows-fr sm:grid-cols-2 sm:gap-3 xl:grid-cols-4 2xl:grid-cols-5"
   hasMore={!!page.nextCursor} loading={disabled} error={error} onLoadMore={onLoadMore} enabled={visible}>
    {page.items.map(item=><li key={item.id} className="min-w-0"><WorkCabinetCard owner={owner} item={item} disabled={disabled} showDetails={false} onDetails={()=>onDetails(item.id)} ownerActions={onChanged&&visible?<WorkOwnerActions owner={owner} item={item} onChanged={onChanged}/>:undefined}/></li>)}
  </TwoRowCardViewport>;

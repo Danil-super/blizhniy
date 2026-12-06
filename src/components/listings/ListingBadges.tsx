@@ -14,7 +14,7 @@ export function ListingKindBadge({kind}: {kind: ListingKind}) {
   </span>;
 }
 
-export function StatusBadge({status}: {status: ListingStatus}) {
+export function StatusBadge({status,compact=false}: {status: ListingStatus;compact?:boolean}) {
   const labels: Record<ListingStatus, string> = {draft: 'Черновик', pending_payment: 'Ожидает оплату', paid: 'Оплачено', published: 'Опубликовано',
     sold: 'Продано', archived: 'Архив', expired: 'Истек срок', rejected: 'Отклонено', blocked: 'Заблокировано', assigned: 'Исполнитель выбран', removed: 'Удалено владельцем'};
   const tones: Record<ListingStatus, string> = {
@@ -30,5 +30,5 @@ export function StatusBadge({status}: {status: ListingStatus}) {
     blocked: 'border-rose-200 bg-rose-50 text-rose-800',
     assigned: 'border-cyan-200 bg-cyan-50 text-cyan-800',
   };
-  return <span className={`inline-flex h-7 min-w-0 items-center rounded-full border px-2.5 text-xs font-bold sm:h-8 sm:px-3 sm:text-sm ${tones[status]}`}>{labels[status]}</span>;
+  return <span className={`inline-flex min-w-0 items-center rounded-full border text-xs font-bold sm:h-8 sm:px-3 sm:text-sm ${compact?'min-h-7 max-w-full break-words px-1.5 leading-4':'h-7 px-2.5'} ${tones[status]}`}>{labels[status]}</span>;
 }
