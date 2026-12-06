@@ -53,9 +53,12 @@ export async function readPlacementOrder(tx:PostgresQueries,owner:string,id:stri
   merchant?[id,owner,target,merchant.shopId,merchant.isTest]:[id,owner,target])).rows[0];
  if(!row)return null;
  if(options.returning&&row.testPublication&&!row.publishedAt&&['created','pending','succeeded'].includes(row.status)){
-  const {rows:[capability]}=await tx.query<{enabled:boolean}>(`select coalesce(has_function_privilege(
-   to_regprocedure('app.prioritize_test_placement_return(uuid,uuid)'),'EXECUTE'),false) as enabled`);
-  if(capability?.enabled)await tx.query('select app.prioritize_test_placement_return($1,$2)',[owner,id]);
+  const {rows:[capability]}=await tx.query<{enabled:boolean;followup:boolean}>(`select coalesce(has_function_privilege(
+   to_regprocedure('app.prioritize_test_placement_return(uuid,uuid)'),'EXECUTE'),false) as enabled,
+   case when has_schema_privilege(to_regnamespace('app_test_payment_return'),'USAGE') then coalesce(has_function_privilege(
+    to_regprocedure('app_test_payment_return.prioritize(uuid,uuid)'),'EXECUTE'),false) else false end as followup`);
+  if(capability?.followup)await tx.query('select app_test_payment_return.prioritize($1,$2)',[owner,id]);
+  else if(capability?.enabled)await tx.query('select app.prioritize_test_placement_return($1,$2)',[owner,id]);
  }
  return{order:display(row,target),fulfillment:row.publishedAt&&row.expiresAt?{publishedAt:row.publishedAt,expiresAt:row.expiresAt}:null,
   ...(options.specialistShop&&row.testPublication&&row.storedShop===options.specialistShop&&row.publicationMode==='specialist-account-test-v1'&&['created','pending'].includes(row.status)?{canResumeSpecialist:true as const}:{}),
