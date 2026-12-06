@@ -8,7 +8,7 @@ import {serviceCheckout,type ServiceQuote} from '@/lib/client-service-checkout';
 import type {PaidServiceKind} from '@/lib/service-checkout-contract';
 import type {ServicePaymentSnapshot} from '@/lib/postgres-service-checkout';
 import {parseListingDraftId} from '@/lib/listing-draft-contract';
-import {ensurePhoneForPlacement} from '@/lib/phone-placement';
+import {ensurePhoneForPlacement,getCheckoutPhoneError} from '@/lib/phone-placement';
 const button='inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
 const money=(value:string)=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(value));
 const date=(value:string)=>new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeZone:'Europe/Moscow'}).format(new Date(value));
@@ -49,7 +49,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
     key.current??=crypto.randomUUID();window.history.replaceState(null,'',window.location.pathname+window.location.search+'#checkout='+key.current);if(window.location.hash!=='#checkout='+key.current)throw Error();
     setPending(true);const order=await serviceCheckout.prepare(kind,owner,{publicationId,expectedRevision:revision,creationKey:key.current,expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays,expectedFairDate:quote.fairEvent?.date??null},{signal:controller.signal});open(order.id,controller.signal);
    }
-  }catch{if(live.current&&!controller.signal.aborted)setError('Результат не подтверждён. Проверьте начатую оплату перед повтором.');}
+  }catch(error){if(live.current&&!controller.signal.aborted)setError(getCheckoutPhoneError(error)??'Результат не подтверждён. Проверьте начатую оплату перед повтором.');}
   finally{if(scope.current===controller){working.current=false;if(!controller.signal.aborted)setBusy(false);}}
  }
  const order=snapshot?.order,event=quote?.fairEvent??order?.fairEvent,amount=quote?.tariff.amount??order?.amount;

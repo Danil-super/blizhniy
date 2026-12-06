@@ -6,7 +6,7 @@ import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {ListingPaymentClientError} from '@/lib/client-listing-payment';
 import {vacancyPayment,workRequestPayment} from '@/lib/client-vacancy-payment';
 import {parseListingDraftId} from '@/lib/listing-draft-contract';
-import {ensurePhoneForPlacement} from '@/lib/phone-placement';
+import {ensurePhoneForPlacement,getCheckoutPhoneError} from '@/lib/phone-placement';
 
 export type RenewalKind='listing'|'vacancy'|'workRequest';
 const button='inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
@@ -51,7 +51,7 @@ function Renewal({owner,id,revision,kind,visible,hosted}:{owner:string;id:string
   }catch(error){
    if(live.current&&!controller.signal.aborted){
     const changed=!read&&error instanceof ListingPaymentClientError&&error.code==='CHECKOUT_CHANGED';
-    setError(changed?'Условия продления изменились. Проверьте начатую оплату перед повтором.':'Результат не подтверждён. Проверьте начатую оплату перед повтором.');
+    setError(getCheckoutPhoneError(error)??(changed?'Условия продления изменились. Проверьте начатую оплату перед повтором.':'Результат не подтверждён. Проверьте начатую оплату перед повтором.'));
    }
   }
   finally{if(scope.current===controller){working.current=false;if(!controller.signal.aborted)setBusy(false);}}
