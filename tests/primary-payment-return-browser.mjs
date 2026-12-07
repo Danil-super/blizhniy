@@ -40,6 +40,17 @@ test('primary payment return reads only its owner order, survives loss of respon
   });
   assert.equal((await page.goto(origin+`/oplata/${id}`,{waitUntil:'domcontentloaded'})).status(),200);
   await page.getByRole('heading',{name:'Заказ подготовлен',exact:true}).waitFor();assert.equal(calls.length,1);
+  const paymentPanel=page.getByRole('region',{name:'Статус оплаты',exact:true});
+  const readySize=await paymentPanel.boundingBox();
+  let releaseAutomaticRead;
+  orderGate=new Promise(resolve=>{releaseAutomaticRead=resolve;});
+  try{
+   await paymentPanel.locator('div[aria-busy="true"]').first().waitFor();
+   assert.equal(await paymentPanel.getByText('Получаем статус заказа…',{exact:true}).count(),0);
+   assert.equal(await paymentPanel.getByText('Последний полученный статус. Актуальность пока не подтверждена.',{exact:true}).count(),0);
+   assert.deepEqual(await paymentPanel.boundingBox(),readySize);
+  }finally{releaseAutomaticRead();orderGate=null;}
+  await paymentPanel.locator('div[aria-busy="true"]').first().waitFor({state:'hidden'});
   snapshot={order:{...order,status:'pending'},fulfillment:null};await page.getByRole('button',{name:'Проверить статус',exact:true}).click();await page.getByRole('heading',{name:'Платёж обрабатывается',exact:true}).waitFor();
   const automaticMessage=page.getByText('Проверяем статус автоматически. Повторно платить не нужно.',{exact:true});
   await automaticMessage.waitFor();
@@ -147,10 +158,17 @@ test('primary payment return reads only its owner order, survives loss of respon
   const pay=page.getByRole('button',{name:'Перейти в ЮKassa (TEST)',exact:true});
   await pay.click();
   await page.waitForURL(providerPage);
-  snapshot={...snapshot,order:{...order,status:'pending'}};
   await page.getByRole('link',{name:'Вернуться после оплаты',exact:true}).click();
   await page.getByRole('heading',{name:'Платёж обрабатывается',exact:true}).waitFor();
   assert.equal(await pay.count(),0,'provider return must not offer payment while confirmation is pending');
+  const returnSize=await paymentPanel.boundingBox();
+  let releaseReturnRead;
+  orderGate=new Promise(resolve=>{releaseReturnRead=resolve;});
+  try{
+   await paymentPanel.locator('div[aria-busy="true"]').first().waitFor();
+   assert.deepEqual(await paymentPanel.boundingBox(),returnSize);
+   assert.equal(await paymentPanel.getByText('Получаем статус заказа…',{exact:true}).count(),0);
+  }finally{releaseReturnRead();orderGate=null;}
   fail=true;
   await page.getByRole('region',{name:'Статус оплаты',exact:true}).getByRole('alert').waitFor();
   assert.equal(await pay.count(),0,'network loss must not reopen payment');

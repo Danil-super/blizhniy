@@ -8,7 +8,7 @@ const placementNames={
  specialist:{subject:'Анкета',genitive:'анкеты'},
 };
 
-export function ListingPaymentStatus({snapshot,testMode=false,target='listing',checkingAutomatically=false,focusCompletion=false}:{snapshot:ListingPaymentSnapshot;testMode?:boolean;target?:keyof typeof placementNames;checkingAutomatically?:boolean;focusCompletion?:boolean}){
+export function ListingPaymentStatus({snapshot,testMode=false,target='listing',returningFromProvider=false,checkingAutomatically=false,focusCompletion=false}:{snapshot:ListingPaymentSnapshot;testMode?:boolean;target?:keyof typeof placementNames;returningFromProvider?:boolean;checkingAutomatically?:boolean;focusCompletion?:boolean}){
  const heading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{
   if(focusCompletion&&document.activeElement===document.body)heading.current?.focus();
@@ -20,7 +20,7 @@ export function ListingPaymentStatus({snapshot,testMode=false,target='listing',c
  else if(order.status==='failed'){title='Платёж отменён';message=`Проверьте состояние ${genitive} в кабинете перед новой оплатой.`;}
  else if(fulfillment){title='Размещение выполнено';message=`Текущее состояние ${genitive} и срок публикации доступны в кабинете.`;}
  else if(order.status==='succeeded'){title='Оплата подтверждена';message=testMode?`TEST-платёж успешно проверен. Реальные деньги не списывались. ${subject} не публикуется за тестовую оплату.`:'Размещение ещё не подтверждено. После проверки публикация появится в кабинете. Повторять оплату не нужно.';}
- else if(order.status==='pending'){title='Платёж обрабатывается';message=checkingAutomatically
+ else if(order.status==='pending'||(returningFromProvider&&order.status==='created')){title='Платёж обрабатывается';message=checkingAutomatically
   ? 'Проверяем статус автоматически. Повторно платить не нужно.'
   : 'Повторно платить не нужно. Нажмите «Проверить статус», чтобы узнать результат.';}
  else{title='Заказ подготовлен';message='Переход к оплате ещё не начат. Само создание заказа не означает списания денег.';}
