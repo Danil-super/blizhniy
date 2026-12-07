@@ -173,6 +173,7 @@ for(const scenario of [
   });
   await page.goto(origin+scenario.path);
   const editUrl=scenario.kind==='fair'?origin+'/yarmarka-masterov/zayavka?draft='+id:origin+'/rabota/'+(scenario.kind==='vacancy'?'vakansii':'zakazy')+'/'+id+'/edit';
+  if(scenario.kind==='workRequest')await page.getByRole('article').filter({hasText:scenario.title}).locator('summary').click();
   const edit=page.getByRole('article').filter({hasText:scenario.title}).getByRole('link',{name:'Редактировать',exact:true});
   await edit.click();await page.waitForURL(editUrl);
   const form=page.getByRole('form',{name:scenario.label,exact:true});await form.waitFor();
