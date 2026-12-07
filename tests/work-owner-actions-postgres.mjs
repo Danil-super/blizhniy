@@ -1,6 +1,7 @@
 // Synthetic disposable PG18 only. No persistent DB, dotenv or real provider.
 import assert from 'node:assert/strict';import {test} from 'node:test';import {execFile} from 'node:child_process';import {promisify} from 'node:util';
 import {randomBytes,randomUUID} from 'node:crypto';import {readFile,readdir} from 'node:fs/promises';import {createRequire} from 'node:module';import pg from 'pg';
+import {readRefundSchema} from '../scripts/refund-worker-schema.mjs';
 const load=createRequire(import.meta.url)('../scripts/local-primary-modules.cjs').loadLocalPrimaryModule;
 const run=promisify(execFile),image='postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873';
 const name='blizhniy-work-actions-'+randomBytes(8).toString('hex'),password=randomBytes(24).toString('hex');
@@ -136,6 +137,52 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
    const item=await publication(),reply=await response(item,{captured:true,delivered:true});await admin.query('insert into app.application_contact_views(application_id,recipient_id) values($1,$2)',[reply.id,author.id]);
    await store.change(author.token,author.id,input(item,'remove'));assert.deepEqual(await compensation.claim(reply.paymentId),{state:'ineligible',reason:'viewed'});
    await assert.rejects(admin.query('insert into app.application_compensation_cases(payment_intent_id,merchant_shop_id) values($1,$2)',[reply.paymentId,'local-fixture-shop']),{code:'PBC01'});
+  });
+  await suite.test('restricted lifecycle preserves archive payment data and requires both selected order participants',async()=>{
+   const before=await ownerDb.transaction(tx=>readRefundSchema(tx));
+   await admin.query(`create role blizhniy_runtime login nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls password ${pg.escapeLiteral(password)};
+    grant connect on database blizhniy_test to blizhniy_runtime;grant usage on schema app to blizhniy_runtime;
+    grant select on app.users,app.sessions,app.work_publications,app.work_owner_actions to blizhniy_runtime;
+    grant select(work_publication_id,status,is_paid,sent_at) on app.applications to blizhniy_runtime;
+    grant update(id) on app.users to blizhniy_runtime;grant update(last_seen_at) on app.sessions to blizhniy_runtime;
+    grant insert(operation_id,publication_id,expected_revision,action,reason) on app.work_owner_actions to blizhniy_runtime`);
+   await admin.query(await readFile(new URL('../database/candidates/0105-cabinet-placement-lifecycle.sql',import.meta.url),'utf8'));
+   assert.deepEqual(await ownerDb.transaction(tx=>readRefundSchema(tx)),before);
+   const limited=new PostgresDatabase(new pg.Pool({...config,user:'blizhniy_runtime',max:2}));
+   try{
+    const listing=(await admin.query(`insert into app.listings(author_id,listing_type,title,description,status,is_paid,published_at,expires_at)
+     values($1,'sell','Синтетическое объявление','Архив с оплаченным сроком.','archived',true,clock_timestamp()-interval '1 day',clock_timestamp()+interval '29 days')
+     returning id,revision::text,is_paid,published_at::text,expires_at::text`,[author.id])).rows[0];
+    const remove=(user,apply,revision=listing.revision)=>
+     limited.query('select app_owner_lifecycle.remove_archived_listing($1,$2,$3,$4,$5) as removed',[hashSessionToken(user.token),user.id,listing.id,revision,apply]);
+    await assert.rejects(remove(other,true),{code:'PDR01'});
+    await assert.rejects(remove(author,true,'2'),{code:'PDR02'});
+    assert.equal((await remove(author,false)).rows[0].removed,false);
+    assert.equal((await remove(author,true)).rows[0].removed,true);
+    assert.equal((await remove(author,true)).rows[0].removed,true);
+    assert.deepEqual((await admin.query('select id,revision::text,is_paid,published_at::text,expires_at::text from app.listings where id=$1',[listing.id])).rows[0],listing);
+    await assert.rejects(limited.query('select * from app_owner_lifecycle.archived_listing_removals'),{code:'42501'});
+    const item=await publication(),reply=await response(item,{captured:true,delivered:true}),outsider=await user();
+    await admin.query("update app.applications set status='selected' where id=$1",[reply.id]);
+    const actions=new PostgresWorkOwnerActions(limited,true);
+    const advance=async(actor,revision,action)=>(await limited.query(
+     'select * from app_owner_lifecycle.complete_order($1,$2,$3,$4,$5)',[hashSessionToken(actor.token),actor.id,reply.id,revision,action])).rows[0];
+    await assert.rejects(advance(outsider,null,null),{code:'PWA01'});
+    await assert.rejects(advance(author,0,'submit'),{code:'PWA01'});
+    await assert.rejects(advance(other,0,'accept'),{code:'PWA01'});
+    await assert.rejects(advance(author,0,'accept'),{code:'PWA02'});
+    await assert.rejects(actions.change(author.token,author.id,input(item,'remove')),{name:'WorkOwnerActionConflictError'});
+    assert.deepEqual(await advance(other,0,'submit'),{state:'review',revision:1,peer_id:author.id});
+    assert.deepEqual(await advance(other,0,'submit'),{state:'review',revision:1,peer_id:null});
+    await assert.rejects(actions.change(author.token,author.id,input(item,'remove')),{name:'WorkOwnerActionConflictError'});
+    assert.deepEqual(await advance(author,1,'revise'),{state:'revision_requested',revision:2,peer_id:other.id});
+    await assert.rejects(advance(author,1,'accept'),{code:'PWA02'});
+    assert.deepEqual(await advance(other,2,'submit'),{state:'review',revision:3,peer_id:author.id});
+    assert.deepEqual(await advance(author,3,'accept'),{state:'completed',revision:4,peer_id:other.id});
+    assert.equal((await actions.change(author.token,author.id,input(item,'remove'))).action,'remove');
+    assert.deepEqual(await advance(other,null,null),{state:'completed',revision:4,peer_id:null});
+    assert.equal((await admin.query('select status from app.payment_orders where id=$1',[item.paymentId])).rows[0].status,'succeeded');
+   }finally{await limited.close();}
   });
  }finally{await db?.close();await ownerDb?.close();await admin?.end();if(container){const meta=JSON.parse(await docker(['inspect',container]))[0];assert.equal(meta.Id,container);assert.equal(meta.Config.Labels['blizhniy.work-actions'],name);await docker(['rm','--force','--volumes',container]);}}
 });

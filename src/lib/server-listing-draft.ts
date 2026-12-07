@@ -9,6 +9,7 @@ import {PostgresListingFormStore} from './postgres-listing-form';
 import {readProductionAuthConfig} from './production-auth-config';
 import {getProductionAccountDatabase} from './production-auth-runtime';
 import {readPostmoderationEnabled} from './listing-workflow-config';
+import {ownerLifecycleAvailable} from './owner-lifecycle-schema';
 
 /** The cookie is authority; the URL contains only a resource id, never an owner or token. */
 export async function readServerListingDraft(value:string){
@@ -21,7 +22,8 @@ export async function readServerListingDraft(value:string){
  if(!user)login();
  try{
   const postmoderation=readPostmoderationEnabled();
-  const store=new PostgresListingFormStore(db,{contactMethod:process.env.BLIZHNIY_LISTING_CONTACT_METHOD==='enabled',postmoderation,ownerRemovals:postmoderation});
+  const store=new PostgresListingFormStore(db,{contactMethod:process.env.BLIZHNIY_LISTING_CONTACT_METHOD==='enabled',postmoderation,ownerRemovals:postmoderation,
+   archiveRemoval:postmoderation&&await ownerLifecycleAvailable(db)});
   return{owner:user!.id,...await store.readEditable(token!,user!.id,id)};
  }catch(error){if(error instanceof ListingDraftAccessError)notFound();if(error instanceof AppSessionAccessError)login();throw error;}
 }

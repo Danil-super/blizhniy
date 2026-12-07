@@ -75,7 +75,7 @@ export class PostgresListingCheckoutStore{
  private readonly intents:PostgresPaymentIntentStore;
  private readonly config:ListingCheckoutConfig;
  private readonly targetType:'listing'|'vacancy'|'workRequest'|'specialist';
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly policy:{postmoderation?:boolean;targetType?:'vacancy'|'workRequest'|'specialist';renewals?:boolean;publicationTestOwner?:string;testModeHistory?:boolean;registeredAccounts?:true}={}){
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly policy:{postmoderation?:boolean;targetType?:'vacancy'|'workRequest'|'specialist';renewals?:boolean;publicationTestOwner?:string;testModeHistory?:boolean;registeredAccounts?:true;archiveRemoval?:boolean}={}){
   if(typeof window!=='undefined')throw new ListingCheckoutUnavailableError();
   if(policy.publicationTestOwner!==undefined&&(!config.isTest||parseListingDraftId(policy.publicationTestOwner)!==policy.publicationTestOwner||!policy.postmoderation||!readPostmoderationEnabled()))throw new ListingCheckoutUnavailableError();
   this.targetType=policy.targetType??'listing';
@@ -87,7 +87,7 @@ export class PostgresListingCheckoutStore{
   }else if(this.targetType!=='listing'&&(!['vacancy','workRequest'].includes(this.targetType)||!config.isTest||!readPostmoderationEnabled()))throw new ListingCheckoutUnavailableError();
   if(policy.renewals!==undefined&&typeof policy.renewals!=='boolean'||policy.renewals&&(!config.isTest||(policy.publicationTestOwner!==undefined?
     readHostedPlacementRenewalOwner()!==policy.publicationTestOwner:process.env.BLIZHNIY_LOCAL_PRIMARY!=='enabled')||!readPostmoderationEnabled()))throw new ListingCheckoutUnavailableError();
-  this.forms=new PostgresListingFormStore(db,{postmoderation:policy.renewals===true,renewals:policy.renewals===true});this.intents=new PostgresPaymentIntentStore(db);this.config={...config};
+  this.forms=new PostgresListingFormStore(db,{postmoderation:policy.renewals===true,renewals:policy.renewals===true,archiveRemoval:policy.archiveRemoval});this.intents=new PostgresPaymentIntentStore(db);this.config={...config};
  }
  private specialistEnabled(config=this.config){
   if(!this.policy.publicationTestOwner)return readSpecialistCheckoutEnabled();

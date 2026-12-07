@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {test} from 'node:test';
 import * as draft from '../src/lib/listing-draft-contract.ts';
 import * as cabinet from '../src/lib/listing-cabinet-contract.ts';
+import * as folder from '../src/lib/cabinet-publication-folder.ts';
 import * as auth from '../src/lib/auth-http.ts';
 import * as cookie from '../src/lib/account-cookie.ts';
 import * as ingress from '../src/lib/trusted-proxy-ip.ts';
@@ -21,10 +22,10 @@ function module(name, dependencies) {
   }, exports);
   return exports;
 }
-const {createListingCabinetClient} = module('client-listing-cabinet', {'./listing-draft-contract.ts': draft, './listing-cabinet-contract.ts': cabinet});
+const {createListingCabinetClient} = module('client-listing-cabinet', {'./listing-draft-contract.ts': draft, './listing-cabinet-contract.ts': cabinet,'./cabinet-publication-folder.ts':folder});
 const {createListingCabinetHandler} = module('listing-cabinet-http', {'./auth-http': auth, './account-cookie': cookie,
   './trusted-proxy-ip': ingress, './app-session-transaction': session, './listing-draft-contract.ts': draft,
-  './listing-cabinet-contract.ts': cabinet});
+  './listing-cabinet-contract.ts': cabinet,'./cabinet-publication-folder.ts':folder});
 const owner = '11111111-1111-4111-8111-111111111111', id = '22222222-2222-4222-8222-222222222222';
 const token = 'a'.repeat(64), origin = 'https://cabinet.example.invalid';
 const summary = {id, revision: '9007199254740993', kind: 'prodam', title: 'Комод', price: '3500.00',

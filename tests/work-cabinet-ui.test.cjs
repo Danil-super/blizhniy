@@ -27,6 +27,7 @@ function load(file,renewals=false){
   if(name.endsWith('/client-work-publications'))return {productionWorkPublications:{}};
   if(name.endsWith('/client-work-cabinet'))return {workCabinet:{}};
   if(name.endsWith('/client-work-owner-actions'))return {workOwnerActions:{}};
+  if(name.endsWith('/work-completion-contract'))return require('../src/lib/work-completion-contract.ts');
   if(name.endsWith('/work-cabinet-contract'))return {parseWorkCabinetStatus:value=>value};
   if(name==='./WorkPublicationForm')return {WorkPublicationForm:()=>null};
   if(name==='./PrimaryWorkPublicationEditor')return {PrimaryWorkPublicationEditor:()=>null};

@@ -5,6 +5,7 @@ import {AppSessionAccessError} from './app-session-transaction';
 import {ListingDraftInputError,parseListingDraftCursor,parseListingDraftId} from './listing-draft-contract.ts';
 import {listingCabinetPlacementHeader,listingCabinetRenewalHeader} from './listing-cabinet-contract.ts';
 import type {PostgresListingCabinetStore} from './postgres-listing-cabinet';
+import {cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
 type Runtime={store:Pick<PostgresListingCabinetStore,'list'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
 export function createListingCabinetHandler(config:{origin:string},runtime:()=>Promise<Runtime>){return async(request:Request)=>{
  try{
@@ -12,12 +13,14 @@ export function createListingCabinetHandler(config:{origin:string},runtime:()=>P
   const raw=await readAuthJson(request,config,2000,'POST',4096);
   if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).sort().join()!=='cursor,expectedOwnerId')throw new AuthRequestError(422,'INVALID_INPUT');
   const row=raw as Record<string,unknown>,owner=parseListingDraftId(row.expectedOwnerId),cursor=parseListingDraftCursor(row.cursor);
+  const folder=parseCabinetPublicationFolder(request.headers.get(cabinetPublicationFolderHeader));
   const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
   const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
   const state=await runtime();
   if(!await state.limiter.allowProduction('session',ip))return authJson({error:{code:'RATE_LIMITED'}},429,{'Retry-After':'900'});
   const placement=request.headers.get(listingCabinetPlacementHeader)==='1';
-  const page=placement&&request.headers.get(listingCabinetRenewalHeader)==='1'
+  const renewals=placement&&request.headers.get(listingCabinetRenewalHeader)==='1';
+  const page=folder?await state.store.list(token,owner,cursor,renewals,folder):renewals
    ?await state.store.list(token,owner,cursor,true):await state.store.list(token,owner,cursor);
   if(placement)return authJson(page,200);
   const items=page.items.map(item=>{

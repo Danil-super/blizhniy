@@ -7,6 +7,7 @@ import {WorkPublicationAccessError} from './postgres-work-publications';
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftCursor} from './listing-draft-contract.ts';
 import type {PostgresWorkCabinetStore} from './postgres-work-cabinet';
 import {workCabinetRenewalHeader} from './work-cabinet-contract.ts';
+import {cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
 type Runtime={store:Pick<PostgresWorkCabinetStore,'list'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
 type Event={event:'work_cabinet_read';requestId:string;status:number;durationMs:number;code?:string};
 
@@ -21,10 +22,12 @@ export function createWorkCabinetHandler(config:{origin:string},runtime:()=>Prom
    const row=raw as Record<string,unknown>,keys=['kind','expectedOwnerId','after'];
    if(Object.keys(row).length!==keys.length||keys.some(key=>!Object.hasOwn(row,key))||(row.kind!=='vacancy'&&row.kind!=='workRequest'))throw new AuthRequestError(422,'INVALID_INPUT');
    const owner=parseListingDraftId(row.expectedOwnerId),cursor=parseListingDraftCursor(row.after);
+   const folder=parseCabinetPublicationFolder(request.headers.get(cabinetPublicationFolderHeader));
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
-   const page=request.headers.get(workCabinetRenewalHeader)==='1'
+   const renewals=request.headers.get(workCabinetRenewalHeader)==='1';
+   const page=folder?await store.list(token,owner,row.kind,cursor,renewals,folder):renewals
     ?await store.list(token,owner,row.kind,cursor,true):await store.list(token,owner,row.kind,cursor);
    return reply(page,200);
   }catch(error){

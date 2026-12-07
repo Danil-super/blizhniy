@@ -5,13 +5,14 @@ import * as boundary from '../src/lib/auth-http.ts';
 import * as cookie from '../src/lib/account-cookie.ts';
 import * as proxy from '../src/lib/trusted-proxy-ip.ts';
 import * as cardContract from '../src/lib/work-cabinet-contract.ts';
+import * as folder from '../src/lib/cabinet-publication-folder.ts';
 import {workPublicationModule} from './work-publication-module.mjs';
 import {loadAdminModule} from './admin-module.mjs';
 const session=loadAdminModule('app-session-transaction'),storage=workPublicationModule('postgres-work-publications');
 const {createWorkCabinetHandler}=workPublicationModule('work-cabinet-http',{
  'node:crypto':createRequire(import.meta.url)('node:crypto'),'./auth-http':boundary,'./account-cookie':cookie,
  './trusted-proxy-ip':proxy,'./app-session-transaction':session,'./postgres-work-publications':storage,
- './work-cabinet-contract.ts':cardContract,
+ './work-cabinet-contract.ts':cardContract,'./cabinet-publication-folder.ts':folder,
 });
 const origin='https://cabinet.example.invalid',owner='11111111-1111-4111-8111-111111111111',token='a'.repeat(64);
 const input={kind:'vacancy',expectedOwnerId:owner,after:null};

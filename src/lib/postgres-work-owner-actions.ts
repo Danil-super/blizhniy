@@ -11,7 +11,7 @@ export type WorkOwnerActionResult={operationId:string;publicationId:string;owner
 const columns=`operation_id as "operationId",publication_id as "publicationId",owner_id as "ownerId",kind,expected_revision::text as "expectedRevision",action,reason,
  resulting_revision::text as "resultingRevision",status,to_char(occurred_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "occurredAt"`;
 export class PostgresWorkOwnerActions {
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>){}
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly ownerLifecycle=false){}
  async change(token:string,owner:unknown,value:unknown):Promise<WorkOwnerActionResult>{
   const expected=parseListingDraftId(owner),input=parseWorkOwnerAction(value);
   try{return await withAppSessionTransaction(this.db,token,async(tx,user)=>{
@@ -20,6 +20,12 @@ export class PostgresWorkOwnerActions {
     if(row&&(row.ownerId!==user.id||row.publicationId!==input.publicationId||row.kind!==input.kind||row.expectedRevision!==input.expectedRevision||row.action!==input.action||row.reason!==input.reason))throw new WorkOwnerActionConflictError();return row;};
    const prior=await read();if(prior)return prior;
    if((await tx.query('select id from app.work_publications where id=$1 and author_id=$2 and kind=$3',[input.publicationId,user.id,input.kind])).rowCount!==1)throw new WorkOwnerActionAccessError();
+   if(this.ownerLifecycle&&input.kind==='workRequest'&&input.action!=='restore'){
+    const active=(await tx.query<{active:boolean}>(`select exists(select 1 from app.applications
+     where work_publication_id=$1 and status='selected' and is_paid and sent_at is not null)
+     and app_owner_lifecycle.order_state($1) is distinct from 'completed' as active`,[input.publicationId])).rows[0]?.active;
+    if(active)throw new WorkOwnerActionConflictError();
+   }
    await tx.query("select set_config('blizhniy.work_owner_session',$1,true)",[hashSessionToken(token)]);
    await tx.query('insert into app.work_owner_actions(operation_id,publication_id,expected_revision,action,reason) values($1,$2,$3::bigint,$4,$5)',[input.operationId,input.publicationId,input.expectedRevision,input.action,input.reason]);
    const saved=await read();if(!saved)throw new WorkOwnerActionAccessError();return saved;

@@ -14,7 +14,9 @@ test('work checkout routes are disabled in old mode and pin their server kind be
   './auth-http':boundary,'./listing-checkout-config.ts':config,'./account-test-payment-config.ts':dispatchConfig,
   './account-test-listing-payment':{createAccountTestListingPayment:()=>({})},
   './production-auth-config':{readProductionAuthConfig:()=>{authCalls++;return{origin};}},
-  './production-auth-runtime':{getProductionAccountDatabase:async()=>{dbCalls++;return{db:{},limiter:{allowProduction:async()=>true}};}},
+  './production-auth-runtime':{getProductionAccountDatabase:async()=>{dbCalls++;return{db:{query:async sql=>{
+   assert.match(sql,/app_owner_lifecycle\.complete_order/);return {rows:[{enabled:false}]};
+  }},limiter:{allowProduction:async()=>true}};}},
   './postgres-listing-checkout':{PostgresListingCheckoutStore:class{constructor(_db,_config,policy){policies.push(policy);}async preview(){return{kind:policies.at(-1).targetType};}async readOrder(_token,_owner,paymentId){return{paymentId};}async readIntent(_token,_owner,creationKey){return{creationKey};}}},
   './listing-checkout-http':{createListingCheckoutHandler:(a,b,_audit,policy)=>createListingCheckoutHandler(a,b,()=>{},policy)},
  });

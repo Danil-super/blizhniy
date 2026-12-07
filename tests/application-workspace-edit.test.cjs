@@ -15,6 +15,7 @@ function host(filename,props,api){
   if(name==='@/lib/client-applications')return{productionApplications:actualApi,ApplicationClientError:ClientError};
   if(name==='@/components/listings/ListingWorkflowProvider')return{useListingPostmoderation:()=>true,useLocalPaymentSimulation:()=>true};
   if(name==='./ApplicationCheckout')return{ApplicationCheckout:()=>null};
+  if(name==='./OrderCompletion')return{OrderCompletion:()=>null};
   if(name==='./ApplicationDetail')return{applicationButton:'button',applicationLabels:{pending_payment:'Ожидает оплаты',sent:'Отправлен',viewed:'Просмотрен'},applicationTargetHref:()=>'/target',ApplicationDetail:p=>jsx('detail',{...p,children:null})};
   if(name==='@/lib/application-contract')return{parseApplicationEdit(value){if(value.message.length>500||/[\u0000]|<[^>]+>/.test(value.message))throw Error('invalid');return{...value,message:value.message.trim()};}};
   if(name.startsWith('.'))return load(path.resolve(path.dirname(file),`${name}.tsx`));throw Error(`Unexpected dependency ${name}`);

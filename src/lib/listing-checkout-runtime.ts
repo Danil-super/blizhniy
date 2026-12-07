@@ -9,6 +9,7 @@ import {readListingCheckoutConfig} from './listing-checkout-config.ts';
 import {createListingCheckoutHandler} from './listing-checkout-http';
 import {readAccountTestPaymentConfig} from './account-test-payment-config.ts';
 import {createAccountTestListingPayment} from './account-test-listing-payment';
+import {ownerLifecycleAvailable} from './owner-lifecycle-schema';
 
 export function handleListingCheckoutRequest(request:Request){return handleCheckout(request);}
 export function handleWorkCheckoutRequest(request:Request,targetType:'vacancy'|'workRequest'){
@@ -35,6 +36,7 @@ async function handleCheckout(request:Request,targetType?:'vacancy'|'workRequest
     if(!ready||dispatch?.ownerId!==renewalOwner)throw Error('Hosted TEST renewals unavailable');
    }
    const store=new PostgresListingCheckoutStore(db,config,{postmoderation:readPostmoderationEnabled(),testModeHistory:true,...(renewalOwner?{renewals:true}:{}),
+    ...(!targetType?{archiveRemoval:await ownerLifecycleAvailable(db)}:{}),
     ...(targetType?{targetType}:{}),...(dispatch?.publication?{publicationTestOwner:dispatch.ownerId}:{}),
     ...(dispatch?.registeredAccounts?{registeredAccounts:true}:{})});
    return{store,limiter,payments:dispatch?createAccountTestListingPayment(db,store,dispatch):null};

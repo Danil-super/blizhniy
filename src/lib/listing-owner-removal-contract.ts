@@ -1,7 +1,8 @@
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftRevision} from './listing-draft-contract.ts';
 
 export type DraftRemovalTarget='listing'|'marquee';
-export type ListingOwnerRemovalRequest={action:'read'|'remove';expectedOwnerId:string;listingId:string;expectedRevision:string;target?:DraftRemovalTarget};
+export type ListingRemovalTarget=DraftRemovalTarget|'archive';
+export type ListingOwnerRemovalRequest={action:'read'|'remove';expectedOwnerId:string;listingId:string;expectedRevision:string;target?:ListingRemovalTarget};
 export type ListingOwnerRemovalResult={id:string;revision:string;removed:boolean};
 export function parseListingOwnerRemovalRequest(value:unknown):ListingOwnerRemovalRequest{
  if(!value||typeof value!=='object'||Array.isArray(value)||![Object.prototype,null].includes(Object.getPrototypeOf(value)))throw new ListingDraftInputError();
@@ -11,7 +12,7 @@ export function parseListingOwnerRemovalRequest(value:unknown):ListingOwnerRemov
  if(Reflect.ownKeys(row).length!==(targeted?5:4)||Object.keys(row).sort().join()!==keys||(row.action!=='read'&&row.action!=='remove'))throw new ListingDraftInputError();
  const result:ListingOwnerRemovalRequest={action:row.action,expectedOwnerId:parseListingDraftId(row.expectedOwnerId),listingId:parseListingDraftId(row.listingId),expectedRevision:parseListingDraftRevision(row.expectedRevision)};
  if(!targeted)return result;
- if(row.target!=='listing'&&row.target!=='marquee')throw new ListingDraftInputError();
+ if(row.target!=='listing'&&row.target!=='marquee'&&row.target!=='archive')throw new ListingDraftInputError();
  return{...result,target:row.target};
 }
 export function parseListingOwnerRemovalResult(value:unknown,id:string,revision:string):ListingOwnerRemovalResult{
