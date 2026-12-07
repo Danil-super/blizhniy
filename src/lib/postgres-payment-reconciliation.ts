@@ -81,9 +81,14 @@ export class PostgresPaymentReconciliationQueue{
   const registeredPlacementRetry=state==='retry'&&this.merchant.isTest&&this.merchant.registeredAccounts&&
    (claim.targetType==='listing'||claim.targetType==='vacancy'||claim.targetType==='workRequest');
   const normalDelay='least(3600,30*power(2,attempts-1))::integer';
-  // A brief verification error should not strand a freshly paid TEST placement for a minute.
+  // Only the check advanced by the first return hint gets the short retry.
+  // Older compatible schemas have no hint and keep their original backoff.
+  const returnHint="(to_jsonb(q)->>'placement_return_at')::timestamptz";
   const retryDelay=registeredPlacementRetry?
-   `case when attempts<=3 and ($6='processing_unavailable' or
+   `case when $6 in ('provider_pending','capture_required','processing_unavailable')
+    and ${returnHint}>=clock_timestamp()-interval '30 seconds'
+    and q.next_attempt_at between ${returnHint} and ${returnHint}+interval '1 second' then 5
+    when attempts<=3 and ($6='processing_unavailable' or
     ($6='provider_pending' and q.last_code='processing_unavailable')) then 10 else ${normalDelay} end`:normalDelay;
   return this.db.transaction(async tx=>{
    // Same user -> queue order as phone confirmation. The SQL trigger closes the

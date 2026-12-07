@@ -56,7 +56,7 @@ export async function testAccountCheckoutBrowser({context,page,origin,owner,id,r
  let releaseStatus;
  statusBarrier=new Promise(resolve=>{releaseStatus=resolve;});
  try{
-  await page.getByText('Последний полученный статус. Актуальность пока не подтверждена.',{exact:true}).waitFor();
+  await page.locator('section[aria-label="Статус оплаты"] [aria-busy="true"]').waitFor();
   assert.equal(await resume.isDisabled(),true,'payment must wait for the current order status');
   releaseStatus();
   await page.getByRole('alert').filter({hasText:'Не удалось получить актуальный статус'}).waitFor();
