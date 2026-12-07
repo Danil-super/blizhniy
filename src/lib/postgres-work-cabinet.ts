@@ -7,11 +7,12 @@ import type {WorkPublicationKind} from './work-publication-contract';
 import type {PostgresDatabase} from './postgres';
 import {effectivePublicationStatusSql} from './publication-effective-status';
 import {publicationRenewalBlockedSql} from './publication-restriction-eligibility';
+import type {CabinetPublicationFolder} from './cabinet-publication-folder';
 
 /** Separate bounded read model: no changed write contract, new privileges or per-card SQL round trips. */
 export class PostgresWorkCabinetStore{
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly renewals=false){if(typeof window!=='undefined')throw Error('Work cabinet storage is server-only');}
- list(token:string,expectedOwner:string,kind:WorkPublicationKind,after:unknown,includeRenewal=false){
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly renewals=false,private readonly ownerLifecycle=false){if(typeof window!=='undefined')throw Error('Work cabinet storage is server-only');}
+ list(token:string,expectedOwner:string,kind:WorkPublicationKind,after:unknown,includeRenewal=false,folder?:CabinetPublicationFolder){
   const owner=parseListingDraftId(expectedOwner),cursor=parseListingDraftCursor(after);
   if(kind!=='vacancy'&&kind!=='workRequest')throw new WorkPublicationAccessError();
   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
@@ -25,17 +26,20 @@ export class PostgresWorkCabinetStore{
    const withPayment=postmoderation?`case when checkout.status='succeeded' then 'paid'
     when checkout.status in ('created','pending') then 'pending_payment' else ${effective} end`:effective;
    const status=postmoderation&&kind==='workRequest'?`case when exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null) then 'assigned' else ${withPayment} end`:withPayment;
+   const orderStage=this.ownerLifecycle&&kind==='workRequest'?'app_owner_lifecycle.order_state(w.id)':null;
+   const archived=`((${status}) in ('archived','expired')${orderStage?` or coalesce(${orderStage}='completed',false)`:''})`;
+   const folderFilter=folder===undefined?'':folder==='archive'?`and ${archived}`:`and not ${archived}`;
    const rows=(await tx.query<WorkCabinetItem>(`select w.id,w.kind,w.revision::text as revision,${status} as status,w.is_paid as paid,w.title,
     to_char(w.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt",
     w.form->>(case when w.kind='vacancy' then 'salary' else 'budget' end) as amount,
     w.form->>'organization' as organization,w.form->>'cityName' as city,w.form->>'district' as district,
     coalesce((select name from app.specialist_categories p where p.id=w.profession_id),w.form->>'professionName') as profession,w.form->>'schedule' as schedule,w.form->>'workFormat' as "workFormat",
-    photo.id as "coverPhotoId"${renewal} from app.work_publications w
+    photo.id as "coverPhotoId"${renewal}${orderStage?`,${orderStage} as "orderStage"`:''} from app.work_publications w
     left join lateral(select m.id from app.work_publication_photos p join app.media_objects m on m.id=p.media_id
      where p.publication_id=w.id and m.owner_id=w.author_id and m.state='ready' order by p.position limit 1) photo on true
     ${checkout}
     where w.author_id=$1 and w.kind=$2 and w.deleted_at is null
-    ${postmoderation?"and (w.status<>'draft' or w.is_paid or checkout.status is not null)":''} ${cursor?'and (w.updated_at,w.id)<($3::timestamptz,$4::uuid)':''}
+    ${postmoderation?"and (w.status<>'draft' or w.is_paid or checkout.status is not null)":''} ${folderFilter} ${cursor?'and (w.updated_at,w.id)<($3::timestamptz,$4::uuid)':''}
     order by w.updated_at desc,w.id desc limit 21`,cursor?[owner,kind,cursor.updatedAt,cursor.id]:[owner,kind])).rows;
    const items=rows.slice(0,20),last=items.at(-1);
    return parseWorkCabinetPage({items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null},kind);

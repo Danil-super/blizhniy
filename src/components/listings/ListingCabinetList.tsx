@@ -13,6 +13,7 @@ import {CabinetListingCard} from './CabinetListingCard';
 import {ListingOwnerRemoveButton} from './ListingOwnerRemoveButton';
 import {useDraftRemovals} from './ListingWorkflowProvider';
 import {TwoRowCardViewport} from '@/components/cabinet/TwoRowCardViewport';
+import type {CabinetPublicationFolder} from '@/lib/cabinet-publication-folder';
 
 function ListingCard({owner,item,open,onToggle,checkout,onChanged}:{owner:string;item:ListingDraftSummary;open:boolean;onToggle:()=>void;checkout:ListingCheckoutAttempt;onChanged:()=>void}){
  const draftRemovals=useDraftRemovals();
@@ -31,6 +32,7 @@ function ListingCard({owner,item,open,onToggle,checkout,onChanged}:{owner:string
 /** Cabinet is a list, not another placement editor. Identity changes remount its parent. */
 export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;visible:boolean;enriched?:boolean}){
  const [page,setPage]=useState<ListingDraftPage|ListingCabinetPage|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
+ const [folder,setFolder]=useState<CabinetPublicationFolder>('active');
  const scope=useRef<AbortController|null>(null),epoch=useRef(0),pending=useRef(false);
  const [selected,setSelected]=useState<string|null>(null),checkouts=useRef(new Map<string,ListingCheckoutAttempt>());
  const openedPayment=useRef(false);
@@ -44,7 +46,7 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
  for(const item of page?.items??[])if(!checkouts.current.has(item.id))checkouts.current.set(item.id,{input:null,uncertain:false});
  useEffect(()=>{
   const controller=new AbortController();scope.current=controller;const generation=++epoch.current;pending.current=true;failedStage.current='initial';setBusy(true);setError(null);
-  if(visible)void (enriched?listingCabinet:productionDrafts).list(owner,null,{signal:controller.signal}).then(result=>{if(generation===epoch.current)setPage(result);})
+  if(visible)void (enriched?listingCabinet:productionDrafts).list(owner,null,{signal:controller.signal,...(enriched?{folder}:{})}).then(result=>{if(generation===epoch.current)setPage(result);})
    .catch(failure=>{if(generation===epoch.current){
     if(enriched&&failure instanceof ListingCabinetClientError&&['UNAUTHENTICATED','SESSION_CHANGED'].includes(failure.code)){
      setPage(null);setSelected(null);checkouts.current.clear();notifyAccountSessionChange(true);notifyAccountSessionChange(false);
@@ -53,11 +55,11 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
    }})
    .finally(()=>{if(generation===epoch.current){pending.current=false;setBusy(false);}});
   return()=>{epoch.current=generation+1;controller.abort();};
- },[owner,visible,enriched,refresh]);
+ },[owner,visible,enriched,refresh,folder]);
  if(!visible)return null;
  async function next(){
   if(!visible||pending.current||!page?.nextCursor)return;pending.current=true;failedStage.current='next';setBusy(true);setError(null);const generation=epoch.current;
-  try{const result=await (enriched?listingCabinet:productionDrafts).list(owner,page.nextCursor,{signal:scope.current?.signal});if(generation===epoch.current)setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor} as ListingDraftPage|ListingCabinetPage:result);}
+  try{const result=await (enriched?listingCabinet:productionDrafts).list(owner,page.nextCursor,{signal:scope.current?.signal,...(enriched?{folder}:{})});if(generation===epoch.current)setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor} as ListingDraftPage|ListingCabinetPage:result);}
   catch(failure){if(generation===epoch.current){
    if(enriched&&failure instanceof ListingCabinetClientError&&['UNAUTHENTICATED','SESSION_CHANGED'].includes(failure.code)){
     setPage(null);setSelected(null);checkouts.current.clear();notifyAccountSessionChange(true);notifyAccountSessionChange(false);
@@ -66,6 +68,7 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
   }}
   finally{if(generation===epoch.current){pending.current=false;setBusy(false);}}
  }
+ function changeFolder(next:CabinetPublicationFolder){setSelected(null);setPage(null);setFolder(next);}
  return <div className="mt-5" onClickCapture={event=>{
   if(!(event.target instanceof Element))return;
   const clicked=event.target.closest('details[data-listing-actions]');
@@ -76,12 +79,13 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
   if(menus.length)event.preventDefault();
   for(const menu of menus){menu.open=false;if(menu.contains(event.target as Node))menu.querySelector('summary')?.focus();}
  }}>
-  <div className="flex flex-wrap gap-3"><Link href="/razmestit/obyavlenie" className={`${draftButton} inline-flex items-center bg-[#0875d1] text-white`}>Создать объявление</Link></div>
+  <div className="flex flex-wrap gap-3">{folder==='archive'?<button type="button" className={draftButton} onClick={()=>changeFolder('active')}>К объявлениям</button>:
+   <Link href="/razmestit/obyavlenie" className={`${draftButton} inline-flex items-center bg-[#0875d1] text-white`}>Создать объявление</Link>}</div>
   {error&&<div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3"><p role="alert">{error}</p>
    <button type="button" className={`${draftButton} mt-3`} disabled={busy} onClick={()=>{if(failedStage.current==='next')void next();else setRefresh(value=>value+1);}}>Повторить загрузку</button></div>}
   {busy&&<p className="mt-4" role="status">Загружаем объявления…</p>}
-  {page&&<section className="mt-6" aria-label={enriched?'Список моих объявлений':'Сохранённые объявления'}><h2 className="text-xl font-bold">{enriched?'Мои объявления':'Сохранённые объявления'}</h2>
-   {!page.items.length?<p className="mt-3 text-slate-600">Вы ещё не создали объявлений.</p>:<TwoRowCardViewport label="Прокручиваемый список моих объявлений" className="mt-4 border border-slate-200 bg-slate-50"
+  {page&&<section className="mt-6" aria-label={folder==='archive'?'Архив объявлений':enriched?'Список моих объявлений':'Сохранённые объявления'}><h2 className="text-xl font-bold">{folder==='archive'?'Архив':enriched?'Мои объявления':'Сохранённые объявления'}</h2>
+   {!page.items.length?<p className="mt-3 text-slate-600">{folder==='archive'?'В архиве пока нет объявлений.':enriched?'Нет активных объявлений.':'Вы ещё не создали объявлений.'}</p>:<TwoRowCardViewport label="Прокручиваемый список моих объявлений" className="mt-4 border border-slate-200 bg-slate-50"
     hasMore={!!page.nextCursor} loading={busy} error={!!error} onLoadMore={()=>void next()}
     gridClassName={enriched?'grid min-w-0 grid-cols-2 items-stretch gap-2 sm:auto-rows-fr sm:gap-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5':'grid auto-rows-fr gap-4'}>{page.items.map(item=>{
     const checkout=checkouts.current.get(item.id)!;
@@ -97,5 +101,6 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
     </CabinetListingCard></li>;
    })}</TwoRowCardViewport>}
   </section>}
+  {enriched&&folder==='active'&&<button type="button" className={`${draftButton} mt-4`} onClick={()=>changeFolder('archive')}>Архив</button>}
  </div>;
 }

@@ -3,12 +3,13 @@ import {ListingDraftAccessError,ListingDraftConflictError} from './postgres-list
 import {parseListingDraftId,parseListingDraftRevision,ListingDraftInputError} from './listing-draft-contract.ts';
 import type {PostgresDatabase} from './postgres';
 export class PostgresListingOwnerActions {
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>){}
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly archiveRemoval=false){}
  async change(token:string,owner:string,value:unknown,expected:unknown,action:unknown){
   const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected);
   if(action!=='withdraw'&&action!=='restore')throw new ListingDraftInputError();
   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==owner)throw new ListingDraftAccessError();
+   if(this.archiveRemoval&&(await tx.query<{removed:boolean}>('select app_owner_lifecycle.listing_removed($1) as removed',[id])).rows[0]?.removed)throw new ListingDraftAccessError();
    // Match financial writers: immutable intent before the listing. Re-read the
    // order after acquiring that lock; a pre-wait snapshot may predate a refund.
    const payments=(await tx.query<{id:string}>(`select i.id from app.payment_checkout_intents i

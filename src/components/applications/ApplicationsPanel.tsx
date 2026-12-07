@@ -6,6 +6,7 @@ import type {ApplicationPage,ApplicationSnapshot} from '@/lib/postgres-applicati
 import {ApplicationDetail,applicationButton,applicationLabels,applicationTargetHref} from './ApplicationDetail';
 import {ApplicationMessageEditor} from './ApplicationMessageEditor';
 import {ApplicationCheckout} from './ApplicationCheckout';
+import {OrderCompletion} from './OrderCompletion';
 import {useListingPostmoderation} from '@/components/listings/ListingWorkflowProvider';
 type Mode='applicant'|'recipient';
 function Workspace({owner,visible}:{owner:string;visible:boolean}){
@@ -22,7 +23,9 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
   finally{if(pending.current===attempt){pending.current=null;if(!controller.signal.aborted)setBusy(false);}}
  },[]);
  const load=useCallback(async(mode:Mode,after:ListingDraftCursor|null,signal:AbortSignal)=>{const result=await productionApplications.list(owner,mode,after,{signal});if(!signal.aborted){setMode(mode);setPage(result);}},[owner]);
- useEffect(()=>{const controller=new AbortController();scope.current=controller;pending.current=null;void run(signal=>load('applicant',null,signal));
+ useEffect(()=>{const controller=new AbortController();scope.current=controller;pending.current=null;
+  const initialMode=typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('incoming')==='1'?'recipient':'applicant';
+  void run(signal=>load(initialMode,null,signal));
   return()=>{controller.abort();pending.current=null;};
  },[owner,run,load]);
  function switchMode(next:Mode){if(unknown||editing||checkoutLocked||!visible)return;void run(async signal=>{await load(next,null,signal);if(!signal.aborted)setSelected(null);});}
@@ -65,6 +68,8 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
    onEdit={local?()=>{if(visible&&!busy&&!unknown&&!checkoutLocked&&!selected.withdrawn&&selected.view==='applicant'&&selected.status==='pending_payment'&&!selected.paid&&!selected.sentAt)setEditing(true);}:undefined}
    onWithdraw={local?()=>setWithdrawConfirm(true):undefined}
    onClose={()=>{if(editing||unknown||busy||checkoutLocked)return;setSelected(null);setWithdrawConfirm(false);setSuccess(null);openedFrom.current?.focus();}}/>}
+  {selected&&local&&selected.target.kind==='workRequest'&&selected.status==='selected'&&<OrderCompletion key={selected.id}
+   owner={owner} applicationId={selected.id} customer={selected.view==='recipient'} visible={visible}/>}
   {selected&&local&&!selected.targetClosed&&selected.view==='applicant'&&!selected.paid&&!selected.withdrawn&&selected.status==='pending_payment'&&<ApplicationCheckout key={selected.id} owner={owner} id={selected.id} revision={selected.revision} disabled={busy||unknown||editing||withdrawConfirm} onLockChange={setCheckoutLocked}/>}
   {selected&&withdrawConfirm&&<section aria-label="Подтверждение отзыва" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4"><p className="text-sm text-slate-800">Отозвать неоплаченный отклик? История сохранится, доставка не состоится. Повторный отклик на эту публикацию сейчас недоступен.</p><div className="mt-3 flex flex-wrap gap-2"><button type="button" className={applicationButton} disabled={busy||unknown||checkoutLocked} onClick={()=>void run(async signal=>{setUnknown(true);const saved=await productionApplications.withdraw(owner,selected.id,selected.revision,{signal});if(!signal.aborted){applySaved(saved);setWithdrawConfirm(false);setSuccess('Отклик отозван.');}})}>Подтвердить отзыв</button><button type="button" className={applicationButton} disabled={busy||unknown} onClick={()=>setWithdrawConfirm(false)}>Оставить отклик</button></div></section>}
   {selected&&editing&&<ApplicationMessageEditor key={`${owner}:${selected.id}`} owner={owner} value={selected} visible={visible} onUnknownChange={setUnknown}

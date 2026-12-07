@@ -1,7 +1,7 @@
 "use client";
-import {parseListingOwnerRemovalRequest,parseListingOwnerRemovalResult,type DraftRemovalTarget,type ListingOwnerRemovalResult} from './listing-owner-removal-contract.ts';
-const codes={UNAUTHENTICATED:401,INVALID_INPUT:422,RATE_LIMITED:429,DRAFT_NOT_FOUND:404,DRAFT_CHANGED:409,CHECKOUT_ACTIVE:409} as const;
-type Options={signal?:AbortSignal;target?:DraftRemovalTarget};
+import {parseListingOwnerRemovalRequest,parseListingOwnerRemovalResult,type ListingRemovalTarget,type ListingOwnerRemovalResult} from './listing-owner-removal-contract.ts';
+const codes={UNAUTHENTICATED:401,INVALID_INPUT:422,RATE_LIMITED:429,DRAFT_NOT_FOUND:404,DRAFT_CHANGED:409,CHECKOUT_ACTIVE:409,BOOKING_ACTIVE:409} as const;
+type Options={signal?:AbortSignal;target?:ListingRemovalTarget};
 export class ListingOwnerRemovalClientError extends Error{
  constructor(readonly code:keyof typeof codes|'UNKNOWN'){super('Не удалось подтвердить удаление объявления.');this.name='ListingOwnerRemovalClientError';}
 }

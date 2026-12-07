@@ -1,10 +1,11 @@
 import {ListingDraftInputError,parseListingDraft,parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
 import type {WorkPublicationKind} from './work-publication-contract';
+import {workCompletionLabels,type WorkCompletionState} from './work-completion-contract.ts';
 
 const statuses=['draft','pending_payment','paid','published','archived','expired','rejected','assigned'] as const;
 export type WorkCabinetStatus=typeof statuses[number];
 export type WorkCabinetItem={id:string;kind:WorkPublicationKind;revision:string;status:WorkCabinetStatus;paid:boolean;title:string;updatedAt:string;
- amount:string|null;organization:string|null;city:string|null;district:string|null;profession:string|null;schedule:string|null;workFormat:string|null;coverPhotoId:string|null;renewalBlocked?:boolean};
+ amount:string|null;organization:string|null;city:string|null;district:string|null;profession:string|null;schedule:string|null;workFormat:string|null;coverPhotoId:string|null;renewalBlocked?:boolean;orderStage?:WorkCompletionState|null};
 export type WorkCabinetPage={items:WorkCabinetItem[];nextCursor:ListingDraftCursor|null};
 export const workCabinetRenewalHeader='X-Blizhniy-Work-Renewal';
 const isWorkCabinetStatus=(value:unknown):value is WorkCabinetStatus=>typeof value==='string'&&statuses.includes(value as WorkCabinetStatus);
@@ -28,16 +29,18 @@ export function parseWorkCabinetPage(value:unknown,kind:WorkPublicationKind):Wor
  if(!Array.isArray(page.items)||page.items.length>20)throw new ListingDraftInputError();
  const items=page.items.map(value=>{
   const hasRenewal=!!value&&typeof value==='object'&&Object.hasOwn(value,'renewalBlocked');
-  const row=exact(value,['id','kind','revision','status','paid','title','updatedAt','amount','organization','city','district','profession','schedule','workFormat','coverPhotoId',...(hasRenewal?['renewalBlocked']:[])]);
+  const hasStage=!!value&&typeof value==='object'&&Object.hasOwn(value,'orderStage');
+  const row=exact(value,['id','kind','revision','status','paid','title','updatedAt','amount','organization','city','district','profession','schedule','workFormat','coverPhotoId',...(hasRenewal?['renewalBlocked']:[]),...(hasStage?['orderStage']:[])]);
   if(row.kind!==kind||typeof row.paid!=='boolean'||!isWorkCabinetStatus(row.status)||typeof row.title!=='string')throw new ListingDraftInputError();
   if(hasRenewal&&typeof row.renewalBlocked!=='boolean')throw new ListingDraftInputError();
+  if(hasStage&&(kind!=='workRequest'||row.orderStage!==null&&(row.status!=='assigned'||typeof row.orderStage!=='string'||!Object.hasOwn(workCompletionLabels,row.orderStage))))throw new ListingDraftInputError();
   const id=parseListingDraftId(row.id),stamp=parseListingDraftCursor({id,updatedAt:row.updatedAt})!;
   const amount=parseListingDraft({kind:'prodam',price:row.amount}).price;
   if(amount!==row.amount)throw new ListingDraftInputError();
   return {id,kind,revision:parseListingDraftRevision(row.revision),status:row.status,paid:row.paid,title:text(row.title,120)!,updatedAt:stamp.updatedAt,
    amount,organization:text(row.organization,200),city:text(row.city,160),district:text(row.district,160),profession:text(row.profession,200),
    schedule:text(row.schedule,160),workFormat:text(row.workFormat,160),coverPhotoId:row.coverPhotoId===null?null:parseListingDraftId(row.coverPhotoId),
-   ...(typeof row.renewalBlocked==='boolean'?{renewalBlocked:row.renewalBlocked}:{})};
+   ...(typeof row.renewalBlocked==='boolean'?{renewalBlocked:row.renewalBlocked}:{}),...(hasStage?{orderStage:row.orderStage as WorkCompletionState|null}:{})};
  });
  if(new Set(items.map(item=>item.id)).size!==items.length)throw new ListingDraftInputError();
  const nextCursor=parseListingDraftCursor(page.nextCursor),last=items.at(-1);

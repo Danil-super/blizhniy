@@ -38,6 +38,7 @@ test('hosted renewal routes require the reconciler capability and keep specialis
    merchant:{shopId:'900000001',ownerId:owner,isTest:true,publication:true}})},
   './production-auth-config':{readProductionAuthConfig:()=>({origin})},
   './production-auth-runtime':{getProductionAccountDatabase:async()=>({db:{query:async sql=>{
+   if(sql.includes('app_owner_lifecycle.complete_order'))return {rows:[{enabled:false}]};
    assert.match(sql,/apply_hosted_placement_renewal/);checks++;return{rows:[{ready}]};
   }},limiter:{}})},
   './postgres-listing-checkout':{PostgresListingCheckoutStore:class{constructor(_db,_config,policy){policies.push(policy);}}},

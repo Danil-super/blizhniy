@@ -20,11 +20,12 @@ const columns=`l.id,l.revision::text as revision,l.listing_type as "listingType"
 export class PostgresListingFormStore{
  private readonly contactMethod:boolean;
  private readonly editableStatus:string;
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,options:{contactMethod?:boolean;postmoderation?:boolean;ownerRemovals?:boolean;renewals?:boolean}={}){
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,options:{contactMethod?:boolean;postmoderation?:boolean;ownerRemovals?:boolean;renewals?:boolean;archiveRemoval?:boolean}={}){
   if(typeof window!=='undefined'||(options.contactMethod!==undefined&&typeof options.contactMethod!=='boolean'))throw new Error('Listing forms are server-only');
   this.contactMethod=options.contactMethod===true;
   this.editableStatus=(options.renewals===true?"l.status in ('draft','published','archived','expired')":options.postmoderation===true?"l.status in ('draft','published','archived')":"l.status='draft'")+
-   (options.ownerRemovals===true?' and not exists(select 1 from app.listing_owner_removals removed where removed.listing_id=l.id)':'');
+   (options.ownerRemovals===true?' and not exists(select 1 from app.listing_owner_removals removed where removed.listing_id=l.id)':'')+
+   (options.archiveRemoval?' and not app_owner_lifecycle.listing_removed(l.id)':'');
  }
  private async snapshot(tx:PostgresQueries,owner:string,id:string):Promise<ListingFormSnapshot>{
   const row=(await tx.query<Row>(`select ${columns}${this.contactMethod?',l.contact_method as "contactMethod"':''} from app.listings l left join app.categories c on c.id=l.category_id

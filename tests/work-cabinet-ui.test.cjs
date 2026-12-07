@@ -26,6 +26,8 @@ function load(file,renewals=false){
   if(name.endsWith('/local-account'))return {notifyAccountSessionChange(){}};
   if(name.endsWith('/client-work-publications'))return {productionWorkPublications:{}};
   if(name.endsWith('/client-work-cabinet'))return {workCabinet:{}};
+  if(name.endsWith('/client-work-owner-actions'))return {workOwnerActions:{}};
+  if(name.endsWith('/work-completion-contract'))return require('../src/lib/work-completion-contract.ts');
   if(name.endsWith('/work-cabinet-contract'))return {parseWorkCabinetStatus:value=>value};
   if(name==='./WorkPublicationForm')return {WorkPublicationForm:()=>null};
   if(name==='./PrimaryWorkPublicationEditor')return {PrimaryWorkPublicationEditor:()=>null};
@@ -59,6 +61,23 @@ test('renewal is offered on eligible work cards and hidden after a publication r
   const restricted=render(true);
   assert.doesNotMatch(restricted,/\/cabinet\/prodlit/);
   assert.match(restricted,/Сантехник|Редактировать/);
+ }
+});
+test('orders keep edit, preview, renewal, and lifecycle controls behind one closed Actions disclosure',()=>{
+ const {WorkCabinetCard}=load('WorkCabinetCard',true);
+ const {WorkOwnerActions}=load('WorkOwnerActions');
+ const order={...item,kind:'workRequest'};
+ const html=renderToStaticMarkup(React.createElement(WorkCabinetCard,{owner,item:order,showDetails:false,onDetails(){},disabled:false,
+  ownerActions:React.createElement(WorkOwnerActions,{owner,item:order,onChanged(){}})}));
+ const disclosure=html.match(/<details\b([^>]*)>([\s\S]*?)<\/details>/);
+ assert.ok(disclosure,'the order has an Actions disclosure');
+ const [markup,attributes,menu]=disclosure;
+ const outside=html.replace(markup,'');
+ assert.doesNotMatch(attributes,/\bopen\b/);
+ assert.equal((menu.match(/>Действия<\/summary>/g)??[]).length,1);
+ for(const label of ['Редактировать','Посмотреть','Продлить','Снять с публикации','Удалить']){
+  assert.ok(menu.includes('>'+label+'<'),label);
+  assert.equal(outside.includes('>'+label+'<'),false,label);
  }
 });
 test('work cabinet list is bounded, keyboard-scrollable and uses compact multi-column cards',()=>{
