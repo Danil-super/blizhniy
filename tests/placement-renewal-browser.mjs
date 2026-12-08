@@ -18,7 +18,8 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
   browser=await chromium.launch({headless:true});const context=await browser.newContext({viewport:{width:1440,height:900}}),page=await context.newPage(),actor=randomUUID(),errors=[],foreign=[],prepared=new Map(),writes=[],reads=[];page.on('pageerror',e=>errors.push(e.message));
   const conflictingId=randomUUID(),conflicts=[];let enrolled=!hosted;
   const cabinetId=randomUUID(),expiresAt='2027-01-25T21:00:00.000001Z';
-  let withdrawnAt=null,phoneChecks=0;
+  let status='published',revision='2',phoneChecks=0,privacyRequests=0;
+  const visibilityActions=[];
   await context.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==origin){foreign.push(url.hostname);return route.abort();}
    if(url.pathname==='/api/account/session')return route.fulfill({headers:hosted&&enrolled?{'X-Blizhniy-Work-Publication-Test':'1'}:{},json:{user:{id:actor,email:'synthetic-renewal@example.invalid',role:'user',isBlocked:false}}});
@@ -27,7 +28,7 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
    if(url.pathname==='/api/account/listings'){
     assert.equal(request.headers()['x-blizhniy-listing-renewal'],'1');
     assert.equal(request.headers()['x-blizhniy-cabinet-folder'],undefined);
-    return route.fulfill({json:{items:[{id:cabinetId,revision:'2',kind:'prodam',title:'Проверка продления',price:'100.00',card:{city:'Сочи',district:null,coverPhotoId:null,status:'published',blockReason:null,renewalBlocked:false,placement:{expiresAt,active:true}}}],nextCursor:null,workflow:'postmoderation'}});
+    return route.fulfill({json:{items:[{id:cabinetId,revision,kind:'prodam',title:'Проверка продления',price:'100.00',card:{city:'Сочи',district:null,coverPhotoId:null,status,blockReason:null,renewalBlocked:false,placement:{expiresAt,active:true}}}],nextCursor:null,workflow:'postmoderation'}});
    }
    if(url.pathname==='/api/account/work-cabinet'){
     assert.equal(request.headers()['x-blizhniy-cabinet-folder'],undefined);
@@ -36,12 +37,21 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
      organization:null,city:'Сочи',district:null,profession:null,schedule:null,workFormat:null,coverPhotoId:null};
     return route.fulfill({json:{items:[item],nextCursor:null}});
    }
+   if(url.pathname==='/api/account/listing-actions'){
+    const {action}=request.postDataJSON();
+    const expectedAction=status==='published'?'withdraw':'restore';
+    assert.deepEqual(request.postDataJSON(),{expectedOwnerId:actor,listingId:cabinetId,expectedRevision:revision,action:expectedAction});
+    visibilityActions.push(action);
+    status=action==='withdraw'?'archived':'published';
+    revision=String(Number(revision)+1);
+    return route.fulfill({json:{id:cabinetId,revision,status}});
+   }
    if(url.pathname==='/api/account/publication-location'){
+    privacyRequests++;
     const {action,kind,publicationId,expectedOwnerId}=request.postDataJSON();
     assert.deepEqual({kind,publicationId,expectedOwnerId},{kind:'listing',publicationId:cabinetId,expectedOwnerId:actor});
     assert.ok(['status','publication-status','withdraw-publication'].includes(action));
-    if(action==='withdraw-publication')withdrawnAt='2026-11-25T21:00:00.000001Z';
-    return route.fulfill({json:{kind,publicationId,withdrawnAt:action==='status'?null:withdrawnAt}});
+    return route.fulfill({json:{kind,publicationId,withdrawnAt:null}});
    }
    if(['/api/account/listing-checkout','/api/account/vacancy-checkout','/api/account/work-request-checkout'].includes(url.pathname)){
     if(hosted)assert.equal(enrolled,true);
@@ -100,15 +110,20 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
   await actions.click();
   await renew.waitFor();
   assert.equal(await page.getByRole('button',{name:'Архив',exact:true}).count(),0);
-  await cabinetCard.getByRole('button',{name:'Публичный доступ',exact:true}).click();
-  const privacy=page.getByRole('dialog',{name:'Публичный доступ',exact:true});
-  await privacy.getByRole('button',{name:'Скрыть всю публикацию',exact:true}).click();
-  await privacy.getByRole('button',{name:'Подтвердить скрытие публикации',exact:true}).click();
-  await privacy.getByText('Публикация скрыта.',{exact:true}).waitFor();
-  await page.keyboard.press('Escape');
+  assert.equal(await cabinetCard.getByRole('button',{name:'Публичный доступ',exact:true}).count(),0);
+  page.on('dialog',dialog=>void dialog.accept());
+  await cabinetCard.getByRole('button',{name:'Снять с публикации',exact:true}).click();
+  await cabinetCard.getByText('Снято с публикации',{exact:true}).waitFor();
   await actions.click();
   assert.equal(await renew.count(),0);
   assert.equal(await cabinetCard.locator('time').getAttribute('datetime'),expiresAt);
+  await cabinetCard.getByRole('button',{name:'Опубликовать снова',exact:true}).click();
+  await cabinetCard.getByText('Опубликовано',{exact:true}).waitFor();
+  await actions.click();
+  await renew.waitFor();
+  assert.equal(await cabinetCard.locator('time').getAttribute('datetime'),expiresAt);
+  assert.deepEqual(visibilityActions,['withdraw','restore']);
+  assert.equal(privacyRequests,0);
   for(const section of ['vakansii','zakazy']){
    await page.goto(origin+'/cabinet/'+section,{waitUntil:'domcontentloaded'});
    await page.getByRole('heading',{name:'Снятое размещение',exact:true}).waitFor();

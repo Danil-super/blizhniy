@@ -9,7 +9,7 @@ import {PublicationPhotoWithdrawal} from './PublicationPhotoWithdrawal';
 import {PublicationTextWithdrawal} from './PublicationTextWithdrawal';
 import {PublicationConsent} from './PublicationConsent';
 
-type Props=PublicationPrivacyTarget&{showUnavailable?:boolean;onPublicationWithdrawn?:()=>void};
+type Props=PublicationPrivacyTarget&{onPublicationWithdrawn?:()=>void};
 
 export function PublicationPrivacyActions(props:Props){
  return <>
@@ -20,7 +20,7 @@ export function PublicationPrivacyActions(props:Props){
  </>;
 }
 
-function Withdrawal({owner,kind,publicationId,showUnavailable,onPublicationWithdrawn,whole}:Props&{whole:boolean}){
+function Withdrawal({owner,kind,publicationId,onPublicationWithdrawn,whole}:Props&{whole:boolean}){
  const [receipt,setReceipt]=useState<string|null>(),[confirm,setConfirm]=useState(false);
  const [available,setAvailable]=useState(true),[error,setError]=useState(false),[busy,setBusy]=useState(false);
  const [consentEnabled,setConsentEnabled]=useState<{location?:boolean;contact?:boolean;profile?:boolean;link?:boolean}>({});
@@ -63,8 +63,8 @@ function Withdrawal({owner,kind,publicationId,showUnavailable,onPublicationWithd
  },[request]);
  useEffect(()=>{if(receipt&&savedHere.current)result.current?.focus({preventScroll:true});},[receipt]);
 
- if(!available)return showUnavailable&&!whole?<p className="px-3 py-2 text-sm text-slate-600">Управление публичным доступом недоступно.</p>:null;
- if(receipt===undefined&&!error&&!showUnavailable)return null;
+ if(!available)return null;
+ if(receipt===undefined&&!error)return null;
  return <><section aria-label={whole?'Доступ к публикации':'Точный адрес'} className="my-3 space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
   {error?<><p role="status">{whole?'Не удалось подтвердить состояние публикации.':'Не удалось подтвердить состояние точного адреса.'}</p>
    <button type="button" className={draftButton} disabled={busy} onClick={()=>void request(true)}>Проверить состояние</button></>:

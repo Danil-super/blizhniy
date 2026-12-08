@@ -1,10 +1,9 @@
 "use client";
 
 import Image from 'next/image';
-import {PublicationPrivacyActions} from '@/components/PublicationPrivacyActions';
 import Link from 'next/link';
 import {ImageIcon, MapPin} from 'lucide-react';
-import {useCallback, useEffect, useRef, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {ListingMediaClientError, productionListingMedia} from '@/lib/client-listing-media';
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import {createListingThumbnailQueue} from '@/lib/listing-thumbnail-queue';
@@ -49,11 +48,6 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
   owner: string; item: ListingCabinetSummary; open: boolean; onToggle: () => void; children: ReactNode;managePublication?:boolean;onChanged?:()=>void;
 }) {
   const renewals=usePlacementRenewals(),draftRemovals=useDraftRemovals();
-  const [addressOpen,setAddressOpen]=useState(false);
-  const [publicationWithdrawn,setPublicationWithdrawn]=useState(false);
-  const hideRenewal=useCallback(()=>setPublicationWithdrawn(true),[]);
-  const addressDialog=useRef<HTMLDialogElement>(null),addressMenu=useRef<HTMLDetailsElement>(null);
-  const addressTrigger=useRef<HTMLButtonElement>(null);
   const dialog=useRef<HTMLDialogElement>(null);
   const opener=useRef<HTMLButtonElement>(null);
   const close=()=>{dialog.current?.close();onToggle();opener.current?.focus({preventScroll:true});};
@@ -62,15 +56,6 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
     const node=dialog.current;if(!node)return;
     node.showModal();return()=>node.close();
   },[open]);
-  useEffect(()=>{
-    const node=addressDialog.current;if(!addressOpen||!node)return;
-    node.showModal();return()=>node.close();
-  },[addressOpen]);
-  const openAddress=()=>{if(addressMenu.current)addressMenu.current.open=false;setAddressOpen(true);};
-  const closeAddress=()=>{
-    addressDialog.current?.close();setAddressOpen(false);
-    (addressMenu.current?.querySelector('summary')??addressTrigger.current)?.focus({preventScroll:true});
-  };
   const {placement}=item.card;
   const canChangeVisibility=placement===undefined||placement?.active===true;
   const editable = item.card.status === 'draft';
@@ -101,18 +86,16 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
       {!managePublication&&editable&&draftRemovals&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="listing" onChanged={onChanged}/>}
       {!managePublication&&item.card.status === 'published' && <Link href={`/obyavlenie/${item.id}`} className={action}>Посмотреть</Link>}
       {['draft','pending_payment','paid'].includes(item.card.status)&&<button ref={opener} type="button" className={action} aria-haspopup="dialog" aria-expanded={open} aria-controls={detailsId} onClick={onToggle}>Статус и оплата</button>}
-      {!managePublication&&<button ref={addressTrigger} type="button" aria-haspopup="dialog" className={action} onClick={openAddress}>Публичный доступ</button>}
-      {managePublication&&<details ref={addressMenu} data-listing-actions name={`listing-actions-${owner}`} className="relative w-full min-w-0 sm:w-auto sm:flex-1"><summary className={`${action} w-full cursor-pointer list-none`}>Действия</summary>
+      {managePublication&&<details data-listing-actions name={`listing-actions-${owner}`} className="relative w-full min-w-0 sm:w-auto sm:flex-1"><summary className={`${action} w-full cursor-pointer list-none`}>Действия</summary>
        <div className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-0.5 sm:absolute sm:bottom-full sm:right-0 sm:z-30 sm:mb-2 sm:mt-0 sm:w-60 sm:max-w-[80vw] sm:rounded-xl sm:p-1 sm:shadow-xl">
         {['draft','published','archived','blocked'].includes(item.card.status)&&<Link href={`/razmestit/obyavlenie?draft=${item.id}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Редактировать</Link>}
         {item.card.status==='published'&&<Link href={`/obyavlenie/${item.id}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Посмотреть</Link>}
-        {renewals&&!item.card.renewalBlocked&&!publicationWithdrawn&&placement!==null&&['published','expired'].includes(item.card.status)&&<Link href={`/cabinet/prodlit?type=listing&id=${item.id}&revision=${item.revision}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Продлить размещение</Link>}
+        {renewals&&!item.card.renewalBlocked&&placement!==null&&['published','expired'].includes(item.card.status)&&<Link href={`/cabinet/prodlit?type=listing&id=${item.id}&revision=${item.revision}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Продлить размещение</Link>}
         {canChangeVisibility&&['published','archived'].includes(item.card.status)&&<ListingOwnerVisibilityButton owner={owner} id={item.id} revision={item.revision} restore={item.card.status==='archived'} onChanged={onChanged}/>}
         {item.card.status==='blocked'&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} onChanged={onChanged}/>}
         {item.card.archiveRemoval&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="archive" onChanged={onChanged}/>}
         {editable&&draftRemovals&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="listing" onChanged={onChanged}/>}
         {!['draft','published','archived','blocked'].includes(item.card.status)&&<p className="px-3 py-2 text-sm text-slate-600">Статус объявления указан в карточке.</p>}
-        <button type="button" aria-haspopup="dialog" className="flex min-h-11 w-full items-center break-words rounded-lg px-1.5 text-left text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm" onClick={openAddress}>Публичный доступ</button>
        </div>
       </details>}
     </div>
@@ -121,12 +104,6 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
       <div className="flex items-start justify-between gap-3"><h2 id={`${detailsId}-title`} className="break-words text-lg font-bold">{title}</h2><button type="button" autoFocus className={action} onClick={close}>Закрыть</button></div>
       {children}
     </dialog>}</div>
-    {addressOpen&&<dialog ref={addressDialog} aria-labelledby={`${detailsId}-address-title`} onCancel={event=>{event.preventDefault();closeAddress();}}
-     className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-5 text-slate-950 shadow-xl backdrop:bg-slate-950/40">
-     <div className="flex items-start justify-between gap-3"><h2 id={`${detailsId}-address-title`} className="break-words text-lg font-bold">Публичный доступ</h2>
-      <button type="button" autoFocus className={action} onClick={closeAddress}>Закрыть</button></div>
-     <PublicationPrivacyActions owner={owner} kind="listing" publicationId={item.id} showUnavailable onPublicationWithdrawn={hideRenewal}/>
-    </dialog>}
       </div>
   </article>;
 }

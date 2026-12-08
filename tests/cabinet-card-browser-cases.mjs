@@ -19,6 +19,7 @@ export async function testCabinetCardBrowser({context, page, origin}) {
   const errors = [], consoleErrors = [], writes = [], foreign = [];
   let holdSession = null, mediaReads = 0, listReads = 0;
   let enrolled = true;
+  let workflow = 'postmoderation';
   let addressReceipt = null;
   let publicationReceipt = null;
   let photoReceipt = null;
@@ -52,7 +53,10 @@ export async function testCabinetCardBrowser({context, page, origin}) {
       listReads++;
       assert.equal(request.method(), 'POST'); assert.equal(request.postDataJSON().expectedOwnerId, owner);
       assert.equal(request.headers()['x-blizhniy-listing-placement'], '1');
-      return route.fulfill({json: {items, nextCursor: null, workflow: 'postmoderation'}});
+      return route.fulfill({json: {items, nextCursor: null, workflow}});
+    }
+    if (url.pathname === '/api/account/listing-moderation' && workflow === 'pre-moderation') {
+      return route.fulfill({json:{listingId:items[1].id,revision:'2',state:'not_submitted'}});
     }
     if (url.pathname === '/api/account/media/read') {
       assert.equal(request.method(), 'POST'); assert.equal(request.postDataJSON().expectedOwnerId, owner);
@@ -184,7 +188,7 @@ export async function testCabinetCardBrowser({context, page, origin}) {
   await page.goto(origin + '/cabinet/obyavleniya', {waitUntil: 'domcontentloaded'});
   const cards = page.getByRole('region', {name: 'Список моих объявлений', exact: true});
   await cards.getByRole('heading', {name: 'Мои объявления', exact: true}).waitFor();
-  for (const text of ['Черновик', 'Ожидает оплату', 'Оплачено', 'Опубликовано', 'Продано', 'Архив', 'Истек срок', 'Заблокировано']) {
+  for (const text of ['Черновик', 'Ожидает оплату', 'Оплачено', 'Опубликовано', 'Продано', 'Снято с публикации', 'Истек срок', 'Заблокировано']) {
     await cards.getByText(text, {exact: true}).waitFor();
   }
   assert.equal(await cards.locator('article').count(), 8);
@@ -238,7 +242,10 @@ export async function testCabinetCardBrowser({context, page, origin}) {
   await page.screenshot({path: '/tmp/blizhniy-local-cabinet-cards.png', fullPage: true});
   const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
   await page.addScriptTag({content: axe});
-  for (const width of [320, 768, 1024, 1440]) {
+  assert.equal(await cards.locator('ul').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), 2);
+  assert.deepEqual(await cards.evaluate(async element => (await window.axe.run(element)).violations
+    .filter(item => ['serious', 'critical'].includes(item.impact)).map(item => item.id)), []);
+  for (const width of [768, 1024, 1440]) {
     await page.setViewportSize({width, height: 900});
     assert.equal(await page.locator('body').evaluate(node => node.scrollWidth > innerWidth), false);
     assert.equal(await cards.locator('ul').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').length), width >= 1440 ? 4 : width >= 1024 ? 3 : width >= 768 ? 2 : 1);
@@ -256,12 +263,13 @@ export async function testCabinetCardBrowser({context, page, origin}) {
   await draft.getByText('Оплата пока недоступна для этого аккаунта.', {exact: false}).waitFor();
   assert.equal(await draft.getByRole('button', {name: 'Оплатить размещение', exact: true}).count(), 0);
   await page.keyboard.press('Escape');
+  workflow = 'pre-moderation';
+  await page.reload();
   const waiting=cards.locator('article').filter({has:page.getByRole('heading',{name:'Комод — pending_payment',exact:true})});
-  const menu=waiting.locator('summary').filter({hasText:'Действия'});
-  const address=page.getByRole('dialog',{name:'Публичный доступ',exact:true});
+  const menu=waiting.getByRole('button',{name:'Статус и оплата',exact:true});
+  const address=page.getByRole('dialog',{name:'Комод — pending_payment',exact:true});
   await page.setViewportSize({width:320,height:900});
   await menu.click();
-  await waiting.getByRole('button',{name:'Публичный доступ',exact:true}).click();
   await address.getByRole('button',{name:'Открыть согласие на публикацию точного адреса',exact:true}).press('Enter');
   await address.getByText('Сочи, Стендовый адрес. Координаты 43.1, 39.2.',{exact:true}).waitFor();
   const nameField=address.getByRole('textbox',{name:'Фамилия, имя, отчество (при наличии)'});
@@ -337,7 +345,6 @@ export async function testCabinetCardBrowser({context, page, origin}) {
   assert.equal(await menu.evaluate(node=>document.activeElement===node),true);
   await page.reload();
   await menu.click();
-  await waiting.getByRole('button',{name:'Публичный доступ',exact:true}).click();
   await address.getByText('Точный адрес скрыт.',{exact:true}).waitFor();
   await phoneConsent.getByRole('button',{name:'Открыть согласие на публикацию телефона'}).click();
   await phoneConsent.getByText('Телефон скрыт.',{exact:true}).waitFor();
