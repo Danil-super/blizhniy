@@ -23,12 +23,15 @@ function cursor(value: unknown) {
 }
 
 export function parseAdminPaymentJournalQuery(value: unknown) {
- const row = fields(value, ['expectedAdminId','kind','status','after']);
+ const lookup = !!value && typeof value === 'object' && Object.hasOwn(value, 'orderId');
+ const row = fields(value, ['expectedAdminId','kind','status','after',...(lookup ? ['orderId'] : [])]);
+ if (lookup && row.after !== null) rejected();
  return {
   expectedAdminId: parseListingDraftId(row.expectedAdminId),
   kind: row.kind === null ? null : choice(row.kind, paymentHistoryTargets),
   status: row.status === null ? null : choice(row.status, paymentHistoryStatuses),
   after: row.after === null ? null : cursor(row.after),
+  ...(lookup ? { orderId: parseListingDraftId(row.orderId) } : {}),
  };
 }
 export type AdminPaymentJournalQuery = ReturnType<typeof parseAdminPaymentJournalQuery>;
@@ -105,7 +108,7 @@ export function parseAdminPaymentJournalPage(query: AdminPaymentJournalQuery, va
  if (new Set(items.map(entry => entry.id)).size !== items.length) rejected();
  for (const [index, entry] of items.entries()) {
   const upper = items[index-1] ?? query.after;
-  if ((upper !== null && !precedes(entry, upper)) ||
+  if ((query.orderId !== undefined && entry.id !== query.orderId) || (upper !== null && !precedes(entry, upper)) ||
       (query.kind !== null && entry.targetType !== query.kind) ||
       (query.status !== null && entry.orderStatus !== query.status)) rejected();
  }

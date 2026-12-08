@@ -46,9 +46,9 @@ test('service moderator pages use current cookie rights and recover lost decisio
     await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});
     for(const width of [320,768,1440]){await page.setViewportSize({width,height:1000});assert.equal(await page.locator('body').evaluate(node=>node.scrollWidth>innerWidth),false);
      const violations=await page.locator('main').evaluate(async node=>(await window.axe.run(node,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.filter(item=>['serious','critical'].includes(item.impact)).map(item=>item.id));assert.deepEqual(violations,[]);}
-    state.actor=other;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.getByText('Отклонено: Уточните синтетические условия',{exact:true}).waitFor({state:'detached'});
+    state.actor=other;await page.evaluate(()=>window.dispatchEvent(new Event('online')));await page.getByText('Отклонено: Уточните синтетические условия',{exact:true}).waitFor({state:'detached'});
     assert.equal((await page.locator('main').textContent()).includes('Приватное описание'),false);assert.equal(state.writes,1);
-    state.role='user';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.getByText('Доступ администратора не подтверждён.',{exact:true}).waitFor();
+    state.role='user';await page.evaluate(()=>window.dispatchEvent(new Event('online')));await page.getByText('Доступ администратора не подтверждён.',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Сверить решение',exact:true}).count(),0);assert.equal(state.writes,1);
     assert.deepEqual(state.foreign,[]);assert.deepEqual(state.unexpected,[]);assert.deepEqual(state.errors,[]);
    }finally{await context.close();}

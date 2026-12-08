@@ -138,7 +138,7 @@ export function useAdminAccess() {
 
   if (primary) {
     const state: AdminAccessState = primary.state === "signed-in" ? "forbidden" : primary.state === "unavailable" ? "error" : primary.state;
-    return { state, message: state === "error" ? "Не удалось проверить сессию. Попробуйте войти снова." : "" };
+    return { state, message: state === "error" ? "Не удалось проверить сессию. Повторите проверку." : "" };
   }
   return { state, message };
 }

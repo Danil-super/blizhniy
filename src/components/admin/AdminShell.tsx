@@ -70,7 +70,7 @@ function AdminFrame({
   return (
     <>
       <SiteHeader />
-      <main className="page-container dashboard-shell pb-6 pt-6 sm:pb-10 sm:pt-10">
+      <main data-admin-workspace className="page-container dashboard-shell pb-6 pt-6 sm:pb-10 sm:pt-10">
         <p className="text-xs font-bold uppercase tracking-wide text-[#0aa337] sm:text-sm">Администрирование</p>
         <div className="mt-2 min-w-0 sm:mt-3">
           <h1 className="text-2xl font-bold leading-tight text-[#060b27] sm:text-4xl">{title}</h1>

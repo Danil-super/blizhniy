@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePrimaryAccountAuth } from '@/components/auth/AccountAuthProvider';
+import {parseListingDraftId} from '@/lib/listing-draft-contract';
 import { refundButton, useAdminRefundActions } from './AdminRefundActions';
 import { loadAdminPaymentJournal } from '@/lib/client-admin-payment-journal';
 import {
@@ -51,6 +52,7 @@ function JournalEntry({ row, actions }: { row: AdminPaymentJournalItem; actions?
 }
 function Journal({ actor, refundActions, refundPasskey }: { actor: string; refundActions:boolean; refundPasskey:boolean }) {
  const [query, setQuery] = useState<AdminPaymentJournalQuery>({ expectedAdminId:actor, kind:null, status:null, after:null });
+ const [orderInput, setOrderInput] = useState(''), [orderError, setOrderError] = useState('');
  const [completed, setCompleted] = useState<{ query:AdminPaymentJournalQuery; page?:AdminPaymentJournalPage; error?:string } | null>(null);
  const results = useRef<HTMLDivElement>(null);
  const view = completed?.query === query ? completed : null;
@@ -81,6 +83,26 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
   return () => cancelAnimationFrame(frame);
  }, [view]);
  return <section aria-label="Журнал TEST-платежей">
+  <form className="mb-4" onSubmit={event => {
+   event.preventDefault();
+   try {
+    const orderId = parseListingDraftId(orderInput.trim());
+    setOrderError('');
+    navigate({expectedAdminId:actor,kind:null,status:null,after:null,orderId});
+   } catch { setOrderError('Вставьте номер заказа из истории платежей или письма.'); }
+  }}>
+   <div className="flex flex-wrap items-end gap-3">
+    <label className="grid w-full max-w-sm gap-1 text-sm font-semibold text-slate-700">Номер заказа
+     <input className={control} value={orderInput} onChange={event => {setOrderInput(event.target.value); setOrderError('');}}
+      disabled={actions.busy} maxLength={45} autoComplete="off" spellCheck={false}/>
+    </label>
+    <button type="submit" className={control} disabled={actions.busy}>Найти заказ</button>
+    {query.orderId && <button type="button" className={control} disabled={actions.busy} onClick={() => {
+     setOrderInput('');setOrderError('');navigate({expectedAdminId:actor,kind:null,status:null,after:null});
+    }}>Все заказы</button>}
+   </div>
+   {orderError && <p role="alert" className="mt-2 text-sm text-red-800">{orderError}</p>}
+  </form>
   <div className="flex flex-wrap gap-3">
    <label className="grid gap-1 text-sm font-semibold text-slate-700">Тип платежа<select className={control} value={query.kind ?? ''} disabled={actions.busy}
     onChange={event => navigate({ ...query, kind:(event.target.value || null) as AdminPaymentJournalQuery['kind'], after:null })}>

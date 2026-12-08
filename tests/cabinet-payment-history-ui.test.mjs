@@ -17,6 +17,7 @@ function harness(){
    if(name==='@/components/auth/AccountAuthProvider')return {usePrimaryAccountAuth:()=>auth};
    if(name==='@/components/listings/ListingWorkflowProvider')return {useLocalPaymentSimulation:()=>false,useServiceCheckout:()=>false,useSpecialistCheckout:()=>!!auth.specialistTest};
    if(name==='@/lib/local-account')return {notifyAccountSessionChange:()=>changes++};
+   if(name==='@/lib/legal-documents')return {supportEmail:'support@example.invalid'};
    if(name==='@/lib/client-payment-history')return {PaymentHistoryClientError:ClientError,paymentHistory:{list(owner,cursor,options){const request={owner,cursor,options,...deferred()};requests.push(request);return request.promise;}}};
    throw Error('Unexpected history dependency '+name);
   }});

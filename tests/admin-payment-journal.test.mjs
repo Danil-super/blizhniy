@@ -43,3 +43,14 @@ test('refund action hints are restricted to the appropriate order and verified r
  assert.throws(()=>parse({...recover,refund:'canceled'}));
  assert.throws(()=>parse({...recover,refundAction:{kind:'recover',operationId:'invalid',providerRefundId:null}}));
 });
+
+
+test('exact order lookup validates the identifier and rejects pagination or a different result', () => {
+ const lookup = {...query, orderId:id};
+ const page = {items:[item], nextAfter:null};
+ assert.deepEqual(parseAdminPaymentJournalQuery(lookup), lookup);
+ assert.deepEqual(parseAdminPaymentJournalPage(lookup, page), page);
+ assert.throws(() => parseAdminPaymentJournalQuery({...lookup, orderId:'not an order'}));
+ assert.throws(() => parseAdminPaymentJournalQuery({...lookup, after:{id,createdAt}}));
+ assert.throws(() => parseAdminPaymentJournalPage({...lookup, orderId:owner}, page));
+});

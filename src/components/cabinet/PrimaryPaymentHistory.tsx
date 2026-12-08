@@ -5,6 +5,7 @@ import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {useLocalPaymentSimulation,useServiceCheckout,useSpecialistCheckout} from '@/components/listings/ListingWorkflowProvider';
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import {paymentHistory,PaymentHistoryClientError} from '@/lib/client-payment-history';
+import {supportEmail} from '@/lib/legal-documents';
 import type {PaymentHistoryCursor,PaymentHistoryPage,PaymentHistoryReceipt} from '@/lib/payment-history-contract';
 
 const targets={listing:{label:'Размещение объявления',href:'/cabinet/obyavleniya'},vacancy:{label:'Размещение вакансии',href:'/cabinet/vakansii'},workRequest:{label:'Размещение заказа',href:'/cabinet/zakazy'},specialist:{label:'Анкета специалиста',href:'/cabinet/specialist'},application:{label:'Отклик',href:'/cabinet/otkliki'},fair_application:{label:'Участие в ярмарке',href:'/cabinet/fair-applications'},ad_marquee:{label:'Бегущая строка',href:'/reklama/begushchaya-stroka?view=list'}};
@@ -60,6 +61,11 @@ function History({owner,receipt}:{owner:string;receipt?:PaymentHistoryReceipt}){
     <div className="mt-2 flex flex-wrap items-center gap-2"><span className={`rounded-full border px-3 py-1 text-xs font-semibold ${status.tone}`}>{status.label}</span>{item.isTest&&<span className="text-xs font-bold text-slate-600">TEST · без списания денег</span>}</div>
     <time dateTime={item.createdAt} className="mt-3 block text-sm text-slate-600">{date.format(new Date(item.createdAt))}</time>
     <p className="mt-1 break-all text-xs text-slate-500">Заказ {item.id}</p>
+    {item.status==='succeeded'&&<a className={`${button} mt-3 mr-2`}
+     href={`mailto:${supportEmail}?subject=${encodeURIComponent(`Возврат по заказу ${item.id}`)}&body=${encodeURIComponent([
+      `Номер заказа: ${item.id}`,`Платёж: ${target.label}, ${money.format(Number(item.amount))}${item.isTest?' (TEST)':''}`,
+      'Причина запроса:',
+     ].join('\r\n'))}`}>Запросить возврат</a>}
     <Link href={resumable||marqueeStatus?orderLink:target.href} prefetch={false} className={`${button} mt-3`}>{resumable?'Продолжить':marqueeStatus?'Проверить размещение':'Перейти в раздел'}</Link>
    </li>;
   })}</ul>}

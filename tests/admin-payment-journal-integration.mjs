@@ -7,6 +7,7 @@ export async function testAdminPaymentJournal(suite, { admin, config, load, full
  await suite.test(full ? 'the full financial schema projects verified payment stages' : 'the hosted schema reads through the restricted role with optional components absent', async () => {
   await admin.query(await readFile(new URL('../database/candidates/0074-admin-payment-journal.sql', import.meta.url), 'utf8'));
   await admin.query(await readFile(new URL('../database/permissions/admin-payment-journal.sql', import.meta.url), 'utf8'));
+  await admin.query(await readFile(new URL('../database/candidates/0107-admin-payment-order-lookup.sql', import.meta.url), 'utf8'));
   const password = randomBytes(24).toString('hex');
   await admin.query(`alter role blizhniy_runtime login password ${pg.escapeLiteral(password)};
     grant connect on database blizhniy_test to blizhniy_runtime;
@@ -78,6 +79,13 @@ export async function testAdminPaymentJournal(suite, { admin, config, load, full
    const first=await read(), second=await read({...defaults,after:first.nextAfter});
    assert.equal(first.items.length,50);assert.equal(second.items.length,2);assert.equal(second.nextAfter,null);
    const expected=[...data,application].map(row=>row.id).sort().reverse();
+   const lastOrder = second.items.at(-1);
+   assert.deepEqual(await read({...defaults,orderId:lastOrder.id}),{items:[lastOrder],nextAfter:null});
+   for (const hidden of isolated) assert.deepEqual((await read({...defaults,orderId:hidden.id})).items,[]);
+   assert.equal((await handler(request({...defaults,orderId:lastOrder.id,expectedAdminId:payer.id},payer))).status,403);
+   await assert.rejects(runtime.query('select app_payment_admin.orders($1,$2,$3,null,null,null,null,$4)',
+    [operator.hash,operator.id,scope,lastOrder.id]),{code:'42501'});
+
    assert.deepEqual([...first.items,...second.items].map(row=>row.id),expected);
    assert.ok(isolated.every(row=>!expected.includes(row.id)));
    const found=[...first.items,...second.items].find(row=>row.id===payment.id);
