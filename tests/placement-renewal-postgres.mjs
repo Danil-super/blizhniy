@@ -199,7 +199,7 @@ test('new paid periods preserve historical purchases and undo only the latest ex
    for(const kind of ['listing','vacancy','workRequest'])for(const winner of ['renewal','refund']){
     const f=await fixture(kind),original=await initial(f),oldReceipt=await receipt(original.id),before=await window(f);
     const config={...merchant,siteOrigin:'https://fixture.example.invalid',receiptVatCode:1};
-    const policy={postmoderation:true,renewals:true,...(kind==='listing'?{}:{targetType:kind})};
+    const policy={postmoderation:true,renewals:true,renewWithinPeriod:true,...(kind==='listing'?{}:{targetType:kind})};
     const checkout=connection=>new PostgresListingCheckoutStore(connection,config,policy);
     const preview=await checkout(db).preview(f.token,f.owner,f.target,'1');
     const input={listingId:f.target,expectedRevision:'1',creationKey:randomUUID(),expectedTariffId:preview.tariff.id,expectedAmount:preview.tariff.amount,expectedDurationDays:preview.tariff.durationDays};
@@ -308,7 +308,16 @@ test('new paid periods preserve historical purchases and undo only the latest ex
   });
   await suite.test('renewing an expired period starts at new availability and refund preserves the expired original receipt',async()=>{
    for(const kind of ['listing','vacancy','workRequest']){
-    const f=await fixture(kind),a=await initial(f,{expired:true}),before=await window(f),old=await receipt(a.id),b=await buy(f),extra=await renew(b,a),current=await window(f);
+    const f=await fixture(kind),a=await initial(f,{expired:true}),before=await window(f),old=await receipt(a.id);
+    const checkout=new(load('postgres-listing-checkout').PostgresListingCheckoutStore)(db,
+     {...merchant,siteOrigin:'https://fixture.example.invalid',receiptVatCode:1},
+     {postmoderation:true,renewals:true,renewWithinPeriod:true,...(kind==='listing'?{}:{targetType:kind})});
+    await assert.rejects(checkout.preview(f.token,f.owner,f.target,'1'),{name:'ListingCheckoutUnavailableError'});
+    const currentCabinet=kind==='listing'?new(load('postgres-listing-cabinet').PostgresListingCabinetStore)(db,true,false,true):
+     new(load('postgres-work-cabinet').PostgresWorkCabinetStore)(db,true,false,true);
+    const visible=kind==='listing'?await currentCabinet.list(f.token,f.owner,null):await currentCabinet.list(f.token,f.owner,kind,null);
+    assert.ok(!visible.items.some(item=>item.id===f.target));
+    const b=await buy(f),extra=await renew(b,a),current=await window(f);
     assert.ok(current.publishedAt>before.expiresAt);assert.equal(current.publishedAt,extra.additionalStart);assert.equal(current.expiresAt,extra.additionalEnd);assert.deepEqual(await receipt(a.id),old);
     await refund(b);assert.deepEqual(await window(f),{...before,status:'archived'});assert.deepEqual(await receipt(a.id),old);
     const store=kind==='listing'?new(load('postgres-listing-cabinet').PostgresListingCabinetStore)(db,true):new(load('postgres-work-cabinet').PostgresWorkCabinetStore)(db,true);

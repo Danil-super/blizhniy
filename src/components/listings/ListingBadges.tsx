@@ -16,7 +16,7 @@ export function ListingKindBadge({kind}: {kind: ListingKind}) {
 
 export function StatusBadge({status,compact=false}: {status: ListingStatus;compact?:boolean}) {
   const labels: Record<ListingStatus, string> = {draft: 'Черновик', pending_payment: 'Ожидает оплату', paid: 'Оплачено', published: 'Опубликовано',
-    sold: 'Продано', archived: 'Архив', expired: 'Истек срок', rejected: 'Отклонено', blocked: 'Заблокировано', assigned: 'Исполнитель выбран', removed: 'Удалено владельцем'};
+    sold: 'Продано', archived: 'Снято с публикации', expired: 'Истек срок', rejected: 'Отклонено', blocked: 'Заблокировано', assigned: 'Исполнитель выбран', removed: 'Удалено владельцем'};
   const tones: Record<ListingStatus, string> = {
     draft: 'border-slate-200 bg-slate-50 text-slate-700',
     pending_payment: 'border-amber-200 bg-amber-50 text-amber-800',

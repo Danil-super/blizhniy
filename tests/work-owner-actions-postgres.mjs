@@ -184,5 +184,38 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
     assert.equal((await admin.query('select status from app.payment_orders where id=$1',[item.paymentId])).rows[0].status,'succeeded');
    }finally{await limited.close();}
   });
+  await suite.test('expiry reminders respect the window, lifecycle, role and one delivery per paid period',async()=>{
+   await admin.query(await readFile(new URL('../database/candidates/0093-publication-restrictions.sql',import.meta.url),'utf8'));
+   const before=await ownerDb.transaction(tx=>readRefundSchema(tx));
+   await admin.query(await readFile(new URL('../database/candidates/0106-placement-expiry-notices.sql',import.meta.url),'utf8'));
+   assert.deepEqual(await ownerDb.transaction(tx=>readRefundSchema(tx)),before);
+   const item=async(status,interval)=>(await admin.query(`insert into app.listings(author_id,listing_type,title,description,status,is_paid,published_at,expires_at)
+    values($1,'sell','Синтетическое объявление','Проверка напоминания.',$2,true,clock_timestamp()-interval '2 days',clock_timestamp()+$3::interval)
+    returning id`,[author.id,status,interval])).rows[0].id;
+   const due=await item('archived','23 hours'),future=await item('archived','25 hours'),expired=await item('archived','-1 hour');
+   const removed=await item('archived','20 hours');
+   await admin.query('insert into app_owner_lifecycle.archived_listing_removals(listing_id,revision) values($1,1)',[removed]);
+   const vacancy=await publication({kind:'vacancy'}),order=await publication(),restricted=await publication();
+   await admin.query("insert into app_publication_restriction.restrictions(kind,publication_id,restricted_revision,case_id) values('workRequest',$1,1,$2)",[restricted.id,randomUUID()]);
+   await admin.query("update app.work_publications set expires_at=clock_timestamp()+interval '22 hours' where id=any($1::uuid[])",[[vacancy.id,order.id,restricted.id]]);
+   const notify=()=>ownerDb.transaction(async tx=>{
+    await tx.query('set local role blizhniy_placement_expiry');
+    return (await tx.query('select app_owner_lifecycle.enqueue_expiry_notices() as added')).rows[0].added;
+   });
+   assert.equal(await notify(),3);
+   assert.equal(await notify(),0);
+   const notices=(await admin.query("select event_key,action_href,user_id from app.notifications where event_key like 'placement_expiry:%'")).rows;
+   for(const [id,path] of [[due,'/cabinet/obyavleniya'],[vacancy.id,'/cabinet/vakansii'],[order.id,'/cabinet/zakazy']]){
+    assert.ok(notices.some(n=>n.event_key.includes(id)&&n.action_href===path&&n.user_id===author.id));
+   }
+   for(const id of [future,expired,removed,restricted.id])assert.ok(!notices.some(n=>n.event_key.includes(id)));
+   await admin.query("update app.listings set expires_at=clock_timestamp()+interval '22 hours' where id=$1",[due]);
+   assert.equal(await notify(),1);
+   assert.equal(await notify(),0);
+   const privileges=(await admin.query(`select
+    has_table_privilege('blizhniy_placement_expiry','app.notifications','INSERT') as direct,
+    has_function_privilege('blizhniy_runtime','app_owner_lifecycle.enqueue_expiry_notices()','EXECUTE') as web`)).rows[0];
+   assert.deepEqual(privileges,{direct:false,web:false});
+  });
  }finally{await db?.close();await ownerDb?.close();await admin?.end();if(container){const meta=JSON.parse(await docker(['inspect',container]))[0];assert.equal(meta.Id,container);assert.equal(meta.Config.Labels['blizhniy.work-actions'],name);await docker(['rm','--force','--volumes',container]);}}
 });

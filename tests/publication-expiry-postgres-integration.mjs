@@ -111,6 +111,12 @@ test('publication expiry: real owner DTOs and public readers agree without chang
     assert.equal(snapshot.paid,true);assert.equal(snapshot.revision,'1');
     await store.readIntent(token,principal,kind,key);await store.list(token,principal,kind,null);
     if(isWork)await cabinet.list(token,principal,kind,null);
+    if(isWork){
+     const current=new PostgresWorkCabinetStore(runtime,false,false,true);
+     assert.equal((await current.list(token,principal,kind,null)).items.some(row=>row.id===id),false);
+     const editor=new PostgresWorkPublicationStore(runtime,null,true);
+     await assert.rejects(editor.read(token,principal,kind,id),{name:'Error',message:'Work publication not found'});
+    }
     assert.deepEqual(await persisted(fixture),before);
     assert.equal(before.status,'published');assert.equal(before.is_paid,true);
    });

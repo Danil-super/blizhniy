@@ -1,0 +1,15 @@
+[Unit]
+Description=Queue upcoming placement expiry notices
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=blizhniy_placement_expiry
+ExecStart=/usr/lib/postgresql/18/bin/psql -XqAt -v ON_ERROR_STOP=1 -h /var/run/postgresql -d blizhniy_prod -c "select app_owner_lifecycle.enqueue_expiry_notices()"
+Environment="PGOPTIONS=-c statement_timeout=15000 -c lock_timeout=3000"
+TimeoutStartSec=20s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX

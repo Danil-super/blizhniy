@@ -16,7 +16,6 @@ import {WorkOwnerActions} from './WorkOwnerActions';
 import type {WorkOwnerActionResult} from '@/lib/postgres-work-owner-actions';
 import {WorkCabinetCard} from './WorkCabinetCard';
 import {TwoRowCardViewport} from '@/components/cabinet/TwoRowCardViewport';
-import type {CabinetPublicationFolder} from '@/lib/cabinet-publication-folder';
 
 export function WorkCabinetList({owner,page,disabled,onDetails,onLoadMore,error=false,visible=true,onChanged}:{owner:string;page:WorkCabinetPage;disabled:boolean;onDetails:(id:string)=>void;onLoadMore?:()=>void;error?:boolean;visible?:boolean;onChanged?:(result:WorkOwnerActionResult)=>void}){
  return <TwoRowCardViewport label={page.items[0]?.kind==='workRequest'?'Список заказов':'Список вакансий'} className="mt-5"
@@ -26,7 +25,7 @@ export function WorkCabinetList({owner,page,disabled,onDetails,onLoadMore,error=
  </TwoRowCardViewport>;
 }
 
-function Workspace({owner,kind,visible,folder,changeFolder}:{owner:string;kind:WorkPublicationKind;visible:boolean;folder:CabinetPublicationFolder;changeFolder:(folder:CabinetPublicationFolder)=>void}){
+function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;visible:boolean}){
  const localVacancy=useListingPostmoderation();
  const ownerActions=useWorkOwnerActions();
  const [page,setPage]=useState<WorkCabinetPage|null>(null),[editor,setEditor]=useState<WorkPublicationSnapshot|null>(null);
@@ -38,25 +37,25 @@ function Workspace({owner,kind,visible,folder,changeFolder}:{owner:string;kind:W
    if(error&&typeof error==='object'&&'code'in error&&error.code==='UNAUTHENTICATED'){notifyAccountSessionChange(true);notifyAccountSessionChange(false);}}}
   finally{pending.current=false;if(!scope.current?.signal.aborted)setBusy(false);}}
  useEffect(()=>{const controller=new AbortController();scope.current=controller;
-  void run(async()=>{const result=await workCabinet.list(owner,kind,null,{signal:controller.signal,folder});if(!controller.signal.aborted)setPage(result);});
+  void run(async()=>{const result=await workCabinet.list(owner,kind,null,{signal:controller.signal});if(!controller.signal.aborted)setPage(result);});
   return()=>controller.abort();
- },[owner,kind,folder]);
+ },[owner,kind]);
  async function next(){if(!visible||!page?.nextCursor)return;const cursor=page.nextCursor;
-  await run(async()=>{const result=await workCabinet.list(owner,kind,cursor,{signal:scope.current?.signal,folder});
+  await run(async()=>{const result=await workCabinet.list(owner,kind,cursor,{signal:scope.current?.signal});
    if(!scope.current?.signal.aborted)setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor}:result);
   });
  }
  return <div hidden={!visible} inert={!visible} className="mt-5 min-w-0">
-  <div className="flex flex-wrap gap-3">{folder==='archive'?<button className={draftButton} type="button" onClick={()=>changeFolder('active')}>{kind==='vacancy'?'К вакансиям':'К заказам'}</button>:
-   <Link href={kind==='vacancy'?'/rabota/vakansii/sozdat':'/rabota/zakazy/sozdat'} className={`${draftButton} inline-flex bg-brand-blue text-white`}>{kind==='vacancy'?'Создать вакансию':'Создать заказ'}</Link>}</div>
-  {folder==='archive'&&<h2 className="mt-4 text-xl font-bold">Архив</h2>}
+  <div className="flex flex-wrap gap-3"><Link href={kind==='vacancy'?'/rabota/vakansii/sozdat':'/rabota/zakazy/sozdat'} className={`${draftButton} inline-flex bg-brand-blue text-white`}>{kind==='vacancy'?'Создать вакансию':'Создать заказ'}</Link></div>
   {busy&&<p className="mt-4" role="status">Загружаем публикации…</p>}{message&&<div className="mt-4"><p className="break-words text-rose-700" role="alert">{message}</p>
    <button type="button" className={`${draftButton} mt-2`} disabled={busy} onClick={()=>{if(retry.current)void run(retry.current);}}>Повторить загрузку</button></div>}
-  {page?.items.length===0&&!page.nextCursor&&<p className="mt-5">{folder==='archive'?'Архив пока пуст.':kind==='vacancy'?'Нет активных вакансий.':'Нет активных заказов.'}</p>}
-  {page&&(page.items.length>0||page.nextCursor)&&<WorkCabinetList owner={owner} page={page} disabled={busy} error={!!message} visible={visible} onChanged={ownerActions?result=>setPage(current=>current?{...current,items:current.items.filter(item=>item.id!==result.publicationId||BigInt(item.revision)>BigInt(result.resultingRevision))}:current):undefined} onLoadMore={()=>void next()} onDetails={id=>void run(async()=>{
+  {page?.items.length===0&&!page.nextCursor&&<p className="mt-5">{kind==='vacancy'?'Нет активных вакансий.':'Нет активных заказов.'}</p>}
+  {page&&(page.items.length>0||page.nextCursor)&&<WorkCabinetList owner={owner} page={page} disabled={busy} error={!!message} visible={visible} onChanged={ownerActions?result=>setPage(current=>current?{...current,items:current.items.flatMap(item=>{
+    if(item.id!==result.publicationId||BigInt(item.revision)>BigInt(result.resultingRevision))return [item];
+    return result.action==='remove'?[]:[{...item,status:result.status,revision:result.resultingRevision,updatedAt:result.occurredAt}];
+   })}:current):undefined} onLoadMore={()=>void next()} onDetails={id=>void run(async()=>{
    const result=await productionWorkPublications.read(owner,kind,id,{signal:scope.current?.signal});if(!scope.current?.signal.aborted)setEditor(result);
   })}/>}
-  {folder==='active'&&<button type="button" className={`${draftButton} mt-4`} onClick={()=>changeFolder('archive')}>Архив</button>}
   {editor&&<section className="mt-6 min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-6" aria-label="Сведения о публикации">
    <h2 className="mb-3 text-xl font-bold">{editor.form.title||'Без названия'}</h2>
    <p className="whitespace-pre-wrap break-words">{editor.form.description}</p>
@@ -69,13 +68,12 @@ function Workspace({owner,kind,visible,folder,changeFolder}:{owner:string;kind:W
 }
 export function WorkPublicationsPanel({kind,initialId}:{kind:WorkPublicationKind;initialId?:string}){
  const auth=usePrimaryAccountAuth(),owner=auth?.state==='signed-in'||auth?.state==='admin'?auth.userId:null,[scope,setScope]=useState(owner);
- const [folder,setFolder]=useState<CabinetPublicationFolder>('active');
  if(owner&&owner!==scope)setScope(owner);if(auth?.state==='signed-out'&&scope)setScope(null);
  const visible=!!owner&&owner===scope;
  if(initialId)return <PrimaryWorkPublicationEditor kind={kind} initialId={initialId}/>;
  return <section aria-label={kind==='vacancy'?'Мои вакансии':'Мои заказы'}>
   {!visible&&<div className="mt-4" role="status"><p>{auth?.state==='signed-out'?'Войдите в аккаунт.':'Проверяем доступ. Введённые данные временно скрыты.'}</p>
    {auth?.state==='unavailable'&&<button type="button" className={`${draftButton} mt-3`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>}</div>}
-  {scope&&<Workspace key={`${scope}:${kind}:${folder}`} owner={scope} kind={kind} visible={visible} folder={folder} changeFolder={setFolder}/>}
+  {scope&&<Workspace key={`${scope}:${kind}`} owner={scope} kind={kind} visible={visible}/>}
  </section>;
 }

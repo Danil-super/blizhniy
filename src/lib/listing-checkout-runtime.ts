@@ -35,7 +35,7 @@ async function handleCheckout(request:Request,targetType?:'vacancy'|'workRequest
       to_regprocedure('app.apply_hosted_placement_renewal(uuid,uuid)'), 'EXECUTE'),false) as ready`)).rows[0]?.ready;
     if(!ready||dispatch?.ownerId!==renewalOwner)throw Error('Hosted TEST renewals unavailable');
    }
-   const store=new PostgresListingCheckoutStore(db,config,{postmoderation:readPostmoderationEnabled(),testModeHistory:true,...(renewalOwner?{renewals:true}:{}),
+   const store=new PostgresListingCheckoutStore(db,config,{postmoderation:readPostmoderationEnabled(),testModeHistory:true,...(renewalOwner?{renewals:true,renewWithinPeriod:true}:{}),
     ...(!targetType?{archiveRemoval:await ownerLifecycleAvailable(db)}:{}),
     ...(targetType?{targetType}:{}),...(dispatch?.publication?{publicationTestOwner:dispatch.ownerId}:{}),
     ...(dispatch?.registeredAccounts?{registeredAccounts:true}:{})});
