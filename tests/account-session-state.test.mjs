@@ -180,3 +180,52 @@ test("a transient background failure preserves a recent editor but a strict read
   await state.refresh(true, "editor");
   assert.equal(state.read().state, "unavailable");
 });
+
+
+test("admin focus coalesces recent checks, retains on temporary failure and honors a role change", async t => {
+  let now = 100000, calls = 0;
+  t.mock.method(Date, "now", () => now);
+  const pending = deferred();
+  const state = createAccountSessionState(() => {
+    calls++;
+    if (calls === 1) return Promise.resolve(user("A", "admin"));
+    if (calls === 2) return pending.promise;
+    if (calls === 3) return Promise.reject(new LocalAccountError("RATE_LIMITED"));
+    return Promise.resolve(user("A"));
+  });
+  await state.refresh();
+  await state.refreshAdmin(true, false);
+  await state.refreshAdmin(true, true);
+  assert.equal(calls, 1);
+  now += 61000;
+  const checking = state.refreshAdmin(true, false);
+  await state.refreshAdmin(true, false);
+  assert.equal(calls, 2);
+  assert.equal(state.read().state, "admin");
+  pending.reject(new LocalAccountError("AUTH_UNAVAILABLE", true));
+  await checking;
+  assert.equal(state.read().state, "admin");
+  await state.refreshAdmin(false, false);
+  assert.equal(state.read().state, "admin");
+  await state.refreshAdmin(false, false);
+  assert.deepEqual(state.read(), {state:"signed-in", userId:"A"});
+});
+
+test("admin grace does not survive expiry or a forced recheck of a moderation screen", async t => {
+  let now = 100000, admin = true;
+  t.mock.method(Date, "now", () => now);
+  const state = createAccountSessionState(async () => {
+    if (admin) return user("A", "admin");
+    throw new LocalAccountError("AUTH_UNAVAILABLE", true);
+  });
+  await state.refresh();
+  admin = false;
+  await state.refreshAdmin(false, true);
+  assert.equal(state.read().state, "unavailable");
+  admin = true;
+  await state.refresh();
+  admin = false;
+  now += 5 * 60000;
+  await state.refreshAdmin(false, false);
+  assert.deepEqual(state.read(), {state:"unavailable", userId:null});
+});

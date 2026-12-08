@@ -83,7 +83,16 @@ export async function testCachedCabinetScreen(origin, draftPath) {
       await page.locator('input[name="phone"]').fill('+79991112233');
       await page.evaluate(()=>{sessionStorage.fixturePhone=document.querySelector('input[name="phone"]').value;});
     }
-    else await page.getByText('Заказ '+payment,{exact:true}).waitFor();
+    else {
+      await page.getByText('Заказ '+payment,{exact:true}).waitFor();
+      const refund = new URL(await page.getByRole('link',{name:'Запросить возврат',exact:true}).getAttribute('href'));
+      assert.equal(refund.protocol,'mailto:');
+      assert.equal(refund.pathname,'prostova04@yandex.ru');
+      assert.equal(refund.searchParams.get('subject'),`Возврат по заказу ${payment}`);
+      assert.match(refund.searchParams.get('body'), /399.*\(TEST\)/);
+      assert.ok(refund.searchParams.get('body').includes(payment));
+      assert.doesNotMatch(refund.searchParams.get('body'), /user@example\.invalid/);
+    }
     for(const changed of [false,true]){
       await page.waitForFunction(()=>Object.values(window.privateFields()).every(Boolean));
       await page.evaluate(()=>{sessionStorage.hold='yes';window.sessionWaiters=[];});

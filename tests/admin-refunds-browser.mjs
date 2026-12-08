@@ -72,7 +72,7 @@ test('local refund admin UI preserves uncertain IDs, scopes private data to curr
   }
   await page.screenshot({path:'/home/danil/.local/state/blizhniy/audit-checks/refund-admin-1440-20261112.png',fullPage:true});
   let release;gate=new Promise(r=>release=r);const started=new Promise(r=>entered=r);await region().getByRole('button',{name:'Обновить журнал',exact:true}).click();await started;
-  role='user';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.getByText('У этого аккаунта нет роли администратора.',{exact:true}).waitFor();release();gate=undefined;
+  role='user';await page.evaluate(()=>window.dispatchEvent(new Event('online')));await page.getByText('У этого аккаунта нет роли администратора.',{exact:true}).waitFor();release();gate=undefined;
   assert.equal(await region().count(),0);assert.equal(await page.getByText(row.id.slice(0,8),{exact:false}).count(),0);
   actor='44444444-4444-4444-8444-444444444444';role='admin';await page.reload({waitUntil:'domcontentloaded'});await region().getByRole('button',{name:'Обновить журнал',exact:true}).waitFor();await region().getByText('Возврат выполнен',{exact:true}).waitFor();
   assert.equal(await region().getByRole('heading',{name:'Сохранённая операция',exact:true}).count(),0);assert.equal(calls.at(-1).expectedAdminId,actor);

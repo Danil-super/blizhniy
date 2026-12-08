@@ -94,6 +94,7 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    return {actionId:command.input.id,operationId:id(101),providerRefundId:id(102),status:'succeeded',state:'applied'};
   };
   const nextAfter={id:first.at(-1).id,createdAt};
+  let sessionReads=0;
   let role='admin', refuse=false, lost=false, refreshGate, recoveryGate, receivedRecovery;
   const authOrigin=env.BLIZHNIY_AUTH_ORIGIN;
   // Mirror the local ingress's canonical Host on a connection to our loopback fixture.
@@ -123,13 +124,17 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
   await context.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());
    if (['http:','https:'].includes(url.protocol) && url.origin!==origin) { foreign.push(url.hostname);return route.abort(); }
-   if (url.pathname==='/api/account/session') return route.fulfill({json:{user:{id:adminId,email:'admin@example.invalid',role,isBlocked:false}}});
+   if (url.pathname==='/api/account/session') {
+    sessionReads++;
+    return route.fulfill({json:{user:{id:adminId,email:'admin@example.invalid',role,isBlocked:false}}});
+   }
    if (url.pathname==='/api/admin/payment-journal') {
     const body=request.postDataJSON();
     requests.push({body,method:request.method(),csrf:request.headers()['x-blizhniy-request']});
     if (refuse) return route.fulfill({status:403,json:{error:{code:'ADMIN_REQUIRED'}}});
     if (lost) { lost=false;return route.abort(); }
     if (refreshGate) await refreshGate;
+    if (body.orderId) return route.fulfill({json:{items:[delivered].filter(item=>item.id===body.orderId),nextAfter:null}});
     if (body.kind) return route.fulfill({json:{items:[delivered],nextAfter:null}});
     if (body.after) return route.fulfill({json:{items:[{...row,id:id(2)},row],nextAfter:null}});
     return route.fulfill({json:{items:first,nextAfter}});
@@ -151,6 +156,11 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
   const deliveredLabel=region.getByText('Отклик доставлен');
   await deliveredLabel.waitFor();
   assert.equal(await cards.count(),50);
+  const readsBeforeFocus = sessionReads;
+  await page.evaluate(() => {window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'));});
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(sessionReads,readsBeforeFocus);
+  assert.equal(await page.getByText('Проверяем права администратора...', {exact:true}).count(),0);
   await region.getByText('Исчерпаны попытки',{exact:true}).first().waitFor();
   await region.getByText('Результат отправки неизвестен',{exact:true}).first().waitFor();
   await region.getByText('Применена',{exact:true}).waitFor();
@@ -257,6 +267,14 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
   await refresh.click();
   await region.getByText('Идентификаторы заказа и назначения').click();
   await region.getByText('Заказ '+delivered.id,{exact:true}).waitFor();
+  await region.getByRole('textbox',{name:'Номер заказа'}).fill(delivered.id);
+  const lookup = page.waitForResponse(response => response.url().endsWith('/api/admin/payment-journal'));
+  await region.getByRole('button',{name:'Найти заказ'}).click();
+  await lookup;
+  await region.getByRole('button',{name:'Все заказы'}).waitFor();
+  await deliveredLabel.waitFor();
+  assert.deepEqual(requests.at(-1).body,{expectedAdminId:adminId,kind:null,status:null,after:null,orderId:delivered.id});
+  assert.equal(await cards.count(),1);
   role='user';
   const before=requests.length;
   await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));

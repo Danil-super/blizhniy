@@ -27,12 +27,12 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
     snapshot = { state, userId, ...(marqueeTest?{marqueeTest}:{}), ...(applicationTest?{applicationTest}:{}), ...(specialistTest?{specialistTest}:{}), ...(workPublicationTest?{workPublicationTest}:{}), ...(listingVerificationTest?{listingVerificationTest}:{}) };
     listeners.forEach(listener => listener(snapshot));
   }
-  async function refresh(background = false, publication?: "editor" | "recent-editor") {
-    if (publication && pending === version) return;
+  async function refresh(background = false, retainView?: "editor" | "recent-editor" | "admin") {
+    if (retainView && pending === version) return;
     const current = ++version;
     // Anonymous UI holds no private identity. Publishing loading here would
     // unmount an embedded login form on focus or during its own submission.
-    const retryRead = snapshot.state === "loading" || (background && publication && snapshot.userId !== null);
+    const retryRead = snapshot.state === "loading" || (background && retainView && snapshot.userId !== null);
     const anonymous = snapshot.state === "signed-out";
     // Focus checks retain the last verified view; explicit account changes still fence it immediately.
     if (!anonymous && !background) publish("loading");
@@ -46,9 +46,10 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
         publish(user ? user.role === "admin" ? "admin" : "signed-in" : "signed-out", user);
       }
     } catch (error) {
-      // A transport failure carries no identity change. The editor's requests are authorized independently.
-      const brieflyUnavailable = publication === "recent-editor" && snapshot.userId !== null &&
-        error instanceof LocalAccountError && error.transient;
+      // A temporary connection failure does not invalidate a recently verified account.
+      const retainAdmin = retainView === "admin" && snapshot.state === "admin" && Date.now() - verifiedAt < 5 * 60000;
+      const brieflyUnavailable = snapshot.userId !== null && error instanceof LocalAccountError &&
+        ((retainView === "recent-editor" && error.transient) || (retainAdmin && (error.transient || error.code === "RATE_LIMITED")));
       if (current === version && !anonymous && !brieflyUnavailable) publish("unavailable");
     } finally {
       if (pending === current) pending = undefined;
@@ -61,6 +62,10 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
     async refreshPublication(skipRecent: boolean) {
       if (skipRecent && snapshot.userId !== null && Date.now() - verifiedAt < 60000) return;
       await refresh(true, "recent-editor");
+    },
+    async refreshAdmin(skipRecent: boolean, strict: boolean) {
+      if (pending === version || (skipRecent && snapshot.state === "admin" && Date.now() - verifiedAt < 60000)) return;
+      await refresh(!strict, strict ? undefined : "admin");
     },
     beginChange() { changing++; version++; if (snapshot.state !== "signed-out") publish("loading"); },
     async endChange() { if (changing) changing--; await refresh(); },

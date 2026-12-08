@@ -14,6 +14,9 @@ export async function testHostedRefundWorkflow(suite,{admin,config,load,operator
  for(const file of ['candidates/0077-admin-refund-actions.sql','permissions/admin-refund-actions.sql']){
   await admin.query(await readFile(new URL('../database/'+file,import.meta.url),'utf8'));
  }
+ if ((await admin.query("select to_regprocedure('app_payment_admin.find_order(text,uuid,text,text,text,uuid,boolean)') is null as missing")).rows[0].missing) {
+  await admin.query(await readFile(new URL('../database/candidates/0107-admin-payment-order-lookup.sql',import.meta.url),'utf8'));
+ }
  const deadline=Date.now()+5000;
  while((await admin.query("select current_setting('ssl') as ssl")).rows[0].ssl!=='on'){
   assert.ok(Date.now()<deadline);await new Promise(resolve=>setTimeout(resolve,20));
@@ -362,6 +365,10 @@ async function verifyPlacementRefund({admin,config,load,operator,worker,ca,city,
   const journal=async(status,kind=targetType,paymentId=id)=>(await load('postgres-admin-payment-journal').readAdminPaymentJournal(webDb,merchant.shopId,reviewer.token,
    {expectedAdminId:reviewer.id,kind,status,after:null},true)).items.find(item=>item.id===paymentId);
   assert.deepEqual((await journal('succeeded'))?.refundAction,{kind:'approve'});
+  const lookup=await load('postgres-admin-payment-journal').readAdminPaymentJournal(webDb,merchant.shopId,reviewer.token,
+   {expectedAdminId:reviewer.id,kind:null,status:null,after:null,orderId:id},true);
+  assert.deepEqual(lookup,{items:[await journal('succeeded')],nextAfter:null});
+
   if(ads){
    assert.equal((await journal('succeeded','fair_application',ads.fair.id))?.refundAction,null);
    assert.equal((await invoke(normal,'approve',{...approval,id:randomUUID(),paymentIntentId:ads.fair.id})).status,503);

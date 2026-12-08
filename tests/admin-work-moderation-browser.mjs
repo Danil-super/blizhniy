@@ -97,7 +97,7 @@ test('Russian cookie moderation reviews work publications, resolves lost decisio
      await page.getByLabel('Причина отказа',{exact:true}).fill('Уточните синтетическое описание');
      const gate=deferred();state.gate=gate;
      const started=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/account/session');
-     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await started;await render(page);
+     await page.evaluate(()=>window.dispatchEvent(new Event('online')));await started;await render(page);
      assert.equal(await page.getByLabel('Причина отказа',{exact:true}).count(),0,'unverified administrator cannot expose a private editor in the DOM');
      assert.equal(await page.getByRole('img',{name:'Фотография 1 из 1',exact:true}).count(),0);
      assert.equal((await page.locator('main').textContent()).includes(form.description),false);
@@ -131,13 +131,13 @@ test('Russian cookie moderation reviews work publications, resolves lost decisio
      assert.equal(await page.getByRole('button',{name:'Оплатить',exact:true}).count(),0,'moderator approval is not a payment or publication');
      state.active=secondAdmin;
      const switched=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/session');
-     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await switched;await render(page);
+     await page.evaluate(()=>window.dispatchEvent(new Event('online')));await switched;await render(page);
      await page.getByLabel('Причина отказа',{exact:true}).waitFor({state:'detached'});
      assert.equal((await page.locator('main').textContent()).includes('Уточните синтетическое описание'),false,'a different administrator must not inherit another administrator\'s local note');
      assert.equal(state.writes.length,2);
      state.active=ordinaryUser;
      const revoked=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/session');
-     await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await revoked;await render(page);
+     await page.evaluate(()=>window.dispatchEvent(new Event('online')));await revoked;await render(page);
      assert.equal(await page.getByLabel('Причина отказа',{exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Одобрить для оплаты',exact:true}).count(),0);
      assert.equal((await page.locator('main').textContent()).includes(form.description),false);assert.equal(state.writes.length,2);
      assert.deepEqual(state.legacy,[]);assert.deepEqual(state.foreign,[]);assert.deepEqual(state.errors,[]);

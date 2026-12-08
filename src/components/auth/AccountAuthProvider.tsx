@@ -28,6 +28,10 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
     const revalidate = (event: Event) => {
       // Moderation editors can hide private material and retain the same moderator's unsaved note.
       const strict = document.querySelector('[data-recheck-moderator]') !== null;
+      if (document.querySelector('[data-admin-workspace]')) {
+        void store.refreshAdmin(!!channel && event.type !== "online", strict);
+        return;
+      }
       const publicationOpen = document.querySelector('[data-publication-session-retry]') !== null;
       if (publicationOpen && !strict) {
         // Without a channel, focus is the fallback for detecting a different owner.
