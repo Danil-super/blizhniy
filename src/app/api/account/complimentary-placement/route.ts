@@ -45,7 +45,10 @@ export async function POST(request:Request){
    const id=parseListingDraftId(input.targetId),revision=parseListingDraftRevision(input.expectedRevision),end=complimentaryPlacementEnd(input.day);
    if(!end||Date.parse(end)<=Date.now())throw new AuthRequestError(422,'INVALID_DATE');
    if(kind==='listing'){
-    const store=new PostgresListingFormStore(db,{contactMethod:process.env.BLIZHNIY_LISTING_CONTACT_METHOD==='enabled'});
+    const store=new PostgresListingFormStore(db,{
+     contactMethod:process.env.BLIZHNIY_LISTING_CONTACT_METHOD==='enabled',
+     postmoderation:true,ownerRemovals:true,archiveRemoval:true,retireExpired:true,
+    });
     const {check}=await store.inspectInTransaction(tx,owner,id,revision,{allowPlaced:true,checkBookingDates:true});
     if(check.issues.some(issue=>issue.field!=='tariff'))throw new AuthRequestError(422,'INVALID_INPUT');
     if(await isPublicationWithdrawn(tx,kind,id))throw new AuthRequestError(409,'PLACEMENT_CHANGED');
