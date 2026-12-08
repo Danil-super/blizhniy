@@ -227,4 +227,12 @@ grant execute on function app_complimentary.admitted(uuid),
  app_complimentary.source_revision(text,uuid,uuid,timestamptz,timestamptz),
  app_complimentary.publish(text,uuid,text,uuid,bigint,timestamptz),
  app_complimentary.listing_visibility(text,uuid,uuid,bigint,text) to blizhniy_runtime;
+-- The existing publication triggers run as the owner of the app schema.
+do $$
+declare trigger_owner name;
+begin
+ select pg_get_userbyid(nspowner) into strict trigger_owner from pg_namespace where nspname='app';
+ execute format('grant usage on schema app_complimentary to %I',trigger_owner);
+ execute format('grant execute on function app_complimentary.source_revision(text,uuid,uuid,timestamptz,timestamptz) to %I',trigger_owner);
+end $$;
 commit;

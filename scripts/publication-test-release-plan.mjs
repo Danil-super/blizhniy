@@ -278,6 +278,10 @@ export async function assertHostedRefundRelease(tx,journal){
   responses:true,cancellations:true,recovery:true,reconciliationAlert:true,hostedRefunds:true,undeliveredCompensation:schema>=76,marqueeRefunds,placementRefundProof,specialistRefunds,specialistRepeat,placementRenewals,marqueeAdmission,marqueeQueue,notifications:schema>=87,registeredAccounts:schema>=99,testPlacementPhoneAccess:schema>=100,simplifiedPlacement:schema===103});
  return schema;
 }
+async function hasComplimentaryPlacements(tx){
+ return (await tx.query("select to_regnamespace('app_complimentary') is not null as installed")).rows[0]?.installed===true;
+}
+
 export async function assertPublicationTestSchema(tx,{hostedRefunds=false}={}){
  const definitions=new Map();
  for(const migration of getPublicationTestMigrationPlan().filter(({name})=>name.startsWith('0044-')||name.startsWith('0059-')))
@@ -295,6 +299,7 @@ export async function assertPublicationTestSchema(tx,{hostedRefunds=false}={}){
   ['work_owner_actions.work_owner_action_guard',['apply_work_owner_action',31]],['work_owner_actions.work_owner_action_truncate_guard',['apply_work_owner_action',34]],
   ['work_owner_actions.work_owner_action_effect',['apply_work_owner_action_effect',5]],
  ]);
+ const complimentary=hostedRefunds&&await hasComplimentaryPlacements(tx);
  const rows=(await tx.query(`select c.relname||'.'||t.tgname as name,p.proname,t.tgenabled,t.tgtype,t.tgnargs,t.tgattr::text as attributes,
   t.tgqual is null as unconditional,p.prosrc,p.prosecdef,p.proconfig,l.lanname
   from pg_trigger t join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
@@ -302,8 +307,11 @@ export async function assertPublicationTestSchema(tx,{hostedRefunds=false}={}){
   where n.nspname='app' and pn.nspname='app' and c.relname||'.'||t.tgname=any($1::text[]) and not t.tgisinternal`,[[...expected.keys()]])).rows;
  if(rows.length!==expected.size)throw Error('Publication TEST guards unavailable');
  for(const row of rows){
+  const matches=complimentary&&row.proname==='apply_work_owner_action'
+   ?createHash('sha256').update(row.prosrc).digest('hex')==='572caabd51f8882924afb42ba8da47cc3bb07ac3572aeb99a570613294072267'
+   :row.prosrc===definitions.get(row.proname);
   const spec=expected.get(row.name);if(!spec||row.proname!==spec[0]||row.tgtype!==spec[1]||row.tgenabled!=='A'||row.tgnargs!==0||row.attributes!==''||!row.unconditional||
-   row.prosrc!==definitions.get(spec[0])||row.prosecdef!==true||row.lanname!=='plpgsql'||JSON.stringify(row.proconfig)!==JSON.stringify(['search_path=""']))throw Error('Publication TEST guard changed');
+   !matches||row.prosecdef!==true||row.lanname!=='plpgsql'||JSON.stringify(row.proconfig)!==JSON.stringify(['search_path=""']))throw Error('Publication TEST guard changed');
   expected.delete(row.name);
  }
  if(expected.size)throw Error('Publication TEST guard missing');
@@ -632,6 +640,10 @@ export async function assertExtendedPublicationTestSchema(tx,{specialist,inbox,e
   if(!testPlacementPhoneAccess)throw Error('Unsupported simplified TEST placement deployment');
   accepted=fingerprints.simplifiedPlacement;
   await assertSimplifiedPlacementAccess(tx);
+  if(await hasComplimentaryPlacements(tx)){
+   accepted=['de7074b7fb53865918e4883533278e90413a502c154a8707a1800dd6a6090922'];
+   await assertComplimentaryPlacementSchema(tx);
+  }
  }
  if(!accepted.includes(hash))throw Error('Unexpected extended publication TEST schema');
  if(testPlacementPhoneAccess)await assertTestPlacementPhoneAccessSchema(tx);
@@ -684,12 +696,29 @@ async function assertSimplifiedPlacementAccess(tx){
  }
 }
 
-export async function assertTestPlacementPhoneAccessSchema(tx){
- const namespace='app_test_placement';
+async function assertComplimentaryPlacementSchema(tx){
+ const namespace='app_complimentary';
  const catalog=await readRefundSchema(tx,{namespace});
- if(createHash('sha256').update(JSON.stringify(catalog)).digest('hex')!=='199673a02099219d5b8c7fed19fd034d94aee3c88469995e5df2f97e7f33ff37')
-  throw Error('Unexpected TEST placement access schema');
- const rights=(await tx.query(`with objects as (
+ if(createHash('sha256').update(JSON.stringify(catalog)).digest('hex')!=='f1fce173245787cfddad9224f476c752cc8a43ab812c25d020c17d677cfd219f')
+  throw Error('Unexpected complimentary placement catalog');
+ const roles=(await tx.query(`select
+  (select nspowner from pg_namespace where nspname='app') as "triggerOwner",
+  (select nspowner from pg_namespace where nspname=$1) as "schemaOwner"`,[namespace])).rows[0];
+ const rights=await dedicatedPlacementSchemaRights(tx,namespace);
+ const expected=new Set(['admitted:blizhniy_runtime:EXECUTE','listing_visibility:blizhniy_runtime:EXECUTE',
+  'publish:blizhniy_runtime:EXECUTE','source_revision:blizhniy_runtime:EXECUTE','schema:blizhniy_runtime:USAGE']);
+ if(roles?.triggerOwner!==roles?.schemaOwner){
+  const role=(await tx.query('select pg_get_userbyid($1) as name',[roles.triggerOwner])).rows[0]?.name;
+  if(!role)throw Error('Missing publication trigger owner');
+  expected.add(`schema:${role}:USAGE`);
+  expected.add(`source_revision:${role}:EXECUTE`);
+ }
+ if(rights.some(({kind,role,privilege,grantable})=>grantable||!expected.delete(`${kind}:${role}:${privilege}`))||expected.size)
+  throw Error('Unexpected complimentary placement ACL');
+}
+
+async function dedicatedPlacementSchemaRights(tx,namespace){
+ return (await tx.query(`with objects as (
   select 'schema' as kind,n.nspowner as owner,coalesce(n.nspacl,acldefault('n',n.nspowner)) as acl
    from pg_namespace n where n.nspname=$1
   union all select p.proname,p.proowner,coalesce(p.proacl,acldefault('f',p.proowner))
@@ -701,6 +730,14 @@ export async function assertTestPlacementPhoneAccessSchema(tx){
    join pg_namespace n on n.oid=c.relnamespace where n.nspname=$1 and a.attnum>0 and not a.attisdropped
  ) select o.kind,a.grantee::regrole::text as role,a.privilege_type as privilege,a.is_grantable as grantable
   from objects o cross join lateral aclexplode(o.acl) a where a.grantee<>o.owner order by o.kind`,[namespace])).rows;
+}
+
+export async function assertTestPlacementPhoneAccessSchema(tx){
+ const namespace='app_test_placement';
+ const catalog=await readRefundSchema(tx,{namespace});
+ if(createHash('sha256').update(JSON.stringify(catalog)).digest('hex')!=='199673a02099219d5b8c7fed19fd034d94aee3c88469995e5df2f97e7f33ff37')
+  throw Error('Unexpected TEST placement access schema');
+ const rights=await dedicatedPlacementSchemaRights(tx,namespace);
  if(rights.length!==2||rights[0].kind!=='has_phone_exception'||rights[0].privilege!=='EXECUTE'||
   rights[1].kind!=='schema'||rights[1].privilege!=='USAGE'||
   rights.some(right=>right.role!=='blizhniy_runtime'||right.grantable))throw Error('Unexpected TEST placement ACL');
