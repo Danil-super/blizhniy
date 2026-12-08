@@ -1,3 +1,4 @@
+import {hashSessionToken} from './identity';
 import {withAppSessionTransaction} from './app-session-transaction';
 import {ListingDraftAccessError,ListingDraftConflictError} from './postgres-listing-drafts';
 import {parseListingDraftId,parseListingDraftRevision,ListingDraftInputError} from './listing-draft-contract.ts';
@@ -7,9 +8,17 @@ export class PostgresListingOwnerActions {
  async change(token:string,owner:string,value:unknown,expected:unknown,action:unknown){
   const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected);
   if(action!=='withdraw'&&action!=='restore')throw new ListingDraftInputError();
-  return withAppSessionTransaction(this.db,token,async(tx,user)=>{
+  try{return await withAppSessionTransaction(this.db,token,async(tx,user)=>{
    if(user.id!==owner)throw new ListingDraftAccessError();
    if(this.archiveRemoval&&(await tx.query<{removed:boolean}>('select app_owner_lifecycle.listing_removed($1) as removed',[id])).rows[0]?.removed)throw new ListingDraftAccessError();
+   const status=action==='withdraw'?'archived':'published';
+   const complimentary=(await tx.query<{available:boolean}>(`select coalesce(has_function_privilege(
+    to_regprocedure('app_complimentary.listing_visibility(text,uuid,uuid,bigint,text)'),'EXECUTE'),false) as available`)).rows[0]?.available;
+   if(complimentary){
+    const changed=(await tx.query<{id:string;revision:string;status:string}>(
+     'select id,revision::text,status from app_complimentary.listing_visibility($1,$2,$3,$4,$5)',[hashSessionToken(token),owner,id,revision,status])).rows[0];
+    if(changed)return changed;
+   }
    // Match financial writers: immutable intent before the listing. Re-read the
    // order after acquiring that lock; a pre-wait snapshot may predate a refund.
    const payments=(await tx.query<{id:string}>(`select i.id from app.payment_checkout_intents i
@@ -28,13 +37,18 @@ export class PostgresListingOwnerActions {
     from app.listings l where id=$1 and author_id=$2`,[id,owner])).rows[0];
    if(!row||row.blocked||!row.live||!['published','archived'].includes(row.status))throw new ListingDraftAccessError();
    if(row.revision!==revision||revision==='9223372036854775807')throw new ListingDraftConflictError();
-   const status=action==='withdraw'?'archived':'published';
    if(row.status===status)return{id,revision,status};
    const result=await tx.query<{id:string;revision:string;status:string}>(`update app.listings set status=$4,revision=revision+1,updated_at=clock_timestamp()
     where id=$1 and author_id=$2 and revision=$3::bigint and expires_at>clock_timestamp()
     returning id,revision::text,status`,[id,owner,revision,status]);
    if(result.rowCount!==1)throw new ListingDraftAccessError();
    return result.rows[0];
-  });
+  });}catch(error){
+   if(error&&typeof error==='object'&&'code'in error){
+    if(error.code==='PCP01')throw new ListingDraftAccessError();
+    if(error.code==='PCP02')throw new ListingDraftConflictError();
+   }
+   throw error;
+  }
  }
 }

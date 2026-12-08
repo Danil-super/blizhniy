@@ -17,6 +17,7 @@ function formTree(initial, localPayment = true) {
     'react/jsx-runtime': { jsx, jsxs: jsx },
     '@/components/FormPanel': {}, '@/components/VacancyEmployerFields': {}, './VacancyEmployerFlow': {},
     '@/components/listings/ListingWorkflowProvider': { useListingPostmoderation: () => localPayment,useLocalPaymentSimulation:()=>localPayment },
+    '@/components/listings/ComplimentaryPlacement': { ComplimentaryPlacement: () => null },
     '@/components/listings/ListingFormControls': {}, '@/components/LegalConsentCheckbox': {},
     '@/lib/data': { professions: [] }, '@/components/listings/PrivateDraftEditor': { draftButton: 'button' },
     './WorkAmountField': { WorkAmountField: amount }, './ProfessionSelect': {}, './PrimaryProfessionSelect': {},
