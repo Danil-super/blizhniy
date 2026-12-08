@@ -33,10 +33,10 @@ function StatusTime({ value }: { value: string | null }) {
  return value && <time dateTime={value} className="block text-xs text-slate-600">{date(value)}</time>;
 }
 function JournalEntry({ row, actions }: { row: AdminPaymentJournalItem; actions?:ReactNode }) {
- return <li className="min-w-0 rounded-lg border border-slate-200 bg-white p-4">
-  <div className="flex flex-wrap justify-between gap-2"><div><h3 className="font-bold text-slate-950">{kinds[row.targetType]}</h3><StatusTime value={row.createdAt}/></div>
-   <p className="font-bold text-slate-950">{money.format(Number(row.amount))}</p></div>
-  <dl className="my-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3 [&_dt]:font-semibold [&_dt]:text-slate-700 [&_dd]:text-slate-950">
+ return <li className="min-w-0 rounded-lg border border-slate-200 bg-white p-3">
+  <div className="flex flex-wrap justify-between gap-x-3 gap-y-1"><div className="min-w-0"><h3 className="break-words font-bold text-slate-950">{kinds[row.targetType]}</h3><StatusTime value={row.createdAt}/></div>
+   <p className="font-bold tabular-nums text-slate-950">{money.format(Number(row.amount))}</p></div>
+  <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 break-words text-sm [&_dt]:text-xs [&_dt]:font-semibold [&_dt]:text-slate-700 [&_dd]:text-slate-950">
    <div><dt>Заказ</dt><dd>{orderStatuses[row.orderStatus]}</dd></div>
    <div><dt>Провайдер</dt><dd>{providerStatuses[row.providerStatus]}<StatusTime value={row.capturedAt}/></dd></div>
    <div><dt>Сверка</dt><dd>{row.reconciliation ? reconciliations[row.reconciliation] : 'Задание не создано'}
@@ -45,7 +45,7 @@ function JournalEntry({ row, actions }: { row: AdminPaymentJournalItem; actions?
    <div><dt>Возврат</dt><dd>{refunds[row.refund]}<StatusTime value={row.refundedAt}/></dd></div>
    {row.compensation !== 'not_applicable' && <div><dt>Компенсация отклика</dt><dd>{compensations[row.compensation]}</dd></div>}
   </dl>
-  <details className="text-sm text-slate-700"><summary className="cursor-pointer py-2">Идентификаторы заказа и назначения</summary>
+  <details className="mt-1 text-sm text-slate-700"><summary className="min-h-11 cursor-pointer py-3">Идентификаторы заказа и назначения</summary>
    <p className="break-all">Заказ {row.id}</p><p className="break-all">Назначение {row.targetId}</p></details>
   {actions && <div className="mt-2">{actions}</div>}
  </li>;
@@ -122,7 +122,7 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
   {view?.page && actions.panel}
   {view?.page && (view.page.items.length === 0
    ? <p className="mt-4 text-sm text-slate-600">По выбранным условиям платежей нет.</p>
-   : <ul className="mt-4 grid gap-3">{view.page.items.map(row => {
+   : <ul className="mt-4 grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">{view.page.items.map(row => {
     const action = refundActions ? row.refundAction : null;
     const button = action && <button type="button" className={refundButton} disabled={actions.disabled} onClick={event => {
      const recovery = action.kind === 'recover' ? action : null;
