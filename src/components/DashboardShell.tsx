@@ -1,6 +1,6 @@
 import type React from "react";
 import Link from "next/link";
-import {BriefcaseBusiness,CircleUserRound,ClipboardList,FileText,MessageSquare,Plus,Store} from "lucide-react";
+import {BriefcaseBusiness,CircleUserRound,ClipboardList,CreditCard,FileText,MessageSquare,Plus,Store} from "lucide-react";
 import {SiteHeader} from "@/components/SiteHeader";
 import {CabinetShellActions} from "@/components/cabinet/CabinetShellActions";
 import {CabinetProfileBar} from "@/components/cabinet/CabinetProfileBar";
@@ -12,6 +12,7 @@ export const cabinetNav = [
   { href: "/cabinet/specialist", label: "Анкета", icon: CircleUserRound },
   { href: "/cabinet/otkliki", label: "Отклики", icon: MessageSquare },
   { href: "/cabinet/bronirovaniya", label: "Бронирования", icon: ClipboardList },
+  { href: "/cabinet/oplata", label: "Платежи", icon: CreditCard },
   { href: "/cabinet/fair-applications", label: "Ярмарка", icon: Store },
 ];
 

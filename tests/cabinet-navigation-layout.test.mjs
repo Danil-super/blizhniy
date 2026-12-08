@@ -23,6 +23,12 @@ test('cabinet shell renders the payment notice above navigation and workspace',(
  const html=renderToStaticMarkup(React.createElement(Shell,{title:'Кабинет',description:'Описание',eyebrow:'Кабинет',nav:cabinetNav,notice},'Содержимое раздела'));
  assert.match(html,/<h2 tabindex="-1">Размещение выполнено<\/h2><nav\b[^>]*aria-label="Разделы"[^>]*>[\s\S]*?<\/nav>[\s\S]*?Содержимое раздела<\/div>/i);
 });
+test('payment history is reachable from cabinet navigation and is marked current on its page',()=>{
+ const {NavPills,cabinetNav}=load('src/components/DashboardShell.tsx',deps);
+ const render=activeHref=>renderToStaticMarkup(React.createElement(NavPills,{items:cabinetNav,activeHref}));
+ assert.match(render('/cabinet/obyavleniya'),/<a[^>]*href="\/cabinet\/oplata"[^>]*>(?:(?!<\/a>)[\s\S])*Платежи<\/span><\/a>/);
+ assert.match(render('/cabinet/oplata'),/<a[^>]*aria-current="page"[^>]*href="\/cabinet\/oplata"/);
+});
 test('cabinet lists listings and routes privacy requests through public support',()=>{
  const widget=()=>null;
  const out=load('src/components/cabinet/CabinetPages.tsx',{'@/components/DashboardShell':{Shell:widget,cabinetNav:[]},'@/components/auth/CabinetAuthGate':{},'@/components/listings/CabinetDraftWorkspace':{CabinetDraftWorkspace:widget},'./CabinetPublicationWorkspace':{},'@/components/bookings/BookingsPanel':{},'@/components/payments/PlacementReturnNotice':{PlacementReturnNotice:()=>null},'./CabinetEntryClients':{},'./dashboard-rows':{}});
