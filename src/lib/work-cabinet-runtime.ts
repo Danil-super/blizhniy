@@ -11,7 +11,7 @@ export async function handleWorkCabinetRequest(request:Request){
   const config=readProductionAuthConfig();if(!config)return authJson({error:{code:'NOT_FOUND'}},404);
   return await createWorkCabinetHandler(config,async()=>{
    const {db,limiter}=await getProductionAccountDatabase(config);
-   return{store:new PostgresWorkCabinetStore(db,readPlacementRenewalsEnabled(),await ownerLifecycleAvailable(db)),limiter};
+   return{store:new PostgresWorkCabinetStore(db,readPlacementRenewalsEnabled(),await ownerLifecycleAvailable(db),true),limiter};
   })(request);
  }catch{return authJson({error:{code:'WORK_PUBLICATIONS_UNAVAILABLE'}},503);}
 }

@@ -7,7 +7,7 @@ import type {CabinetPublicationFolder} from './cabinet-publication-folder';
 type Row={id:string;revision:string;kind:ListingCabinetSummary['kind'];title:string;price:string|null;city:string|null;district:string|null;coverPhotoId:string|null;status:ListingCabinetSummary['card']['status'];blockReason:string|null;expiresAt:string|null;placementActive:boolean;renewalBlocked?:boolean;updatedAt:string};
 /** Owner's lifecycle projection. Private photos remain cookie-protected, never public draft URLs. */
 export class PostgresListingCabinetStore{
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly postmoderation=false,private readonly archiveRemoval=false){}
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly postmoderation=false,private readonly archiveRemoval=false,private readonly retireExpired=false){}
  list(token:string,expectedOwner:string,after:unknown,includeRenewal=false,folder?:CabinetPublicationFolder):Promise<ListingCabinetPage>{
   const expected=parseListingDraftId(expectedOwner),cursor=parseListingDraftCursor(after);
   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
@@ -15,7 +15,8 @@ export class PostgresListingCabinetStore{
    const renewal=includeRenewal?`,${await publicationRenewalBlockedSql(tx,'l')} as "renewalBlocked"`:'';
    const openOrder="exists(select 1 from app.payment_orders p where p.target_type='listing' and p.target_id=l.id and p.owner_id=l.author_id and p.status in ('created','pending','succeeded'))";
    const archived="(l.status in ('archived','expired','sold') or (l.status='published' and l.is_paid and l.expires_at<=statement_timestamp()))";
-   const folderFilter=folder===undefined?'':folder==='archive'?`and ${archived}`:`and not ${archived}`;
+   const folderFilter=this.retireExpired?(folder==='archive'?'and false':
+    "and l.status not in ('expired','sold') and (l.status<>'archived' or l.is_paid) and not coalesce(l.is_paid and l.expires_at<=statement_timestamp(),false)"):folder===undefined?'':folder==='archive'?`and ${archived}`:`and not ${archived}`;
    const rows=(await tx.query<Row>(`select l.id,l.revision::text,
     case l.listing_type when 'sell' then 'prodam' when 'buy' then 'kuplyu' when 'rent' then 'arenda' when 'free' then 'otdam-darom' end as kind,
     l.title,l.price::text,city.name as city,l.district,

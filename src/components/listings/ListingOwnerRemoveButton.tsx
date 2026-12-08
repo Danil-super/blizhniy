@@ -14,7 +14,7 @@ export function ListingOwnerRemoveButton({owner,id,revision,target,onChanged}:{o
  },[owner,id,revision,target]);
  async function run(reading:boolean){
   if(locked.current||stale||!reading&&uncertain)return;
-  if(!reading&&!window.confirm(target==='archive'?'Удалить объявление из архива? Восстановление не предусмотрено. История оплаты сохранится.':target?'Удалить черновик из кабинета? Восстановление не предусмотрено.':'Удалить заблокированное объявление из вашего кабинета? Блокировка и история оплаты сохранятся. Восстановление не предусмотрено.'))return;
+  if(!reading&&!window.confirm(target==='archive'?'Удалить снятое с публикации объявление? Восстановление не предусмотрено. История оплаты сохранится.':target?'Удалить черновик из кабинета? Восстановление не предусмотрено.':'Удалить заблокированное объявление из вашего кабинета? Блокировка и история оплаты сохранятся. Восстановление не предусмотрено.'))return;
   locked.current=true;setBusy(true);setError(null);setCheckoutActive(false);const controller=scope.current;
   try{
    const result=await listingOwnerRemoval[reading?'read':'remove'](owner,id,revision,{signal:controller?.signal,target});

@@ -39,7 +39,7 @@ const item = (status, extra = {}) => ({id: '10000000-0000-4000-8000-000000000001
 function html(status, extra) {
   return renderToStaticMarkup(React.createElement(loadCard(), {owner: '10000000-0000-4000-8000-000000000002', item: item(status, extra), open: false, onToggle() {}}, null));
 }
-for (const [status, label] of Object.entries({draft:'Черновик', pending_payment:'Ожидает оплату', paid:'Оплачено', published:'Опубликовано', sold:'Продано', archived:'Архив', expired:'Истек срок', blocked:'Заблокировано'})) {
+for (const [status, label] of Object.entries({draft:'Черновик', pending_payment:'Ожидает оплату', paid:'Оплачено', published:'Опубликовано', sold:'Продано', archived:'Снято с публикации', expired:'Истек срок', blocked:'Заблокировано'})) {
   test(`cabinet catalogue card visibly conveys ${status} without opening payment`, () => {
     const markup = html(status);
     assert.ok(markup.includes(label));

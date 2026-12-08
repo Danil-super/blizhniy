@@ -25,9 +25,10 @@ const validKind=(kind:WorkPublicationKind)=>{if(kind!=='vacancy'&&kind!=='workRe
 
 /** Cookie-owned forms only. No status, ownership, payment, date or automatic retry writes. */
 export class PostgresWorkPublicationStore{
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly checkoutPolicy?:CheckoutCancellationPolicy|null){if(typeof window!=='undefined')throw Error('Work publication storage is server-only');}
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly checkoutPolicy?:CheckoutCancellationPolicy|null,private readonly retireExpired=false){if(typeof window!=='undefined')throw Error('Work publication storage is server-only');}
+ private get placementFilter(){return this.retireExpired?'and not coalesce(is_paid and expires_at<=clock_timestamp(),false)':'';}
  private async snapshot(tx:PostgresQueries,owner:string,kind:WorkPublicationKind,id:string):Promise<WorkPublicationSnapshot>{
-  const row=(await tx.query<Row>(`select ${columns} from app.work_publications where id=$1 and author_id=$2 and kind=$3 and deleted_at is null`,[id,owner,kind])).rows[0];
+  const row=(await tx.query<Row>(`select ${columns} from app.work_publications where id=$1 and author_id=$2 and kind=$3 and deleted_at is null ${this.placementFilter}`,[id,owner,kind])).rows[0];
   if(!row)throw new WorkPublicationAccessError();
   const form=parseWorkPublicationForm(kind,row.form);
   if(form.professionId&&form.professionId!==row.professionId)throw new WorkPublicationAccessError();
@@ -110,7 +111,7 @@ export class PostgresWorkPublicationStore{
   if(user.id!==owner)throw new WorkPublicationAccessError();validKind(kind);const cursor=parseListingDraftCursor(after);
   const rows=(await tx.query<{id:string;kind:WorkPublicationKind;title:string;revision:string;status:string;paid:boolean;updatedAt:string}>(`select id,kind,title,revision::text as revision,${effectivePublicationStatusSql()} as status,is_paid as paid,
    to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt" from app.work_publications
-   where author_id=$1 and kind=$2 and deleted_at is null ${cursor?'and (updated_at,id)<($3::timestamptz,$4::uuid)':''}
+   where author_id=$1 and kind=$2 and deleted_at is null ${this.placementFilter} ${cursor?'and (updated_at,id)<($3::timestamptz,$4::uuid)':''}
    order by updated_at desc,id desc limit 21`,cursor?[owner,kind,cursor.updatedAt,cursor.id]:[owner,kind])).rows;
   const items=rows.slice(0,20),last=items.at(-1);return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null};
  });}
@@ -119,7 +120,7 @@ export class PostgresWorkPublicationStore{
    if(user.id!==owner)throw new WorkPublicationAccessError();validKind(kind);
    const id=parseListingDraftId(publicationId),revision=parseListingDraftRevision(expectedRevision),form=parseWorkPublicationForm(kind,input,true);
    const row=(await tx.query<{revision:string;paid:boolean;professionId:string|null;professionName:string|null}>(`select revision::text as revision,is_paid as paid,profession_id as "professionId",form->>'professionName' as "professionName"
-    from app.work_publications where id=$1 and author_id=$2 and kind=$3 and deleted_at is null for update`,[id,owner,kind])).rows[0];
+    from app.work_publications where id=$1 and author_id=$2 and kind=$3 and deleted_at is null ${this.placementFilter} for update`,[id,owner,kind])).rows[0];
    if(!row)throw new WorkPublicationAccessError();if(row.revision!==revision||revision==='9223372036854775807')throw new WorkPublicationConflictError();
    const refs=await this.references(tx,form,{id:row.professionId,name:row.professionName}),canonical={...form,professionName:refs.professionName};await this.checkPhotos(tx,owner,form.photoIds);
    if(row.paid&&readPostmoderationEnabled()){
@@ -130,7 +131,7 @@ export class PostgresWorkPublicationStore{
     if(city?.name!==form.cityName||!profession?.active)throw new WorkPublicationInputError();
    }
    const result=await tx.query(`update app.work_publications set form=$4::jsonb,city_id=$5,profession_id=$6,revision=revision+1,updated_at=clock_timestamp()
-    where id=$1 and author_id=$2 and kind=$3 and revision=$7::bigint and deleted_at is null`,[id,owner,kind,JSON.stringify(canonical),refs.city,refs.profession,revision]);
+    where id=$1 and author_id=$2 and kind=$3 and revision=$7::bigint and deleted_at is null ${this.placementFilter}`,[id,owner,kind,JSON.stringify(canonical),refs.city,refs.profession,revision]);
    if(result.rowCount!==1)throw new WorkPublicationConflictError();await this.photos(tx,id,form.photoIds);return this.snapshot(tx,owner,kind,id);
   }));
  }

@@ -75,7 +75,7 @@ export class PostgresListingCheckoutStore{
  private readonly intents:PostgresPaymentIntentStore;
  private readonly config:ListingCheckoutConfig;
  private readonly targetType:'listing'|'vacancy'|'workRequest'|'specialist';
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly policy:{postmoderation?:boolean;targetType?:'vacancy'|'workRequest'|'specialist';renewals?:boolean;publicationTestOwner?:string;testModeHistory?:boolean;registeredAccounts?:true;archiveRemoval?:boolean}={}){
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly policy:{postmoderation?:boolean;targetType?:'vacancy'|'workRequest'|'specialist';renewals?:boolean;renewWithinPeriod?:boolean;publicationTestOwner?:string;testModeHistory?:boolean;registeredAccounts?:true;archiveRemoval?:boolean}={}){
   if(typeof window!=='undefined')throw new ListingCheckoutUnavailableError();
   if(policy.publicationTestOwner!==undefined&&(!config.isTest||parseListingDraftId(policy.publicationTestOwner)!==policy.publicationTestOwner||!policy.postmoderation||!readPostmoderationEnabled()))throw new ListingCheckoutUnavailableError();
   this.targetType=policy.targetType??'listing';
@@ -106,7 +106,7 @@ export class PostgresListingCheckoutStore{
   if(!this.policy.renewals)return;
   const table=this.targetType==='listing'?'listings':'work_publications';
   const row=(await tx.query<{available:boolean}>(`select (not target.is_paid or
-   (select count(*) from app.payment_checkout_intents i join app.payment_orders o on o.id=i.id and o.status='succeeded'
+   ${this.policy.renewWithinPeriod?'target.expires_at>clock_timestamp() and ':''}(select count(*) from app.payment_checkout_intents i join app.payment_orders o on o.id=i.id and o.status='succeeded'
     join app.payment_fulfillments f on f.intent_id=i.id where i.owner_id=target.author_id and i.target_type=$3 and i.target_id=target.id
      and i.merchant_shop_id=$4 and i.is_test=$5
      and (not $6::boolean or i.request_body::jsonb#>>'{metadata,publicationMode}'='account-test-v1')
