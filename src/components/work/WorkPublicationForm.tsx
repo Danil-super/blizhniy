@@ -6,6 +6,7 @@ import {VacancyEmployerFlow} from './VacancyEmployerFlow';
 import {useListingPostmoderation,useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import {ListingLocationFields} from '@/components/listings/ListingFormControls';
 import {LegalConsentCheckbox,LegalLink} from '@/components/LegalConsentCheckbox';
+import {ComplimentaryPlacement} from '@/components/listings/ComplimentaryPlacement';
 import {draftButton} from '@/components/listings/PrivateDraftEditor';
 import type {WorkPublicationKind} from '@/lib/work-publication-contract';
 import type {WorkPublicationSnapshot} from '@/lib/postgres-work-publications';
@@ -54,8 +55,10 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
  const actions=<>
   <div className="flex flex-wrap gap-3">
    {paidEdit&&<button type="button" className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'Сохранить изменения'}</button>}
-   {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||localPayment&&!canPay}>{save.busy?'Сохраняем…':localPayment?(kind==='workRequest'?'Оплатить':'Перейти к оплате'):'Отправить на модерацию'}</button>}
+   {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||save.lockedAction==='complimentary'||localPayment&&!canPay}>{save.busy?'Сохраняем…':localPayment?(kind==='workRequest'?'Оплатить':'Перейти к оплате'):'Отправить на модерацию'}</button>}
   </div>
+  {localPayment&&(!initial||initial.status==='draft')&&<ComplimentaryPlacement owner={owner} locked={save.active}
+   disabled={save.busy||save.uncertain||save.active&&save.lockedAction!=='complimentary'} onPublish={day=>void save.start(false,day)}/>}
   <p className="text-sm text-slate-600" role={save.busy ? 'status' : undefined}>{paidEdit
    ? 'Изменения сохранятся без повторной оплаты. Срок размещения не изменится.'
    : !localPayment
@@ -65,7 +68,7 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
    : 'Оплата временно недоступна. Попробуйте позже.'}</p>
  </>;
  return <form ref={formRef} className="grid min-w-0 gap-4 [&_a]:text-blue-800 [&_.uppercase]:text-blue-800" aria-label={initial?'Редактирование публикации':kind==='vacancy'?'Создание вакансии':'Создание заказа'}
-  onInput={()=>{setDirty(true);onDirtyChange?.(true);}} onChange={()=>{setDirty(true);onDirtyChange?.(true);}} onSubmit={event=>{event.preventDefault();if(localPayment&&!paidEdit&&!canPay)return;void save.start(paidEdit);}}>
+  onInput={()=>{setDirty(true);onDirtyChange?.(true);}} onChange={()=>{setDirty(true);onDirtyChange?.(true);}} onSubmit={event=>{event.preventDefault();if(localPayment&&!paidEdit&&!canPay||save.lockedAction==='complimentary')return;void save.start(paidEdit);}}>
   {localPayment&&kind==='vacancy'?<VacancyEmployerFlow defaults={defaults} prefill={prefill} disabled={editable} actions={actions}>{body}</VacancyEmployerFlow>:<>
    <fieldset disabled={editable} className="grid min-w-0 gap-4"><legend className="sr-only">Поля публикации</legend>
     {kind==='vacancy'?<VacancyEmployerFields defaults={defaults} prefill={prefill}>{body}</VacancyEmployerFields>:body}

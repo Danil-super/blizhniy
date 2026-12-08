@@ -12,12 +12,13 @@ import {useDraftLeaveGuard} from '@/components/listings/useDraftLeaveGuard';
 import {useListingPostmoderation} from '@/components/listings/ListingWorkflowProvider';
 import {checkWorkCheckoutForm} from '@/lib/work-checkout-validation';
 import {vacancyPayment,workRequestPayment} from '@/lib/client-vacancy-payment';
+import {publishComplimentaryPlacement} from '@/components/listings/ComplimentaryPlacement';
 import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
 export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,formRef:RefObject<HTMLFormElement|null>,dirty:boolean,initial?:WorkPublicationSnapshot,onSaved?:(value:WorkPublicationSnapshot)=>void){
  const attempt=useRef<ReturnType<typeof createWorkPublicationSave>|null>(null),pending=useRef(false),scope=useRef<AbortController|null>(null);
  const readyFiles=useRef(new Map<Blob,UploadedImage>());
- const submission=useRef(false),draft=useRef(true);
+ const submission=useRef(false),draft=useRef(true),complimentaryDay=useRef<string|null>(null);
  const localPayment=useListingPostmoderation(),payment=kind==='vacancy'?vacancyPayment:workRequestPayment,checkout=useRef<ListingCheckoutAttempt>({input:null,uncertain:false});
  const [busy,setBusy]=useState(false),[active,setActive]=useState(false),[done,setDone]=useState(false),[uncertain,setUncertain]=useState(false);
  const [message,setMessage]=useState<string|null>(null),[remote,setRemote]=useState<WorkPublicationSnapshot|null>(null);
@@ -29,6 +30,11 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
   setDone(true);onSaved?.(value);
  }
  async function submitOrFinish(value:WorkPublicationSnapshot){
+  if(complimentaryDay.current){
+   await publishComplimentaryPlacement(owner,kind,value,complimentaryDay.current,scope.current?.signal);
+   if(!scope.current?.signal.aborted)finish(value);
+   return;
+  }
   if(!draft.current&&localPayment){
    const id=await startListingPayment(payment,owner,value.id,value.revision,checkout.current,{signal:scope.current?.signal});
    if(!scope.current?.signal.aborted){setNextPayment(id);setDone(true);}return;
@@ -45,8 +51,8 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
    setMessage(error instanceof ListingMediaClientError?error.draftMessage:error instanceof Error?error.message:'Не удалось подтвердить сохранение.');}}
   finally{pending.current=false;if(!scope.current?.signal.aborted){setBusy(false);setUncertain(!!attempt.current?.uncertain||submission.current||checkout.current.uncertain);}}
  }
- async function start(asDraft:boolean){
-  if(pending.current||uncertain||!formRef.current)return;
+ async function start(asDraft:boolean,day:string|null=null){
+  if(pending.current||uncertain||!formRef.current||attempt.current&&day!==complimentaryDay.current)return;
   const form=formRef.current;
   if(form.querySelector('[data-photo-preparing="true"]')){setMessage('Дождитесь подготовки фотографий.');return;}
   if(!attempt.current&&!asDraft&&!form.reportValidity())return;
@@ -55,7 +61,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
     const data=new FormData(form),parsed=readWorkPublicationFormData(kind,data),input={...parsed,photoIds:data.getAll('keepPhotoIds').map(String)};
     if(!asDraft){const issues=localPayment?checkWorkCheckoutForm(input):checkWorkPublicationForm(input);if(issues.length)throw Error(issues.join(' '));}
     const files=data.getAll('photos').filter((item):item is File=>item instanceof File&&item.size>0);
-    draft.current=asDraft;attempt.current=createWorkPublicationSave(owner,kind,input,files,{...productionWorkPublications,upload:async(user,intent,file,options)=>{
+    draft.current=asDraft;complimentaryDay.current=day;attempt.current=createWorkPublicationSave(owner,kind,input,files,{...productionWorkPublications,upload:async(user,intent,file,options)=>{
      const cached=readyFiles.current.get(file);if(cached)return cached;
      const uploaded=await productionListingMedia.upload(user,intent,file,options);readyFiles.current.set(file,uploaded);return uploaded;
     }},initial,data.get('photoOrder'));setActive(true);
@@ -82,5 +88,5 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
   else if(value){setRemote(null);setMessage('На сервере прежняя версия. Ваши правки остались в форме. Повторите сохранение.');}
   else setMessage('Запись не найдена. Можно повторить сохранение с тем же идентификатором.');
  });}
- return{start,readback,busy,active,done,uncertain,lockedAction:attempt.current?(draft.current?'draft':'submit'):null,paymentUncertain:checkout.current.uncertain,message,remote,acceptRemote:()=>{attempt.current!.acceptRemoteRevision();setRemote(null);setUncertain(false);}};
+ return{start,readback,busy,active,done,uncertain,lockedAction:attempt.current?(complimentaryDay.current?'complimentary':draft.current?'draft':'submit'):null,paymentUncertain:checkout.current.uncertain,message,remote,acceptRemote:()=>{attempt.current!.acceptRemoteRevision();setRemote(null);setUncertain(false);}};
 }

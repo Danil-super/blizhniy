@@ -19,9 +19,10 @@ import {useListingPostmoderation,useLocalPaymentSimulation} from './ListingWorkf
 import {ListingPaymentClientError} from '@/lib/client-listing-payment';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {notifyAccountSessionChange} from '@/lib/local-account';
+import {ComplimentaryPlacement,publishComplimentaryPlacement} from './ComplimentaryPlacement';
 import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
-function paymentIssue(form:HTMLFormElement):string|null {
+function paymentIssue(form:HTMLFormElement,complimentary=false):string|null {
  if(form.querySelector<HTMLInputElement>('[data-city-selection]')?.validity.valid===false)return 'Выберите город из списка.';
  try{
   const data=new FormData(form),value=readListingFormData(data,true);
@@ -29,7 +30,7 @@ function paymentIssue(form:HTMLFormElement):string|null {
   if(issue)return issue.message;
   if(value.contactMethod==='messenger'&&!value.messengerUrl)return 'Укажите ссылку или имя пользователя в выбранном мессенджере.';
   if(!data.has('placementRightsAccepted'))return 'Подтвердите право размещать объявление и фотографии.';
-  if(!data.has('publicOfferAccepted'))return 'Примите условия публичной оферты, чтобы перейти к оплате.';
+  if(!complimentary&&!data.has('publicOfferAccepted'))return 'Примите условия публичной оферты, чтобы перейти к оплате.';
   if(form.querySelector('[data-photo-preparing="true"]'))return 'Дождитесь подготовки фотографий.';
   return null;
  }catch{return 'Проверьте формат заполненных полей.';}
@@ -49,7 +50,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
  const [rejectedInput,setRejectedInput]=useState(false);
  const [validation,setValidation]=useState<string|null>('Заполните обязательные поля.');
  const checkout=useRef<ListingCheckoutAttempt>({input:null,uncertain:false}),paymentId=useRef<string|null>(null);
- const [paymentUncertain,setPaymentUncertain]=useState(false);
+ const [paymentUncertain,setPaymentUncertain]=useState(false),complimentaryDay=useRef<string|null>(null);
  useEffect(()=>{const scope=new AbortController();controller.current=scope;const generation=++epoch.current;
   return()=>{epoch.current=generation+1;scope.abort();};
  },[]);
@@ -81,7 +82,10 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   window.location.assign(paymentId.current?`/oplata/${paymentId.current}`:returnHref);
  },[done,returnHref]);
  async function finish(){
-  if(!draft&&postmoderation){
+  if(complimentaryDay.current){
+   const saved=attempt.current?.completed;if(!saved||!owner)throw Error('Сначала подтвердите сохранение формы.');
+   await publishComplimentaryPlacement(owner,'listing',saved,complimentaryDay.current,controller.current?.signal);
+  }else if(!draft&&postmoderation){
    const saved=attempt.current?.completed;if(!saved||!owner)throw Error('Сначала подтвердите сохранение формы.');
    try{paymentId.current=await startListingPayment(accountTestPayment,owner,saved.id,saved.revision,checkout.current,{signal:controller.current?.signal});}
    finally{if(!controller.current?.signal.aborted)setPaymentUncertain(checkout.current.uncertain);}
@@ -133,10 +137,10 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   }}
   finally{if(generation===epoch.current){pending.current=false;setBusy(false);if(formRef.current)delete formRef.current.dataset.primarySaving;}}
  }
- async function save(form:HTMLFormElement){
-  if(paymentUnavailable||(!draft&&rejectedInput))return;
+ async function save(form:HTMLFormElement,day:string|null=null){
+  if((!day&&paymentUnavailable)||(!draft&&rejectedInput)||attempt.current&&day!==complimentaryDay.current)return;
   if(!draft&&postmoderation&&!attempt.current){
-   const issue=paymentIssue(form);if(issue){setValidation(issue);return;}
+   const issue=paymentIssue(form,!!day);if(issue){setValidation(issue);if(day)setMessage(issue);return;}
   }
   if(form.querySelector('[data-photo-preparing="true"]')){setMessage('Дождитесь подготовки фотографий.');return;}
   if(form.dataset.primaryIntent&&form.dataset.primaryIntent!==intentKey){setMessage('В этой форме уже выполняется сохранение. Сначала проверьте его результат.');return;}
@@ -146,11 +150,12 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
     const draftOnly=draft&&!placed;
     const consent=form.querySelector<HTMLInputElement>('input[name="placementRightsAccepted"]');
     if(!draftOnly&&!consent?.checked)throw new Error('Подтвердите право размещать объявление и фотографии.');
-    if(!draft&&postmoderation&&!form.querySelector<HTMLInputElement>('input[name="publicOfferAccepted"]')?.checked)throw new Error('Примите условия публичной оферты, чтобы перейти к оплате.');
+    if(!day&&!draft&&postmoderation&&!form.querySelector<HTMLInputElement>('input[name="publicOfferAccepted"]')?.checked)throw new Error('Примите условия публичной оферты, чтобы перейти к оплате.');
     const data=new FormData(form),files=data.getAll('photos').filter((item):item is File=>item instanceof File&&item.size>0);
     const input=readListingFormData(data,true);
     if(!draft){const issues=checkListingFormContent(input,true,bookingTodayKey());if(issues.length)throw Error(issues.map(issue=>issue.message).join(' '));}
     const editor=getListingEditor(form,owner!,existing);
+    complimentaryDay.current=day;
     attempt.current=createListingFormSave(owner!,input,files,{create:productionDrafts.createEmpty,upload:async(user,intent,file,options)=>{
      const cached=editor.readyFiles.get(file);if(cached)return cached;
      const uploaded=await productionListingMedia.upload(user,intent,file,options);editor.readyFiles.set(file,uploaded);return uploaded;
@@ -163,9 +168,12 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   },!attempt.current);
  }
  return <fieldset ref={controlsRef} data-primary-group className="grid min-w-0 gap-3 md:contents">
-  <button type="button" data-primary-control={draft?'save':'submit'} className={className??`${draftButton} bg-[#0875d1] text-white`} disabled={busy||!owner||paymentUnavailable||(!draft&&rejectedInput)||(!draft&&postmoderation&&!active&&validation!==null)||!!attempt.current?.uncertain||!!moderation.current?.uncertain||paymentUncertain} onClick={event=>{
+  <button type="button" data-primary-control={draft?'save':'submit'} className={className??`${draftButton} bg-[#0875d1] text-white`} disabled={busy||!owner||!!complimentaryDay.current&&active||paymentUnavailable||(!draft&&rejectedInput)||(!draft&&postmoderation&&!active&&validation!==null)||!!attempt.current?.uncertain||!!moderation.current?.uncertain||paymentUncertain} onClick={event=>{
    if(event.currentTarget.form)void save(event.currentTarget.form);
   }}>{busy?(draft?'Сохраняем поля и фотографии…':'Сохраняем объявление…'):(draft?label:submitLabel)}</button>
+  {!draft&&!placed&&postmoderation&&<ComplimentaryPlacement owner={owner} locked={active}
+   disabled={busy||rejectedInput||!!attempt.current?.uncertain||active&&!complimentaryDay.current}
+   onPublish={day=>{const form=controlsRef.current?.form;if(form)void save(form,day);}}/>}
   {!draft&&!active&&<p className="min-w-0 flex-1 basis-64 self-center text-sm text-slate-600 md:col-span-full">{paymentUnavailable?'Оплата пока недоступна. Попробуйте позже.':postmoderation?'На следующем шаге покажем сумму и срок размещения. Тестовая оплата проходит без списания денег.':'Сначала бесплатная проверка модератором. Отправка не публикует объявление и не списывает деньги.'}</p>}
   {!draft&&postmoderation&&!active&&!paymentUnavailable&&validation&&
    <p role="status" className="text-sm text-slate-600 md:col-span-full">{validation}</p>}
@@ -180,7 +188,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   })}>Проверить сохранённый заказ</button>}
   {(attempt.current?.uncertain||moderation.current?.uncertain)&&<button type="button" data-primary-control="readback" className={draftButton} disabled={busy} onClick={()=>void run(async()=>{
    if(moderation.current?.uncertain){await moderation.current.readback({signal:controller.current?.signal});if(moderation.current.completed)setDone(true);else setMessage('Отправка не подтверждена. Нажмите «Отправить на модерацию», чтобы отправить сохранённую версию.');}
-   else{const value=await attempt.current!.readback({signal:controller.current?.signal});if(attempt.current!.completed){if(draft)await finish();else setMessage(`Форма сохранена. Нажмите «${submitLabel}», чтобы продолжить.`);}
+   else{const value=await attempt.current!.readback({signal:controller.current?.signal});if(attempt.current!.completed){if(draft||complimentaryDay.current)await finish();else setMessage(`Форма сохранена. Нажмите «${submitLabel}», чтобы продолжить.`);}
     else if(attempt.current!.uncertain)setRemote(value);
     else{setRemote(null);setMessage('На сервере прежняя версия. Ваши правки остались в форме. Повторите сохранение.');}
    }
@@ -188,7 +196,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   {remote&&<section className="min-w-0 rounded-lg border border-amber-400 bg-amber-50 p-4 md:col-span-full" aria-label="Сохранённая форма">
    <p>В БД сохранена другая версия. Ниже все её поля; ваши исходные данные сохранены в памяти этой вкладки.</p>
    <pre tabIndex={0} aria-label="Поля сохранённой версии" className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">{JSON.stringify(remote.form,null,2)}</pre>
-   <button type="button" data-primary-control="resolve" className={`${draftButton} mt-3`} disabled={busy} onClick={()=>{attempt.current!.acceptRemoteRevision();setRemote(null);void run(async()=>{await attempt.current!.save({signal:controller.current?.signal});await finish();});}}>{draft?'Сохранить мою исходную форму вместо показанной':postmoderation?'Сохранить мою форму вместо показанной и перейти к оплате':'Сохранить мою форму вместо показанной и отправить на модерацию'}</button>
+   <button type="button" data-primary-control="resolve" className={`${draftButton} mt-3`} disabled={busy} onClick={()=>{attempt.current!.acceptRemoteRevision();setRemote(null);void run(async()=>{await attempt.current!.save({signal:controller.current?.signal});await finish();});}}>{draft?'Сохранить мою исходную форму вместо показанной':complimentaryDay.current?'Сохранить мою форму и опубликовать без оплаты':postmoderation?'Сохранить мою форму вместо показанной и перейти к оплате':'Сохранить мою форму вместо показанной и отправить на модерацию'}</button>
   </section>}
  </fieldset>;
 }

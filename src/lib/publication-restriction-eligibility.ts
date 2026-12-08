@@ -23,7 +23,11 @@ export function publicationRestrictionEligibility(alias:'w'|'s',installed?:boole
 export async function publicationRenewalBlockedSql(tx:PostgresQueries,alias:'l'|'w'):Promise<string>{
  const visible=publicationWithdrawalEligibility(alias,await hasLocationWithdrawalSchema(tx));
  const unrestricted=alias==='w'?publicationRestrictionEligibility(alias,await hasPublicationRestrictionSchema(tx)):'';
- return `not (true${visible}${unrestricted})`;
+ const complimentary=(await tx.query<{available:boolean}>(`select coalesce(has_function_privilege(
+  to_regprocedure('app_complimentary.source_revision(text,uuid,uuid,timestamptz,timestamptz)'),'EXECUTE'),false) as available`)).rows[0]?.available;
+ const kind=alias==='l'?"'listing'":'w.kind';
+ const renewable=complimentary?` and app_complimentary.source_revision(${kind},${alias}.id,${alias}.author_id,${alias}.published_at,${alias}.expires_at) is null`:'';
+ return `not (true${visible}${unrestricted}${renewable})`;
 }
 
 export async function isPublicationRestricted(tx:PostgresQueries,kind:WorkPublicationKind|ServicePublicationKind,id:string):Promise<boolean>{

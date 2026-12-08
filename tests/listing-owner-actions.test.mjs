@@ -9,6 +9,7 @@ function fixture({blocked=false,live=true,status='published',revision='1',financ
   calls.push(sql);
   if(sql.startsWith('select u.id'))return{rows:[{id:owner,role:'user',isBlocked:false,verified:true,authVersion:'1'}],rowCount:1};
   if(sql.startsWith('select token_hash')||sql.startsWith('update app.sessions'))return{rows:[],rowCount:1};
+  if(sql.includes('to_regprocedure'))return{rows:[{available:false}],rowCount:1};
   if(sql.includes('from app.payment_checkout_intents'))return{rows:[{id}],rowCount:1};
   if(sql.includes('from app.payment_orders'))return{rows:[{status:financial}],rowCount:1};
   if(sql.includes('from app.listings'))return{rows:[{id,revision,status,live,blocked}],rowCount:1};
