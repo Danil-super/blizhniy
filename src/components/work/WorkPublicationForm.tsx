@@ -34,13 +34,14 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
    <Field name="title" label={kind==='vacancy'?'Название':'Название заказа'} defaultValue={form?.title} minLength={3} maxLength={120} placeholder={kind==='vacancy'?'Мастер по ремонту':'Нужен ремонт ванной'} required/>
    <PrimaryProfessionSelect defaultValue={form?.professionName??''} defaultId={initial?.professionId} required/>
    <ListingLocationFields cityFieldName={kind==='vacancy'?'location':'city'} defaultCity={form?.cityName??'Краснодар'} defaultAddress={form?.address??undefined}
-    defaultLat={form?.latitude??undefined} defaultLng={form?.longitude??undefined} defaultExact={form?.showExactAddress} addressLegend="Место работы"/>
+    defaultLat={form?.latitude??undefined} defaultLng={form?.longitude??undefined} defaultExact={form?.showExactAddress}/>
     {kind==='vacancy'?<Field name="district" label="Район" defaultValue={form?.district??''} maxLength={200}/>:<input type="hidden" name="district" value={form?.district??''}/>}
    {localPayment&&kind==='vacancy'?<VacancyTermsFields salary={amountInput} schedule={vacancy?.schedule} workFormat={vacancy?.workFormat}/>:<>
     <WorkAmountField kind={kind} value={amountInput}/>
     {kind==='vacancy'?<div className="grid gap-4 sm:grid-cols-2"><Field name="schedule" label="График" defaultValue={vacancy?.schedule??''} maxLength={160}/>
     <Field name="workFormat" label="Формат работы" defaultValue={vacancy?.workFormat??''} maxLength={160}/></div>:<div className="grid gap-4 sm:grid-cols-2">
-    <Field name="phone" label="Телефон" defaultValue={form?.contactPhone??''}/><Field name="messengerUrl" label="WhatsApp / Telegram" defaultValue={form?.messengerUrl??''}/></div>}
+    <Field name="phone" label="Телефон" defaultValue={form?.contactPhone??''} type="tel" required={!initial}/>
+    {initial&&<Field name="messengerUrl" label="WhatsApp / Telegram" defaultValue={form?.messengerUrl??''}/>}</div>}
    </>}
    <p className="text-sm text-slate-600">Контакты не показываются в публичной карточке.</p>
    <TextAreaField name="description" label="Описание" defaultValue={form?.description} maxLength={3000} required/>
@@ -59,13 +60,13 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
   </div>
   {localPayment&&(!initial||initial.status==='draft')&&<ComplimentaryPlacement owner={owner} locked={save.active}
    disabled={save.busy||save.uncertain||save.active&&save.lockedAction!=='complimentary'} onPublish={day=>void save.start(false,day)}/>}
-  <p className="text-sm text-slate-600" role={save.busy ? 'status' : undefined}>{paidEdit
+  {(paidEdit||!localPayment||!canPay||save.busy)&&<p className="text-sm text-slate-600" role={save.busy ? 'status' : undefined}>{paidEdit
    ? 'Изменения сохранятся без повторной оплаты. Срок размещения не изменится.'
    : !localPayment
    ? 'Сначала бесплатная проверка модератором. Сохранение и отправка не списывают деньги и не публикуют материал.'
    : canPay
-   ? save.busy ? 'Сохраняем данные и фотографии. Затем откроется страница оплаты.' : 'На следующем шаге покажем сумму. Тестовая оплата проходит без списания денег.'
-   : 'Оплата временно недоступна. Попробуйте позже.'}</p>
+   ? 'Сохраняем данные и фотографии. Затем откроется страница оплаты.'
+   : 'Оплата временно недоступна. Попробуйте позже.'}</p>}
  </>;
  return <form ref={formRef} className="grid min-w-0 gap-4 [&_a]:text-blue-800 [&_.uppercase]:text-blue-800" aria-label={initial?'Редактирование публикации':kind==='vacancy'?'Создание вакансии':'Создание заказа'}
   onInput={()=>{setDirty(true);onDirtyChange?.(true);}} onChange={()=>{setDirty(true);onDirtyChange?.(true);}} onSubmit={event=>{event.preventDefault();if(localPayment&&!paidEdit&&!canPay||save.lockedAction==='complimentary')return;void save.start(paidEdit);}}>

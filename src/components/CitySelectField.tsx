@@ -14,6 +14,7 @@ export function CitySelectField({
   name = "city",
   required = false,
   withRegion = false,
+  submitCityOnly = false,
   onValueChange,
 }: {
   defaultValue?: string;
@@ -21,11 +22,13 @@ export function CitySelectField({
   name?: string;
   required?: boolean;
   withRegion?: boolean;
+  submitCityOnly?: boolean;
   onValueChange?: (value:string) => void;
 }) {
   const format = (city:string) => withRegion && city ? `${city}, ${region.name}` : city;
   const defaultCity = withRegion ? defaultValue.split(",")[0].trim() : defaultValue;
-  const initialCity = withRegion || sortedCities.some(city => city.name === defaultCity) ? defaultCity : "";
+  const isKnownCity = sortedCities.some(city => city.name === defaultCity);
+  const initialCity = isKnownCity || (withRegion && !submitCityOnly) ? defaultCity : "";
   const available = sortedCities.map(city => city.name);
   if (initialCity && !available.includes(initialCity)) available.unshift(initialCity);
 
@@ -73,11 +76,11 @@ export function CitySelectField({
     onBlur={event => {
       if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
       setOpen(false);
-      if (input.current?.value && !input.current.validity.valid) setInvalid(true);
+      if (input.current && !input.current.validity.valid) setInvalid(true);
     }}>
     <label htmlFor={id} className="break-words text-sm font-bold text-slate-700">{label}</label>
     <div className="relative min-w-0">
-      <input type="hidden" name={name} value={format(selected)} />
+      <input type="hidden" name={name} value={submitCityOnly ? selected : format(selected)} />
       <input id={id} ref={input} role="combobox" data-city-selection
         aria-autocomplete="list" aria-expanded={open} aria-controls={open ? listId : undefined}
         aria-activedescendant={open && matches[active] ? `${listId}-${active}` : undefined}

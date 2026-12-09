@@ -22,12 +22,16 @@ import {notifyAccountSessionChange} from '@/lib/local-account';
 import {ComplimentaryPlacement,publishComplimentaryPlacement} from './ComplimentaryPlacement';
 import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
-function paymentIssue(form:HTMLFormElement,complimentary=false):string|null {
- if(form.querySelector<HTMLInputElement>('[data-city-selection]')?.validity.valid===false)return 'Выберите город из списка.';
+const citySelectionRequired = Symbol('city selection required');
+
+function paymentIssue(form:HTMLFormElement,complimentary=false):string|typeof citySelectionRequired|null {
+ if(form.querySelector<HTMLInputElement>('[data-city-selection]')?.validity.valid===false)return citySelectionRequired;
  try{
   const data=new FormData(form),value=readListingFormData(data,true);
   const issue=checkListingFormContent(value,true,bookingTodayKey())[0];
-  if(issue)return issue.message;
+  if(issue)return issue.field==='contact'&&!form.elements.namedItem('messengerUrl')
+   ? 'Укажите корректный российский телефон.'
+   : issue.message;
   if(value.contactMethod==='messenger'&&!value.messengerUrl)return 'Укажите ссылку или имя пользователя в выбранном мессенджере.';
   if(!data.has('placementRightsAccepted'))return 'Подтвердите право размещать объявление и фотографии.';
   if(!complimentary&&!data.has('publicOfferAccepted'))return 'Примите условия публичной оферты, чтобы перейти к оплате.';
@@ -48,7 +52,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
  const [checkoutBlocked,setCheckoutBlocked]=useState(false);
  const controller=useRef<AbortController|null>(null);
  const [rejectedInput,setRejectedInput]=useState(false);
- const [validation,setValidation]=useState<string|null>('Заполните обязательные поля.');
+ const [validation,setValidation]=useState<string|typeof citySelectionRequired|null>('Заполните обязательные поля.');
  const checkout=useRef<ListingCheckoutAttempt>({input:null,uncertain:false}),paymentId=useRef<string|null>(null);
  const [paymentUncertain,setPaymentUncertain]=useState(false),complimentaryDay=useRef<string|null>(null);
  useEffect(()=>{const scope=new AbortController();controller.current=scope;const generation=++epoch.current;
@@ -140,7 +144,13 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
  async function save(form:HTMLFormElement,day:string|null=null){
   if((!day&&paymentUnavailable)||(!draft&&rejectedInput)||attempt.current&&day!==complimentaryDay.current)return;
   if(!draft&&postmoderation&&!attempt.current){
-   const issue=paymentIssue(form,!!day);if(issue){setValidation(issue);if(day)setMessage(issue);return;}
+   const issue=paymentIssue(form,!!day);
+   if(issue){
+    setValidation(issue);
+    if(issue===citySelectionRequired)form.querySelector<HTMLInputElement>('[data-city-selection]')?.reportValidity();
+    else if(day)setMessage(issue);
+    return;
+   }
   }
   if(form.querySelector('[data-photo-preparing="true"]')){setMessage('Дождитесь подготовки фотографий.');return;}
   if(form.dataset.primaryIntent&&form.dataset.primaryIntent!==intentKey){setMessage('В этой форме уже выполняется сохранение. Сначала проверьте его результат.');return;}
@@ -174,8 +184,8 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   {!draft&&!placed&&postmoderation&&<ComplimentaryPlacement owner={owner} locked={active}
    disabled={busy||rejectedInput||!!attempt.current?.uncertain||active&&!complimentaryDay.current}
    onPublish={day=>{const form=controlsRef.current?.form;if(form)void save(form,day);}}/>}
-  {!draft&&!active&&<p className="min-w-0 flex-1 basis-64 self-center text-sm text-slate-600 md:col-span-full">{paymentUnavailable?'Оплата пока недоступна. Попробуйте позже.':postmoderation?'На следующем шаге покажем сумму и срок размещения. Тестовая оплата проходит без списания денег.':'Сначала бесплатная проверка модератором. Отправка не публикует объявление и не списывает деньги.'}</p>}
-  {!draft&&postmoderation&&!active&&!paymentUnavailable&&validation&&
+  {!draft&&!active&&(paymentUnavailable||!postmoderation)&&<p className="min-w-0 flex-1 basis-64 self-center text-sm text-slate-600 md:col-span-full">{paymentUnavailable?'Оплата пока недоступна. Попробуйте позже.':'Сначала бесплатная проверка модератором. Отправка не публикует объявление и не списывает деньги.'}</p>}
+  {!draft&&postmoderation&&!active&&!paymentUnavailable&&typeof validation==='string'&&
    <p role="status" className="text-sm text-slate-600 md:col-span-full">{validation}</p>}
   {busy&&active&&!done&&!checkoutBlocked&&<p className="text-sm text-slate-600 md:col-span-full" role="status">Сохраняется снимок формы на момент нажатия. До подтверждения результата не создавайте объявление повторно.</p>}
   {message&&<p className="break-words text-sm font-semibold text-rose-700 md:col-span-full" role="alert">{message}</p>}

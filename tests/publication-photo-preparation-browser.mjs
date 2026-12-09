@@ -52,8 +52,12 @@ for(const [name,path]of [['listing','/razmestit/obyavlenie'],['workRequest','/ra
    assert.ok(Math.abs(prepared.width/prepared.height-2400/2000)<0.002,'Preparation preserves the original aspect ratio');
    const image=page.locator('figure img').first();await image.waitFor();
    await page.waitForFunction(()=>{const img=document.querySelector('figure img');return img?.complete&&img.naturalWidth>0;});
-   const hint=page.getByText(/Фото сжимаются автоматически/,{exact:false}).first();await hint.waitFor();
-   for(const text of ['JPEG','PNG','WebP','50 МБ','статичный GIF'])assert.ok((await hint.innerText()).includes(text));
+   const photoSection=file.locator('xpath=ancestor::section[1]');
+   assert.equal(await photoSection.getByText('Добавить файлы',{exact:true}).count(),1);
+   assert.equal(await photoSection.getByText(/Фото сжимаются автоматически|Для публикаций на аккаунт|Добавить медиа/).count(),0);
+   assert.equal(await photoSection.getByRole('link',{name:'Лицензии',exact:true}).count(),0);
+   const acceptedTypes=(await file.getAttribute('accept')).split(',');
+   for(const format of ['jpeg','png','webp','heic','avif','bmp','tiff','gif'])assert.ok(acceptedTypes.includes('image/'+format),format+' remains selectable');
    await page.getByRole('button',{name:/^(Кадр|Изменить кадр|Кадр Изменить кадр)$/}).first().click();
    const crop=page.getByRole('dialog',{name:'Кадр для карточки',exact:true});await crop.waitFor();await page.keyboard.press('Escape');await crop.waitFor({state:'detached'});
    assert.equal(await file.evaluate(input=>input.files.length),1,'Canceling crop retains the prepared photo');

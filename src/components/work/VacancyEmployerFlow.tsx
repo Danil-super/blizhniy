@@ -45,8 +45,9 @@ export function VacancyEmployerFlow({defaults,prefill,children,disabled=false,ac
      <VacancyEmployerField name="contactPerson" label="Контактное лицо" defaultValue={d?.contactPerson} profileValue={saved?.contactPerson} minLength={2} maxLength={80} required/>
     </>}
     <VacancyEmployerField name="phone" label="Телефон" defaultValue={d?.phone} profileValue={saved?.phone} required/>
-    {item.id==='person'?<Field name="messengerUrl" label="WhatsApp / Telegram (необязательно)" defaultValue={d?.messengerUrl} placeholder="@username или https://…" maxLength={500}/>
-     :<VacancyEmployerField name="emailOrMessenger" label="Email / мессенджер" defaultValue={d?.email||d?.messengerUrl} profileValue={saved?.email} required maxLength={254}/>}
+    {item.id==='person'?
+     (defaults&&<Field name="messengerUrl" label="WhatsApp / Telegram (необязательно)" defaultValue={d?.messengerUrl} placeholder="@username или https://…" maxLength={500}/>)
+     :<VacancyEmployerField name="emailOrMessenger" label={defaults?'Email / мессенджер':'Email'} type={defaults?'text':'email'} defaultValue={d?.email||d?.messengerUrl} profileValue={saved?.email} required maxLength={254}/>}
     {item.id!=='person'&&<VacancyEmployerField name="website" label="Сайт" defaultValue={d?.website} profileValue={saved?.website} type="url" placeholder="https://…" maxLength={500}/>}
    </fieldset>;})}
    {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}

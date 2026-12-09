@@ -169,7 +169,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   assert.equal(await page.getByRole('heading',{name:'Создать объявление',exact:true}).count(),1);
   await page.locator('input[name="title"]').fill('Полная форма');await page.locator('textarea[name="description"]').fill('Не потерять описание');await page.locator('input[name="price"]').fill('1234');
   await page.getByRole('button',{name:/Город и регион/}).click();await page.getByRole('option',{name:'Краснодар, Краснодарский край',exact:true}).click();
-  await page.locator('input[name="phone"]').fill('+79990000000');await page.locator('input[name="messengerUrl"]').fill('@example_user');
+  await page.locator('input[name="phone"]').fill('+79990000000');assert.equal(await page.locator('[name="messengerUrl"],[name="contactMethod"]').count(),0);
   await page.locator('input[name="photos"]').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:pixels});
   const sessionUrl=origin+'/api/account/session';
   await page.route(sessionUrl,route=>route.abort('connectionreset'),{times:1});
@@ -190,7 +190,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
   await page.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).waitFor();assert.equal(writes.length,1);assert.equal(intents.length,1);
   assert.equal(writes[0].form.title,'Полная форма');assert.equal(writes[0].form.cityName,'Краснодар');assert.equal(writes[0].form.price,'1234.00');assert.equal(writes[0].form.contactPhone,'+7-(999)-000-00-00');
-  assert.ok(writes[0].form.subcategoryName);assert.equal(writes[0].form.messengerUrl,'https://t.me/example_user');assert.equal(writes[0].form.photoIds.length,1);
+  assert.ok(writes[0].form.subcategoryName);assert.equal(writes[0].form.messengerUrl,null);assert.equal(writes[0].form.photoIds.length,1);
   // Keep the test on the form so all source fields and error-state layout remain inspectable.
   for(const width of [320,768,1024,1440]){await page.setViewportSize({width,height:900});assert.equal(await page.locator('body').evaluate(node=>node.scrollWidth>innerWidth),false);}
   await page.screenshot({path:'/tmp/blizhniy-full-form-browser.png',fullPage:true});
@@ -213,7 +213,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   assert.equal(await page.getByRole('button',{name:'Изменить дополнительные поля',exact:true}).count(),0);
   const firstPhoto=saved.form.photoIds[0];
   saved={...saved,form:parseListingFormDraft({...saved.form,kind:'arenda',price:'199.99',categorySlug:'otdyh',subcategoryName:'Турбазы',cityName:'Сочи',district:'Мой район',
-   address:'Улица 1',latitude:43.6,longitude:39.7,showExactAddress:false,contactMethod:'messenger',booking:{mode:'stay',priceWeekday:1250.5,extraGuestPrice:0,
+   address:'Улица 1',latitude:43.6,longitude:39.7,showExactAddress:false,messengerUrl:'https://t.me/example_user',contactMethod:'messenger',booking:{mode:'stay',priceWeekday:1250.5,extraGuestPrice:0,
     availableFrom:'2026-01-01',availableTo:'2026-01-03',blockedDates:['2026-01-02'],rules:'Без шума'}})};await persist();
   const editHref=await firstCard.getByRole('link',{name:'Редактировать',exact:true}).getAttribute('href');assert.equal(editHref,`/razmestit/obyavlenie?draft=${id}`);
   await t.test('cached draft detaches fields and restores unsaved edits only to their owner',()=>testCachedCabinetScreen(origin,editHref));
@@ -229,6 +229,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   assert.equal(await page.locator('input[name="price"]').inputValue(),'199.99');
   assert.equal(await page.locator('textarea[name="description"]').inputValue(),'Не потерять описание');
   assert.equal(await page.locator('input[name="contactMethod"]').inputValue(),'messenger');
+  assert.equal(await page.locator('input[name="messengerUrl"]').inputValue(),'https://t.me/example_user');
   assert.equal(await page.locator('input[name="district"]').inputValue(),'Мой район');
   assert.equal(await page.locator('input[name="address"]').inputValue(),'Улица 1');
   assert.equal(await page.locator('input[name="location"]').inputValue(),'Сочи, Краснодарский край');

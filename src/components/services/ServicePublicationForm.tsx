@@ -32,14 +32,14 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
      </>:
      <label className="grid gap-2 text-sm font-bold text-slate-700">Категория ярмарки<select name="category" defaultValue={fair?.category??''} required className="min-h-11 min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-base font-normal"><option value="" disabled>Выберите категорию</option>{fairCategories.map(item=><option key={item} value={item}>{item}</option>)}</select></label>}
     <ListingLocationFields cityFieldName="city" defaultCity={details?.cityName??profile?.city??'Краснодар'} defaultAddress={details?.address??undefined}
-     defaultLat={details?.latitude??undefined} defaultLng={details?.longitude??undefined} defaultExact={details?.showExactAddress} addressLegend="Город и адрес"/>
+     defaultLat={details?.latitude??undefined} defaultLng={details?.longitude??undefined} defaultExact={details?.showExactAddress}/>
     {kind==='fair'&&<input type="hidden" name="district" value={fair?.district??''}/>}
     <TextAreaField name="description" label={kind==='specialist'?'О себе':'Описание работ или товаров'} defaultValue={kind==='specialist'?about:details?.description??''} minLength={kind==='specialist'?20:1} maxLength={3000} required/>
     {kind==='specialist'&&<p className="-mt-2 text-sm text-slate-600">Расскажите, с какими задачами работаете, о своём опыте и условиях. От 20 до 3000 символов.</p>}
     {kind==='specialist'&&about.length>3000&&<p role="alert" className="text-sm font-semibold text-amber-800">Прежние тексты объединены без обрезки. Сократите «О себе» до 3000 символов перед сохранением; старая версия пока не изменена.</p>}
     <div className="grid min-w-0 gap-4 sm:grid-cols-2"><Field name="phone" label="Телефон" defaultValue={details?.contactPhone??profile?.phone??''} maxLength={40} type="tel" required={kind==='fair'}/>
      <Field name="email" label="Email" defaultValue={details?.email??profile?.email??''} maxLength={254} type="email" required={kind==='fair'}/></div>
-    <Field name="messengerUrl" label="Telegram / WhatsApp" defaultValue={details?.messengerUrl??''} maxLength={500} placeholder="@username или https://..."/>
+    {initial&&<Field name="messengerUrl" label="Telegram / WhatsApp" defaultValue={details?.messengerUrl??''} maxLength={500} placeholder="@username или https://..."/>}
     {kind==='fair'&&<Field name="videoUrl" label="Ссылка на видео (необязательно)" defaultValue={fair?.videoUrl??''} maxLength={500} type="url"/>}
     {kind==='fair'&&<TextAreaField name="comment" label="Комментарий организатору (не публикуется)" defaultValue={fair?.comment??''} maxLength={1000}/>}
     <p className="text-sm text-slate-600">Контакты не показываются в публичной карточке.</p>

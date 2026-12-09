@@ -42,7 +42,7 @@ function harness({ adminMode = false, onFetch, onSession, onFormRead } = {}) {
   const requests = []; const destinations = []; const storageWrites = [];
   const form = {
     entries: [['participantName', 'Синтетическая мастерская А'], ['city', 'Краснодар'], ['category', 'Рукоделие'], ['description', 'Синтетическое описание товаров'], ['videoUrl', ''], ['phone', '+79995550000'], ['email', 'synthetic-a@example.test'], ['comment', 'Только unit fixture'], ['productPhotos', new File(['synthetic-image'], 'fixture.jpg', { type: 'image/jpeg' })]],
-    querySelectorAll: () => [{ checked: true }], querySelector: () => ({ checked: true }), reportValidity: () => true,
+    querySelectorAll: () => [{ checked: true }], querySelector: selector => selector === '[data-photo-preparing="true"]' ? null : { checked: true }, reportValidity: () => true,
   };
   class SyntheticFormData {
     constructor(source) { this.values = new Map(source?.entries?.map(([key, value]) => [key, [value]]) || []); }
@@ -103,6 +103,7 @@ function harness({ adminMode = false, onFetch, onSession, onFormRead } = {}) {
         if (id === 'react') return react;
         if (id === 'react/jsx-runtime') return { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) };
         if (id === 'next/navigation') return { useRouter: () => ({ push: destination => destinations.push({ destination, external: false }), refresh() {} }) };
+        if (id === '@/components/FormPhotoUploader') return { FormPhotoUploader: 'synthetic-photo-field' };
         if (id === '@/lib/supabase-browser') return { getSupabaseBrowserClient: () => ({ auth }), isSupabaseBrowserConfigured: () => true };
         if (id.startsWith('@/') || id.startsWith('.')) {
           const base = id.startsWith('@/') ? path.join(__dirname, '../src', id.slice(2)) : path.resolve(path.dirname(filename), id);

@@ -14,14 +14,6 @@ export function formatFileSize(bytes: number) {
   return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
 }
 
-export function listingMediaLimitText() {
-  return `Фото до ${formatFileSize(maxListingImageFileSize)}, всего до ${formatFileSize(maxListingMediaTotalSize)}.`;
-}
-
-export function formPhotoLimitText() {
-  return 'Фото сжимаются автоматически. JPEG, PNG, WebP, HEIC, AVIF, BMP и TIFF до 50 МБ. Статичный GIF до 8 МБ.';
-}
-
 function fileLimitForType(file: File) {
   if (file.type.startsWith("video/")) {
     return maxListingVideoFileSize;

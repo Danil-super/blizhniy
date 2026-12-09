@@ -468,9 +468,7 @@ export function VacancyEditClient({ initialVacancy, vacancyId }: VacancyEditClie
             </div>
             <ListingLocationFields
               className="vacancy-location-fields"
-              addressLegend="Адрес вакансии"
               cityFieldName="city"
-              cityLabel="Город / район"
               defaultAddress={vacancy.showExactAddress ? vacancy.address : undefined}
               defaultCity={vacancy.city}
               defaultLat={vacancy.showExactAddress && vacancy.hasMapPoint ? vacancy.lat : undefined}
@@ -479,7 +477,7 @@ export function VacancyEditClient({ initialVacancy, vacancyId }: VacancyEditClie
             />
             <PhotoField
               defaultPhotos={vacancy.images}
-              label="Фото работодателя или рабочего места"
+              label="Фотографии"
               description="Можно оставить текущие фото, удалить лишние или добавить новые. Первое фото будет обложкой вакансии."
               required
               autoOpenCropper={false}

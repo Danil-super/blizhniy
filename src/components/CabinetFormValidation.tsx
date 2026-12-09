@@ -12,7 +12,7 @@ export function CabinetFormValidation(){
     const message=validateCabinetControl(field);setIssue(message);
    }
   };
-  const invalid=(event:Event)=>{const field=event.target;if(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement||field instanceof HTMLSelectElement)setIssue(field.validationMessage);};
+  const invalid=(event:Event)=>{const field=event.target;if(field instanceof HTMLElement&&field.hasAttribute('data-city-selection'))return;if(field instanceof HTMLInputElement||field instanceof HTMLTextAreaElement||field instanceof HTMLSelectElement)setIssue(field.validationMessage);};
   const save=(event:Event)=>{
    const target=event.target;
    if(event.type==='click'&&(!(target instanceof Element)||!target.closest('button[data-cabinet-save],button[data-primary-control="save"],button[data-primary-control="submit"]')))return;

@@ -1,7 +1,7 @@
 "use client";
 
 import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
-import { Camera, Save, Trash2, Video } from "lucide-react";
+import { Camera, ImagePlus, Images, Save, Trash2, Video } from "lucide-react";
 import { BackLink } from "@/components/BackLink";
 import { SquareImageCropper } from "@/components/SquareImageCropper";
 import { StoredMediaImage, StoredMediaVideo } from "@/components/StoredMedia";
@@ -16,7 +16,7 @@ import { cities } from "@/lib/data";
 import { formatBookingPrice, validateBookingDetailsForPublication } from "@/lib/booking-details";
 import { normalizeListingPrice } from "@/lib/listing-price";
 import { parseListingBookingFormData } from "@/lib/listing-rental";
-import { filterListingMediaFiles, listingMediaLimitText } from "@/lib/media-limits";
+import { filterListingMediaFiles } from "@/lib/media-limits";
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from "@/lib/supabase-browser";
 import type { Listing } from "@/lib/types";
 import { ListingKind, ListingKindBadge, StatusBadge } from "@/components/listings/ListingCard";
@@ -564,18 +564,18 @@ export function DemoListingEditClient({ slug }: { slug: string }) {
           </label>
         </div>
 
-        <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <Camera className="h-5 w-5 text-[#0875d1]" />
-              <div>
-                <h2 className="font-bold text-slate-800">Фото объявления</h2>
-                <p className="mt-1 text-sm text-slate-500">До {maxMediaFiles} файлов. Сейчас сохранено: {mediaCount}. {listingMediaLimitText()}</p>
-              </div>
+        <section className="min-w-0 max-w-full overflow-hidden rounded-xl border border-blue-100 bg-white p-3 shadow-sm sm:p-4">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-700">
+              <Camera aria-hidden="true" className="h-5 w-5 text-[#0875d1]" />
+              <h2>Фотографии</h2>
+              <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600" aria-live="polite">
+                <Images aria-hidden="true" className="h-3.5 w-3.5" />{mediaCount}/{maxMediaFiles}
+              </span>
             </div>
-            <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-lg border border-blue-200 bg-white px-4 text-sm font-bold text-[#0875d1] transition hover:bg-blue-50">
-              Добавить файлы
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-800 transition hover:bg-blue-100 focus-within:ring-2 focus-within:ring-blue-600">
               <input type="file" accept="image/*" disabled={saving || storingPhotos} multiple className="sr-only" onChange={handleMediaChange} />
+              <ImagePlus aria-hidden="true" className="h-4 w-4" />Добавить файлы
             </label>
           </div>
           {mediaMessage ? <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">{mediaMessage}</p> : null}

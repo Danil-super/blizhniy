@@ -283,7 +283,7 @@ export function WorkRequestEditClient({ initialRequest, requestId }: WorkRequest
           <div className="responsive-field-grid">
             <Field name="title" label="Заголовок заказа" defaultValue={request.title} maxLength={90} minLength={3} required />
             <Field name="profession" label="Профессия / категория" defaultValue={request.subtitle} maxLength={80} minLength={2} required />
-            <CitySelectField name="city" label="Город" defaultValue={request.city} required />
+            <CitySelectField name="city" label="Город и регион" withRegion submitCityOnly defaultValue={request.city} required />
             <Field name="budget" label="Оплата" defaultValue={request.price} maxLength={9} />
             <Field name="phone" label="Телефон" defaultValue={request.phone} />
             <Field name="messengerUrl" label="Telegram / WhatsApp" defaultValue={request.messengerUrl} maxLength={120} />
@@ -291,7 +291,7 @@ export function WorkRequestEditClient({ initialRequest, requestId }: WorkRequest
           <p className="text-sm leading-6 text-slate-600">Контакты не показываются публично. После отклика вы сможете выбрать исполнителя и связаться с ним.</p>
           <input type="hidden" name="status" value={request.status} />
           <TextAreaField name="description" label="Описание задачи" defaultValue={request.description} minLength={30} maxLength={1800} required />
-          <PhotoField label="Фото к заказу" description="Можно оставить текущие фото, удалить лишние или добавить новые. Фото необязательны." defaultPhotos={request.images ?? []} maxPhotos={6} autoOpenCropper={false} />
+          <PhotoField label="Фотографии" description="Можно оставить текущие фото, удалить лишние или добавить новые. Фото необязательны." defaultPhotos={request.images ?? []} maxPhotos={6} autoOpenCropper={false} />
           {message ? <p className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{message}</p> : null}
           <div className="flex flex-wrap gap-3">
             <button type="submit" className="inline-flex h-12 w-fit items-center justify-center rounded-xl bg-[#0875d1] px-7 font-bold text-white">
