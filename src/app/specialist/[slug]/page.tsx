@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const url = `/specialist/${slug}`;
   return {
     ...(specialist?.testPublication ? { robots: { index: false, follow: true } } : {}),
-    title,
+    title: specialist?.city ? `${title}, ${specialist.city}` : title,
     description,
     openGraph: specialist ? publicationOpenGraph(title, description, url, specialist.images) : undefined,
     alternates: {
