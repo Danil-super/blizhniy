@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const url = `/obyavlenie/${slug}`;
   return {
     ...(storedListing?.testPublication ? { robots: { index: false, follow: true } } : {}),
-    title,
+    title: listing?.city ? `${title} — ${listing.city}` : title,
     description,
     openGraph: listing ? publicationOpenGraph(title, description, url, listing.images) : undefined,
     alternates: {

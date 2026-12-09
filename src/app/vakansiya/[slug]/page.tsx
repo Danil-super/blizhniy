@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const url = `/vakansiya/${slug}`;
   return {
     ...(vacancy?.testPublication ? { robots: { index: false, follow: true } } : {}),
-    title,
+    title: vacancy?.city ? `${title}, ${vacancy.city}` : title,
     description,
     openGraph: vacancy ? publicationOpenGraph(title, description, url, vacancy.images) : undefined,
     alternates: {

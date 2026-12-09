@@ -31,7 +31,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const url = `/rabota/zakazy/${slug}`;
   return {
     ...(request?.testPublication ? { robots: { index: false, follow: true } } : {}),
-    title,
+    title: request?.city ? `${title}, ${request.city}` : title,
     description,
     openGraph: request ? publicationOpenGraph(title, description, url, request.images) : undefined,
     alternates: { canonical: url },
