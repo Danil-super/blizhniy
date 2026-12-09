@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CalendarDays, MapPin } from "lucide-react";
 import { ListingShareButton } from "@/components/listings/ListingShareButton";
-import { ListingViewCounter } from "@/components/listings/ListingViewCounter";
+import { ListingViewIcon } from "@/components/listings/ListingViewIcon";
 import { StoredMediaImage } from "@/components/StoredMedia";
 import type { JobVacancy } from "@/lib/types";
 
@@ -67,7 +67,7 @@ export function VacancyGridCard({ vacancy }: { vacancy: JobVacancy }) {
                 {placeLabel}
               </span>
             </span>
-            <ListingViewCounter listingId={`work-vacancy-${vacancy.id}`} />
+            <ListingViewIcon />
           </span>
         </span>
       </Link>

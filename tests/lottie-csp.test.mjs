@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const require=createRequire(import.meta.url),ts=require('typescript'),player='lottie-web/build/player/lottie_light';
 test('both SVG animation callers load the expression-free player under nonce-only CSP',()=>{
- for(const file of ['src/components/AnimatedLocationIcon.tsx','src/components/listings/ListingViewCounter.tsx']){
+ for(const file of ['src/components/AnimatedLocationIcon.tsx','src/components/listings/ListingViewIcon.tsx']){
   const ast=ts.createSourceFile(file,readFileSync(new URL('../'+file,import.meta.url),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),imports=[];
   function visit(node){
    if(ts.isImportDeclaration(node)&&!node.importClause?.isTypeOnly&&node.moduleSpecifier.text.startsWith('lottie-web'))imports.push(node.moduleSpecifier.text);
