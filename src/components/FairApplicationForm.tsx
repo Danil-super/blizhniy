@@ -3,6 +3,8 @@
 import { FormEvent, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { CitySelectField } from "@/components/CitySelectField";
+import { FormPhotoUploader } from "@/components/FormPhotoUploader";
 import { CapitalizedTextarea } from "@/components/CapitalizedTextarea";
 import { BrandName } from "@/components/BrandName";
 import { DropdownSelect } from "@/components/DropdownSelect";
@@ -109,6 +111,10 @@ export function FairApplicationForm({ adminMode = false }: { adminMode?: boolean
       return;
     }
 
+    if (form.querySelector('[data-photo-preparing="true"]')) {
+      setMessage("Дождитесь подготовки фотографий.");
+      return;
+    }
     const data = new FormData(form);
     setState("loading");
     setMessage("");
@@ -165,10 +171,7 @@ export function FairApplicationForm({ adminMode = false }: { adminMode?: boolean
           Название мастерской или ФИО
           <ValidatedInput name="participantName" className="h-11 rounded-lg border border-slate-300 px-3 font-normal outline-none focus:border-[#0875d1] sm:h-12 sm:px-4" placeholder="Мастерская Кубань Дуб" capitalizeFirstLetter required />
         </label>
-        <label className="form-field grid gap-2 text-sm font-bold text-slate-600" data-field-size="md">
-          Город
-          <ValidatedInput name="city" className="h-11 rounded-lg border border-slate-300 px-3 font-normal outline-none focus:border-[#0875d1] sm:h-12 sm:px-4" placeholder="Краснодар" capitalizeFirstLetter required />
-        </label>
+        <CitySelectField name="city" label="Город и регион" withRegion submitCityOnly required />
       </div>
       <label className="form-field grid gap-2 text-sm font-bold text-slate-600" data-field-size="md">
         Категория ярмарки
@@ -179,11 +182,7 @@ export function FairApplicationForm({ adminMode = false }: { adminMode?: boolean
         <CapitalizedTextarea name="description" className="min-h-24 rounded-lg border border-slate-300 px-3 py-3 font-normal outline-none focus:border-[#0875d1] sm:min-h-28 sm:px-4" placeholder="Что вы покажете на ярмарке" required />
       </label>
       <div className="adaptive-field-grid">
-        <label className="form-field grid gap-2 text-sm font-bold text-slate-600" data-field-size="lg">
-          Фото товаров
-          <input name="productPhotos" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple className="rounded-lg border border-slate-300 px-3 py-2 font-normal outline-none file:mr-3 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-sm file:font-bold file:text-[#0875d1] focus:border-[#0875d1]" />
-          <span className="text-xs font-semibold text-slate-500">До 10 изображений, каждый файл до 10 МБ.</span>
-        </label>
+        <FormPhotoUploader name="productPhotos" label="Фотографии" description="Фото товаров для ярмарки." maxPhotos={10} autoOpenCropper={false} />
         <label className="form-field grid gap-2 text-sm font-bold text-slate-600" data-field-size="lg">
           Ссылка на видео
           <ValidatedInput name="videoUrl" className="h-11 rounded-lg border border-slate-300 px-3 font-normal outline-none focus:border-[#0875d1] sm:h-12 sm:px-4" placeholder="https://..." validation="url" />

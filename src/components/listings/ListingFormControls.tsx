@@ -5,19 +5,17 @@
 import {ValidatedInput} from "@/components/ValidatedInput";
 import type { ChangeEvent, ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Camera, ImagePlus, Trash2, X } from "lucide-react";
+import { Camera, ImagePlus, Images, Trash2, X } from "lucide-react";
 import { DropdownSelect } from "@/components/DropdownSelect";
 import { CitySelectField } from "@/components/CitySelectField";
 import { SquareImageCropper } from "@/components/SquareImageCropper";
 import {containDialogTab,openDialog} from '@/lib/dialog-keyboard';
 import {croppedPhotoFile} from '@/lib/image-data-url';
-import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import { categories as fallbackCategories } from "@/lib/data";
 import { extractListingPriceDigits } from "@/lib/listing-price";
 import { getRentalSubcategories, isRentalCategorySlug, isRentalSubcategorySlug } from "@/lib/listing-rental";
-import { filterListingMediaFiles, formPhotoLimitText, placementPhotoAccept } from "@/lib/media-limits";
+import { filterListingMediaFiles, placementPhotoAccept } from "@/lib/media-limits";
 import { preparePhotoFiles } from "@/lib/prepare-photo";
-import { mediaOwnerQuotaText } from "@/lib/media-upload-contract";
 import { hasMapCoordinates } from "@/lib/map-location";
 import type { BookingDetails, Category, ListingKind } from "@/lib/types";
 
@@ -173,20 +171,16 @@ function getCategoryOptionForDefaults(options: ListingCategoryOption[], category
 }
 
 export function ListingLocationFields({
-  addressLegend = "Адрес объявления",
   className = "",
   cityFieldName = "location",
-  cityLabel = "Город и регион",
   defaultAddress,
   defaultCity,
   defaultLat,
   defaultLng,
   defaultExact,
 }: {
-  addressLegend?: string;
   className?: string;
   cityFieldName?: string;
-  cityLabel?: string;
   defaultAddress?: string;
   defaultCity?: string;
   defaultLat?: number;
@@ -201,8 +195,8 @@ export function ListingLocationFields({
 
   return (
     <fieldset className={`listing-location-fields grid min-w-0 gap-4 ${className}`}>
-      <legend className="mb-2 text-sm font-bold text-slate-700">{addressLegend}</legend>
-      <CitySelectField name={cityFieldName} label={cityLabel} defaultValue={defaultCity} required withRegion onValueChange={setCity} />
+      <legend className="mb-2 text-sm font-bold text-slate-700">Город и адрес</legend>
+      <CitySelectField name={cityFieldName} label="Город и регион" defaultValue={defaultCity} required withRegion onValueChange={setCity} />
       <label className="block min-w-0">
         <span className="text-sm font-bold text-slate-700">Улица, дом (необязательно)</span>
         <ValidatedInput type="text" name="address" validation="listingAddress" value={address} onChange={event => setAddress(event.target.value)} maxLength={300}
@@ -629,7 +623,6 @@ export function ListingKindAndCategoryFields({
 }
 
 export function ListingPhotoUploader({savedPhotos}:{savedPhotos?:ReactNode}={}) {
-  const primary=usePrimaryAccountAuth();
   const [preparing,setPreparing]=useState(false),preparingRef=useRef(false),mounted=useRef(true);
   const [media, setMedia] = useState<PreviewMedia[]>([]);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -741,11 +734,6 @@ export function ListingPhotoUploader({savedPhotos}:{savedPhotos?:ReactNode}={}) 
     }
   }
 
-  function openMediaLibrary() {
-    setLibraryOpen(true);
-    setSelectedId((current) => current || heroMedia?.id || "");
-  }
-
   function selectMedia(item: PreviewMedia) {
     setSelectedId(item.id);
   }
@@ -808,42 +796,22 @@ export function ListingPhotoUploader({savedPhotos}:{savedPhotos?:ReactNode}={}) 
   );
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      <input ref={inputRef} className="sr-only" type="file" accept={placementPhotoAccept} name="photos" aria-label="Фотографии объявления" data-photo-preparing={preparing?'true':undefined} disabled={preparing} multiple onChange={handleFiles} />
+    <section className="min-w-0 max-w-full overflow-hidden rounded-xl border border-blue-100 bg-white p-3 shadow-sm sm:p-4">
+      <input ref={inputRef} className="sr-only" type="file" accept={placementPhotoAccept} name="photos" aria-label="Фотографии объявления" tabIndex={-1} data-photo-preparing={preparing?'true':undefined} disabled={preparing} multiple onChange={handleFiles} />
       {savedPhotos}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <Camera className="h-5 w-5 shrink-0 text-[#0875d1]" />
-          <div>
-            <h2 className="font-bold text-slate-800">Фото объявления</h2>
-            <p className="mt-1 text-sm text-slate-500">{media.length ? `${media.length} из ${maxFiles}` : "Файлы не выбраны"}. {formPhotoLimitText()} Единый кадр 4:3. Кадр можно настроить перед сохранением. <a href="/licenses/photo-decoders.txt" target="_blank" rel="noopener" className="underline">Лицензии</a></p>
-            {primary&&<p className="mt-1 text-sm text-slate-500">{mediaOwnerQuotaText}</p>}
-          </div>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-sm font-bold text-slate-700">
+          <Camera aria-hidden="true" className="h-5 w-5 text-[#0875d1]" />
+          <h2>Фотографии</h2>
+          <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600" aria-live="polite">
+            <Images aria-hidden="true" className="h-3.5 w-3.5" />{media.length}/{maxFiles}
+          </span>
         </div>
-        <button type="button" onClick={openFileDialog} disabled={preparing||availableSlots <= 0} className="inline-flex h-10 items-center gap-2 rounded-lg bg-[#d92d20] px-4 text-sm font-bold text-white transition hover:bg-[#b42318] disabled:cursor-not-allowed disabled:opacity-50">
-          <ImagePlus className="h-4 w-4" />
+        <button type="button" onClick={openFileDialog} disabled={preparing || availableSlots <= 0} className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-sm font-semibold text-blue-800 transition hover:bg-blue-100 focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-50">
+          <ImagePlus aria-hidden="true" className="h-4 w-4" />
           Добавить файлы
         </button>
       </div>
-
-      <button type="button" onClick={media.length ? openMediaLibrary : openFileDialog} className="mt-4 grid w-full grid-cols-[4.5rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition hover:border-blue-200 hover:bg-blue-50/40">
-        <span className="relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg bg-blue-50 text-[#0875d1]">
-          {heroMedia ? (
-            heroMedia.kind === "video" ? (
-              <video src={heroMedia.url} className="h-full w-full bg-slate-950 object-cover" muted playsInline preload="metadata" />
-            ) : (
-              <img src={heroMedia.url} alt="" className="h-full w-full object-cover" />
-            )
-          ) : (
-            <ImagePlus className="h-6 w-6" />
-          )}
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate text-sm font-bold text-[#060b27]">{heroMedia ? heroMedia.name : "Добавить медиа"}</span>
-          <span className="mt-1 block text-sm font-semibold text-slate-500">{media.length ? `${media.length} файлов` : "Фото"}</span>
-        </span>
-        <span className="hidden rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-bold text-slate-700 sm:inline-flex">Открыть</span>
-      </button>
 
       {!libraryOpen && mediaFeedback}
       {preparing&&<p role="status" className="mt-2 text-sm text-blue-800">Подготавливаем фотографии…</p>}
@@ -905,7 +873,7 @@ export function ListingPhotoUploader({savedPhotos}:{savedPhotos?:ReactNode}={}) 
             <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
               <div className="min-w-0">
                 <h2 className="text-base font-bold text-[#060b27] sm:text-lg">Медиатека</h2>
-                <p className="mt-0.5 text-xs font-semibold text-slate-500 sm:text-sm">{media.length} из {maxFiles}. {formPhotoLimitText()}</p>
+                <p className="mt-0.5 text-xs font-semibold text-slate-500 sm:text-sm">{media.length} из {maxFiles}</p>
               </div>
               <div className="flex shrink-0 gap-2">
                 <button type="button" onClick={openFileDialog} disabled={availableSlots <= 0} className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#0875d1] px-3 text-sm font-bold text-white transition hover:bg-[#0669bd] disabled:cursor-not-allowed disabled:opacity-50">
@@ -948,19 +916,9 @@ export function ListingPhotoUploader({savedPhotos}:{savedPhotos?:ReactNode}={}) 
                     </div>
                   </div>
 
-                  <p className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold leading-6 text-slate-600">Во всех объявлениях используется кадр 4:3. Нажмите «Кадр», чтобы настроить положение фото и масштаб. Рекомендуемый размер — 1600×1200.</p>
                 </div>
               </div>
-            ) : (
-              <div className="flex min-h-72 flex-1 items-center justify-center p-4">
-                <button type="button" onClick={openFileDialog} className="flex min-h-52 w-full max-w-md items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-sm font-bold text-slate-500 transition hover:border-blue-300 hover:bg-blue-50/40">
-                  <span className="inline-flex items-center gap-2">
-                    <Camera className="h-4 w-4" />
-                    Выбрать файлы
-                  </span>
-                </button>
-              </div>
-            )}
+            ) : null}
 
             {mediaMessage ? <p className="border-t border-rose-100 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700">{mediaMessage}</p> : null}
 

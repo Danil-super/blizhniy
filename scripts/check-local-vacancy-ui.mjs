@@ -42,7 +42,7 @@ try{
    await employer.getByRole('alert').filter({hasText:'контрольной суммой'}).waitFor();assert.equal(await page.locator('input[name=title]:visible').count(),0);
    await field('inn').fill(variant.inn);if(variant.ogrn)await field('ogrn').fill(variant.ogrn);
    await field('website').fill('https://example.invalid');
-  }else await field('messengerUrl').fill('@synthetic_user');
+  }else assert.equal(await field('messengerUrl').count(),0);
   await employer.getByRole('button',{name:'Продолжить к вакансии',exact:true}).click();
   const title='Локальная вакансия '+variant.type+' '+randomUUID().slice(0,8);
   await field('title').fill(title);

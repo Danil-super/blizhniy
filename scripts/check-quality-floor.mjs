@@ -169,6 +169,9 @@ const reviewedReplacement = (file, text) => reviewedAssertionPairs.some(([path, 
 // Exact browser-test replacements reviewed individually by the owner; see docs/review/.
 // Content-addressed artifacts, not a blanket permission to remove assertions.
 const reviewedListingArtifacts = [
+  {"file": "tests/primary-listing-form-browser.mjs", "before": "174c8ba53775546759d37ec79e35b6b4b643632a78c74fe112f097770b07b4a0", "after": "277d09704a2f931e1d151facdfc8a351230e2b7c3149755e84875ee6d1d0d7e9"},
+  {"file": "tests/publication-photo-preparation-browser.mjs", "before": "986e9e92982c591009d660e899306f4275283cb5979b14b48bf0e133e423c4b6", "after": "423beb294f18827d81ad7dcdc5bdb5dd817e83fbc811c5a714127c8c03ecbf61"},
+  {"file": "tests/work-publication-browser.mjs", "before": "24a3e4771dcc64982426902b056bf39838f8711a5e67ee0b3720f68a14ab68c3", "after": "cd5725627b15c72ce7e080c05bcaa8b7d2d50f5ed1f0d6cfe16e3b62148a5ada"},
   {"file": "tests/ui-public-browser-regressions.test.mjs", "before": "f480a97a522b31a88e7e850dad7c059f46af35ea364fa48368fc9a33a80ced68", "after": "dcd387109293b02d9ed2435ca552926250dd0a371721d79f92ff7d524d37c9c3"},
   {"file": "tests/account-deletion-http.test.mjs", "before": "c42bc2ebe862134b03b1a825427ccb3ac030db7df29a4f2005f5f62f85dc79cd", "after": "e7aa0f70305be0f55fa248799c682e46bf258f434483b8aa4653644dd58ecd8d"},
   {"file": "tests/auth-rate-fairness.test.mjs", "before": "73a166f8485e187c32a5fad781e7d3afec9ec859c5cbf83c681eab8719f2ada5", "after": "ded509ce7343c20c71245cdb90f952b9daa4961517de543906852f94f4e57111"},

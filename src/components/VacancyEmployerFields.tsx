@@ -179,7 +179,7 @@ export function VacancyEmployerFields({
               <h2 ref={stepHeading} tabIndex={-1} className="mt-1 scroll-mt-24 text-base font-bold text-[#060b27] sm:text-lg">Данные работодателя</h2>
               <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm sm:leading-6">
                 {isPrivatePerson
-                  ? "Для частного работодателя достаточно имени, телефона и мессенджера. Контакты не показываются публично. Документы здесь не запрашиваем."
+                  ? "Для частного работодателя достаточно имени и телефона. Контакты не показываются публично. Документы здесь не запрашиваем."
                   : "ИНН заполняют только организации и ИП. В публичной карточке будет показана информация о работодателе. Контакты не показываются публично."}
               </p>
             </div>
@@ -188,7 +188,7 @@ export function VacancyEmployerFields({
               <div className="vacancy-fields-grid">
                 <VacancyEmployerField name="organization" label="Имя" defaultValue={defaults?.organization} profileValue={saved?.organization} placeholder="Иван" minLength={2} maxLength={60} pattern="[A-Za-zА-Яа-яЁё][A-Za-zА-Яа-яЁё\\s.'’\\-]{1,59}" title="Введите имя буквами, без цифр и лишних символов." required />
                 <VacancyEmployerField name="phone" label="Телефон" defaultValue={defaults?.phone} profileValue={saved?.phone} placeholder="+7..." required />
-                <Field name="messengerUrl" label="WhatsApp / Telegram" defaultValue={defaults?.messengerUrl} placeholder="@username или ссылка" required />
+                {defaults && <Field name="messengerUrl" label="WhatsApp / Telegram" defaultValue={defaults.messengerUrl} placeholder="@username или ссылка" />}
               </div>
             ) : (
               <div className="vacancy-fields-grid">
@@ -216,7 +216,7 @@ export function VacancyEmployerFields({
                 />
                 <VacancyEmployerField name="contactPerson" label="Контактное лицо" defaultValue={defaults?.contactPerson} profileValue={saved?.contactPerson} placeholder="Наталья, HR" minLength={2} maxLength={80} required />
                 <VacancyEmployerField name="phone" label="Телефон" defaultValue={defaults?.phone} profileValue={saved?.phone} placeholder="+7..." required />
-                <VacancyEmployerField name="emailOrMessenger" label="Email / мессенджер" defaultValue={defaults?.email || defaults?.messengerUrl} profileValue={saved?.email} placeholder="hr@example.ru, @username или ссылка" required />
+                <VacancyEmployerField name="emailOrMessenger" label={defaults ? "Email / мессенджер" : "Email"} type={defaults ? "text" : "email"} defaultValue={defaults?.email || defaults?.messengerUrl} profileValue={saved?.email} placeholder={defaults ? "hr@example.ru, @username или ссылка" : "hr@example.ru"} required />
                 {employerType === "ip" && !saved?.website && !defaults?.website ? null : (
                   <VacancyEmployerField name="website" label="Сайт / соцсеть" defaultValue={defaults?.website} profileValue={saved?.website} placeholder="https://... или @username" />
                 )}

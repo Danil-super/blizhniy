@@ -75,7 +75,6 @@ async function createSupabaseWorkRequest(formData: FormData, options: { accessTo
       city: readValue(formData, "city") || "Краснодар",
       description: readValue(formData, "description"),
       mediaPaths,
-      messengerUrl: readValue(formData, "messengerUrl") || undefined,
       phone: readValue(formData, "phone") || undefined,
       placementRightConfirmed: formData.get("placementRightConfirmed") === "on",
       profession: readValue(formData, "profession") || undefined,
@@ -114,10 +113,9 @@ export function WorkRequestCreateClient() {
 
     const formData = new FormData(form);
     const phone = readValue(formData, "phone");
-    const messengerUrl = readValue(formData, "messengerUrl");
 
-    if (mode === "publish" && !phone && !messengerUrl) {
-      setMessage("Укажите телефон или мессенджер для связи по заказу. Контакты не показываются публично.");
+    if (mode === "publish" && !phone) {
+      setMessage("Укажите телефон для связи по заказу. Контакты не показываются публично.");
       return;
     }
 
@@ -163,7 +161,6 @@ export function WorkRequestCreateClient() {
           description: readValue(formData, "description"),
           images: mergeSavedImages(result.workRequest?.images, media.images ?? []),
           phone,
-          messengerUrl,
           status: mode === "publish" ? "Ждет оплаты" : "Черновик",
           createdAt: now,
         });
@@ -206,14 +203,13 @@ export function WorkRequestCreateClient() {
           <div className="responsive-field-grid">
             <Field name="title" label="Название заказа" placeholder="Нужен сантехник" maxLength={90} minLength={3} required />
             <Field name="profession" label="Профессия / категория" placeholder="Сантехник" maxLength={80} minLength={2} required />
-            <CitySelectField name="city" label="Город" required />
+            <CitySelectField name="city" label="Город и регион" withRegion submitCityOnly required />
             <Field name="budget" label="Оплата" placeholder="15000" maxLength={9} />
             <Field name="phone" label="Телефон" placeholder="+7-(999)-999-99-99" />
-            <Field name="messengerUrl" label="Telegram / WhatsApp" placeholder="@username или ссылка" maxLength={120} />
           </div>
           <p className="text-sm leading-6 text-slate-600">Контакты не показываются публично. После отклика вы сможете выбрать исполнителя и связаться с ним.</p>
           <TextAreaField name="description" label="Описание задачи" placeholder="Опишите объем работ, сроки, важные условия и пожелания к исполнителю." minLength={30} maxLength={1800} required />
-          <PhotoField label="Фото к заказу" description="Можно добавить фото объекта, поломки или места работ. Это необязательно." maxPhotos={6} autoOpenCropper={false} />
+          <PhotoField label="Фотографии" description="Можно добавить фото объекта, поломки или места работ. Это необязательно." maxPhotos={6} autoOpenCropper={false} />
           <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm font-semibold leading-5 text-slate-700">
             <input name="placementRightConfirmed" type="checkbox" className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-[#0875d1]" />
             <span>Подтверждаю, что заказ реальный, данные указаны корректно и я смогу связаться с выбранным исполнителем.</span>

@@ -29,7 +29,9 @@ export function cabinetFieldIssue(name:string,value:string,multiline=false):stri
 }
 type Control=HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement;
 export function validateCabinetControl(control:Control):string {
- if(control.matches(':disabled')||control instanceof HTMLInputElement&&['hidden','checkbox','radio','file','password','submit','button'].includes(control.type)||'readOnly'in control&&control.readOnly)return '';
+ if(control.matches(':disabled'))return '';
+ if(control.hasAttribute('data-city-selection'))return control.validity.customError?control.validationMessage:'';
+ if(control instanceof HTMLInputElement&&['hidden','checkbox','radio','file','password','submit','button'].includes(control.type)||'readOnly'in control&&control.readOnly)return '';
  const dynamicProfession=control.name==='profession'&&control.dataset.reference==='profession';
  const issue=cabinetFieldIssue(dynamicProfession?'professionLabel':control.name,control.value,control instanceof HTMLTextAreaElement);
  if(dynamicProfession){

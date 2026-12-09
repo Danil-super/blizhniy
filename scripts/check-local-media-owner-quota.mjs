@@ -29,14 +29,14 @@ try{
  const title='Проверка сообщения квоты — '+randomUUID().slice(0,8);
  const draft=await api('/api/account/work-publications',{action:'create',kind:'workRequest',creationKey:randomUUID(),form:{kind:'workRequest',title,description:'Синтетическая проверка сохранности формы при отказе загрузки.',cityName:'Краснодар',professionName:'Сантехник',contactPhone:'+79990000000',placementRightConfirmed:true,budget:'3500'}},'put');
  await page.goto(state.origin+'/rabota/zakazy/'+draft.id+'/edit');await page.locator('input[name=title]:visible').waitFor();
- const hint=page.getByText(/Для публикаций на аккаунт — до 500 фото и 250 МБ/);await hint.waitFor();
+ assert.equal(await page.getByText(/Для публикаций на аккаунт — до 500 фото и 250 МБ/).count(),0);
  let refused=0;await context.route('**/api/account/media',route=>{assert.equal(route.request().method(),'POST');refused++;return route.fulfill({status:409,contentType:'application/json',headers:{'Cache-Control':'no-store'},body:JSON.stringify({error:{code:'MEDIA_OWNER_QUOTA_EXCEEDED'}})});});
  const stable=await accounting();await page.locator('input[type=file][name=photos]').setInputFiles({name:'quota-check.webp',mimeType:'image/webp',buffer:image});
  await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();await page.getByRole('alert').filter({hasText:'250'}).waitFor();
  assert.equal(refused,1);assert.equal(await page.locator('input[name=title]:visible').inputValue(),title);assert.equal(await page.locator('input[type=file][name=photos]').evaluate(input=>input.files.length),1);assert.deepEqual(await accounting(),stable);
  const unchanged=await api('/api/account/work-publications',{action:'read',kind:'workRequest',expectedOwnerId:account.id,publicationId:draft.id});assert.equal(unchanged.revision,draft.revision);
  for(const width of [320,1440]){await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);}
- for(const path of ['/razmestit/obyavlenie','/rabota/zakazy/sozdat']){page.once('dialog',dialog=>dialog.accept());await page.goto(state.origin+path);await page.getByText(/Для публикаций на аккаунт — до 500 фото и 250 МБ/).waitFor();}
+ for(const path of ['/razmestit/obyavlenie','/rabota/zakazy/sozdat']){page.once('dialog',dialog=>dialog.accept());await page.goto(state.origin+path);await page.locator('input[type=file][name=photos]').waitFor({state:'attached'});assert.equal(await page.getByText(/Для публикаций на аккаунт — до 500 фото и 250 МБ/).count(),0);}
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  const result={buildId:(await readFile('.next/BUILD_ID','utf8')).trim(),upload:true,readyReplay:true,quotaUiRefusals:refused,formPreserved:true,accountingUnchangedOnRefusal:true,viewportChecks:2,errors,external};
  await writeFile(join(stateDirectory,'media-owner-browser-'+randomUUID()+'.json'),JSON.stringify(result,null,2),{mode:0o600});console.log(JSON.stringify(result));

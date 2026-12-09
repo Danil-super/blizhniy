@@ -50,7 +50,7 @@ async function fillWorkForm(page,kind,pixels){
  await page.locator('input[name="profession"]').fill('Сантехник');
  await page.getByRole('option',{name:/Сантехник/}).click();
  await page.locator('input[name="phone"]').fill('+79990000000');
- await page.locator('input[name="messengerUrl"]').fill('@fixture_user');
+ assert.equal(await page.locator('input[name="messengerUrl"]').count(),0);
  await page.locator('textarea[name="description"]').fill('Синтетическое описание задачи для изолированной проверки переноса формы.');
  await page.locator('input[name="photos"]').setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:pixels});
  for(const checkbox of await page.locator('form input[type="checkbox"]').all())await checkbox.check();
@@ -288,7 +288,7 @@ test('work publication production pages preserve complete forms and use Russian 
     const create=state.workCalls.find(row=>row.body.action==='create').body;
     assert.equal(create.form.professionName,'Сантехник');assert.equal(create.form.cityName,'Краснодар');
     assert.equal(create.form.professionId,profession.id);
-    assert.equal(create.form.photoIds.length,1);assert.equal(create.form.messengerUrl,'https://t.me/fixture_user');
+    assert.equal(create.form.photoIds.length,1);assert.equal(create.form.messengerUrl,null);
     assert.equal(create.form[kind==='vacancy'?'salary':'budget'],kind==='vacancy'?'12000.00':'15000.00');
     if(kind==='vacancy')assert.equal(create.form.employerType,'person');
     await checkLayout(page,'form');

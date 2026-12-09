@@ -199,7 +199,6 @@ export function SpecialistEditClient({ specialistId }: { specialistId: string })
           </div>
           <input type="hidden" name="status" value={specialist.status} />
           <ListingLocationFields
-            addressLegend="Адрес специалиста"
             cityFieldName="city"
             defaultAddress={specialist.showExactAddress ? specialist.address : undefined}
             defaultCity={specialist.city}
@@ -207,7 +206,7 @@ export function SpecialistEditClient({ specialistId }: { specialistId: string })
             defaultLng={specialist.showExactAddress && (specialist.hasMapPoint ?? true) && hasMapCoordinates(specialist.lat, specialist.lng) ? specialist.lng : undefined}
 
           />
-          <PhotoField defaultPhotos={specialist.images} label="Фото специалиста и работ" description="Добавьте портфолио, фото выполненных работ или рабочей зоны." />
+          <PhotoField defaultPhotos={specialist.images} label="Фотографии" description="Добавьте портфолио, фото выполненных работ или рабочей зоны." />
           <TextAreaField name="skills" label="Навыки" placeholder="Монтаж, ремонт, замена" defaultValue={specialist.skills} minLength={3} maxLength={120} required />
           <TextAreaField name="description" label="О себе и опыт работы" placeholder="Расскажите об опыте, подходе к работе, гарантиях и условиях выезда" defaultValue={specialist.description} maxLength={500} />
           {message ? <p className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{message}</p> : null}

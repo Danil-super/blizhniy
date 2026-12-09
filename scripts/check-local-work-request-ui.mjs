@@ -30,7 +30,7 @@ try{
  await page.getByRole('alert').filter({hasText:'Выберите профессию из списка.'}).waitFor();
  assert.equal(await profession.evaluate(input=>input.checkValidity()),false);
  await profession.fill('сант');await page.getByRole('listbox',{name:'Профессии',exact:true}).waitFor();await profession.press('ArrowDown');await profession.press('Enter');assert.equal(await profession.inputValue(),'Сантехник');
- await field('district').fill('Центральный');await field('budget').fill('7400,50');await field('phone').fill('+79991234567');await field('messengerUrl').fill('@synthetic_order');
+ await field('district').fill('Центральный');await field('budget').fill('7400,50');await field('phone').fill('+79991234567');assert.equal(await field('messengerUrl').count(),0);
  const description='Синтетический заказ: требуется ремонт смесителя и проверка соединений.';await page.locator('textarea[name=description]').fill(description);
  const pixels=await sharp({create:{width:400,height:300,channels:3,background:'#327859'}}).png().toBuffer();
  await page.locator('input[name=photos]').setInputFiles({name:'order.png',mimeType:'image/png',buffer:pixels});
@@ -46,7 +46,7 @@ try{
  await page.waitForURL(origin+'/cabinet/zakazy');
  await page.getByRole('article').filter({hasText:title}).getByRole('link',{name:'Редактировать',exact:true}).click();await page.waitForURL(origin+'/rabota/zakazy/'+saved.id+'/edit');
  await field('title').waitFor();assert.equal(await field('title').inputValue(),title);assert.equal(await field('budget').inputValue(),'7400.50');assert.equal(await page.locator('input[name=keepPhotoIds]').count(),1);
- assert.equal((await field('phone').inputValue()).replace(/\D/g,''),'79991234567');assert.equal(await field('messengerUrl').inputValue(),'https://t.me/synthetic_order');assert.equal(await profession.inputValue(),'Сантехник');
+ assert.equal((await field('phone').inputValue()).replace(/\D/g,''),'79991234567');assert.equal(await field('messengerUrl').inputValue(),'');assert.equal(await profession.inputValue(),'Сантехник');
  await page.locator('input[name=workLegalAccepted]').check();
  // Lose the already-committed prepare reply. Readback must recover the same payment, not create another.
  let prepares=0;const keys=[];

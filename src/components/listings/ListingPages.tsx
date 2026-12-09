@@ -1781,7 +1781,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
     const messengerUrl = normalizeMessengerHref(String(formData.get("messengerUrl") ?? ""));
 
     if (!phone && !messengerUrl) {
-      redirect(`/razmestit/obyavlenie?admin=1&error=${encodeURIComponent("Укажите хотя бы один контакт объявления: телефон или Telegram/WhatsApp.")}`);
+      redirect(`/razmestit/obyavlenie?admin=1&error=${encodeURIComponent("Укажите телефон для связи по объявлению.")}`);
     }
 
     const booking = kind === "arenda" ? parseBookingDetails(formData, categorySlug, subcategorySlug) : undefined;
@@ -1902,20 +1902,22 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
                 <Field label="Телефон" compact size="sm">
                   <TextInput name="phone" defaultValue={listing?.phone} placeholder="+7..." validation="phone" compact />
                 </Field>
-                <Field label="Основной способ связи" compact size="md">
-                  <SelectInput
-                    name="contactMethod"
-                    defaultValue={savedDraft?.snapshot.form.contactMethod??'phone'}
-                    compact
-                    options={[
-                      { value: "phone", label: "Телефон" },
-                      { value: "messenger", label: "Мессенджер" },
-                    ]}
-                  />
-                </Field>
-                <Field label="Telegram или WhatsApp" compact size="lg">
-                  <TextInput name="messengerUrl" defaultValue={listing?.messengerUrl} placeholder="@username или ссылка" validation="messenger" compact />
-                </Field>
+                {editing && <>
+                  <Field label="Основной способ связи" compact size="md">
+                    <SelectInput
+                      name="contactMethod"
+                      defaultValue={savedDraft?.snapshot.form.contactMethod??'phone'}
+                      compact
+                      options={[
+                        { value: "phone", label: "Телефон" },
+                        { value: "messenger", label: "Мессенджер" },
+                      ]}
+                    />
+                  </Field>
+                  <Field label="Telegram или WhatsApp" compact size="lg">
+                    <TextInput name="messengerUrl" defaultValue={listing?.messengerUrl} placeholder="@username или ссылка" validation="messenger" compact />
+                  </Field>
+                </>}
               </div>
             </div>
 
