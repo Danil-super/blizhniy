@@ -182,53 +182,62 @@ test('UI mobile menu Escape closes the panel and restores focus to its toggle', 
   assert.equal(listeners.size, 0, 'menu event handlers are removed on unmount');
 });
 
-function viewModule(window) {
-  return load(source('src/lib/listing-views.ts'), {}, { window, Event, CustomEvent });
-}
-
-function counterModule(hooks, views, window) {
-  return load(source('src/components/listings/ListingViewCounter.tsx'), {
+function viewIconModule(hooks, window, loadAnimation) {
+  return load(source('src/components/listings/ListingViewIcon.tsx'), {
     react: hooks,
-    'lottie-web/build/player/lottie_light': { default: { loadAnimation() { throw new Error('animation not mounted in small test'); } } },
-    '@/lib/listing-views': views,
+    'lottie-web/build/player/lottie_light': { default: { loadAnimation } },
     '../../../eyes.json': { default: {} },
-  }, { window, CustomEvent });
+  }, { window });
 }
 
-test('UI view-counter first client render equals SSR even when a previous visit added local views', () => {
-  let storageReads = 0;
-  const browserWindow = { localStorage: { getItem: () => { storageReads++; return JSON.stringify({ 'listing-ui-fixture': 7 }); } } };
-  const serverViews = viewModule(undefined);
-  const clientViews = viewModule(browserWindow);
-  const server = counterModule(React, serverViews, undefined).ListingViewCounter;
-  const client = counterModule(React, clientViews, browserWindow).ListingViewCounter;
-  for (const initialViews of [undefined, 12, -4, 12.9, NaN, Infinity]) {
-    const props = { listingId: 'listing-ui-fixture', initialViews };
-    assert.equal(renderToString(React.createElement(client, props)), renderToString(React.createElement(server, props)));
-  }
-  assert.equal(storageReads, 0, 'browser-only storage must not be read before hydration');
+test('UI listing eye has identical decorative markup on the server and client without a numeric counter', () => {
+  const browserWindow = {
+    get localStorage() { throw new Error('the eye must not read view counts'); },
+  };
+  const loadAnimation = () => { throw new Error('animation must not run while rendering'); };
+  const server = viewIconModule(React, undefined, loadAnimation).ListingViewIcon;
+  const client = viewIconModule(React, browserWindow, loadAnimation).ListingViewIcon;
+  const markup = renderToString(React.createElement(server));
+  assert.equal(renderToString(React.createElement(client)), markup);
+  assert.match(markup, /^<span [^>]+ aria-hidden="true"><\/span>$/);
 });
 
-test('UI view-counter synchronizes local views after hydration and listens for later changes', () => {
-  const renderer = hookRenderer();
-  const listeners = new Map();
-  let extras = 7;
-  const window = {
-    localStorage: { getItem: () => JSON.stringify({ 'listing-ui-fixture': extras }) },
-    addEventListener: (type, handler) => listeners.set(type, handler),
-    removeEventListener: (type) => listeners.delete(type),
-  };
-  const views = viewModule(window);
-  const { ListingViewCounter } = counterModule(renderer.hooks, views, window);
-  const props = { listingId: 'listing-ui-fixture', initialViews: 12 };
-  renderer.render(ListingViewCounter, props);
-  renderer.mountEffects();
-  assert.equal(renderer.render(ListingViewCounter, props).props['aria-label'], '19 просмотров');
-  extras = 8;
-  listeners.get('storage')();
-  assert.equal(renderer.render(ListingViewCounter, props).props['aria-label'], '20 просмотров');
-  renderer.cleanup();
-  assert.equal(listeners.size, 0);
+test('UI listing eye mounts the SVG animation, respects motion preference, and destroys it on unmount', () => {
+  for (const reducedMotion of [false, true]) {
+    const renderer = hookRenderer();
+    const browserWindow = {
+      matchMedia(query) {
+        assert.equal(query, '(prefers-reduced-motion: reduce)');
+        return { matches: reducedMotion };
+      },
+      addEventListener() { throw new Error('the eye must not subscribe to view counts'); },
+    };
+    const container = {};
+    let loaded = 0;
+    let stopped = 0;
+    let destroyed = 0;
+    const { ListingViewIcon } = viewIconModule(renderer.hooks, browserWindow, (options) => {
+      loaded++;
+      assert.equal(options.container, container);
+      assert.equal(options.renderer, 'svg');
+      assert.equal(options.autoplay, !reducedMotion);
+      assert.equal(options.loop, !reducedMotion);
+      return {
+        goToAndStop(frame, isFrame) {
+          assert.equal(frame, 0);
+          assert.equal(isFrame, true);
+          stopped++;
+        },
+        destroy() { destroyed++; },
+      };
+    });
+    renderer.render(ListingViewIcon).props.ref.current = container;
+    renderer.mountEffects();
+    assert.equal(loaded, 1);
+    assert.equal(stopped, reducedMotion ? 1 : 0);
+    renderer.cleanup();
+    assert.equal(destroyed, 1);
+  }
 });
 
 test('UI public category child labels are unique while all listing scope IDs remain intact', () => {

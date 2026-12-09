@@ -12,7 +12,7 @@ import {
   MapPin,
   UserRound,
 } from "lucide-react";
-import { ListingViewCounter } from "@/components/listings/ListingViewCounter";
+import { ListingViewIcon } from "@/components/listings/ListingViewIcon";
 import { VacancyGridCard } from "@/components/VacancyGridCard";
 import { specialists as fallbackSpecialists, vacancies as fallbackVacancies, workRequests as fallbackWorkRequests } from "@/lib/data";
 import { formatPublicationDateTime } from "@/lib/publication-time";
@@ -127,7 +127,7 @@ function WorkRequestCard({ request }: { request: WorkRequest }) {
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{request.city}</span>
           </span>
-          <ListingViewCounter listingId={`work-request-${request.id}`} />
+          <ListingViewIcon />
         </span>
       </span>
     </Link>
@@ -171,7 +171,7 @@ function SpecialistCard({ specialist }: { specialist: SpecialistProfile }) {
             <MapPin className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">{specialist.city}</span>
           </span>
-          <ListingViewCounter listingId={`work-specialist-${specialist.id}`} />
+          <ListingViewIcon />
         </span>
       </span>
     </Link>

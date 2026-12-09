@@ -5,7 +5,7 @@ import { StoredMediaImage } from "@/components/StoredMedia";
 import { hasMapCoordinates } from "@/lib/map-location";
 import { normalizeMessengerHref } from "@/lib/messenger-url";
 import { ListingShareButton } from "./ListingShareButton";
-import { ListingViewCounter } from "./ListingViewCounter";
+import { ListingViewIcon } from "./ListingViewIcon";
 import {ListingKindBadge, StatusBadge, listingKindIcons as kindIcons, type ListingKind, type ListingStatus} from './ListingBadges';
 export {ListingKindBadge, StatusBadge, type ListingKind, type ListingStatus} from './ListingBadges';
 
@@ -170,8 +170,6 @@ export function ListingCard({ listing }: { listing: DemoListing }) {
 
 export function ListingGridCard({ listing }: { listing: DemoListing }) {
   const href = `/obyavlenie/${listing.slug}`;
-  const viewId = listing.viewId ?? listing.slug;
-
   const dateLabel = formatListingDate(listing.publishedAt || listing.createdAt);
 
   return (
@@ -197,7 +195,7 @@ export function ListingGridCard({ listing }: { listing: DemoListing }) {
               <MapPin className="h-3 w-3 shrink-0" />
               <span className="line-clamp-2 min-w-0 leading-[14px] [overflow-wrap:anywhere]" title={listingPlaceLabel(listing)}>{listingPlaceLabel(listing)}</span>
             </span>
-            <ListingViewCounter initialViews={listing.viewCount} listingId={viewId} />
+            <ListingViewIcon />
           </span>
         </span>
       </Link>

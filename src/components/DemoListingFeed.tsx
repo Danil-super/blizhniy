@@ -11,7 +11,7 @@ import { matchesDemoPublicationFilters, matchesListingScope, type ListingFilterC
 import { formatPublicationDateTime, publicationTimestamp } from "@/lib/publication-time";
 import { ListingKind, ListingKindBadge, StatusBadge } from "@/components/listings/ListingCard";
 import { ListingShareButton } from "@/components/listings/ListingShareButton";
-import { ListingViewCounter } from "@/components/listings/ListingViewCounter";
+import { ListingViewIcon } from "@/components/listings/ListingViewIcon";
 import { shouldShowClientFallbackContent } from "@/lib/client-runtime-mode";
 import { normalizeMessengerHref } from "@/lib/messenger-url";
 
@@ -183,7 +183,7 @@ export function DemoGridCard({ item }: { item: DemoPublication }) {
               <MapPin className="h-3 w-3 shrink-0" />
               <span className="line-clamp-2 min-w-0 leading-[14px] [overflow-wrap:anywhere]" title={listingPlaceLabel(item)}>{listingPlaceLabel(item)}</span>
             </span>
-            <ListingViewCounter listingId={item.id} />
+            <ListingViewIcon />
           </span>
         </span>
       </Link>

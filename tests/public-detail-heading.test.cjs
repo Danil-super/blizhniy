@@ -111,7 +111,7 @@ test('public photo galleries start on the first slide without inline CSS', () =>
 test('listing grid displays the Moscow publication day on either side of local midnight', () => {
   const load = runtime({
     './ListingShareButton': { ListingShareButton: noop },
-    './ListingViewCounter': { ListingViewCounter: noop },
+    './ListingViewIcon': { ListingViewIcon: noop },
     '@/components/StoredMedia': { StoredMediaImage: noop },
   });
   const { ListingGridCard } = load('src/components/listings/ListingCard.tsx');
