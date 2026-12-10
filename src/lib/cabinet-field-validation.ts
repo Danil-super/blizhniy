@@ -12,6 +12,17 @@ export function validPublicationLabel(field: "title" | "address", value: string)
  return validPlainText(value) && (!text || /[\p{L}\p{N}]/u.test(text) &&
   (field === "title" ? publicationTitle : publicationAddress).test(text));
 }
+const organizationCharacters = /[^\p{L}\p{M}\p{N}\p{Zs}.,:&+\/№()'"«»‹›’„“”\-–—]/gu;
+export function filterOrganizationName(value:string):string {
+ return value.replace(organizationCharacters,'');
+}
+export function validOrganizationName(value:string):boolean {
+ return value.trim().length>=2 && value.length<=120 && /[\p{L}\p{N}]/u.test(value) &&
+  validPlainText(value) && filterOrganizationName(value)===value;
+}
+export function organizationIdentifiersMatch(inn:string,registration:string):boolean {
+ return !inn || !registration || inn.length===10&&registration.length===13 || inn.length===12&&registration.length===15;
+}
 export const personNamePattern="[\\p{L}\\p{M}][\\p{L}\\p{M} .'’\\-–]{1,119}";
 export function validPersonName(value:string):boolean {
  return value.length>=2&&value.length<=120&&new RegExp(`^(?:${personNamePattern})$`,'u').test(value)&&validPlainText(value);

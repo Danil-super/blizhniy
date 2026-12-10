@@ -1,6 +1,6 @@
 import {parseListingFormDraft} from './listing-form-contract.ts';
 import {validateVacancyRequisites,type VacancyEmployerType} from './vacancy-requisites.ts';
-import {validPlainText,validPersonName,validEmail,validWebUrl} from './cabinet-field-validation.ts';
+import {validPlainText,validPersonName,validEmail,validWebUrl,validOrganizationName} from './cabinet-field-validation.ts';
 import {parseListingDraftId} from './listing-draft-contract.ts';
 
 export type WorkPublicationKind='vacancy'|'workRequest';
@@ -39,7 +39,8 @@ export function parseWorkPublicationForm(kind:WorkPublicationKind,value:unknown,
   const requisite=(key:string,max:number)=>{const value=text(row[key],max)??'';if(!/^\d*$/.test(value))return invalid();return value;};
   const website=text(row.website,500),email=text(row.email,254);if(!validWebUrl(website??'')||!validEmail(email??''))return invalid();
   const organization=text(row.organization,200),contactPerson=text(row.contactPerson,160);
-  if(contactPerson&&!validPersonName(contactPerson)||organization&&employerType==='person'&&!validPersonName(organization))return invalid();
+  if(contactPerson&&!validPersonName(contactPerson)||organization&&employerType==='person'&&!validPersonName(organization)||
+    validateLabels&&organization&&employerType!=='person'&&!validOrganizationName(organization))return invalid();
   return{kind,...common,salary:core.price,employerType:employerType as VacancyEmployerType,organization,
    inn:requisite('inn',12),ogrn:requisite('ogrn',13),ogrnip:requisite('ogrnip',15),contactPerson,email,website,
    requirements:text(row.requirements,3000,true),responsibilities:text(row.responsibilities,3000,true),conditions:text(row.conditions,3000,true),

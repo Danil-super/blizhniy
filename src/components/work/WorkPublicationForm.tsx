@@ -1,5 +1,5 @@
 "use client";
-import {useRef,useState} from 'react';
+import {useRef,useState,type ReactNode} from 'react';
 import {Field,PhotoField,TextAreaField} from '@/components/FormPanel';
 import {VacancyEmployerFields} from '@/components/VacancyEmployerFields';
 import {VacancyEmployerFlow} from './VacancyEmployerFlow';
@@ -17,9 +17,10 @@ import {PrimaryProfessionSelect} from './PrimaryProfessionSelect';
 import {VacancyTermsFields} from './VacancyTermsFields';
 import {PublicationPhotoEditor} from '@/components/PublicationPhotoEditor';
 import {CabinetFormValidation} from '@/components/CabinetFormValidation';
+import type {VacancyEmployerType} from '@/lib/vacancy-requisites';
 
 /** Existing form vocabulary, one owner-scoped save intent for both actions. */
-export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,hostedTest=false,employerPrefill}:{hostedTest?:boolean;owner:string;kind:WorkPublicationKind;initial?:WorkPublicationSnapshot;onSaved?:(snapshot:WorkPublicationSnapshot)=>void;onDirtyChange?:(dirty:boolean)=>void;employerPrefill?:VacancyEmployerPrefill}){
+export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,hostedTest=false,employerPrefill,saveOrganization,preferredEmployer}:{hostedTest?:boolean;owner:string;kind:WorkPublicationKind;initial?:WorkPublicationSnapshot;onSaved?:(snapshot:WorkPublicationSnapshot)=>void;onDirtyChange?:(dirty:boolean)=>void;employerPrefill?:VacancyEmployerPrefill;saveOrganization?:ReactNode;preferredEmployer?:VacancyEmployerType}){
  const formRef=useRef<HTMLFormElement>(null),[dirty,setDirty]=useState(false),localPayment=useListingPostmoderation(),simulation=useLocalPaymentSimulation();
  const save=useWorkPublicationSave(owner,kind,formRef,dirty,initial,onSaved),form=initial?.form,vacancy=form?.kind==='vacancy'?form:null;
  const canPay=simulation||hostedTest;
@@ -70,9 +71,9 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
  </>;
  return <form ref={formRef} className="grid min-w-0 gap-4 [&_a]:text-blue-800 [&_.uppercase]:text-blue-800" aria-label={initial?'Редактирование публикации':kind==='vacancy'?'Создание вакансии':'Создание заказа'}
   onInput={()=>{setDirty(true);onDirtyChange?.(true);}} onChange={()=>{setDirty(true);onDirtyChange?.(true);}} onSubmit={event=>{event.preventDefault();if(localPayment&&!paidEdit&&!canPay||save.lockedAction==='complimentary')return;void save.start(paidEdit);}}>
-  {localPayment&&kind==='vacancy'?<VacancyEmployerFlow defaults={defaults} prefill={prefill} disabled={editable} actions={actions}>{body}</VacancyEmployerFlow>:<>
+  {localPayment&&kind==='vacancy'?<VacancyEmployerFlow defaults={defaults} prefill={prefill} preferred={preferredEmployer} saveOrganization={saveOrganization} disabled={editable} actions={actions}>{body}</VacancyEmployerFlow>:<>
    <fieldset disabled={editable} className="grid min-w-0 gap-4"><legend className="sr-only">Поля публикации</legend>
-    {kind==='vacancy'?<VacancyEmployerFields defaults={defaults} prefill={prefill}>{body}</VacancyEmployerFields>:body}
+    {kind==='vacancy'?<VacancyEmployerFields defaults={defaults} prefill={prefill} preferred={preferredEmployer} saveOrganization={saveOrganization}>{body}</VacancyEmployerFields>:body}
    </fieldset>{actions}
   </>}
   <CabinetFormValidation/>

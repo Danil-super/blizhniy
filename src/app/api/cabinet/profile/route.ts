@@ -87,7 +87,10 @@ function normalizeProfile(value: unknown, user: AuthProfileUser): CabinetProfile
     organizationInn: cleanText(input.organizationInn, "", 12).replace(/\D/g, ""),
     organizationOgrn: cleanText(input.organizationOgrn, "", 15).replace(/\D/g, ""),
     organizationAddress: cleanText(input.organizationAddress, "", 160),
-    organizationWebsite: cleanText(input.organizationWebsite, "", 120),
+    organizationWebsite: cleanText(input.organizationWebsite, "", 500),
+    organizationContactPerson: cleanText(input.organizationContactPerson, "", 80),
+    organizationPhone: cleanText(input.organizationPhone, "", 40),
+    organizationEmail: cleanText(input.organizationEmail, "", 254),
     organizationDescription: cleanText(input.organizationDescription, "", 500),
   };
 }

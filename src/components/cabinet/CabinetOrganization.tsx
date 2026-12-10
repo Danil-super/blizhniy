@@ -1,7 +1,7 @@
 "use client";
 import {useEffect,useId,useState,type FormEvent} from "react";
 import type {CabinetProfile,OrganizationField} from "@/lib/cabinet-profile";
-import {cabinetFieldIssue} from "@/lib/cabinet-form-validation";
+import {cabinetFieldIssue,filterOrganizationName,filterOrganizationAddress,organizationRequisitesConflict} from "@/lib/cabinet-form-validation";
 import {CabinetFormValidation} from "@/components/CabinetFormValidation";
 import {CabinetProfileFailure,useCookieCabinetProfile} from "./CookieCabinetProfileProvider";
 import type {CabinetProfileData} from "./CabinetProfileBar";
@@ -10,9 +10,12 @@ const organizationLabels: Record<OrganizationField,string> = {
   organizationName: "Название организации или ИП",
   organizationInn: "ИНН",
   organizationOgrn: "ОГРН / ОГРНИП",
-  organizationAddress: "Адрес",
+  organizationAddress: "Юридический адрес организации",
   organizationWebsite: "Сайт или профиль",
   organizationDescription: "Краткое описание",
+  organizationContactPerson: "Контактное лицо",
+  organizationPhone: "Рабочий телефон",
+  organizationEmail: "Рабочий email",
 };
 const organizationFields = Object.keys(organizationLabels) as OrganizationField[];
 
@@ -48,7 +51,7 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
   const form = { ...(primary ? profile : legacyForm ?? profile) };
   const changedFields = organizationFields.filter(field => draft?.[field] !== undefined);
   for (const field of changedFields) {
-    form[field] = draft?.[field]?.value ?? savedProfile[field];
+    form[field] = draft?.[field]?.value ?? savedProfile[field] ?? "";
   }
   const conflicts = changedFields.filter(field => draft?.[field]?.original !== savedProfile[field] && form[field].trim() !== savedProfile[field]);
   const matchesSaved = changedFields.length > 0 && changedFields.every(field => form[field].trim() === savedProfile[field]);
@@ -61,7 +64,7 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
     cookie.updateOrganizationDraft(current => {
       const next = { ...current };
       if (value === savedProfile[field]) delete next[field];
-      else next[field] = { original: current[field]?.original ?? savedProfile[field], value };
+      else next[field] = { original: current[field]?.original ?? savedProfile[field] ?? "", value };
       return next;
     });
     setMessage("");
@@ -79,10 +82,10 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
     });
   }
 
-  const completedFields = [form.organizationName, form.organizationInn, form.organizationAddress, form.organizationDescription].filter((value) => value.trim()).length;
   const innIssue = cabinetFieldIssue("organizationInn", form.organizationInn);
-  const ogrnIssue = cabinetFieldIssue("organizationOgrn", form.organizationOgrn);
-  const completionLabel = innIssue || ogrnIssue ? "Проверьте реквизиты" : completedFields >= 3 ? "Заполнен" : completedFields > 0 ? "Нужно дополнить" : "Не заполнен";
+  const ogrnIssue = cabinetFieldIssue("organizationOgrn", form.organizationOgrn) ||
+    (!innIssue ? organizationRequisitesConflict(form.organizationInn,form.organizationOgrn) : "");
+  const completionLabel = innIssue || ogrnIssue ? "Проверьте реквизиты" : form.organizationName && form.organizationInn ? "Заполнен" : form.organizationName ? "Нужно дополнить" : "Не заполнен";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -103,8 +106,10 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
       return;
     }
 
-    if (innIssue || ogrnIssue) {
-      setMessage(innIssue || ogrnIssue);
+    const issue = innIssue || ogrnIssue || organizationFields.map(field =>
+      cabinetFieldIssue(field, form[field] ?? "", field === "organizationDescription")).find(Boolean);
+    if (issue) {
+      setMessage(issue);
       return;
     }
 
@@ -112,8 +117,11 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
       ...form,
       organizationName: organizationName.slice(0, 120),
       organizationAddress: form.organizationAddress.trim().slice(0, 160),
-      organizationWebsite: form.organizationWebsite.trim().slice(0, 120),
+      organizationWebsite: form.organizationWebsite.trim().slice(0, 500),
       organizationDescription: form.organizationDescription.trim().slice(0, 500),
+      organizationContactPerson: (form.organizationContactPerson ?? "").trim(),
+      organizationPhone: (form.organizationPhone ?? "").trim(),
+      organizationEmail: (form.organizationEmail ?? "").trim(),
     };
 
     setSaving(true);
@@ -140,24 +148,10 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
         <div>
           <h2 className="text-xl font-bold text-[#060b27]">{form.organizationName || "Профиль организации"}</h2>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
-            Заполните данные работодателя один раз, чтобы при размещении вакансий было понятно, от чьего имени публикуется предложение.
+            Сохранённые реквизиты и рабочие контакты подставляются при создании вакансий.
           </p>
         </div>
         <span className="inline-flex h-7 items-center rounded-full border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-[#0a7b2b]">{completionLabel}</span>
-      </div>
-      <div className="mt-5 grid gap-3 md:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-bold uppercase text-slate-500">Город</p>
-          <p className="mt-2 font-bold text-[#060b27]">{profile.city}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-bold uppercase text-slate-500">Телефон</p>
-          <p className="mt-2 font-bold text-[#060b27]">{profile.phone || "Не указан"}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <p className="text-xs font-bold uppercase text-slate-500">Email</p>
-          <p className="mt-2 break-words font-bold text-[#060b27]">{profile.email || "Не указан"}</p>
-        </div>
       </div>
       {profileError ? <p role="alert" className="mt-4 text-sm font-semibold text-amber-700">{profileError}</p> : null}
       {conflicts.length > 0 && <div role="group" aria-label="Сверка реквизитов" className="mt-4 grid gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">
@@ -183,7 +177,7 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
               className="h-11 min-w-0 rounded-lg border border-slate-300 px-3 font-normal outline-none focus:border-[#0875d1]"
               value={form.organizationName}
               name="organizationName"
-              onChange={(event) => changeField("organizationName", event.target.value.slice(0, 120))}
+              onChange={(event) => changeField("organizationName", filterOrganizationName(event.target.value).slice(0, 120))}
               disabled={saving}
               placeholder="ООО РемДом"
               minLength={2}
@@ -198,10 +192,10 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
               value={form.organizationWebsite}
               name="organizationWebsite"
               type="url"
-              onChange={(event) => changeField("organizationWebsite", event.target.value.slice(0, 120))}
+              onChange={(event) => changeField("organizationWebsite", event.target.value.slice(0, 500))}
               disabled={saving}
               placeholder="https://example.ru"
-              maxLength={120}
+              maxLength={500}
             />
           </label>
           <div className="grid gap-1.5 text-sm font-bold text-slate-700">
@@ -242,17 +236,30 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
           </div>
         </div>
         <label className="grid gap-1.5 text-sm font-bold text-slate-700">
-          Адрес
+          Юридический адрес организации (необязательно)
           <input
             className="h-11 min-w-0 rounded-lg border border-slate-300 px-3 font-normal outline-none focus:border-[#0875d1]"
             value={form.organizationAddress}
             name="organizationAddress"
-            onChange={(event) => changeField("organizationAddress", event.target.value.slice(0, 160))}
+            onChange={(event) => changeField("organizationAddress", filterOrganizationAddress(event.target.value).slice(0, 160))}
             disabled={saving}
             placeholder="Краснодар, ул. Красная, 1"
             maxLength={160}
           />
         </label>
+        <fieldset className="grid gap-3 md:grid-cols-3">
+          <legend className="mb-2 text-sm font-bold text-slate-700">Рабочие контакты</legend>
+          {([
+            ["organizationContactPerson", "text", 80, "Имя и фамилия"],
+            ["organizationPhone", "tel", 40, "+7"],
+            ["organizationEmail", "email", 254, "hr@example.ru"],
+          ] as const).map(([field,type,maxLength,placeholder])=><label key={field} className="grid min-w-0 gap-1.5 text-sm font-bold text-slate-700">
+            {organizationLabels[field]}
+            <input name={field} type={type} maxLength={maxLength} placeholder={placeholder} value={form[field]??""}
+              onChange={event=>changeField(field,type==="tel"?event.target.value.replace(/[^+\d ().-]/g,""):event.target.value)}
+              disabled={saving} className="h-11 min-w-0 rounded-lg border border-slate-300 px-3 font-normal outline-none focus:border-[#0875d1]" />
+          </label>)}
+        </fieldset>
         <div className="grid gap-1.5 text-sm text-slate-700">
           <label htmlFor={descriptionId} className="font-bold">Краткое описание</label>
           <textarea

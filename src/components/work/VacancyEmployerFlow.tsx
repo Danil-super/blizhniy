@@ -4,25 +4,26 @@ import {Field} from '@/components/FormPanel';
 import {useVacancyStepFocus,VacancyEmployerField} from '@/components/VacancyEmployerFields';
 import type {VacancyEmployerDefaults,VacancyEmployerPrefill} from '@/lib/vacancy-employer-defaults';
 import {checkVacancyEmployer} from '@/lib/vacancy-checkout-validation';
+import {readVacancyEmployerFormData} from '@/lib/work-publication-form-data';
 import type {VacancyEmployerType} from '@/lib/vacancy-requisites';
 
 const types=[{id:'organization',label:'Организация',hint:'Юридическое лицо: название, ИНН и контакты.'},
  {id:'ip',label:'ИП',hint:'Индивидуальный предприниматель: ФИО, ИНН и контакты.'},
  {id:'person',label:'Частное лицо',hint:'Частный работодатель: имя и телефон.'}] as const;
 /** Keep both steps mounted: Back/type changes must not erase entered fields or photos. */
-export function VacancyEmployerFlow({defaults,prefill,children,disabled=false,actions}:{defaults?:VacancyEmployerDefaults;prefill?:VacancyEmployerPrefill;children:ReactNode;disabled?:boolean;actions?:ReactNode}){
+export function VacancyEmployerFlow({defaults,prefill,preferred,saveOrganization,children,disabled=false,actions}:{defaults?:VacancyEmployerDefaults;prefill?:VacancyEmployerPrefill;preferred?:VacancyEmployerType;saveOrganization?:ReactNode;children:ReactNode;disabled?:boolean;actions?:ReactNode}){
  const initial=types.find(item=>item.id===defaults?.employerType)?.id??null;
- const [type,setType]=useState<VacancyEmployerType|null>(initial),[step,setStep]=useState<1|2>(1),[error,setError]=useState<string|null>(null);
+ const [selectedType,setType]=useState<VacancyEmployerType|null>(initial),[step,setStep]=useState<1|2>(1),[error,setError]=useState<string|null>(null);
+ const type=selectedType??preferred??null;
  const stepHeading=useVacancyStepFocus(step);
  const refs=useRef<Partial<Record<VacancyEmployerType,HTMLFieldSetElement|null>>>({});
  function continueForm(){
-  if(!type)return;const fields=refs.current[type];if(!fields)return;
+  if(!type)return;
+  const fields=refs.current[type],form=fields?.form;
+  if(!fields||!form)return;
   const inputs=[...fields.querySelectorAll<HTMLInputElement>('input')];
   if(inputs.some(input=>!input.reportValidity()))return;
-  const value=(name:string)=>inputs.find(input=>input.name===name)?.value.trim()??'';
-  const secondary=value('emailOrMessenger'),issues=checkVacancyEmployer({employerType:type,organization:value('organization'),inn:value('inn'),ogrn:value('ogrn'),ogrnip:value('ogrnip'),
-   contactPerson:value('contactPerson'),contactPhone:value('phone'),email:secondary&&!secondary.startsWith('@')&&secondary.includes('@')?secondary:null,
-   messengerUrl:value('messengerUrl')||(secondary&&!(!secondary.startsWith('@')&&secondary.includes('@'))?secondary:null),website:value('website')||null});
+  const issues=checkVacancyEmployer(readVacancyEmployerFormData(new FormData(form)));
   if(issues.length){setError(issues.join(' '));return;}setError(null);setStep(2);
  }
  return <>
@@ -50,6 +51,7 @@ export function VacancyEmployerFlow({defaults,prefill,children,disabled=false,ac
      :<VacancyEmployerField name="emailOrMessenger" label={defaults?'Email / мессенджер':'Email'} type={defaults?'text':'email'} defaultValue={d?.email||d?.messengerUrl} profileValue={saved?.email} required maxLength={254}/>}
     {item.id!=='person'&&<VacancyEmployerField name="website" label="Сайт" defaultValue={d?.website} profileValue={saved?.website} type="url" placeholder="https://…" maxLength={500}/>}
    </fieldset>;})}
+   {type&&type!=='person'&&saveOrganization}
    {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
    <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-slate-600">Контакты не показываются в публичной карточке.</p>
     <button type="button" disabled={disabled||!type} onClick={continueForm} className="min-h-11 rounded-xl bg-brand-blue px-5 font-bold text-white disabled:opacity-50">Продолжить к вакансии</button></div>
