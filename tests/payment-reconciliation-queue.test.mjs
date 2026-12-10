@@ -28,7 +28,7 @@ test('registered TEST queue binds the configured merchant and admits other owner
  }
 });
 
-test('only registered TEST placement retries use the recent return hint',async()=>{
+test('only registered TEST placements get shorter consecutive pending retries',async()=>{
  const id='11111111-1111-4111-8111-111111111111',queries=[];
  const db={transaction:async work=>work({query:async(sql)=>{queries.push(sql);return {rowCount:1};}})};
  const merchant={shopId:'92037',isTest:true,publicationTestOwner:id,registeredAccounts:true};
@@ -38,9 +38,9 @@ test('only registered TEST placement retries use the recent return hint',async()
   await new PostgresPaymentReconciliationQueue(db,scope).finish({intentId:id,claimId:id,attempts:2,targetType},'retry','provider_pending');
  }
  for(const sql of queries.slice(0,3)){
-  assert.match(sql,/placement_return_at/);
-  assert.match(sql,/interval '30 seconds'/);
-  assert.match(sql,/q\.next_attempt_at between .*interval '1 second' then 5/);
+  assert.match(sql,/q\.last_code in \('provider_pending','capture_required'\)/);
+  assert.match(sql,/q\.attempts between 2 and 10/);
+  assert.doesNotMatch(sql,/placement_return_at|to_jsonb\(q\)/);
  }
- for(const sql of queries.slice(3))assert.doesNotMatch(sql,/placement_return_at/);
+ for(const sql of queries.slice(3))assert.doesNotMatch(sql,/q\.attempts between 2 and 10/);
 });

@@ -128,6 +128,37 @@ test('production-shaped TEST admission: new marked payments publish each placeme
    assert.equal(posts,4);assert.equal(reads,5);
    assert.deepEqual(await recovering.tick(),{state:'idle'});
   });
+  await suite.test('consecutive pending TEST checks stay fast under the production queue column grants',async()=>{
+   const d=await draft('listing'),s=store(d.kind),quote=await s.preview(d.token,d.owner,d.id,d.revision);
+   const order=await s.prepare(d.token,d.owner,{listingId:d.id,expectedRevision:d.revision,creationKey:randomUUID(),
+    expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays});
+   const payment=load('account-test-listing-payment').createAccountTestListingPayment(db,s,{...merchant,ownerId:current.owner},fetcher);
+   await payment.dispatch(d.token,d.owner,order.id);
+   await admin.query(`alter table app.payment_reconciliation_jobs add column placement_return_at timestamptz;
+    create role fixture_reconciler;
+    grant usage on schema app to fixture_reconciler;
+    grant select (id,merchant_shop_id,is_test,target_type,request_body) on app.payment_checkout_intents to fixture_reconciler;
+    grant select (intent_id,state,attempts,claim_id,lease_until,next_attempt_at,last_code) on app.payment_reconciliation_jobs to fixture_reconciler;
+    grant update (state,attempts,claim_id,lease_until,next_attempt_at,last_code) on app.payment_reconciliation_jobs to fixture_reconciler`);
+   await admin.query('insert into app.payment_reconciliation_jobs(intent_id) values($1) on conflict do nothing',[order.id]);
+   const {PostgresPaymentReconciliationQueue}=load('postgres-payment-reconciliation');
+   const queue=new PostgresPaymentReconciliationQueue({
+    transaction:work=>db.transaction(async tx=>{await tx.query('set local role fixture_reconciler');return work(tx);}),
+   },{...merchant,publicationTestOwner:current.owner,registeredAccounts:true});
+   for(const [attempt,seconds] of [[1,30],[2,5],[5,20],[10,900],[11,3600],[12,3600]]){
+    await admin.query(`update app.payment_reconciliation_jobs set state='queued',claim_id=null,lease_until=null,
+     next_attempt_at=clock_timestamp(),attempts=$2 where intent_id=$1`,[order.id,attempt-1]);
+    const claim=await queue.claim();
+    assert.equal(claim.intentId,order.id);
+    assert.equal(claim.attempts,attempt);
+    assert.equal(await queue.finish(claim,'retry','provider_pending'),true);
+    const {state,last_code:code,remaining}=(await admin.query(`select state,last_code,extract(epoch from (next_attempt_at-clock_timestamp()))::float as remaining
+     from app.payment_reconciliation_jobs where intent_id=$1`,[order.id])).rows[0];
+    assert.equal(state,attempt===12?'blocked':'queued');
+    assert.equal(code,attempt===12?'attempts_exhausted':'provider_pending');
+    assert.ok(remaining>seconds-1&&remaining<=seconds,`expected about ${seconds}s, got ${remaining}s`);
+   }
+  });
 
  }finally{
   for(const key of variables){if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key];}globalThis.fetch=originalFetch;
