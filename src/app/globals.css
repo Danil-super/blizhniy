@@ -150,8 +150,43 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
   box-shadow: 0 14px 40px rgba(15, 23, 42, 0.08);
 }
 
+.admin-card-list {
+  display: grid;
+  min-width: 0;
+  grid-auto-flow: column;
+  grid-auto-columns: min(18rem, 100%);
+  grid-template-rows: repeat(2, auto);
+  gap: 0.75rem;
+}
+
+.admin-card-list:has(> :only-child) {
+  grid-template-rows: auto;
+}
+
+.admin-card-scroll {
+  position: relative;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+  padding: 0.75rem;
+}
+
+.admin-card-scroll:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
 .marquee-viewport {
   container-type: inline-size;
+}
+
+@media (width < 640px) {
+  .marquee-track:not(:has(.marquee-group + .marquee-group)) {
+    padding-inline: 0.5rem;
+  }
 }
 
 .marquee-track {
@@ -319,11 +354,11 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
     line-height: 1rem;
   }
 
-  .responsive-form-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([aria-hidden="true"]),
+  .responsive-form-panel input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .responsive-form-panel select,
-  .listing-create-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([aria-hidden="true"]),
+  .listing-create-form input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .listing-create-form select,
-  .vacancy-create-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([aria-hidden="true"]),
+  .vacancy-create-form input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .vacancy-create-form select {
     min-height: 2.45rem;
     height: 2.45rem;
@@ -766,11 +801,11 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
     line-height: 1rem;
   }
 
-  .responsive-form-panel input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([aria-hidden="true"]),
+  .responsive-form-panel input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .responsive-form-panel select,
-  .listing-create-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([aria-hidden="true"]),
+  .listing-create-form input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .listing-create-form select,
-  .vacancy-create-form input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([aria-hidden="true"]),
+  .vacancy-create-form input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .vacancy-create-form select {
     min-height: 2.45rem;
     height: 2.45rem;
@@ -878,5 +913,59 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
 @media (min-width: 1024px) {
   .subcategory-mobile-row:has(details[open]) details[open] {
     order: 0;
+  }
+}
+
+/* Shared type scale for publication forms, including the custom selectors. */
+.placement-form {
+  --placement-label-size: 0.875rem;
+  --placement-control-size: 1rem;
+  --placement-note-size: 0.8125rem;
+  font-family: var(--font-geist-sans);
+}
+
+main:has(.placement-form) h1 {
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+
+.placement-form :is(label, legend, label > span.text-sm:first-child, .booking-field > span:first-child, .listing-booking-card label > span:first-child) {
+  font-size: var(--placement-label-size);
+  line-height: 1.4;
+}
+
+.placement-form :is(p, label > span.text-xs) {
+  font-size: var(--placement-note-size);
+  line-height: 1.45;
+}
+
+.placement-form :is(
+  input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
+  select,
+  textarea,
+  button[role="combobox"],
+  button[aria-haspopup="listbox"],
+  [role="option"]
+) {
+  font-family: inherit;
+  font-size: var(--placement-control-size);
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.placement-form :is(button[type="submit"], [data-cabinet-save], [data-primary-control]) {
+  font-size: var(--placement-label-size);
+  line-height: 1.4;
+}
+
+@media (min-width: 768px) {
+  .placement-form {
+    --placement-label-size: 1rem;
+    --placement-control-size: 1.125rem;
+    --placement-note-size: 0.875rem;
+  }
+
+  main:has(.placement-form) h1 {
+    font-size: 1.875rem;
   }
 }

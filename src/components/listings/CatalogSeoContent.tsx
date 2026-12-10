@@ -36,7 +36,7 @@ export async function CatalogSeoContent({
   const currentName = sectionName ?? categoryName;
   const currentPath = sectionPath ?? categoryPath;
   const breadcrumbItems = [
-    { "@type": "ListItem", position: 1, name: "Каталог", item: absoluteUrl("/katalog") },
+    { "@type": "ListItem", position: 1, name: "Главная", item: absoluteUrl("/") },
     { "@type": "ListItem", position: 2, name: categoryName, item: absoluteUrl(categoryPath) },
     ...(sectionName && sectionPath ? [{ "@type": "ListItem", position: 3, name: sectionName, item: absoluteUrl(sectionPath) }] : []),
   ];

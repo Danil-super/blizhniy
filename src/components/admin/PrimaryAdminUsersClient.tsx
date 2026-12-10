@@ -35,7 +35,7 @@ function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUse
       <p>{error}</p><button type="button" className={`${button} mt-3`} onClick={onRefresh}>Повторить загрузку</button>
     </div>}
     {page?.items.length===0&&<p role="status" className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-600">Пользователи не найдены. Измените условия поиска.</p>}
-    {page&&<ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{page.items.map(user=>{
+    {page&&page.items.length>0&&<ul tabIndex={0} aria-label="Карточки пользователей" className="admin-card-list admin-card-scroll">{page.items.map(user=>{
       const status=user.isBlocked?'Заблокирован':user.emailVerified?'Активен':'Ожидает email';
       const color=user.isBlocked?'border-red-200 bg-red-50 text-red-800':user.emailVerified?'border-emerald-200 bg-emerald-50 text-emerald-800':'border-amber-200 bg-amber-50 text-amber-900';
       return <li key={user.id} className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
@@ -50,7 +50,7 @@ function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUse
           <div><dt className="text-xs text-slate-500">Телефон в профиле</dt><dd className="mt-1 break-words text-slate-900">{user.phone||'Не указан'}</dd></div>
           <div><dt className="text-xs text-slate-500">Дата регистрации</dt><dd className="mt-1 text-slate-900"><time dateTime={user.createdAt}>{new Intl.DateTimeFormat('ru-RU',{dateStyle:'medium',timeZone:'Europe/Moscow'}).format(new Date(user.createdAt))}</time></dd></div>
         </dl>
-        {onManage&&<div className="mt-auto flex justify-end pt-3"><button type="button" id={'user-access-'+user.id} className={button} onClick={()=>onManage(user)}>Управление доступом</button></div>}
+        {onManage&&user.id!==input.expectedAdminId&&<div className="mt-auto flex justify-end pt-3"><button type="button" id={'user-access-'+user.id} className={button} onClick={()=>onManage(user)}>{user.isBlocked?'Разблокировать':'Управление доступом'}</button></div>}
       </li>;
     })}</ul>}
     <nav aria-label="Страницы пользователей" className="mt-4 flex flex-wrap gap-3">
@@ -61,8 +61,8 @@ function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUse
 }
 function UserDirectory({actor,accessManagement=false,passkeyEnrollment=false}:{actor:string;accessManagement?:boolean;passkeyEnrollment?:boolean}) {
   const [query,setQuery]=useState('');
-  const [input,setInput]=useState<AdminUserQuery>({expectedAdminId:actor,query:'',role:'all',status:'all',cursor:null}),[revision,setRevision]=useState(0);
-  const [selected,setSelected]=useState<{id:string;label:string}|null>(null);
+  const [input,setInput]=useState<AdminUserQuery>({expectedAdminId:actor,query:'',role:'all',status:'active',cursor:null}),[revision,setRevision]=useState(0);
+  const [selected,setSelected]=useState<{id:string;label:string;unblock:boolean}|null>(null);
   useEffect(()=>{
     const search=query.trim();
     const timer=setTimeout(()=>setInput(current=>current.query===search?current:{...current,query:search,cursor:null}),300);
@@ -91,12 +91,13 @@ function UserDirectory({actor,accessManagement=false,passkeyEnrollment=false}:{a
         <DropdownSelect labelledBy="admin-user-status-label" options={statusOptions} value={input.status} onValueChange={value=>applyFilters({status:value as AdminUserQuery['status']})}/>
       </div>
     </form>
-    {accessManagement&&selected&&<AdminUserAccessPanel actor={actor} targetId={selected.id} targetLabel={selected.label} onChanged={()=>setRevision(value=>value+1)} onClose={()=>{
+    {accessManagement&&selected&&<AdminUserAccessPanel actor={actor} targetId={selected.id} targetLabel={selected.label} unblock={selected.unblock} onChanged={()=>setRevision(value=>value+1)} onClose={()=>{
       setSelected(null);if(typeof document!=='undefined')(document.getElementById('user-access-'+selected.id)??document.getElementById('admin-user-search'))?.focus();
     }}/>}
     <DirectoryPage key={JSON.stringify([input,revision])} input={input} onRefresh={()=>setRevision(value=>value+1)} onFirst={()=>setInput({...input,cursor:null})} onNext={cursor=>setInput({...input,cursor})}
-      onManage={accessManagement?user=>setSelected({id:user.id,label:user.name||user.email}):undefined}/>
-    {!accessManagement&&<p className="mt-4 text-xs text-slate-500">Изменение доступа пока недоступно.</p>}
+      onManage={accessManagement?user=>setSelected({id:user.id,label:user.name||user.email,unblock:user.isBlocked}):undefined}/>
+    {input.status==='blocked'&&<p className="mt-4 text-sm text-slate-600">Заявки на удаление через поддержку рассматриваются во вкладке «Удаление аккаунтов».</p>}
+    {!accessManagement&&<p className="mt-4 text-xs text-slate-500">Служба управления доступом отключена. Для блокировки и разблокировки её нужно подключить на сервере.</p>}
   </div>;
 }
 export function PrimaryAdminUsersClient({accessManagement=false,passkeyEnrollment=false}:{accessManagement?:boolean;passkeyEnrollment?:boolean}={}) {

@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { CitySelectField } from "@/components/CitySelectField";
 import { FormPhotoUploader } from "@/components/FormPhotoUploader";
 import { CapitalizedTextarea } from "@/components/CapitalizedTextarea";
-import { BrandName } from "@/components/BrandName";
 import { DropdownSelect } from "@/components/DropdownSelect";
 import { LegalConsentCheckbox, LegalLink } from "@/components/LegalConsentCheckbox";
 import { TurnstileWidget } from "@/components/TurnstileWidget";
@@ -165,7 +164,7 @@ export function FairApplicationForm({ adminMode = false }: { adminMode?: boolean
   }
 
   return (
-    <form className="responsive-form-panel mt-6 grid gap-4" onSubmit={handleSubmit} noValidate>
+    <form className="placement-form responsive-form-panel mt-6 grid gap-4" onSubmit={handleSubmit} noValidate>
       <div className="adaptive-field-grid">
         <label className="form-field grid gap-2 text-sm font-bold text-slate-600" data-field-size="lg">
           Название мастерской или ФИО
@@ -213,7 +212,7 @@ export function FairApplicationForm({ adminMode = false }: { adminMode?: boolean
           paymentConsent
           errorMessage="Примите условия публичной оферты, чтобы перейти к оплате"
         >
-          Я принимаю условия <LegalLink href="/legal/offer">Публичной оферты</LegalLink> и понимаю, что оплачиваю участие в ярмарке на сайте <BrandName />.
+          Принимаю условия <LegalLink href="/legal/offer">публичной оферты</LegalLink> и соглашаюсь оплатить участие.
         </LegalConsentCheckbox>
       ) : null}
       <TurnstileWidget
@@ -221,7 +220,7 @@ export function FairApplicationForm({ adminMode = false }: { adminMode?: boolean
         onVerify={setCaptchaToken}
       />
       <button type="submit" disabled={state === "loading" || (!savedApplication.current && !captchaToken)} className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-[#d92d20] px-5 py-2 text-sm font-bold text-white transition hover:bg-[#b42318] disabled:cursor-not-allowed disabled:bg-slate-300 sm:min-h-12 sm:w-fit sm:px-7 sm:text-base">
-        {state === "loading" ? (adminMode ? "Создаем заявку..." : "Подготавливаем оплату...") : savedApplication.current ? "Продолжить оплату сохранённой заявки" : adminMode ? "Создать заявку без оплаты" : "Создать заявку и оплатить"}
+        {state === "loading" ? (adminMode ? "Создаем заявку..." : "Подготавливаем оплату...") : savedApplication.current ? "Продолжить оплату" : adminMode ? "Подать заявку" : "К оплате"}
       </button>
       {state === "error" ? <p role="status" aria-live="polite" className="text-sm font-semibold text-rose-600">{message}</p> : null}
       {savedApplication.current ? <Link href="/cabinet/fair-applications" className="inline-flex min-h-11 w-fit items-center rounded-lg text-sm font-bold text-[#0875d1] underline focus-visible:outline focus-visible:outline-2">Открыть сохранённые заявки в кабинете</Link> : null}

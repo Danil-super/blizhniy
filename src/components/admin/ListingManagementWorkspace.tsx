@@ -7,11 +7,11 @@ import {draftButton} from '@/components/listings/PrivateDraftEditor';
 import {ListingManagementCard} from './ListingManagementCard';
 
 export function ListingManagementList({actor,page}:{actor:string;page:ListingManagementPage}){
- return <section className="mt-5" aria-label="Все объявления">
+ return <section className="mt-5" aria-label="Опубликованные объявления">
   <h2 className="text-lg font-bold">Объявления <span className="font-normal text-slate-500">· {page.items.length}{page.nextCursor?'+':''}</span></h2>
-  {!page.items.length?<p className="mt-3 rounded-lg border border-dashed p-5 text-slate-600">Объявлений пока нет.</p>:
-   <div role="region" aria-label="Список объявлений" tabIndex={0} className="mt-3 max-h-[65vh] overflow-y-auto overscroll-contain rounded-lg border border-slate-200 bg-slate-50 p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">
-    <ul className="grid grid-cols-1 items-stretch gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">{page.items.map(item=><li key={item.id} className="min-w-0"><ListingManagementCard actor={actor} item={item}/></li>)}</ul>
+  {!page.items.length?<p className="mt-3 rounded-lg border border-dashed p-5 text-slate-600">Опубликованных объявлений пока нет.</p>:
+   <div role="region" aria-label="Список объявлений" tabIndex={0} className="admin-card-scroll mt-3 max-h-[75vh] overflow-y-auto">
+    <ul className="admin-card-list">{page.items.map(item=><li key={item.id} className="min-w-0"><ListingManagementCard actor={actor} item={item}/></li>)}</ul>
    </div>}
  </section>;
 }

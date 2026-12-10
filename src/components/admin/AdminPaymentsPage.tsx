@@ -10,7 +10,7 @@ export function AdminPaymentsPage() {
   if(process.env.BLIZHNIY_AUTH_MODE==='postgres'){
     const refundOperator=readLocalRefundJournalConfig();
     return (
-    <AdminWorkspaceShell activeHref="/admin/payments" description="Заказы TEST-магазина и результаты их обработки." title="Платежи">
+    <AdminWorkspaceShell activeHref="/admin/payments" description="Платежи без списания и результаты их обработки." title="Платежи">
       <PrimaryAdminPaymentJournal refundActions={refundOperator!==null} refundPasskey={refundOperator?.passkey===true}/>
     </AdminWorkspaceShell>
     );

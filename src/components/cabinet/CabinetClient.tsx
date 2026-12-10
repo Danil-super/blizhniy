@@ -3697,7 +3697,7 @@ function LegacyCabinetSpecialistClient() {
         ) : null}
 
         <form
-          className="mt-5 grid gap-4"
+          className="placement-form mt-5 grid gap-4"
           onSubmit={(event) => {
             event.preventDefault();
             void submit("save");

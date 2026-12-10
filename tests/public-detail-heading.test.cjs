@@ -53,9 +53,13 @@ test('actual listing detail has one title/price header before gallery and retain
 for(const status of ['published','blocked','archived','expired','sold'])test(`cabinet ${status} listing omits Details while retaining its owner actions`,()=>{
  const Card=runtime()('src/components/listings/CabinetListingCard.tsx').CabinetListingCard;
  const html=renderToStaticMarkup(React.createElement(Card,{owner:'11111111-1111-4111-8111-111111111111',item:{id:'22222222-2222-4222-8222-222222222222',revision:'3',title:'Комод',kind:'prodam',price:'3500.00',card:{status,city:'Крымск',coverPhotoId:null,blockReason:status==='blocked'?'Исправьте описание':null}},managePublication:true,open:false,onToggle(){}},null));
- assert.doesNotMatch(html,/Подробнее|Статус и оплата/);assert.ok(html.includes('Действия'));
- assert.match(html,/<summary[^>]+text-blue-800/,'Owner actions must remain readable on the pale hover background');
- if(['published','blocked','archived'].includes(status))assert.ok(html.includes('Редактировать'));
+ const editable = ['published','blocked','archived'].includes(status);
+ assert.doesNotMatch(html,/Подробнее|Статус и оплата|Статус объявления указан в карточке/);
+ assert.equal(html.includes('Действия'), editable, 'Do not render a menu with no available actions');
+ if(editable){
+  assert.match(html,/<summary[^>]+text-blue-800/,'Owner actions must remain readable on the pale hover background');
+  assert.ok(html.includes('Редактировать'));
+ }
  if(status==='published')assert.ok(html.includes('Посмотреть'));
 });
 test('seller labels and profile link use readable foregrounds in the unified detail sidebar',()=>{

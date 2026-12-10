@@ -6,7 +6,7 @@ import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 
 const receiptMessages={
  fulfilled:'Размещение выполнено',
- 'verified-test':'Оплата подтверждена. TEST-платёж без списания денег.',
+ 'verified-test':'Оплата подтверждена. Деньги не списались.',
  'application-delivered':'Отклик доставлен',
 } as const;
 type Receipt = {owner:string;cabinet:string;result:keyof typeof receiptMessages};

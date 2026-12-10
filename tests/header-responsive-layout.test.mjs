@@ -87,29 +87,33 @@ function computed(element, width) {
 const rem = value => value?.endsWith('rem') ? Number.parseFloat(value) * 16 : Number.parseFloat(value);
 
 for (const state of ['signed-out', 'signed-in', 'admin', 'loading']) {
-  test(`Header actual ${state} render keeps the native account destination and full visible caption`, () => {
+  test(`Header actual ${state} render keeps the native account destination and an accessible name`, () => {
     const signedOut = state === 'signed-out'; const html = renderHeader(state);
     const account = byHref(html, signedOut ? '/auth' : '/cabinet');
     assert.ok(account);
     assert.ok(account.contents.includes(signedOut ? 'Вход' : 'Кабинет'));
     assert.equal(computed(account, 320).display, 'inline-flex');
-    assert.notEqual(computed(elements(account.contents, 'span')[1], 320).display, 'none');
+    assert.equal(account.attributes['aria-label'], signedOut ? 'Вход' : 'Кабинет');
+    assert.equal(computed(elements(account.contents, 'span')[1], 320).display, 'none');
     assert.equal((account.attributes.class || '').includes('sr-only'), false);
     assert.ok(byHref(html, '/'));
     assert.ok(elements(html, 'button').find(button => button.attributes['aria-label'] === 'Уведомления'));
   });
 }
 
-test('Header mobile account stacks the icon and readable 12px caption inside a 44px native target', () => {
+test('Header mobile account and notifications have matching 44px icon targets', () => {
   for (const state of ['signed-out', 'signed-in', 'admin', 'loading']) {
-    const html = renderHeader(state); const account = byHref(html, state === 'signed-out' ? '/auth' : '/cabinet');
-    const css = computed(account, 320); const caption = computed(elements(account.contents, 'span')[1], 320);
-    assert.equal(css['flex-direction'], 'column');
-    assert.ok(rem(css.height) >= 44); assert.ok(rem(css['min-width']) >= 44);
-    assert.equal(rem(css.gap), 2);
-    assert.equal(rem(computed(firstSpan(account), 320).width), 28);
-    assert.equal(rem(caption['font-size']), 12); assert.equal(rem(caption['line-height']), 12);
-    assert.notEqual(css.overflow, 'hidden');
+    const html = renderHeader(state);
+    const account = byHref(html, state === 'signed-out' ? '/auth' : '/cabinet');
+    const bell = elements(html, 'button').find(button => button.attributes['aria-label'] === 'Уведомления');
+    const target = computed(account, 320);
+    const circle = computed(firstSpan(account), 320);
+    const bellStyle = computed(bell, 320);
+    assert.equal(rem(target.height), 44);
+    assert.equal(rem(target['min-width']), 44);
+    assert.deepEqual([circle.width, circle.height], [bellStyle.width, bellStyle.height]);
+    assert.deepEqual([rem(circle.width), rem(circle.height)], [44, 44]);
+    assert.notEqual(target.overflow, 'hidden');
   }
 });
 
@@ -119,6 +123,7 @@ test('Header small-and-larger account and publish links retain the original hori
     assert.equal(computed(account, width)['flex-direction'], 'row');
     assert.equal(rem(computed(account, width).gap), 6);
     assert.equal(rem(computed(firstSpan(account), width).width), 36);
+    assert.equal(computed(elements(account.contents, 'span')[1], width).display, 'inline');
     assert.equal(rem(computed(elements(account.contents, 'span')[1], width)['font-size']), 14);
     assert.equal(computed(publish, width).display, 'inline-flex');
     assert.ok(rem(computed(publish, width).height) >= 44);

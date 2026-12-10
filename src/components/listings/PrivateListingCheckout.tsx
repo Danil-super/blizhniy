@@ -27,7 +27,7 @@ export function PrivateListingCheckout({owner,id,revision,attempt,postmoderation
   try{await work({signal:controller?.signal});}catch(failure){if(live.current&&!controller?.signal.aborted){
    if(failure instanceof PhoneClientError){setError(failure.message);return;}
    const code=failure instanceof ListingPaymentClientError?failure.code:'UNKNOWN';
-   setError(code==='PHONE_REQUIRED'?'Подтвердите номер телефона, чтобы перейти к оплате размещения.':code==='CHECKOUT_DISABLED'||code==='CHECKOUT_NOT_READY'?specialist?'Оплата анкеты сейчас недоступна. Проверьте подтверждение телефона и статус модерации.':directCheckout?'Объявление пока не готово к оплате: проверьте обязательные поля и статус блокировки.':'TEST-оплата доступна только согласованному тестовому аккаунту. Для остальных оплата ещё не включена.':code==='CHECKOUT_CHANGED'||code==='DRAFT_CHANGED'?specialist?'Анкета или тариф изменились. Обновите сохранённую версию.':'Объявление или тариф изменились. Обновите сохранённую версию.':'Не удалось подтвердить результат. Не создавайте новый заказ: проверьте сохранённый.');
+   setError(code==='PHONE_REQUIRED'?'Подтвердите номер телефона, чтобы перейти к оплате размещения.':code==='CHECKOUT_DISABLED'||code==='CHECKOUT_NOT_READY'?specialist?'Оплата анкеты сейчас недоступна. Проверьте подтверждение телефона и статус модерации.':directCheckout?'Объявление пока не готово к оплате: проверьте обязательные поля и статус блокировки.':'Оплата недоступна для этого аккаунта.':code==='CHECKOUT_CHANGED'||code==='DRAFT_CHANGED'?specialist?'Анкета или тариф изменились. Обновите сохранённую версию.':'Объявление или тариф изменились. Обновите сохранённую версию.':'Не удалось подтвердить результат. Не создавайте новый заказ: проверьте сохранённый.');
   }}finally{if(!controller?.signal.aborted){locked.current=false;setBusy(false);}}
  }
  function open(paymentId:string,signal?:AbortSignal){if(live.current&&!signal?.aborted)window.location.assign(`/oplata/${paymentId}${specialist?'?type=specialist':''}`);}
@@ -38,13 +38,12 @@ export function PrivateListingCheckout({owner,id,revision,attempt,postmoderation
    else{const value=await payment.preview(owner,id,revision,options);if(live.current&&!options.signal?.aborted)setQuote(value);}
   })}>{repeatSpecialist?'Разместить повторно':'Оплатить размещение'}</button>}
   {!paymentUnavailable&&quote&&<>
-   <h3 className="font-semibold">Тестирование оплаты</h3>
-   <p className="mt-2 text-sm">{specialist?`Тестовое размещение анкеты: ${quote.tariff.amount.replace('.',',')} ₽ за ${quote.tariff.durationDays} дн. ${repeatSpecialist?'Новый срок начнётся после подтверждения оплаты.':'После подтверждения оплаты анкета появится в каталоге.'} Деньги не списываются.`:`TEST-заказ: ${quote.tariff.amount.replace('.',',')} ₽ за ${quote.tariff.durationDays} дн. Реальные деньги не списываются, публикация не выполняется.`}</p>
+   <p className="mt-2 text-sm">{quote.tariff.amount.replace('.',',')} ₽ за {quote.tariff.durationDays} дн. · Без списания денег{!specialist&&'. Публикация не выполняется.'}</p>
    {quote.activePayment?<Link href={`/oplata/${quote.activePayment.id}${specialist?'?type=specialist':''}`} className={`${draftButton} mt-3`}>Открыть существующий заказ</Link>:<>
     <button type="button" className={`${draftButton} mt-3 bg-blue-700 text-white`} disabled={busy||uncertain} onClick={()=>void run(async options=>{
      attempt.input??={listingId:id,expectedRevision:revision,creationKey:crypto.randomUUID(),expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays};
      await ensurePhoneForPlacement(owner,!repeatSpecialist);attempt.uncertain=true;setUncertain(true);const order=await payment.prepare(owner,attempt.input,options);if(!options.signal?.aborted){attempt.uncertain=false;attempt.input=null;setUncertain(false);open(order.id,options.signal);}
-    })}>Создать TEST-заказ</button>
+    })}>К оплате</button>
    </>}
   </>}
   {uncertain&&<div className="mt-3"><p className="text-sm">Результат сохранения ещё не подтверждён. Сначала проверьте этот заказ.</p><button type="button" className={`${draftButton} mt-2`} disabled={busy} onClick={()=>void run(async options=>{

@@ -38,7 +38,7 @@ test('history failures show a retry, not an empty list; canceled reads cannot re
 
 test('history appends one page after retry without duplicating rows and links only cabinet sections',async()=>{
  const h=harness();h.render();const cursor={id:'payment',createdAt:item().createdAt};h.requests[0].resolve({items:[item()],nextCursor:cursor});await flush();let tree=h.render();
- assert.ok(text(tree).includes('199,5'));assert.ok(text(tree).includes('TEST'));assert.ok(text(tree).includes('Оплачено'));
+ assert.ok(text(tree).includes('199,5'));assert.ok(text(tree).includes('Без списания денег'));assert.ok(text(tree).includes('Оплачено'));
  nodes(tree).find(node=>node.type==='button'&&text(node)==='Показать ещё').props.onClick();h.render();assert.equal(h.requests[1].cursor,cursor);h.requests[1].reject(new h.ClientError('UNKNOWN'));await flush();tree=h.render();assert.equal(h.state[0].items.length,1);
  nodes(tree).find(node=>node.type==='button'&&text(node)==='Повторить загрузку').props.onClick();h.render();h.requests[2].resolve({items:[item('second','ad_marquee')],nextCursor:null});await flush();tree=h.render();assert.equal(h.state[0].items.length,2);
  const links=nodes(tree).filter(node=>node.type==='link');assert.deepEqual(links.map(node=>node.props.href),['/cabinet/obyavleniya','/reklama/begushchaya-stroka?view=list']);assert.equal(nodes(tree).some(node=>node.type==='button'&&text(node)==='Оплатить'),false);h.stop();

@@ -152,7 +152,7 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    return route.continue();
   });
   await page.goto(origin+'/admin/payments',{waitUntil:'domcontentloaded'});
-  const region=page.getByRole('region',{name:'Журнал TEST-платежей'}), cards=region.getByRole('listitem');
+  const region=page.getByRole('region',{name:'Журнал платежей'}), cards=region.getByRole('listitem');
   const deliveredLabel=region.getByText('Отклик доставлен');
   await deliveredLabel.waitFor();
   assert.equal(await cards.count(),50);

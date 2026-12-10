@@ -89,7 +89,7 @@ export async function testCachedCabinetScreen(origin, draftPath) {
       assert.equal(refund.protocol,'mailto:');
       assert.equal(refund.pathname,'prostova04@yandex.ru');
       assert.equal(refund.searchParams.get('subject'),`Возврат по заказу ${payment}`);
-      assert.match(refund.searchParams.get('body'), /399.*\(TEST\)/);
+      assert.match(refund.searchParams.get('body'), /399.*\(без списания\)/);
       assert.ok(refund.searchParams.get('body').includes(payment));
       assert.doesNotMatch(refund.searchParams.get('body'), /user@example\.invalid/);
     }

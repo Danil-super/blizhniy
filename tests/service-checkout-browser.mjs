@@ -66,7 +66,7 @@ for(const hosted of [false,true])test((hosted?'hosted TEST marquee':'local servi
    assert.deepEqual(JSON.parse(reply),{error:{code:'UNAUTHENTICATED'}});
    const quotePath=origin+'/cabinet/oplata-uslugi?type=marquee&id='+randomUUID()+'&revision=2';
    await page.goto(quotePath,{waitUntil:'domcontentloaded'});
-   await page.getByText('Тестовая оплата недоступна для этого аккаунта.',{exact:true}).waitFor();
+   await page.getByText('Оплата недоступна для этого аккаунта.',{exact:true}).waitFor();
    assert.equal(writes.length,0);
    const fair=await page.goto(quotePath.replace('type=marquee','type=fair'),{waitUntil:'domcontentloaded'});
    assert.equal(fair.status(),404);
@@ -77,13 +77,13 @@ for(const hosted of [false,true])test((hosted?'hosted TEST marquee':'local servi
    if(kind==='fair')await page.getByText('Ярмарка 29 ноября 2026 г.',{exact:false}).waitFor();else await page.getByText('Оплаченный срок начнётся после появления места.',{exact:false}).waitFor();
    await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});for(const width of [320,768,1024,1440]){await page.setViewportSize({width,height:900});assert.equal(await page.locator('body').evaluate(n=>n.scrollWidth>innerWidth),false);assert.deepEqual(await page.getByRole('main').evaluate(async n=>(await window.axe.run(n)).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)),[]);}
    await page.screenshot({path:`/home/danil/.local/state/blizhniy/audit-checks/service-checkout-${kind}-20261113.png`});
-   if(hosted)await page.getByText('ЮKassa TEST. Настоящие деньги не списываются.',{exact:true}).waitFor();
+   if(hosted)await page.getByText('Без списания денег',{exact:true}).waitFor();
    const before=writes.length;await page.getByRole('button',{name:'Перейти к оплате',exact:true}).click();await page.getByRole('main').getByRole('alert').waitFor();assert.equal(writes.length,before+1);const key=writes.at(-1).creationKey;assert.equal(new URL(page.url()).hash,'#checkout='+key);
    await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Проверить начатую оплату',exact:true}).waitFor();assert.equal(writes.length,before+1);await page.getByRole('button',{name:'Проверить начатую оплату',exact:true}).click();
    if(hosted){
     const order=prepared.get(key);
     await page.waitForURL(origin+`/oplata/uslugi/${order.id}?type=marquee`);
-    await page.getByRole('button',{name:'Перейти в ЮKassa TEST',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Перейти в ЮKassa',exact:true}).waitFor();
     assert.equal(reads.at(-1),key);assert.equal(writes.length,before+1);
    }else{
    const order=prepared.get(key);await page.waitForURL(origin+`/oplata/uslugi/${order.id}?type=${kind}`);await page.getByRole('button',{name:'Открыть локальный симулятор',exact:true}).waitFor();assert.equal(reads.at(-1),key);assert.equal(writes.length,before+1);
@@ -93,7 +93,7 @@ for(const hosted of [false,true])test((hosted?'hosted TEST marquee':'local servi
     await page.getByRole('button',{name:'Отменить подготовку оплаты',exact:true}).click();await page.getByText('Оплата отменена',{exact:true}).waitFor();assert.equal(order.status,'failed');assert.equal(await page.getByRole('button',{name:'Открыть локальный симулятор',exact:true}).count(),0);assert.equal(dispatches.length,0);
    }else if(hosted){
     await page.getByRole('button',{name:'Отменить подготовку оплаты',exact:true}).waitFor();
-    await page.getByRole('button',{name:'Перейти в ЮKassa TEST',exact:true}).click();
+    await page.getByRole('button',{name:'Перейти в ЮKassa',exact:true}).click();
     await page.waitForURL('https://yoomoney.ru/synthetic-test');
     assert.equal(bankVisits,1);
     await page.goto(origin+`/oplata/uslugi/${order.id}?type=marquee`,{waitUntil:'domcontentloaded'});

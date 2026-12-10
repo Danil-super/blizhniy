@@ -86,7 +86,7 @@ test('marquee draft can be saved and removed in the cabinet once checkout clears
   await page.goto(origin+formPath);
   const form=page.getByRole('form',{name:'Рекламный текст',exact:true});
   await form.locator('input[name="title"]').fill(title);
-  await form.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+  await form.getByRole('button',{name:'В черновики',exact:true}).click();
   await page.waitForURL(origin+listPath);
   assert.equal(row.form.title,title);
   const privacyRead=page.waitForResponse(response=>response.url()===origin+'/api/account/publication-location');

@@ -114,7 +114,7 @@ test('primary payment return reads only its owner order, survives loss of respon
    assert.equal(await finish.evaluate(link=>link===document.activeElement),true);
    await page.keyboard.press('Enter');
    await page.waitForURL(origin+'/cabinet/obyavleniya');
-   const result = fulfilled ? 'Размещение выполнено' : 'Оплата подтверждена. TEST-платёж без списания денег.';
+   const result = fulfilled ? 'Размещение выполнено' : 'Оплата подтверждена. Деньги не списались.';
    const cabinetReceipt = page.getByRole('heading',{name:result,exact:true});
    await cabinetReceipt.waitFor();
    assert.equal(await cabinetReceipt.textContent(),result);
@@ -155,7 +155,9 @@ test('primary payment return reads only its owner order, survives loss of respon
   }));
   snapshot={order:{...order,status:'created'},fulfillment:null,testPublication:true};
   await page.goto(paymentPage,{waitUntil:'domcontentloaded'});
-  const pay=page.getByRole('button',{name:'Перейти в ЮKassa (TEST)',exact:true});
+  const pay=page.getByRole('button',{name:'Перейти в ЮKassa',exact:true});
+  await page.getByText('Без списания денег',{exact:true}).waitFor();
+  assert.doesNotMatch(await paymentPanel.innerText(),/тестов|\bTEST\b/i);
   await pay.click();
   await page.waitForURL(providerPage);
   await page.getByRole('link',{name:'Вернуться после оплаты',exact:true}).click();

@@ -5,19 +5,16 @@ import type { ReactNode } from "react";
 import {
   ArrowRight,
   ChevronRight,
-  CreditCard,
   Mail,
   MapPin,
   MessageCircle,
   Phone,
   PackageCheck,
-  ShieldCheck,
   Sparkles,
   Truck,
 } from "lucide-react";
 import { AdminDemoPublishButton } from "@/components/AdminDemoPublishButton";
 import { BackLink } from "@/components/BackLink";
-import { BrandName } from "@/components/BrandName";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { CapitalizedTextarea } from "@/components/CapitalizedTextarea";
 import {CabinetFormValidation} from '@/components/CabinetFormValidation';
@@ -43,9 +40,7 @@ import { PublicPublicationTerms } from "@/components/PublicPublicationTerms";
 import { sellerDisplayName, sellerProfileHref, sellerProfileKey } from "@/lib/seller-profile";
 import { getPublicCategories, getPublicCategoriesWithListingScope } from "@/lib/category-store";
 import { listStoredListingsForCategory } from "@/lib/listing-store";
-import { getPublicTariffs } from "@/lib/public-tariffs";
 import { slugifySubcategory, toDemoListing } from "@/lib/catalog-listing-view";
-import { formatTariffPrice, formatListingPublicationTerm } from "@/lib/tariff-display";
 import { TURNSTILE_ERROR_MESSAGE, verifyTurnstileFormData } from "@/lib/turnstile";
 import { getTrustedProxyIp } from "@/lib/trusted-proxy-ip";
 import type { BookingAvailability } from "@/lib/booking-availability";
@@ -1316,7 +1311,7 @@ export async function CategoryListingsPage({ categorySlug, subcategorySlug, page
   const isKidsGoodsCategory = category?.slug === "tovary-dlya-detey";
   const isGardenCategory = category?.slug === "sad-i-rasteniya";
   const categoryDescription = category ? categoryDescriptions[category.slug] : undefined;
-  const backFallbackHref = subcategory && category ? `/katalog/${category.slug}` : "/katalog";
+  const backFallbackHref = subcategory && category ? `/katalog/${category.slug}` : "/#kategorii";
   const title = subcategory ?? category?.name ?? "Категория";
   const activeDescription =
     subcategory && category ? subcategoryDescription(category.slug, subcategory) : categoryDescription ?? "Выберите подкатегорию, посмотрите предложения рядом или разместите свое объявление.";
@@ -1509,7 +1504,7 @@ export function ListingDetailPage({ bookingRequests = [], slug, listingOverride,
             ]}
           />
             <BackLink fallbackHref={`/obyavleniya?kind=${listing.kind}`} className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#0875d1]">
-              Назад к разделу
+              Назад
             </BackLink>
           <article className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,740px)_340px] lg:items-start lg:justify-center">
           <section className="grid min-w-0 gap-4">
@@ -1819,7 +1814,6 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
   const editing = Boolean(slug||savedDraft);
   const listing = savedDraft?{...listingPlacementDefaults(savedDraft.snapshot),subcategorySlug:savedDraft.snapshot.form.subcategoryName?slugifySubcategory(savedDraft.snapshot.form.subcategoryName):''}:findListingBySlug(slug);
   const categories = await getPublicCategories();
-  const tariff = (await getPublicTariffs()).find((item) => item.id === "listing-publication" || item.action === "listing_publication");
   const formDefaults = getListingFormDefaults(defaults);
 
   if (slug && !listing) {
@@ -1839,17 +1833,14 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
       <PublicationAuthGate preserveDraftDuringRecheck expectedOwnerId={savedDraft?.owner} title={editing ? "Войдите, чтобы редактировать объявление" : "Войдите, чтобы создать объявление"}>
         <main className="page-container py-10">
           <Breadcrumbs items={[{ label: editing ? "Редактирование объявления" : "Создание объявления" }]} />
-          <BackLink fallbackHref="/cabinet/obyavleniya" className="mt-1 inline-flex items-center gap-2 text-sm font-bold text-[#0875d1]">
+          <BackLink fallbackHref={editing ? "/cabinet/obyavleniya" : "/razmestit"} className="mt-1 inline-flex items-center gap-2 text-sm font-bold text-[#0875d1]">
             Назад
           </BackLink>
           <section>
           <h1 className="mt-3 text-2xl font-bold text-[#060b27] sm:text-4xl">{editing ? "Редактировать объявление" : "Создать объявление"}</h1>
-          <p className="mt-4 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg sm:leading-8">
-            Заполните объявление, добавьте фото и выберите удобный способ связи.
-          </p>
           {error ? <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p> : null}
 
-          <form action={adminMode ? publishWithoutPaymentAction : undefined} className="listing-create-form mt-6 grid min-w-0 max-w-full gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <form action={adminMode ? publishWithoutPaymentAction : undefined} className="placement-form listing-create-form mt-6 grid min-w-0 max-w-full gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <CabinetFormValidation/>
             {process.env.BLIZHNIY_AUTH_MODE === "postgres" && <ListingFormLeaveGuard/>}
             {savedDraft&&<input type="hidden" name="district" value={savedDraft.snapshot.form.district??''}/>}
@@ -1925,7 +1916,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
 
             <div className="grid gap-3">
               <LegalConsentCheckbox name="placementRightsAccepted" errorMessage="Примите условия документов, чтобы продолжить">
-                Я подтверждаю, что имею право размещать объявление, фотографии и контактные данные, и соглашаюсь с их публикацией на сайте <BrandName />.{" "}
+                Подтверждаю право публиковать объявление, фото и контакты и соглашаюсь на их публикацию.{" "}
                 <LegalLink href="/legal/agreement">Пользовательское соглашение</LegalLink> и{" "}
                 <LegalLink href="/legal/privacy">Политика обработки персональных данных</LegalLink>.
               </LegalConsentCheckbox>
@@ -1936,7 +1927,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
                   paymentConsent
                   errorMessage="Примите условия публичной оферты, чтобы перейти к оплате"
                 >
-                  Я принимаю условия <LegalLink href="/legal/offer">Публичной оферты</LegalLink> и понимаю, что оплачиваю услугу размещения объявления на сайте <BrandName />.
+                  Принимаю условия <LegalLink href="/legal/offer">публичной оферты</LegalLink> и соглашаюсь оплатить размещение.
                 </LegalConsentCheckbox>
               ) : null}
             </div>
@@ -1948,7 +1939,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
                 listingPlaced={savedDraft?.placed}
                 publicationType="listing"
                 returnHref="/cabinet/obyavleniya"
-                label="Сохранить изменения"
+                label="Сохранить"
                 status="Черновик"
                 requireCaptcha={false}
                 validateForm={false}
@@ -1962,7 +1953,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
                   listingOwnerId={savedDraft?.owner}
                   publicationType="listing"
                   returnHref="/cabinet/obyavleniya"
-                  label="Создать и оплатить"
+                  label="К оплате"
                   paymentTariffId="listing-publication"
                   captchaAfterButton
                   buttonClassName="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#d92d20] px-6 font-bold text-white transition hover:bg-[#b42318] disabled:cursor-wait disabled:bg-slate-300"
@@ -1971,31 +1962,6 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
             </div>
           </form>
 
-          <div className="mb-16 mt-6 grid gap-3 sm:mb-20 md:grid-cols-3">
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="flex items-center gap-2 font-bold text-[#060b27]">
-                <ShieldCheck className="h-5 w-5 text-[#0aa337]" />
-                Публикация
-              </div>
-              <p className="mt-2 text-sm leading-6 text-slate-600">
-                {adminMode ? "В админ-режиме публикацию можно сохранить без оплаты для служебной проверки." : formatListingPublicationTerm(tariff)}
-              </p>
-            </div>
-            <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
-              <div className="flex items-center gap-2 font-bold text-[#060b27]">
-                <CreditCard className="h-5 w-5 text-[#0875d1]" />
-                Оплата
-              </div>
-              <p className="mt-2 text-sm leading-6 text-slate-700">{tariff?.name ?? "Размещение объявления"}: {formatTariffPrice(tariff)}.</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <div className="flex items-center gap-2 font-bold text-[#060b27]">
-                <PackageCheck className="h-5 w-5 text-[#0875d1]" />
-                Личный кабинет
-              </div>
-              <p className="mt-2 text-sm leading-6 text-slate-600">Откройте «Мои объявления», чтобы проверить оплату и статус публикации.</p>
-            </div>
-          </div>
           </section>
         </main>
       </PublicationAuthGate>
@@ -2011,7 +1977,7 @@ export function CategoryNotFoundHint() {
         Категория готова к наполнению
       </div>
       <p className="mt-3 text-slate-600">Для неизвестного slug можно подключить CMS или админ-панель категорий без изменения URL-архитектуры.</p>
-      <Link href="/katalog" className="mt-5 inline-flex items-center gap-2 font-bold text-[#0875d1]">
+      <Link href="/#kategorii" className="mt-5 inline-flex items-center gap-2 font-bold text-[#0875d1]">
         Все категории
         <ChevronRight className="h-5 w-5" />
       </Link>

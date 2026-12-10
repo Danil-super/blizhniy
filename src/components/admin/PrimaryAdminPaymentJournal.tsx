@@ -6,7 +6,7 @@ import {parseListingDraftId} from '@/lib/listing-draft-contract';
 import { refundButton, useAdminRefundActions } from './AdminRefundActions';
 import { loadAdminPaymentJournal } from '@/lib/client-admin-payment-journal';
 import {
- journalOrderStatuses, journalTargetTypes, type AdminPaymentJournalItem,
+ journalOrderStatuses, journalTargetTypes, showInRecentPaymentJournal, type AdminPaymentJournalItem,
  type AdminPaymentJournalPage, type AdminPaymentJournalQuery,
 } from '@/lib/admin-payment-journal-contract';
 
@@ -54,8 +54,11 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
  const [query, setQuery] = useState<AdminPaymentJournalQuery>({ expectedAdminId:actor, kind:null, status:null, after:null });
  const [orderInput, setOrderInput] = useState(''), [orderError, setOrderError] = useState('');
  const [completed, setCompleted] = useState<{ query:AdminPaymentJournalQuery; page?:AdminPaymentJournalPage; error?:string } | null>(null);
+ const [showHistory, setShowHistory] = useState(false);
  const results = useRef<HTMLDivElement>(null);
  const view = completed?.query === query ? completed : null;
+ const rows = view?.page?.items;
+ const visibleRows = showHistory || query.orderId ? rows : rows?.filter(row => showInRecentPaymentJournal(row, Date.now()));
  const actions = useAdminRefundActions(actor, refundActions, () => setQuery(current => ({ ...current })), false, refundPasskey);
  function navigate(next:AdminPaymentJournalQuery, focusTarget?:HTMLDivElement|null) {
   if (actions.working.current) return;
@@ -82,7 +85,7 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
   });
   return () => cancelAnimationFrame(frame);
  }, [view]);
- return <section aria-label="Журнал TEST-платежей">
+ return <section aria-label="Журнал платежей">
   <form className="mb-4" onSubmit={event => {
    event.preventDefault();
    try {
@@ -114,15 +117,23 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
    </select></label>
    <button type="button" className={control + ' self-end'} disabled={actions.busy} onClick={() => navigate({ ...query, after:null })}>Обновить журнал</button>
   </div>
+  {!query.orderId && <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Период журнала">
+   <button type="button" aria-pressed={!showHistory} className={control + ' aria-pressed:border-blue-300 aria-pressed:bg-blue-50'} disabled={actions.busy} onClick={()=>{
+    if (showHistory) { setShowHistory(false); navigate({...query,after:null}); }
+   }}>Текущие</button>
+   <button type="button" aria-pressed={showHistory} className={control + ' aria-pressed:border-blue-300 aria-pressed:bg-blue-50'} disabled={actions.busy} onClick={()=>{
+    if (!showHistory) { setShowHistory(true); navigate({...query,after:null}); }
+   }}>Вся история</button>
+  </div>}
   {actions.feedback}
-  <div ref={results} role="region" aria-label="Результаты журнала TEST-платежей" tabIndex={-1}
+  <div ref={results} role="region" aria-label="Результаты журнала платежей" tabIndex={-1}
    aria-busy={!view || actions.busy} className="scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
   {!view && !actions.hasFeedback && <p role="status" className="mt-4 text-sm text-slate-600">Загружаем журнал…</p>}
   {view?.error && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{view.error}</p>}
   {view?.page && actions.panel}
-  {view?.page && (view.page.items.length === 0
-   ? <p className="mt-4 text-sm text-slate-600">По выбранным условиям платежей нет.</p>
-   : <ul className="mt-4 grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">{view.page.items.map(row => {
+  {visibleRows && (visibleRows.length === 0
+   ? <p className="mt-4 text-sm text-slate-600">{rows?.length?'На этой странице только завершённые платежи старше 30 дней. Они доступны во всей истории.':'По выбранным условиям платежей нет.'}</p>
+   : <ul tabIndex={0} aria-label="Карточки платежей" className="admin-card-list admin-card-scroll mt-4">{visibleRows.map(row => {
     const action = refundActions ? row.refundAction : null;
     const button = action && <button type="button" className={refundButton} disabled={actions.disabled} onClick={event => {
      const recovery = action.kind === 'recover' ? action : null;

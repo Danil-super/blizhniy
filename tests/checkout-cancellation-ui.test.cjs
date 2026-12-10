@@ -46,7 +46,7 @@ for(const application of [false,true])test(`${application?'application':'placeme
  h.button('Отменить подготовку оплаты').props.onClick();await h.settle();assert.equal(h.calls.filter(c=>c==='cancel.write').length,1);
  h.auth({state:'loading',userId:null});await h.settle();h.auth({state:'signed-in',userId:owner});await h.settle();
  assert.equal(h.calls.filter(c=>c==='payment.read').length,1,'Generic refresh must wait for cancellation readback');assert.equal(h.button('Проверить отмену').props.disabled,false);
- const launch=application?'Открыть локальную TEST-оплату':'Запустить оплату';assert.equal(h.button(launch).props.disabled,true);
+ const launch=application?'Открыть симулятор':'Запустить оплату';assert.equal(h.button(launch).props.disabled,true);
  h.commit();await h.settle();assert.equal(h.calls.filter(c=>c==='payment.read').length,1,'Late acknowledgement must not mutate the restored UI');
  h.button('Проверить отмену').props.onClick();await h.settle();assert.equal(h.calls.filter(c=>c==='cancel.read').length,1);assert.equal(h.calls.filter(c=>c==='cancel.write').length,1);
  assert.equal(h.calls.filter(c=>c==='payment.read').length,2);assert.equal(h.button('Проверить статус').props.disabled,false);assert.ok(!walk(h.tree).some(n=>n.type==='button'&&text(n)==='Проверить отмену'));

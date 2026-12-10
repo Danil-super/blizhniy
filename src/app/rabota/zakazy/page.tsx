@@ -45,7 +45,7 @@ export default async function Page({ searchParams }: PageProps) {
     <>
       <SiteHeader />
       <main className="page-container py-10">
-        <BackLink fallbackHref="/rabota">Назад к работе</BackLink>
+        <BackLink fallbackHref="/rabota" />
         <h1 className="mt-3 text-2xl font-bold text-[#060b27] sm:text-3xl">Заказчики</h1>
         <p className="mt-3 max-w-2xl text-slate-600">Свежие заказы от жителей и компаний для специалистов рядом.</p>
         <WorkRequestsIndexClient initialRequests={requests} />

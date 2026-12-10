@@ -38,10 +38,10 @@ test('TEST success explains that real money and production publication are not i
  const {ListingPaymentStatus}=load('src/components/payments/ListingPaymentStatus.tsx',{});
  const snapshot={order:{status:'succeeded',amount:'199.99',durationDays:30},fulfillment:null};
  const testHtml=renderToStaticMarkup(React.createElement(ListingPaymentStatus,{snapshot,testMode:true}));
- assert.match(testHtml,/TEST-платёж успешно проверен/);assert.match(testHtml,/Реальные деньги не списывались/);
- assert.match(testHtml,/Объявление не публикуется за тестовую оплату/);assert.doesNotMatch(testHtml,/проверьте статус позже/);
+ assert.match(testHtml,/Оплата подтверждена/);assert.match(testHtml,/Деньги не списались/);
+ assert.match(testHtml,/Объявление останется без публикации/);assert.doesNotMatch(testHtml,/проверьте статус позже/);
  const ordinaryHtml=renderToStaticMarkup(React.createElement(ListingPaymentStatus,{snapshot}));
- assert.match(ordinaryHtml,/Размещение ещё не подтверждено/);assert.doesNotMatch(ordinaryHtml,/TEST-платёж/);
+ assert.match(ordinaryHtml,/Размещение ещё не подтверждено/);assert.doesNotMatch(ordinaryHtml,/Деньги не списались|TEST-платёж/);
 });
 
 test('payment results name the placement that the owner paid for', () => {
@@ -52,7 +52,7 @@ test('payment results name the placement that the owner paid for', () => {
  ]){
   for(const [status,fulfilled,expected] of [
    ['refunded',true,'состояние '+genitive],['failed',false,'состояние '+genitive],
-   ['succeeded',true,'состояние '+genitive],['succeeded',false,subject+' не публикуется за тестовую оплату'],
+   ['succeeded',true,'состояние '+genitive],['succeeded',false,subject+' останется без публикации'],
   ]){
    const snapshot={order:{status,amount:'199.00',durationDays:30},fulfillment:fulfilled?{publishedAt:'2026-11-01',expiresAt:'2026-12-01'}:null};
    const html=renderToStaticMarkup(React.createElement(ListingPaymentStatus,{snapshot,target,testMode:!fulfilled}));

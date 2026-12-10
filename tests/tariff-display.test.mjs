@@ -133,32 +133,32 @@ test("one response tariff covers vacancies and orders without linking unavailabl
 });
 test("public tariffs explain the limited TEST release before offering placement actions", async () => {
   const html = renderToStaticMarkup(await page("tariffs", [{ ...fair, action: "listing_publication" }]).default());
-  assert.match(html, /Оплата пока доступна только участникам тестирования/);
-  assert.match(html, /Реальные деньги не списываются/);
-  assert.match(html, /Результат теста указан на экране оплаты/);
+  assert.match(html, /Оплата без списания доступна пользователям с допуском/);
+  assert.doesNotMatch(html, /Тестовая оплата|Реальные деньги не списываются/);
+  assert.doesNotMatch(html, /Результат теста указан на экране оплаты/);
   assert.doesNotMatch(html, /После подтверждения платежа размещение становится активным/);
 });
 test("public tariffs describe registered TEST access without advertising a private allowlist", async () => {
   const env = { ...accountTestEnv, BLIZHNIY_TEST_ACCESS: "registered" };
   const hosted = () => ({ merchant: readAccountTestPaymentConfig(env, readListingCheckoutConfig(env, env.BLIZHNIY_AUTH_ORIGIN)) });
   const html = renderToStaticMarkup(await page("tariffs", [{ ...fair, action: "specialist_publication" }], false, hosted, env).default());
-  assert.match(html, /Тестовая оплата открыта зарегистрированным пользователям с подтверждённой почтой/);
-  assert.match(html, /Тестовая оплата анкеты доступна после одобрения её текущей версии/);
-  assert.match(html, /Реальные деньги не списываются/);
-  assert.doesNotMatch(html, /только участникам тестирования|участникам с допуском|test_private-fixture/);
+  assert.match(html, /Оплата без списания доступна пользователям с подтверждённой почтой/);
+  assert.match(html, /Оплата анкеты доступна после одобрения/);
+  assert.doesNotMatch(html, /Тестовая оплата|Реальные деньги не списываются/);
+  assert.doesNotMatch(html, /пользователям с допуском|test_private-fixture/);
 });
 
 test("public tariffs avoid advertising disabled or invalid TEST checkout", async () => {
   for (const env of [{}, { ...accountTestEnv, BLIZHNIY_TEST_ACCESS: "registered", YOOKASSA_SECRET_KEY: "invalid-fixture" }]) {
     const html = renderToStaticMarkup(await page("tariffs", [{ ...fair, action: "listing_publication" }], false, () => null, env).default());
-    assert.doesNotMatch(html, /только участникам тестирования|зарегистрированным пользователям|Результат теста|invalid-fixture/);
+    assert.doesNotMatch(html, /Оплата без списания доступна|Результат теста|invalid-fixture/);
     assert.match(html, /Создать объявление/);
   }
 });
 test("local specialist tariff describes moderation and synthetic placement only when enabled", async () => {
   const tariffs = [{ ...fair, action: "specialist_publication", id: "specialist-publication" }];
   const html = renderToStaticMarkup(await page("tariffs", tariffs, true).default());
-  assert.match(html, /Локальная проверка: модерация, симуляция оплаты и публикация анкеты/);
+  assert.match(html, /Анкету можно оплатить без списания/);
   assert.doesNotMatch(html, /Публикация и оплата анкеты временно недоступны/);
   const disabled = renderToStaticMarkup(await page("tariffs", tariffs).default());
   assert.match(disabled, /Публикация и оплата анкеты временно недоступны/);
@@ -168,13 +168,13 @@ test("hosted specialist tariff explains restricted TEST access and keeps the dra
   const hosted = () => ({ merchant: { ownerId: "private-owner-fixture", secretKey: "private-merchant-fixture" } });
   const render = async rows => renderToStaticMarkup(await page("tariffs", rows, false, hosted).default());
   const active = await render(tariffs);
-  assert.match(active, /Тестовая оплата анкеты доступна участникам с допуском/);
-  assert.match(active, /Черновик можно сохранить без оплаты/);
+  assert.match(active, /Оплата анкеты доступна пользователям с допуском/);
+  assert.doesNotMatch(active, /Черновик можно сохранить без оплаты/);
   assert.match(active, /href="\/rabota\/specialisty\/anketa"[^>]*>Подготовить анкету</);
   assert.doesNotMatch(active, /временно недоступны|симуляция|private-owner-fixture|private-merchant-fixture/);
   const inactive = await render([{ ...tariffs[0], active: false }]);
   assert.match(inactive, /Тариф временно недоступен/);
-  assert.doesNotMatch(inactive, /Тестовая оплата анкеты доступна|href="\/rabota\/specialisty\/anketa"/);
+  assert.doesNotMatch(inactive, /Оплата анкеты доступна|href="\/rabota\/specialisty\/anketa"/);
 });
 
 test("invalid hosted specialist settings leave the public tariff and draft route available", async () => {
@@ -182,7 +182,7 @@ test("invalid hosted specialist settings leave the public tariff and draft route
   const html = renderToStaticMarkup(await page("tariffs", [{ ...fair, action: "specialist_publication" }], false, invalid).default());
   assert.match(html, /Публикация и оплата анкеты временно недоступны/);
   assert.match(html, /Подготовить черновик анкеты/);
-  assert.doesNotMatch(html, /private-configuration-fixture|Тестовая оплата анкеты доступна/);
+  assert.doesNotMatch(html, /private-configuration-fixture|Оплата анкеты доступна/);
 });
 
 test("price labels distinguish active zero from missing or inactive tariffs", () => {

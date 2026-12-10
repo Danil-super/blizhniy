@@ -4,10 +4,10 @@ import {adminUserAccess} from '@/lib/client-admin-user-access';
 import {AdminPasskeyClientError,adminPasskeys} from '@/lib/client-admin-passkey';
 import {AdminUserAccessError,parseAdminUserAccessCommand,type AdminUserAccessCommand,type AdminUserAccessResult,type UserAccessChange} from '@/lib/admin-user-access-contract';
 import {notifyAccountSessionChange} from '@/lib/local-account';
-type Props={actor:string;targetId:string;targetLabel:string;onClose:()=>void;onChanged:()=>void};
+type Props={actor:string;targetId:string;targetLabel:string;unblock?:boolean;onClose:()=>void;onChanged:()=>void};
 const button='min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50';
 const field='mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600';
-function AccessDetails({actor,targetId,targetLabel,onClose,onChanged}:Props){
+function AccessDetails({actor,targetId,targetLabel,unblock=false,onClose,onChanged}:Props){
   const [data,setData]=useState<AdminUserAccessResult|null>(null),[role,setRole]=useState<'user'|'admin'>('user'),[blocked,setBlocked]=useState(false);
   const [reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false),[pending,setPending]=useState<UserAccessChange|null>(null);
   const [phase,setPhase]=useState<'loading'|'ready'|'unknown'|'error'>('loading'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0);
@@ -24,13 +24,13 @@ function AccessDetails({actor,targetId,targetLabel,onClose,onChanged}:Props){
     let active=true;const controller=new AbortController();flight.current=controller;
     setData(null);setPhase('loading');setError('');setConfirmed(false);setPending(null);setReason('');
     adminUserAccess.execute({action:'inspect',expectedAdminId:actor,targetId},{signal:controller.signal}).then(result=>{
-      if(!active)return;setData(result);setRole(result.user.role);setBlocked(result.user.isBlocked);setPhase('ready');
+      if(!active)return;setData(result);setRole(result.user.role);setBlocked(unblock?false:result.user.isBlocked);setPhase('ready');
     }).catch(cause=>{
       if(!active)return;setError(cause instanceof AdminUserAccessError?cause.message:'Не удалось загрузить доступ пользователя.');setPhase('error');
       if(cause instanceof AdminUserAccessError&&cause.code==='ADMIN_REQUIRED')notifyAccountSessionChange(false);
     });
     return()=>{active=false;controller.abort();};
-  },[actor,targetId,reload]);
+  },[actor,targetId,unblock,reload]);
   async function run(command:AdminUserAccessCommand){
     if(working.current)return;working.current=true;setBusy(true);setError('');
     const controller=new AbortController();flight.current=controller;
@@ -89,7 +89,7 @@ function AccessDetails({actor,targetId,targetLabel,onClose,onChanged}:Props){
         <label className="flex min-h-11 items-center gap-3 self-end text-sm font-bold text-slate-700"><input name="blocked" type="checkbox" checked={blocked} onChange={event=>setBlocked(event.target.checked)} className="h-4 w-4"/>Заблокировать аккаунт</label>
         <label className="text-sm font-bold text-slate-700 sm:col-span-2">Причина<textarea name="reason" required minLength={3} maxLength={500} rows={3} value={reason} onChange={event=>setReason(event.target.value)} className={field}/><span className="mt-1 block text-xs font-normal text-slate-500">Кратко опишите основание. Не добавляйте пароли, контакты и другие личные данные.</span></label>
         <label className="flex items-start gap-3 text-sm leading-6 text-slate-700 sm:col-span-2"><input name="confirmed" required type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)} className="mt-1 h-4 w-4"/>Я проверил пользователя и выбранные права. Изменение доступа отзовёт его прежние сессии.</label>
-        <button type="submit" disabled={self||busy||!!pending||!confirmed||unchanged} className={`${button} justify-self-start`}>{busy?'Сохраняем…':'Сохранить решение'}</button>
+        <button type="submit" disabled={self||busy||!!pending||!confirmed||unchanged} className={`${button} justify-self-start`}>{busy?'Сохраняем…':data.user.isBlocked&&!blocked&&role===data.user.role?'Разблокировать аккаунт':'Сохранить решение'}</button>
       </fieldset>
     </form>}
     {phase==='unknown'&&pending&&<div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950">

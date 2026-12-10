@@ -5,7 +5,7 @@ import {specialistPayment} from '@/lib/client-specialist-payment';
 import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import {vacancyPayment,workRequestPayment} from '@/lib/client-vacancy-payment';
 export const placementProviderReturnKey='blizhniy:placement-provider-return';
-export function TestPaymentLaunch({owner,paymentId,visible,vacancy=false,workRequest=false,specialist=false,disabled=false,publishes=false,resuming=false}:{owner:string;paymentId:string;visible:boolean;vacancy?:boolean;workRequest?:boolean;specialist?:boolean;disabled?:boolean;publishes?:boolean;resuming?:boolean}){
+export function TestPaymentLaunch({owner,paymentId,visible,vacancy=false,workRequest=false,specialist=false,disabled=false,resuming=false}:{owner:string;paymentId:string;visible:boolean;vacancy?:boolean;workRequest?:boolean;specialist?:boolean;disabled?:boolean;resuming?:boolean}){
  const localPreview=useLocalPaymentSimulation();
  const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[message,setMessage]=useState<string|null>(null);
  const allowed=useRef(visible),locked=useRef(false),scope=useRef<AbortController|null>(null);allowed.current=visible;
@@ -25,10 +25,9 @@ export function TestPaymentLaunch({owner,paymentId,visible,vacancy=false,workReq
   }catch{if(allowed.current&&!controller?.signal.aborted)setMessage('Переход не подтверждён. Восстановите оплату этого же заказа — новый заказ не создаётся.');}
   finally{if(!controller?.signal.aborted){locked.current=false;setBusy(false);}}
  }
- return <section hidden={!visible} inert={!visible} aria-label="Переход в TEST-оплату" aria-busy={busy} className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4">
-  <h3 className="font-semibold text-slate-950">{localPreview?'Локальная проверка оплаты':'Тестовая оплата'}</h3>
-  <p className="mt-2 text-sm leading-6 text-slate-800">{localPreview?'Никаких списаний и перехода в банк. В симуляторе можно проверить успех, отмену и ожидание. Размещение после успешной оплаты доступно только на локальном стенде.':<>В ЮKassa выберите доступный способ тестовой оплаты. Деньги не спишутся. {publishes?'Статус размещения появится в кабинете после проверки платежа.':'Проверяется только платёж.'}</>}</p>
-  <button type="button" disabled={busy||disabled} onClick={()=>void launch()} className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60">{busy?'Получаем ссылку…':uncertain||resuming?'Восстановить переход к оплате':localPreview?'Открыть локальный симулятор':'Перейти в ЮKassa (TEST)'}</button>
+ return <section hidden={!visible} inert={!visible} aria-label="Переход к оплате" aria-busy={busy} className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4">
+  <p className="text-sm text-slate-800">Без списания денег</p>
+  <button type="button" disabled={busy||disabled} onClick={()=>void launch()} className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60">{busy?'Получаем ссылку…':uncertain||resuming?'Восстановить переход к оплате':localPreview?'Открыть локальный симулятор':'Перейти в ЮKassa'}</button>
   {message&&<p role="alert" className="mt-3 text-sm leading-6 text-slate-800">{message}</p>}
  </section>;
 }

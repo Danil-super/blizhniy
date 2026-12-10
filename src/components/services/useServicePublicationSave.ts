@@ -55,7 +55,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
    if(scope.current?.signal.aborted)return;
    checkout.current.uncertain=false;
    if(order){checkout.current.completedId=order.id;setDone(true);setNextPayment(order.id);}
-   else setMessage('Заказ не найден. Нажмите «Перейти к оплате» для повтора с тем же ключом.');
+   else setMessage('Заказ не найден. Нажмите «К оплате» для повтора с тем же ключом.');
    return;
   }
   if(submission.current){

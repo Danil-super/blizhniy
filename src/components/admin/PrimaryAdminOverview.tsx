@@ -25,7 +25,7 @@ function OverviewData({actor,postmoderation}: {actor: string;postmoderation:bool
   ];
   return <section aria-label="Рабочий обзор админки" aria-busy={loading}>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-slate-600">{postmoderation?'Локальный стенд. Для объявлений и вакансий предварительная модерация отключена.':'Данные рабочей базы. В очереди — только отправленные актуальные версии.'}</p>
+      <p className="text-sm text-slate-600">{postmoderation?'Для объявлений и вакансий предварительная модерация отключена.':'Данные рабочей базы. В очереди — только отправленные актуальные версии.'}</p>
       <button type="button" disabled={loading} onClick={() => setRevision(value => value + 1)} className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-60">Обновить обзор</button>
     </div>
     {loading && <p role="status" className="mt-3 text-sm text-slate-600">Загружаем обзор…</p>}

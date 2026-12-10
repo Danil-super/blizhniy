@@ -3,11 +3,12 @@ import {parseServicePublicationForm,servicePublicationStatuses,type ServicePubli
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
 import {parseUploadedImage} from './media-upload-contract.ts';
 import type {ServicePublicationSnapshot} from './postgres-service-publications';import type {ServiceModerationState} from './postgres-service-moderation';
+import {maxActiveAdMarqueePlacements} from './ad-marquee.ts';
 type Options={signal?:AbortSignal};
 export type ServiceSummary=Pick<ServicePublicationSnapshot,'id'|'kind'|'revision'|'status'|'paid'|'updatedAt'>&{title:string};
 export type ServicePage={items:ServiceSummary[];nextCursor:ListingDraftCursor|null};
 export type ServiceReviewItem={id:string;publicationId:string;kind:ServicePublicationKind;revision:string;title:string;updatedAt:string};
-export type ServiceReviewQueue={items:ServiceReviewItem[];nextCursor:ListingDraftCursor|null};
+export type ServiceReviewQueue={items:ServiceReviewItem[];nextCursor:ListingDraftCursor|null;currentMarquee?:string[]|null};
 export type ServiceReviewDetail={request:ServiceModerationState;snapshot:ServicePublicationSnapshot;issues:string[]};
 export class ServiceClientError extends Error{
  readonly code:string;
@@ -98,8 +99,12 @@ export function createServiceModerationClient(transport:typeof fetch){
   read:(id:string,chosen:ServicePublicationKind,publication:string,revision:string,options?:Options)=>parsed(()=>send('/api/account/service-moderation','POST',owner(id,chosen,publication,revision),options),value=>ownerReview(value,revision)),
   submit:(id:string,chosen:ServicePublicationKind,publication:string,revision:string,options?:Options)=>parsed(()=>send('/api/account/service-moderation','PUT',owner(id,chosen,publication,revision),options),value=>ownerReview(value,revision,true)),
   adminList:(id:string,chosen:ServicePublicationKind,after:ListingDraftCursor|null,options?:Options):Promise<ServiceReviewQueue>=>parsed(()=>send('/api/admin/service-moderation','POST',{...actor(id,chosen),action:'list',after:parseListingDraftCursor(after)},options),value=>{
-   const row=exact(value,['items','nextCursor']);if(!Array.isArray(row.items)||row.items.length>20)throw Error();const items=row.items.map(value=>{const item=exact(value,['id','publicationId','kind','revision','title','updatedAt']);if(kind(item.kind)!==chosen)throw Error();return{id:parseListingDraftId(item.id),publicationId:parseListingDraftId(item.publicationId),kind:chosen,revision:parseListingDraftRevision(item.revision),title:title(item.title),updatedAt:timestamp(item.updatedAt)};});
-   if(new Set(items.map(item=>item.id)).size!==items.length)throw Error();return{items,nextCursor:parseListingDraftCursor(row.nextCursor)};
+   const hasMarquee=chosen==='marquee'&&value!==null&&typeof value==='object'&&Object.hasOwn(value,'currentMarquee');
+   const row=exact(value,['items','nextCursor',...(hasMarquee?['currentMarquee']:[])]);if(!Array.isArray(row.items)||row.items.length>20)throw Error();const items=row.items.map(value=>{const item=exact(value,['id','publicationId','kind','revision','title','updatedAt']);if(kind(item.kind)!==chosen)throw Error();return{id:parseListingDraftId(item.id),publicationId:parseListingDraftId(item.publicationId),kind:chosen,revision:parseListingDraftRevision(item.revision),title:title(item.title),updatedAt:timestamp(item.updatedAt)};});
+   if(new Set(items.map(item=>item.id)).size!==items.length)throw Error();
+   const marquee=row.currentMarquee;
+   if(hasMarquee&&marquee!==null&&(!Array.isArray(marquee)||marquee.length>maxActiveAdMarqueePlacements))throw Error();
+   return{items,nextCursor:parseListingDraftCursor(row.nextCursor),...(hasMarquee?{currentMarquee:marquee===null?null:(marquee as unknown[]).map(title)}:{})};
   }),
   adminInspect:(id:string,chosen:ServicePublicationKind,item:ServiceReviewItem,options?:Options):Promise<ServiceReviewDetail>=>parsed(()=>send('/api/admin/service-moderation','POST',{...actor(id,chosen),action:'inspect',requestId:parseListingDraftId(item.id)},options),value=>{
    const row=exact(value,['request','snapshot','issues']),request=review(row.request),snapshot=parseServicePublicationSnapshot(row.snapshot,chosen,item.publicationId);

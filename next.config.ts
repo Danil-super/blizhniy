@@ -89,6 +89,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/katalog",
+        destination: "/#kategorii",
+        permanent: true,
+      },
+      {
         source: "/katalog/sad-i-rasteniya-0",
         destination: "/katalog/sad-i-rasteniya",
         permanent: true,
@@ -105,7 +110,7 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/krasnodar/kategorii",
-        destination: "/katalog",
+        destination: "/#kategorii",
         permanent: true,
       },
       {

@@ -56,7 +56,7 @@ export function ListingEntryNav({ activeKind }: { activeKind?: ListingKind }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <Link
-              href="/katalog"
+              href="/#kategorii"
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 shadow-sm transition hover:border-blue-200 hover:text-[#0875d1] sm:h-11 sm:px-5"
             >
               <Search className="h-4 w-4" />

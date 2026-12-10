@@ -25,7 +25,7 @@ export class PostgresListingManagementStore {
   const row=(await tx.query<Item>(`select ${columns},l.author_id as owner from app.listings l left join app.listing_blocks b on b.listing_id=l.id where l.id=$1`,[id])).rows[0];
   if(!row)throw new ListingManagementNotFoundError();return row;
  }
- list(token:string,actor:string,after:unknown){const cursor=after===null?null:parseListingDraftId(after);
+ list(token:string,actor:string,after:unknown,publishedOnly=false){const cursor=after===null?null:parseListingDraftId(after);
   return this.admin(token,actor,async tx=>{
    const rows=(await tx.query<ListingManagementSummary>(`select ${columns},json_build_object(
     'kind',case l.listing_type when 'sell' then 'prodam' when 'buy' then 'kuplyu' when 'free' then 'otdam-darom' when 'rent' then 'arenda' end,
@@ -33,7 +33,8 @@ export class PostgresListingManagementStore {
      select p.media_id::text from app.listing_photos p join app.media_objects m on m.id=p.media_id and m.owner_id=l.author_id and m.state='ready'
      where p.listing_id=l.id order by p.position limit 1)) as card
     from app.listings l left join app.listing_blocks b on b.listing_id=l.id left join app.cities city on city.id=l.city_id
-    ${cursor?'where (l.created_at,l.id)<(select created_at,id from app.listings where id=$1::uuid)':''}
+    where ${publishedOnly?"l.status='published' and l.is_paid and l.published_at<=statement_timestamp() and l.expires_at>statement_timestamp()":'true'}
+    ${cursor?'and (l.created_at,l.id)<(select created_at,id from app.listings where id=$1::uuid)':''}
     order by l.created_at desc,l.id desc limit 21`,cursor?[cursor]:[])).rows;
    return {items:rows.slice(0,20),nextCursor:rows.length>20?rows[19].id:null};
   });

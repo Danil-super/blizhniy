@@ -41,7 +41,7 @@ function paymentIssue(form:HTMLFormElement,complimentary=false):string|typeof ci
 }
 
 export function PrimaryListingFormButton({draft,label,returnHref,className,existing,expectedOwnerId,placed}:{draft:boolean;label:string;returnHref:string;className?:string;existing?:ListingFormSnapshot;expectedOwnerId?:string;placed?:boolean}){
- const postmoderation=useListingPostmoderation(),submitLabel=postmoderation?'Перейти к оплате':'Отправить на модерацию';
+ const postmoderation=useListingPostmoderation(),submitLabel=postmoderation?'К оплате':'На модерацию';
  const auth=usePrimaryAccountAuth(),identity=auth?.state==='signed-in'||auth?.state==='admin'?auth.userId:null;
  const owner=identity&&(!expectedOwnerId||identity===expectedOwnerId)?identity:null;
  const simulation=useLocalPaymentSimulation();
@@ -180,7 +180,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
  return <fieldset ref={controlsRef} data-primary-group className="grid min-w-0 gap-3 md:contents">
   <button type="button" data-primary-control={draft?'save':'submit'} className={className??`${draftButton} bg-[#0875d1] text-white`} disabled={busy||!owner||!!complimentaryDay.current&&active||paymentUnavailable||(!draft&&rejectedInput)||(!draft&&postmoderation&&!active&&validation!==null)||!!attempt.current?.uncertain||!!moderation.current?.uncertain||paymentUncertain} onClick={event=>{
    if(event.currentTarget.form)void save(event.currentTarget.form);
-  }}>{busy?(draft?'Сохраняем поля и фотографии…':'Сохраняем объявление…'):(draft?label:submitLabel)}</button>
+  }}>{busy?'Сохраняем…':(draft?label:submitLabel)}</button>
   {!draft&&!placed&&postmoderation&&<ComplimentaryPlacement owner={owner} locked={active}
    disabled={busy||rejectedInput||!!attempt.current?.uncertain||active&&!complimentaryDay.current}
    onPublish={day=>{const form=controlsRef.current?.form;if(form)void save(form,day);}}/>}
@@ -194,10 +194,10 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
    if(!checkout.current.input)return;const order=await accountTestPayment.recover(owner!,checkout.current.input.creationKey,{signal:controller.current?.signal});
    if(controller.current?.signal.aborted)return;
    checkout.current.uncertain=false;setPaymentUncertain(false);
-   if(order){paymentId.current=order.id;setDone(true);}else setMessage('Заказ не найден. Нажмите «Перейти к оплате» ещё раз: исходный ключ сохранён, повторного заказа не будет.');
+   if(order){paymentId.current=order.id;setDone(true);}else setMessage('Заказ не найден. Нажмите «К оплате» ещё раз: исходный ключ сохранён, повторного заказа не будет.');
   })}>Проверить сохранённый заказ</button>}
   {(attempt.current?.uncertain||moderation.current?.uncertain)&&<button type="button" data-primary-control="readback" className={draftButton} disabled={busy} onClick={()=>void run(async()=>{
-   if(moderation.current?.uncertain){await moderation.current.readback({signal:controller.current?.signal});if(moderation.current.completed)setDone(true);else setMessage('Отправка не подтверждена. Нажмите «Отправить на модерацию», чтобы отправить сохранённую версию.');}
+   if(moderation.current?.uncertain){await moderation.current.readback({signal:controller.current?.signal});if(moderation.current.completed)setDone(true);else setMessage('Отправка не подтверждена. Нажмите «На модерацию», чтобы отправить сохранённую версию.');}
    else{const value=await attempt.current!.readback({signal:controller.current?.signal});if(attempt.current!.completed){if(draft||complimentaryDay.current)await finish();else setMessage(`Форма сохранена. Нажмите «${submitLabel}», чтобы продолжить.`);}
     else if(attempt.current!.uncertain)setRemote(value);
     else{setRemote(null);setMessage('На сервере прежняя версия. Ваши правки остались в форме. Повторите сохранение.');}

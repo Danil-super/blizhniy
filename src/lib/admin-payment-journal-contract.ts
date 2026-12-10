@@ -97,6 +97,19 @@ function item(value: unknown) {
 }
 export type AdminPaymentJournalItem = ReturnType<typeof item>;
 
+export function showInRecentPaymentJournal(row: AdminPaymentJournalItem, now: number) {
+ const cutoff = now - 30 * 24 * 60 * 60 * 1000;
+ if (row.orderStatus === 'refunded' && row.refund === 'applied' && row.refundedAt) {
+  return Date.parse(row.refundedAt) >= cutoff;
+ }
+ if (row.orderStatus !== 'succeeded' || !row.fulfilledAt ||
+     (row.reconciliation !== null && row.reconciliation !== 'completed') ||
+     row.refundAction?.kind === 'recover' ||
+     !['none', 'canceled', 'unavailable'].includes(row.refund) ||
+     !['not_applicable', 'none', 'unavailable', 'applied'].includes(row.compensation)) return true;
+ return Math.max(Date.parse(row.fulfilledAt), row.capturedAt ? Date.parse(row.capturedAt) : 0) >= cutoff;
+}
+
 const precedes = (a: AdminPaymentJournalCursor, b: AdminPaymentJournalCursor) =>
  a.createdAt < b.createdAt || (a.createdAt === b.createdAt && a.id < b.id);
 

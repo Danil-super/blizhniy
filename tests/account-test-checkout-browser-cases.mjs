@@ -30,16 +30,16 @@ export async function testAccountCheckoutBrowser({context,page,origin,owner,id,r
  const card=page.getByRole('link',{name:title,exact:true}).locator('xpath=ancestor::li[1]');
  await card.getByRole('button',{name:'Статус и оплата',exact:true}).click();await page.getByText('Одобрено модератором',{exact:true}).waitFor();assert.equal(calls.length,0);
  await page.getByRole('button',{name:'Оплатить размещение',exact:true}).click();await page.getByRole('region',{name:'Оплата объявления',exact:true}).getByRole('alert').waitFor();
- assert.equal(await page.getByRole('heading',{name:'Тестирование оплаты',exact:true}).count(),0);assert.equal(calls.filter(call=>call.method==='PUT').length,0);
- await page.getByRole('button',{name:'Оплатить размещение',exact:true}).focus();await page.keyboard.press('Space');await page.getByRole('heading',{name:'Тестирование оплаты',exact:true}).waitFor();
- await page.getByText('TEST-заказ: 199,99 ₽ за 30 дн. Реальные деньги не списываются, публикация не выполняется.',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'К оплате',exact:true}).count(),0);assert.equal(calls.filter(call=>call.method==='PUT').length,0);
+ await page.getByRole('button',{name:'Оплатить размещение',exact:true}).focus();await page.keyboard.press('Space');
+ await page.getByText('199,99 ₽ за 30 дн. · Без списания денег. Публикация не выполняется.',{exact:true}).waitFor();
  assert.equal(calls.filter(call=>call.body.action==='testPreview').length,2);
  await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});
  for(const width of [320,768,1024,1440]){
   await page.setViewportSize({width,height:900});assert.equal(await page.locator('body').evaluate(node=>node.scrollWidth>innerWidth),false);
   assert.deepEqual(await page.evaluate(async()=>{const result=await window.axe.run(document.querySelector('section[aria-label="Оплата объявления"]'));return result.violations.filter(row=>['serious','critical'].includes(row.impact)).map(row=>row.id);}),[]);
  }
- await page.getByRole('button',{name:'Создать TEST-заказ',exact:true}).focus();await page.keyboard.press('Space');
+ await page.getByRole('button',{name:'К оплате',exact:true}).focus();await page.keyboard.press('Space');
  await page.getByRole('button',{name:'Проверить сохранённый заказ',exact:true}).waitFor();assert.equal(calls.filter(call=>call.method==='PUT').length,1);
  let release;const gate=new Promise(resolve=>{release=resolve;});
  await context.route('**/api/account/session',async route=>{await gate;return route.fulfill({json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});});
@@ -49,7 +49,7 @@ export async function testAccountCheckoutBrowser({context,page,origin,owner,id,r
  assert.equal(calls.filter(call=>call.method==='PUT').length,1);
  await page.getByRole('button',{name:'Проверить сохранённый заказ',exact:true}).click();await page.waitForURL(origin+'/oplata/'+paymentId);
  await page.getByRole('heading',{name:'Заказ подготовлен',exact:true}).waitFor();assert.equal(calls.filter(call=>call.body.action==='dispatch').length,0);
- await page.getByRole('button',{name:'Перейти в ЮKassa (TEST)',exact:true}).click();await page.getByRole('button',{name:'Восстановить переход к оплате',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Перейти в ЮKassa',exact:true}).click();await page.getByRole('button',{name:'Восстановить переход к оплате',exact:true}).waitFor();
  await page.getByRole('alert').filter({hasText:'Переход не подтверждён'}).waitFor();
  // A lost dispatch response is recoverable only while the order can still be paid.
  const resume=page.getByRole('button',{name:'Восстановить переход к оплате',exact:true});
@@ -69,12 +69,12 @@ export async function testAccountCheckoutBrowser({context,page,origin,owner,id,r
  await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});
  for(const width of [320,768,1024,1440]){
   await page.setViewportSize({width,height:900});assert.equal(await page.locator('body').evaluate(node=>node.scrollWidth>innerWidth),false);
-  assert.deepEqual(await page.evaluate(async()=>{const result=await window.axe.run(document.querySelector('section[aria-label="Переход в TEST-оплату"]'));return result.violations.filter(row=>['serious','critical'].includes(row.impact)).map(row=>row.id);}),[]);
+  assert.deepEqual(await page.evaluate(async()=>{const result=await window.axe.run(document.querySelector('section[aria-label="Переход к оплате"]'));return result.violations.filter(row=>['serious','critical'].includes(row.impact)).map(row=>row.id);}),[]);
  }
  await page.getByRole('region',{name:'Статус оплаты',exact:true}).screenshot({path:'/tmp/blizhniy-account-test-checkout.png'});
  await page.getByRole('button',{name:'Восстановить переход к оплате',exact:true}).click();await page.waitForURL('https://yoomoney.ru/checkout');
  assert.equal(calls.filter(call=>call.method==='PUT').length,1);assert.equal(calls.filter(call=>call.body.action==='dispatch').length,2);
  status='succeeded';await page.goto(origin+'/oplata/'+paymentId);await page.getByRole('heading',{name:'Оплата подтверждена',exact:true}).waitFor();
- await page.getByText('TEST-платёж успешно проверен. Реальные деньги не списывались. Объявление не публикуется за тестовую оплату.',{exact:true}).waitFor();
- assert.equal(await page.getByRole('button',{name:'Перейти в ЮKassa (TEST)',exact:true}).count(),0);assert.equal(calls.filter(call=>call.body.action==='dispatch').length,2);
+ await page.getByText('Объявление останется без публикации. Деньги не списались.',{exact:true}).waitFor();
+ assert.equal(await page.getByRole('button',{name:'Перейти в ЮKassa',exact:true}).count(),0);assert.equal(calls.filter(call=>call.body.action==='dispatch').length,2);
 }

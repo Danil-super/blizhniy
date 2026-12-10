@@ -19,10 +19,10 @@ test('a new local work request uses the shared searchable profession and a singl
  const {nodes,select}=render();
  assert.equal(nodes.filter(node=>node.type===select).length,1);
  const text=JSON.stringify(nodes.filter(node=>node.type==='button').map(node=>node.props.children));
- assert.equal(text,JSON.stringify(['Оплатить']));
+ assert.equal(text,JSON.stringify(['К оплате']));
  assert.equal(nodes.some(node=>node.type==='datalist'),false);
 });
 test('a saved unpaid work request still offers payment from its canonical edit form',()=>{
  const {nodes}=render({id:'synthetic',paid:false,form:{kind:'workRequest',title:'Нужен ремонт',photoIds:[],budget:'4500.00'}});
- assert.ok(nodes.some(node=>node.type==='button'&&node.props.type==='submit'&&node.props.children==='Оплатить'));
+ assert.ok(nodes.some(node=>node.type==='button'&&node.props.type==='submit'&&node.props.children==='К оплате'));
 });

@@ -202,10 +202,11 @@ export async function testCabinetCardBrowser({context, page, origin}) {
     const card = cards.locator('article').filter({has: page.getByRole('heading', {name: `Комод — ${status}`, exact: true})});
     assert.equal(await card.locator('time').getAttribute('datetime'), deadlines[status]);
     const actions = card.locator('summary').filter({hasText:'Действия'});
-    await actions.click();
+    assert.equal(await actions.count(),status==='archived'?1:0);
+    if(status==='archived')await actions.click();
     assert.equal(await card.getByRole('button',{name:'Опубликовать снова',exact:true}).count(),status==='archived'?1:0);
     assert.equal(await card.getByRole('link',{name:'Продлить размещение',exact:true}).count(),0);
-    await actions.click();
+    if(status==='archived')await actions.click();
   }
   assert.ok(mediaReads >= 1);
   await cards.getByText('Фотография нарушает правила публикации.', {exact: false}).waitFor();
@@ -239,6 +240,16 @@ export async function testCabinetCardBrowser({context, page, origin}) {
   assert.deepEqual(await page.getByRole('dialog').evaluate(async node=>(await window.axe.run(node)).violations.filter(item=>['serious','critical'].includes(item.impact)).map(item=>item.id)),[]);
   await page.keyboard.press('Escape');await page.getByRole('dialog').waitFor({state:'hidden'});
   assert.equal(await draft.getByRole('button',{name:'Статус и оплата',exact:true}).evaluate(node=>node===document.activeElement),true,'Escape restores focus to the opener');
+  const published=cards.locator('article').filter({has:page.getByRole('heading',{name:'Комод — published',exact:true})});
+  const publishedMenu=published.locator('details');
+  await publishedMenu.locator('summary').click();
+  const menuStyles=await publishedMenu.locator('a, button').evaluateAll(nodes=>nodes.map(node=>{
+    const style=getComputedStyle(node);
+    return [style.fontSize,style.fontWeight,style.color,style.paddingInlineStart];
+  }));
+  assert.ok(menuStyles.length>=3);
+  assert.ok(menuStyles.every(style=>style.join()===menuStyles[0].join()),'Mobile menu links and buttons have the same typography and padding');
+  await publishedMenu.locator('summary').click();
   await page.screenshot({path: '/tmp/blizhniy-local-cabinet-cards.png', fullPage: true});
   const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
   await page.addScriptTag({content: axe});

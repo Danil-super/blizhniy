@@ -54,8 +54,8 @@ export function WorkModerationWorkspace({actor,visible}:{actor:string;visible:bo
   <button type="button" className={`${draftButton} mt-4`} disabled={busy} onClick={()=>void run(signal=>workModeration.adminList(actor,null,{signal}),setQueue)}>Обновить очередь</button>
   {busy&&<p className="mt-3" role="status">Проверяем данные…</p>}{message&&<p className="mt-3 break-words text-rose-700" role="alert">{message}</p>}
   {queue&&<section className="mt-5" aria-label="Очередь модерации"><h2 className="text-xl font-bold">Ожидают проверки</h2>
-   {queue.items.length===0?<p className="mt-3">Нет вакансий и заказов, ожидающих проверки.</p>:<ul className="mt-3 divide-y divide-slate-200">{queue.items.map(item=><li key={item.id}>
-    <p className="mt-3 text-sm text-slate-600">{item.kind==='vacancy'?'Вакансия':'Заказ'}</p><button type="button" className={`${draftButton} my-2 w-full break-words text-left`} disabled={busy} onClick={()=>open(item)}>{item.title||'Без названия'}</button>
+   {queue.items.length===0?<p className="mt-3">Нет вакансий и заказов, ожидающих проверки.</p>:<ul tabIndex={0} aria-label="Карточки на модерации" className="admin-card-list admin-card-scroll mt-3">{queue.items.map(item=><li key={item.id} className="min-w-0 rounded-lg border border-slate-200 bg-white p-3">
+    <p className="text-sm text-slate-600">{item.kind==='vacancy'?'Вакансия':'Заказ'}</p><button type="button" className={`${draftButton} mt-2 w-full break-words text-left`} disabled={busy} onClick={()=>open(item)}>{item.title||'Без названия'}</button>
    </li>)}</ul>}
    {queue.nextCursor&&<button type="button" className={`${draftButton} mt-3`} disabled={busy} onClick={()=>void run(signal=>workModeration.adminList(actor,queue.nextCursor,{signal}),setQueue)}>Следующая страница очереди</button>}
   </section>}

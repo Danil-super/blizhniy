@@ -11,11 +11,6 @@ type BackLinkProps = {
   className?: string;
 };
 
-function canGoBackInsideApp() {
-  const historyIndex = window.history.state && typeof window.history.state.idx === "number" ? window.history.state.idx : 0;
-  return historyIndex > 0;
-}
-
 export function BackLink({ fallbackHref, children = "Назад", className }: BackLinkProps) {
   const router = useRouter();
   const resolvedClassName = className
@@ -27,22 +22,20 @@ export function BackLink({ fallbackHref, children = "Назад", className }: B
     ?? "inline-flex items-center gap-2 text-sm font-bold text-[#b42318] transition hover:text-[#b42318]";
 
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+    if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
       return;
     }
 
-    event.preventDefault();
-
-    if (canGoBackInsideApp()) {
+    // The Navigation API only exposes contiguous same-origin entries.
+    const navigation = (window as Window & { navigation?: { canGoBack: boolean } }).navigation;
+    if (navigation?.canGoBack) {
+      event.preventDefault();
       router.back();
-      return;
     }
-
-    router.push(fallbackHref);
   }
 
   return (
-    <Link href={fallbackHref} onClick={handleClick} className={resolvedClassName}>
+    <Link href={fallbackHref} replace onClick={handleClick} className={resolvedClassName}>
       <ArrowLeft className="h-4 w-4" />
       {children}
     </Link>

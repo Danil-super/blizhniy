@@ -51,10 +51,10 @@ function snapshot({ paid = true, status = 'published', kind = 'workRequest', val
 for (const kind of ['workRequest', 'vacancy']) {
   test(`${kind}: paid edits say save changes without draft or upcoming payment, using the existing update path`, () => {
     const { tree, nodes, calls } = formTree(snapshot({ kind }));
-    const button = nodes.find(node => node.type === 'button' && node.props.children === 'Сохранить изменения');
+    const button = nodes.find(node => node.type === 'button' && node.props.children === 'Сохранить');
     assert.ok(button, 'server-confirmed paid snapshots must expose Save changes');
     const text = JSON.stringify(nodes.filter(node => ['button', 'p'].includes(node.type)).map(node => node.props.children));
-    assert.doesNotMatch(text, /Сохранить черновик|затем откроем оплату|после подтверждения оплаты|Отправить на модерацию/);
+    assert.doesNotMatch(text, /Сохранить черновик|затем откроем оплату|после подтверждения оплаты|На модерацию/);
     button.props.onClick();
     assert.deepEqual(calls, [true], 'label changes must retain the canonical save/update path rather than create checkout');
     let prevented = false;
@@ -68,8 +68,8 @@ test('a published-looking status without a confirmed paid flag only offers payme
   const { nodes } = formTree(snapshot({ paid: false, status: 'published' }));
   const labels = nodes.filter(node => node.type === 'button').map(node => node.props.children);
   assert.ok(!labels.includes('Сохранить черновик'));
-  assert.ok(labels.includes('Оплатить'));
-  assert.ok(!labels.includes('Сохранить изменения'), 'status text alone must not count as paid authority');
+  assert.ok(labels.includes('К оплате'));
+  assert.ok(!labels.includes('Сохранить'), 'status text alone must not count as paid authority');
 });
 
 for (const [input, expected] of [['3576.00', '3576'], ['3576.50', '3576,50'], ['3576.05', '3576,05']]) {

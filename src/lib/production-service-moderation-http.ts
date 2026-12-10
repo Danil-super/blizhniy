@@ -7,7 +7,7 @@ import {ServicePublicationAccessError,ServicePublicationConflictError} from './p
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor} from './listing-draft-contract.ts';
 import {parseWorkReviewDecision,WorkModerationInputError} from './work-moderation-contract';import {productionMediaAdmission} from './production-media-http';
 import type {ServicePublicationKind} from './service-publication-contract';import type {PostgresServiceModerationStore} from './postgres-service-moderation';
-type Runtime={store:PostgresServiceModerationStore;limiter:Pick<AuthRateLimiter,'allowProduction'>};
+type Runtime={store:PostgresServiceModerationStore;limiter:Pick<AuthRateLimiter,'allowProduction'>;readMarquee?:()=>Promise<string[]>};
 type Event={event:'service_moderation';requestId:string;status:number;durationMs:number;code?:string};
 export function createProductionServiceModerationHandler(config:{origin:string},mode:'owner'|'admin',runtime:()=>Runtime|Promise<Runtime>,audit:(event:Event)=>void=event=>console.info(JSON.stringify(event))){
  return async(request:Request)=>{
@@ -25,9 +25,14 @@ export function createProductionServiceModerationHandler(config:{origin:string},
    const revision=mode==='owner'?parseListingDraftRevision(row.expectedRevision):null,cursor=action==='list'?parseListingDraftCursor(row.after):null,
     decision=action==='decide'?parseWorkReviewDecision(row.state,row.note):null,file=action==='photo'?parseListingDraftId(row.fileId):null;
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
-   const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
+   const {store,limiter,readMarquee}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
    if(action==='read'||action==='submit')return reply(await store[action](token,actor,kind,id,revision),200);
-   if(action==='list')return reply(await store.list(token,kind,cursor,actor),200);if(action==='inspect')return reply(await store.inspect(token,kind,id,actor),200);
+   if(action==='list'){
+    const queue=await store.list(token,kind,cursor,actor);
+    const currentMarquee=kind==='marquee'&&readMarquee?await readMarquee().catch(()=>null):undefined;
+    return reply(currentMarquee===undefined?queue:{...queue,currentMarquee},200);
+   }
+   if(action==='inspect')return reply(await store.inspect(token,kind,id,actor),200);
    if(decision)return reply(await store.decide(token,kind,id,decision.state,decision.note,actor),200);
    releaseRead=await acquireMediaReadSlot(productionMediaAdmission,ip,request.signal);
    if(!releaseRead)throw new AuthRequestError(503,'MEDIA_BUSY');request.signal.throwIfAborted();
