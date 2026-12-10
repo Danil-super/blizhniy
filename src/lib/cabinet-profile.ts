@@ -22,6 +22,9 @@ export type CabinetProfile = {
   organizationAddress: string;
   organizationWebsite: string;
   organizationDescription: string;
+  organizationContactPerson: string;
+  organizationPhone: string;
+  organizationEmail: string;
 };
 
 export type OrganizationField = Extract<keyof CabinetProfile, `organization${string}`>;
@@ -52,5 +55,8 @@ export function createDefaultCabinetProfile(identity: { name: string; email: str
     organizationAddress: "",
     organizationWebsite: "",
     organizationDescription: "",
+    organizationContactPerson: "",
+    organizationPhone: "",
+    organizationEmail: "",
   };
 }

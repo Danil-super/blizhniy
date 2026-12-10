@@ -123,15 +123,20 @@ export function VacancyEmployerFields({
   children,
   defaults,
   prefill,
+  preferred,
+  saveOrganization,
 }: {
   children: ReactNode;
   defaults?: VacancyEmployerDefaults;
   prefill?: VacancyEmployerPrefill;
+  preferred?: EmployerType;
+  saveOrganization?: ReactNode;
 }) {
   const initialEmployerType = normalizeEmployerType(defaults?.employerType);
-  const [employerType, setEmployerType] = useState<EmployerType | "">(initialEmployerType);
+  const [selectedEmployerType, setEmployerType] = useState<EmployerType | "">(initialEmployerType);
   const [step, setStep] = useState<1 | 2>(initialEmployerType ? 2 : 1);
   const stepHeading = useVacancyStepFocus(step);
+  const employerType = selectedEmployerType || preferred || "";
   const isPrivatePerson = employerType === "person";
   const saved = employerType ? prefill?.[employerType] : undefined;
   const canContinue = Boolean(employerType);
@@ -218,10 +223,11 @@ export function VacancyEmployerFields({
                 <VacancyEmployerField name="phone" label="Телефон" defaultValue={defaults?.phone} profileValue={saved?.phone} placeholder="+7..." required />
                 <VacancyEmployerField name="emailOrMessenger" label={defaults ? "Email / мессенджер" : "Email"} type={defaults ? "text" : "email"} defaultValue={defaults?.email || defaults?.messengerUrl} profileValue={saved?.email} placeholder={defaults ? "hr@example.ru, @username или ссылка" : "hr@example.ru"} required />
                 {employerType === "ip" && !saved?.website && !defaults?.website ? null : (
-                  <VacancyEmployerField name="website" label="Сайт / соцсеть" defaultValue={defaults?.website} profileValue={saved?.website} placeholder="https://... или @username" />
+                  <VacancyEmployerField name="website" label="Сайт / соцсеть" defaultValue={defaults?.website} profileValue={saved?.website} placeholder="https://... или @username" maxLength={500} />
                 )}
               </div>
             )}
+            {!isPrivatePerson&&saveOrganization}
           </section>
 
           <div className="grid gap-3 sm:gap-3.5">{children}</div>

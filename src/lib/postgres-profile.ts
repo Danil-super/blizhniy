@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { createDefaultCabinetProfile, type CabinetProfile } from "./cabinet-profile";
 import { withAppSessionTransaction } from "./app-session-transaction";
 import type { PostgresDatabase, PostgresQueries } from "./postgres";
-import {normalizeProfileName,validPlainText,validWebUrl,validInn,validRegistrationNumber,validPublicationLabel} from './cabinet-field-validation.ts';
+import {normalizeProfileName,validPlainText,validWebUrl,validInn,validRegistrationNumber,validPublicationLabel,validOrganizationName,organizationIdentifiersMatch,validPersonName,validPhone,validEmail} from './cabinet-field-validation.ts';
 import {normalizeProfilePhone} from './phone-verification-contract.ts';
 
 export class ProfileInputError extends Error {
@@ -16,7 +16,7 @@ export class ProfileConflictError extends Error {
 }
 export type StoredCabinetProfile = Omit<CabinetProfile, "email" | "phoneVerified" | "verifiedPhone">;
 const textLimits = { phone: 40, city: 80, organizationName: 120, organizationInn: 12,
-  organizationOgrn: 15, organizationAddress: 160, organizationWebsite: 120, organizationDescription: 500 } as const;
+  organizationOgrn: 15, organizationAddress: 160, organizationWebsite: 500, organizationDescription: 500, organizationContactPerson: 80, organizationPhone: 40, organizationEmail: 254 } as const;
 const ranges = { avatarZoom: [1, 5], avatarPositionX: [0, 100], avatarPositionY: [0, 100] } as const;
 const booleans = ["notifyBookings", "notifyMessages", "notifyPayments", "notifyPublicationStatus", "notifySystem",
   "emailNotifications", "pushNotifications"] as const;
@@ -43,6 +43,8 @@ export function parseProductionProfile(value: unknown): StoredCabinetProfile {
     if (typeof text !== "string" || !validPlainText(text,field==='organizationDescription') || controls.test(text) || text.length > limit) throw new ProfileInputError();
     result[field] = text.trim();
   }
+  if ((result.organizationContactPerson && !validPersonName(result.organizationContactPerson)) ||
+      !validPhone(result.organizationPhone) || !validEmail(result.organizationEmail)) throw new ProfileInputError();
   if (!validPublicationLabel('address', result.organizationAddress)) throw new ProfileInputError();
   if((result.phone&&!normalizeProfilePhone(result.phone))||!validWebUrl(result.organizationWebsite))throw new ProfileInputError();
   for (const field of booleans) {
@@ -129,7 +131,13 @@ export class PostgresProfileStore {
       const current = (await tx.query<{ profile: StoredCabinetProfile }>("select profile from app.cabinet_profiles where user_id=$1 for update", [user.id])).rows[0];
       if ((current ? profileRevision(current.profile) : null) !== expectedRevision) throw new ProfileConflictError();
       const { organizationInn, organizationOgrn } = profile;
-      // Legacy values can survive an unrelated edit but cannot be introduced or changed to another invalid number.
+      const oldProfile = current?.profile;
+      if (profile.organizationName && profile.organizationName !== oldProfile?.organizationName && !validOrganizationName(profile.organizationName)) {
+        throw new ProfileInputError();
+      }
+      if ((organizationInn !== (oldProfile?.organizationInn ?? "") || organizationOgrn !== (oldProfile?.organizationOgrn ?? "")) &&
+          !organizationIdentifiersMatch(organizationInn, organizationOgrn)) throw new ProfileInputError();
+      // Legacy numbers can survive an unrelated edit while corrected numbers must be valid.
       if ((organizationInn && organizationInn !== current?.profile.organizationInn && !validInn(organizationInn)) ||
           (organizationOgrn && organizationOgrn !== current?.profile.organizationOgrn && !validRegistrationNumber(organizationOgrn))) throw new ProfileInputError();
       const saved = await tx.query(current

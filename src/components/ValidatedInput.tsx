@@ -3,9 +3,10 @@
 import { ChangeEvent, FormEvent, InputHTMLAttributes, useEffect, useState } from "react";
 import { extractListingPriceDigits, maxListingPriceDigits } from "@/lib/listing-price";
 import { filterListingText } from "@/lib/listing-text-input";
+import { filterOrganizationName } from "@/lib/cabinet-field-validation";
 import { capitalizeFirstTextLetter } from "@/lib/text-format";
 
-type ValidationKind = "phone" | "internationalPhone" | "email" | "messenger" | "emailOrMessenger" | "salary" | "urlOrHandle" | "url" | "listingTitle" | "listingAddress";
+type ValidationKind = "phone" | "internationalPhone" | "email" | "messenger" | "emailOrMessenger" | "salary" | "urlOrHandle" | "url" | "listingTitle" | "listingAddress" | "organizationName" | "requisite";
 
 type ValidatedInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "onChange"> & {
   capitalizeFirstLetter?: boolean;
@@ -73,6 +74,8 @@ function sanitizeNoSpaces(value: string) {
 function sanitizeByValidation(value: string, validation?: ValidationKind, capitalizeFirstLetter = false) {
   if (validation === "listingTitle") return capitalizeFirstTextLetter(filterListingText("title", value));
   if (validation === "listingAddress") return filterListingText("address", value);
+  if (validation === "organizationName") return filterOrganizationName(value);
+  if (validation === "requisite") return value.replace(/\D/g, "");
   if (validation === 'internationalPhone') return value.replace(/[^\d+ ().-]/g,'').slice(0,40);
   if (validation === "salary") {
     return extractListingPriceDigits(value);

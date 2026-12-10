@@ -12,7 +12,8 @@ export class CookieProfileError extends Error {
 }
 const stringLimits = { name: 120, phone: 40, city: 80, email: 254, avatarDataUrl: 409623, verifiedPhone: 40,
   organizationName: 120, organizationInn: 12, organizationOgrn: 15, organizationAddress: 160,
-  organizationWebsite: 120, organizationDescription: 500 };
+  organizationWebsite: 500, organizationDescription: 500 };
+const employerContacts = { organizationContactPerson:80, organizationPhone:40, organizationEmail:254 };
 const ranges = { avatarZoom: [1,5], avatarPositionX: [0,100], avatarPositionY: [0,100] };
 const booleans = ["phoneVerified", "notifyBookings", "notifyMessages", "notifyPayments", "notifyPublicationStatus",
   "notifySystem", "emailNotifications", "pushNotifications"];
@@ -22,7 +23,13 @@ function object(value: unknown): Record<string, unknown> {
 }
 function profileView(value: unknown): CabinetProfile {
   const row = object(value);
-  if (Object.keys(row).length !== Object.keys(stringLimits).length+Object.keys(ranges).length+booleans.length) throw new CookieProfileError("UNKNOWN");
+  const known = new Set([...Object.keys(stringLimits), ...Object.keys(employerContacts), ...Object.keys(ranges), ...booleans]);
+  if (Object.keys(row).some(key => !known.has(key))) throw new CookieProfileError("UNKNOWN");
+  for (const [field,limit] of Object.entries(employerContacts)) {
+    const value = Object.hasOwn(row,field) ? row[field] : "";
+    if (typeof value !== "string" || value.length > limit) throw new CookieProfileError("UNKNOWN");
+    row[field] = value;
+  }
   for (const [key, limit] of Object.entries(stringLimits)) {
     if (typeof row[key] !== "string" || row[key].length > limit) throw new CookieProfileError("UNKNOWN");
   }

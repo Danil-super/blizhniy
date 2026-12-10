@@ -23,7 +23,10 @@ export function FormPanel({
   );
 }
 
-function validationForField(label: string, type: string) {
+function validationForField(label: string, type: string, name?: string) {
+  if (name === "organization") return "organizationName";
+  if (name === "inn" || name === "ogrn" || name === "ogrnip") return "requisite";
+
   const normalizedLabel = label.toLowerCase();
 
   if (normalizedLabel.includes("телефон")) {
@@ -83,7 +86,7 @@ function fieldSizeFor({
     return "sm";
   }
 
-  if (validation === "email" || validation === "emailOrMessenger" || validation === "messenger" || validation === "urlOrHandle" || validation === "url") {
+  if (validation === "email" || validation === "emailOrMessenger" || validation === "messenger" || validation === "urlOrHandle") {
     return "lg";
   }
 
@@ -132,7 +135,7 @@ export function Field({
   placeholder?: string;
   type?: string;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, "className" | "defaultValue" | "name" | "placeholder" | "type">) {
-  const validation = validationForField(label, type);
+  const validation = validationForField(label, type, name);
   const capitalizeFirstLetter = shouldCapitalizeTextField(type, validation);
   const fieldSize = fieldSizeFor({ label, maxLength: inputProps.maxLength, name, type, validation });
   const inputClassName = "h-10 w-full min-w-0 max-w-full rounded-xl border border-slate-300 px-3 text-sm font-normal outline-none focus:border-[#0875d1] sm:h-12 sm:px-4 sm:text-base";

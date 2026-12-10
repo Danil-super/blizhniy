@@ -1,16 +1,23 @@
-import {PROFILE_NAME_ISSUE,normalizeProfileName,validPlainText,validPersonName,validPhone,validEmail,validWebUrl,validMoneyInput,validInn,validRegistrationNumber,validPublicationLabel} from './cabinet-field-validation.ts';
+import {PROFILE_NAME_ISSUE,normalizeProfileName,validPlainText,validPersonName,validPhone,validEmail,validWebUrl,validMoneyInput,validInn,validRegistrationNumber,validPublicationLabel,validOrganizationName,organizationIdentifiersMatch,filterOrganizationName} from './cabinet-field-validation.ts';
+import {filterListingText} from './listing-text-input.ts';
 import {normalizeMessengerHref} from './messenger-url.ts';
 import {professions} from './data.ts';
+export {filterOrganizationName};
+export const filterOrganizationAddress = (value:string) => filterListingText("address", value);
+export function organizationRequisitesConflict(inn:string,registration:string):string {
+ return organizationIdentifiersMatch(inn,registration)?'':'ИНН организации из 10 цифр подходит к ОГРН, а ИНН ИП из 12 цифр — к ОГРНИП.';
+}
 /** Explicit field semantics: never apply text restrictions to passwords, files or tokens. */
 export function cabinetFieldIssue(name:string,value:string,multiline=false):string {
  if(!value||['password','newPassword','confirmPassword'].includes(name))return '';
  if(name==='name')return normalizeProfileName(value)?'':PROFILE_NAME_ISSUE;
  if(!validPlainText(value,multiline))return 'Введите обычный текст без HTML-разметки и скрытых управляющих символов.';
+ if(['organizationName','organization'].includes(name)&&!validOrganizationName(value.trim()))return 'Введите название работодателя буквами, цифрами и обычными знаками препинания.';
  if(name==='title'&&!validPublicationLabel('title',value))return 'В названии допустимы буквы, цифры и обычные знаки препинания.';
  if(['address','organizationAddress'].includes(name)&&!validPublicationLabel('address',value))return 'Введите адрес буквами и цифрами, например: ул. Красная, д. 10/2.';
- if(['contactPerson','personName'].includes(name)&&!validPersonName(value.trim()))return 'Введите имя буквами; допустимы пробел, дефис и апостроф.';
- if(['phone','contactPhone'].includes(name)&&!validPhone(value.trim()))return 'Введите российский телефон: 10 цифр или 11 цифр с 7/8.';
- if(name==='email'&&!validEmail(value))return 'Введите email в формате name@example.ru.';
+ if(['contactPerson','personName','organizationContactPerson'].includes(name)&&!validPersonName(value.trim()))return 'Введите имя буквами; допустимы пробел, дефис и апостроф.';
+ if(['phone','contactPhone','organizationPhone'].includes(name)&&!validPhone(value.trim()))return 'Введите российский телефон: 10 цифр или 11 цифр с 7/8.';
+ if(['email','organizationEmail'].includes(name)&&!validEmail(value))return 'Введите email в формате name@example.ru.';
  if(['href','website','videoUrl','organizationWebsite'].includes(name)&&!validWebUrl(value))return 'Введите ссылку http:// или https:// без логина и пароля.';
  if(name==='messengerUrl'&&!normalizeMessengerHref(value))return 'Введите @username или ссылку на мессенджер.';
  if(name==='emailOrMessenger'&&!validEmail(value)&&!normalizeMessengerHref(value))return 'Введите email, @username или ссылку на мессенджер.';
