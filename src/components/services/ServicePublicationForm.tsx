@@ -15,7 +15,7 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
  const context=useCookieCabinetProfile(),profile=context?.ownerId===owner?context.profile:null;
  const about=specialist?specialistAbout(specialist):'';
  const changed=()=>{setDirty(true);onDirtyChange?.(true);};
- return <form ref={element} aria-label={serviceFormLabels[kind]} className="grid min-w-0 gap-4 [&_a]:text-blue-800 [&_.uppercase]:text-blue-800" onInput={changed} onChange={changed}
+ return <form ref={element} aria-label={serviceFormLabels[kind]} className="placement-form grid min-w-0 gap-4 [&_a]:text-blue-800 [&_.uppercase]:text-blue-800" onInput={changed} onChange={changed}
   onSubmit={event=>{event.preventDefault();void save.start(false);}}>
   <fieldset disabled={save.active&&!save.done} className="grid min-w-0 gap-4"><legend className="sr-only">Поля материала</legend>
    {kind==='specialist'?<section aria-label="Данные из профиля" className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -54,12 +54,9 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
   </fieldset>
   <CabinetFormValidation/>
   <div className="flex flex-wrap gap-3">
-   {kind!=='specialist'&&<button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'Сохранить черновик'}</button>}
-   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||kind==='specialist'&&!profile}>{save.busy?'Сохраняем…':kind==='specialist'?(directCheckout?'Перейти к оплате':'Сохранить анкету'):'Отправить на модерацию'}</button>}
+   {kind!=='specialist'&&<button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'В черновики'}</button>}
+   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||kind==='specialist'&&!profile}>{save.busy?'Сохраняем…':kind==='specialist'?(directCheckout?'К оплате':'Сохранить'):'На модерацию'}</button>}
   </div>
-  <p className="text-sm text-slate-600">{kind==='specialist'
-   ?directCheckout?'Анкета появится в каталоге после подтверждения оплаты.':'Заполненная сохранённая анкета доступна для откликов сразу. Модерация и оплата анкеты для этого не требуются.'
-   :'Сохранение и модерация бесплатны. Оплата — отдельным шагом после одобрения.'}</p>
   {save.message&&<p role="alert" className="break-words text-sm font-semibold text-rose-700">{save.message}</p>}
   {save.uncertain&&<button type="button" className={draftButton} disabled={save.busy} onClick={()=>void save.readback()}>{save.paymentUncertain?'Проверить сохранённый заказ':'Проверить сохранённую форму'}</button>}
   {save.remote&&<section aria-label="Сохранённая версия" className="min-w-0 rounded-lg border border-amber-400 bg-amber-50 p-4"><p>В БД другая версия. Ваши правки сохранены в этой вкладке.</p>

@@ -15,7 +15,7 @@ const errors: Record<string, string> = {
   RATE_LIMITED: "Слишком много попыток. Подождите 15 минут и попробуйте снова.",
   INVALID_CONFIRMATION: "Ссылка недействительна: уже использована, заменена новой или срок её действия истёк. Если почта уже подтверждена, просто войдите. Иначе запросите новое письмо с исходным паролем.",
   INVALID_INPUT: "Проверьте данные, пароль и отметки документов.",
-  SYNTHETIC_EMAIL_REQUIRED: "На локальном стенде используйте тестовый адрес, заканчивающийся на .invalid.",
+  SYNTHETIC_EMAIL_REQUIRED: "Укажите адрес, который заканчивается на .invalid.",
   AUTH_UNAVAILABLE: "Сервис временно недоступен. Попробуйте позже.",
   CAPTCHA_REQUIRED: "Повторите проверку безопасности и отправьте форму ещё раз.",
 };
@@ -138,7 +138,7 @@ function RegistrationForm({ production, captcha, captchaToken = "", captchaReady
 
   return <>
     <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight text-brand-ink">{action === "register" ? "Регистрация" : "Повторное письмо"}</h1>
-    <p className="mt-2 text-sm leading-6 text-slate-600">{action === "register" ? production ? "Создайте аккаунт и подтвердите email по письму." : "Создайте тестовый аккаунт. Данные сохраняются в локальной PostgreSQL." : "Введите email и исходный пароль неподтверждённого аккаунта. Если забыли пароль, восстановите доступ по письму."}</p>
+    <p className="mt-2 text-sm leading-6 text-slate-600">{action === "register" ? production ? "Создайте аккаунт и подтвердите email по письму." : "Укажите адрес .invalid для регистрации." : "Введите email и исходный пароль неподтверждённого аккаунта. Если забыли пароль, восстановите доступ по письму."}</p>
     <form ref={form} onSubmit={onSubmit} onChange={edit} noValidate className="mt-5" aria-busy={busy}>
       <fieldset disabled={busy} className="min-w-0 space-y-2">
       {action === "register" && <div>
@@ -155,7 +155,7 @@ function RegistrationForm({ production, captcha, captchaToken = "", captchaReady
         }} onBlur={() => touch("email")}
           className={`${inputStyle} ${fieldError("email") ? "border-red-500" : "border-slate-300"}`} placeholder={production ? "name@example.ru" : "test@example.invalid"}
           aria-invalid={fieldError("email") ? true : undefined} aria-describedby="local-email-help" />
-        <p id="local-email-help" className={`mt-1 min-h-5 text-xs leading-5 ${fieldError("email") ? "text-red-700" : "text-slate-600"}`}>{fieldError("email") || (production ? "Пришлём письмо для подтверждения." : "Только тестовые адреса .invalid; без внешней отправки.")}</p>
+        <p id="local-email-help" className={`mt-1 min-h-5 text-xs leading-5 ${fieldError("email") ? "text-red-700" : "text-slate-600"}`}>{fieldError("email") || (production ? "Пришлём письмо для подтверждения." : "Письмо на адрес .invalid не отправляется.")}</p>
       </div>
       <PasswordField label="Пароль" value={password} onChange={setPassword} autoComplete={action === "register" ? "new-password" : "current-password"}
         minLength={PASSWORD_MIN_LENGTH} onBlur={() => touch("password")} error={fieldError("password")} />

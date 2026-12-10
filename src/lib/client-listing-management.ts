@@ -29,7 +29,7 @@ function detail(value:unknown,id:string):ListingManagementDetail {
 }
 export const listingManagement={
  async list(actor:string,after:string|null,signal?:AbortSignal):Promise<ListingManagementPage>{
-  const value=await rpc(actor,{action:'list',after},signal);
+  const value=await rpc(actor,{action:'list',after,publishedOnly:true},signal);
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join()!=='items,nextCursor')throw new ListingManagementClientError('UNKNOWN');
   const row=value as ListingManagementPage;if(!Array.isArray(row.items)||row.items.length>20)throw new ListingManagementClientError('UNKNOWN');
   const items=row.items.map(parseListingManagementSummary),nextCursor=row.nextCursor===null?null:parseListingDraftId(row.nextCursor);

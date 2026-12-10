@@ -87,7 +87,7 @@ export default async function InstrumentSubcategoryPage({ params, searchParams }
       <main className="bg-[var(--category-page)] pb-8" data-category-colors="instrumenty">
         <div className="page-container py-3 sm:py-4 lg:py-5">
           <nav className="mb-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 sm:text-sm" aria-label="Хлебные крошки">
-            <Link href="/katalog" className="hover:text-[#0875d1]">
+            <Link href="/#kategorii" className="hover:text-[#0875d1]">
               Категории
             </Link>
             <span>/</span>

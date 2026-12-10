@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
+import {BackLink} from '@/components/BackLink';
 import {FormPanel} from '@/components/FormPanel';
 import {WorkPublicationForm} from './WorkPublicationForm';
 import {VacancyOrganizationSave} from './VacancyOrganizationSave';
@@ -26,8 +27,9 @@ export function PrimaryWorkPublicationCreate({kind}:{kind:WorkPublicationKind}){
  },[kind,owner,saved,scope]);
  const savedProfile=saved?.revision?saved.profile:undefined;
  const saveOrganization=kind==='vacancy'&&scope&&saved?<VacancyOrganizationSave owner={scope} profile={saved.profile} onSaved={setSaved}/>:undefined;
- return <main className="page-container py-6"><FormPanel title={kind==='vacancy'?'Разместить вакансию':'Разместить заказ'}
-  description={kind==='vacancy'?'Укажите работодателя, условия работы и требования к кандидату.':'Опишите задачу и укажите, где нужно выполнить работу.'}>
+ return <main className="page-container py-6">
+  <BackLink fallbackHref="/razmestit" className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#b42318]" />
+  <FormPanel title={kind==='vacancy'?'Разместить вакансию':'Разместить заказ'}>
   {scope?<WorkPublicationForm key={scope} owner={scope} kind={kind} saveOrganization={saveOrganization} preferredEmployer={savedProfile?savedEmployerType(savedProfile):undefined} employerPrefill={savedProfile?vacancyEmployerPrefill(savedProfile):undefined} hostedTest={owner===scope&&auth?.workPublicationTest===true}/>:<p role="status">Проверяем вход…</p>}
  </FormPanel></main>;
 }

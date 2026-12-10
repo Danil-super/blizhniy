@@ -7,7 +7,7 @@ import {readPostmoderationEnabled} from '@/lib/listing-workflow-config';
 export const dynamic = "force-dynamic";
 
 export default function Page() {
-  if(readPostmoderationEnabled())return <AdminWorkspaceShell activeHref="/admin/obyavleniya" title="Объявления" description="Все объявления и их статусы. Блокируйте нарушения с понятной причиной для автора."><PostgresListingManagement/></AdminWorkspaceShell>;
+  if(readPostmoderationEnabled())return <AdminWorkspaceShell activeHref="/admin/obyavleniya" title="Объявления" description="Опубликованные объявления. Здесь можно проверить карточку и ограничить показ при нарушении."><PostgresListingManagement/></AdminWorkspaceShell>;
   if(process.env.BLIZHNIY_AUTH_MODE&&process.env.BLIZHNIY_AUTH_MODE!=='local')return <AdminWorkspaceShell activeHref="/admin/obyavleniya" title="Объявления на модерации" description="Проверяйте сохранённые объявления, фотографии и контакты. После одобрения автор сможет перейти к оплате."><PostgresListingModeration/></AdminWorkspaceShell>;
   return (
     <AdminShell activeHref="/admin/obyavleniya" title="Объявления" description="Модерация пользовательских объявлений и перевод между статусами публикации.">

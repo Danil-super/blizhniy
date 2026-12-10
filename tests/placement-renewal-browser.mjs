@@ -73,7 +73,7 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
   }
   for(const kind of ['listing','vacancy','workRequest']){
    const id=randomUUID(),url=origin+`/cabinet/prodlit?type=${kind}&id=${id}&revision=2`;await page.goto(url,{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Оплатить продление',exact:true}).waitFor();await page.getByText('Оставшееся оплаченное время сохранится.',{exact:false}).waitFor();
-   if(hosted)await page.getByText('TEST-оплата, без списания денег.',{exact:true}).waitFor();
+   if(hosted)await page.getByText('Без списания денег',{exact:true}).waitFor();
    await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});for(const width of [320,768,1440]){await page.setViewportSize({width,height:900});assert.equal(await page.locator('body').evaluate(n=>n.scrollWidth>innerWidth),false);assert.deepEqual(await page.getByRole('main').evaluate(async n=>(await window.axe.run(n)).violations.filter(v=>['serious','critical'].includes(v.impact)).map(v=>v.id)),[]);}
    const count=writes.length;await page.getByRole('button',{name:'Оплатить продление',exact:true}).click();await page.getByRole('main').getByRole('alert').waitFor();assert.equal(writes.length,count+1);const key=writes.at(-1).creationKey;assert.equal(new URL(page.url()).hash,'#checkout='+key);
    await page.reload({waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Проверить начатую оплату',exact:true}).waitFor();assert.equal(writes.length,count+1);assert.equal(await page.getByRole('button',{name:'Оплатить продление',exact:true}).count(),0);

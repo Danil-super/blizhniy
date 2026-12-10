@@ -71,7 +71,7 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
    await page.getByRole('heading',{name:'Оплата подтверждена',exact:true}).waitFor().catch(async error=>{
     throw Error((type||'listing')+': '+(await page.locator('main').innerText())+' | order reads: '+calls.length,{cause:error});
    });
-   await page.getByText('Тестовый платёж · Без списания денег',{exact:true}).waitFor();
+   assert.doesNotMatch(await page.locator('main').innerText(),/тестов|\bTEST\b/i);
    await page.getByText('199,99 ₽',{exact:true}).waitFor();
    await page.getByText('30 дн.',{exact:true}).waitFor();
    await page.getByText('Размещение ещё не подтверждено. Не оплачивайте повторно; проверьте статус позже.',{exact:true}).waitFor();
@@ -80,7 +80,7 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
    snapshot={...snapshot,fulfillment:{publishedAt:order.createdAt,expiresAt:'2026-11-18T12:00:00.123456Z'}};
    await page.getByRole('button',{name:'Проверить статус',exact:true}).click();
    await page.getByRole('heading',{name:'Размещение выполнено',exact:true}).waitFor();
-   await page.getByText('Тестовый платёж · Без списания денег',{exact:true}).waitFor();
+   assert.doesNotMatch(await page.locator('main').innerText(),/тестов|\bTEST\b/i);
    assert.equal(await page.getByRole('button',{name:'Проверить статус',exact:true}).count(),0);
    const finish = page.getByRole('link',{name:'Перейти в личный кабинет',exact:true});
    assert.equal(await finish.getAttribute('href'),'/cabinet/'+cabinet);
@@ -112,7 +112,7 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
   await page.setViewportSize({width:1280,height:720});
   endpoint='/api/account/listing-checkout';snapshot={order:{...order,status:'succeeded'},fulfillment:null,testOnly:true};
   await page.goto(origin+`/oplata/${id}`,{waitUntil:'domcontentloaded'});
-  await page.getByText('TEST-платёж успешно проверен. Реальные деньги не списывались. Объявление не публикуется за тестовую оплату.',{exact:true}).waitFor();
+  await page.getByText('Объявление останется без публикации. Деньги не списались.',{exact:true}).waitFor();
   await page.getByRole('link',{name:'Перейти в личный кабинет',exact:true}).press('Enter');
   await page.waitForURL(origin+'/cabinet/obyavleniya');
   endpoint='/api/account/work-request-checkout';snapshot={order,fulfillment:null,testOnly:true,testPublication:true};

@@ -155,7 +155,7 @@ test("actual listing form copy does not invent a price or duration when configur
   collect(tree);
   const html = paragraphs.join("");
   assert.doesNotMatch(html, /199\s*₽|на 30 дней/);
-  assert.match(html, /временно недоступн/);
+  assert.doesNotMatch(html, /После оплаты объявление|временно недоступн|чтобы проверить оплату/);
 });
 
 for (const [categorySlug, items] of [["instrumenty", instrumentData], ["posuda", posudaData]]) {

@@ -100,7 +100,7 @@ test('service production pages use Russian cookie forms, preserve unknown result
      await form.locator('input[name="photos"]').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:png});
     }
     for(const checkbox of await form.locator('input[type="checkbox"]').all())await checkbox.check();
-    await form.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+    await form.getByRole('button',{name:'В черновики',exact:true}).click();
     await form.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).waitFor();
     assert.equal(state.writes,1);
     await form.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).click();
@@ -125,7 +125,7 @@ test('service production pages use Russian cookie forms, preserve unknown result
     const edit=page.getByRole('form',{name:labels[kind],exact:true});
     const revised=kind==='specialist'?edit.locator('textarea[name="description"]'):edit.locator('input[name="title"]');
     await revised.fill(kind==='specialist'?updatedAbout:updatedTitle);
-    await edit.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+    await edit.getByRole('button',{name:'В черновики',exact:true}).click();
     await page.waitForURL(origin+cabinets[kind]);
     await record(updatedTitle).getByRole('heading',{name:updatedTitle,exact:true}).waitFor();
     assert.equal(state.row.revision,'9007199254740994');
@@ -196,13 +196,13 @@ test('service production pages use Russian cookie forms, preserve unknown result
    });
    try{
     await page.goto(origin+paths.marquee);const form=page.getByRole('form',{name:labels.marquee,exact:true}),title=form.locator('input[name="title"]');
-    await title.fill('Первая синтетическая версия');await form.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+    await title.fill('Первая синтетическая версия');await form.getByRole('button',{name:'В черновики',exact:true}).click();
     await form.getByRole('alert').filter({hasText:'Проверьте поля формы'}).waitFor();
     assert.equal(await title.isDisabled(),false,'a definite 422 must not trap the form in an immutable unknown-outcome state');
     assert.equal(await title.inputValue(),'Первая синтетическая версия');await title.fill('Исправленная синтетическая версия');
     assert.equal(writes,1);assert.deepEqual(unexpected,[]);
     for(const checkbox of await form.locator('input[type="checkbox"]').all())await checkbox.check();
-    await form.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();
+    await form.getByRole('button',{name:'На модерацию',exact:true}).click();
     await page.waitForURL(origin+cabinets.marquee);
     const record=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Исправленная синтетическая версия',exact:true})});
     await record.getByRole('button',{name:'Подробнее: Исправленная синтетическая версия'}).click();

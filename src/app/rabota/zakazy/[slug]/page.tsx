@@ -69,7 +69,7 @@ export default async function Page({ params }: PageProps) {
       <ListingViewTracker listingId={`work-request-${request.id}`} />
       <main className="page-container py-5 sm:py-10">
         <div className="mx-auto max-w-[1120px]">
-          <BackLink fallbackHref="/rabota" className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#0875d1]">
+          <BackLink fallbackHref="/rabota/zakazy" className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#0875d1]">
             Назад
           </BackLink>
           <article className="grid gap-4 lg:grid-cols-[minmax(0,740px)_340px] lg:justify-center">

@@ -195,7 +195,7 @@ export function ListingLocationFields({
 
   return (
     <fieldset className={`listing-location-fields grid min-w-0 gap-4 ${className}`}>
-      <legend className="mb-2 text-sm font-bold text-slate-700">Город и адрес</legend>
+      <legend className="sr-only">Место размещения</legend>
       <CitySelectField name={cityFieldName} label="Город и регион" defaultValue={defaultCity} required withRegion onValueChange={setCity} />
       <label className="block min-w-0">
         <span className="text-sm font-bold text-slate-700">Улица, дом (необязательно)</span>

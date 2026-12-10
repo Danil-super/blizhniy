@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { AdminDemoPublishButton } from "@/components/AdminDemoPublishButton";
-import { BrandName } from "@/components/BrandName";
 import { LegalConsentCheckbox, LegalLink } from "@/components/LegalConsentCheckbox";
+import { BackLink } from "@/components/BackLink";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Field, FormPanel, PhotoField, TextAreaField } from "@/components/FormPanel";
 import { VacancyEmployerFields } from "@/components/VacancyEmployerFields";
@@ -123,16 +123,10 @@ export default async function CreateVacancyPage({ searchParams }: PageProps) {
       <SiteHeader />
       <PublicationAuthGate title="Войдите, чтобы разместить вакансию">
         <main className="page-container py-4 sm:py-6 lg:py-8">
-          <FormPanel
-            title="Разместить вакансию"
-            description={
-              adminMode
-                ? "Админ-режим: вакансию можно сохранить без оплаты для служебной проверки."
-                : "После заполнения создается заказ на оплату тарифа размещения вакансии. После оплаты вакансия будет опубликована."
-            }
-          >
+          <BackLink fallbackHref="/razmestit" className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#b42318]" />
+          <FormPanel title="Разместить вакансию">
             {params?.error ? <p className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">{params.error}</p> : null}
-            <form action={adminMode ? publishVacancyWithoutPaymentAction : undefined} className="vacancy-create-form responsive-form-panel grid gap-3 sm:gap-3.5">
+            <form action={adminMode ? publishVacancyWithoutPaymentAction : undefined} className="placement-form vacancy-create-form responsive-form-panel grid gap-3 sm:gap-3.5">
               <VacancyFormValidator />
               <VacancyEmployerFields>
                 <div className="vacancy-fields-grid">
@@ -170,26 +164,26 @@ export default async function CreateVacancyPage({ searchParams }: PageProps) {
                     paymentConsent
                     errorMessage="Примите условия публичной оферты, чтобы перейти к оплате"
                   >
-                    Я принимаю условия <LegalLink href="/legal/offer">Публичной оферты</LegalLink> и понимаю, что оплачиваю услугу размещения вакансии на сайте <BrandName />.
+                    Принимаю условия <LegalLink href="/legal/offer">публичной оферты</LegalLink> и соглашаюсь оплатить размещение.
                   </LegalConsentCheckbox>
                 ) : null}
                 <div className="flex flex-wrap gap-3">
                   <AdminDemoPublishButton
                     publicationType="vacancy"
                     returnHref="/cabinet/vakansii"
-                    label="Сохранить черновик"
+                    label="В черновики"
                     status="Черновик"
                     requireCaptcha={false}
                     validateForm={false}
                     buttonClassName="inline-flex h-12 w-fit items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-6 font-bold text-slate-800 transition hover:border-blue-200 hover:bg-blue-50 disabled:cursor-wait disabled:bg-slate-100"
                   />
                   {adminMode ? (
-                    <AdminDemoPublishButton publicationType="vacancy" returnHref="/cabinet/vakansii" label="Сохранить вакансию без оплаты" />
+                    <AdminDemoPublishButton publicationType="vacancy" returnHref="/cabinet/vakansii" label="Без оплаты" />
                   ) : (
                     <AdminDemoPublishButton
                       publicationType="vacancy"
                       returnHref="/cabinet/vakansii"
-                      label="Создать и оплатить"
+                      label="К оплате"
                       paymentTariffId="vacancy-publication"
                       buttonClassName="inline-flex h-12 w-fit items-center justify-center rounded-xl bg-[#d92d20] px-7 font-bold text-white transition hover:bg-[#b42318] disabled:cursor-wait disabled:bg-slate-300"
                     />

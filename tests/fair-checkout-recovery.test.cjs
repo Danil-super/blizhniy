@@ -275,7 +275,7 @@ for (const phase of ['upload', 'create', 'saved-payment']) test(`fair ${phase} t
   const savedLink = find(h.render(), node => node.props?.href === '/cabinet/fair-applications');
   assert.equal(Boolean(savedLink), phase === 'saved-payment', 'only an acknowledged saved application enables the saved-target link');
   const button = find(h.render(), node => node.type === 'button' && node.props.type === 'submit');
-  assert.equal(button.props.children, phase === 'saved-payment' ? 'Продолжить оплату сохранённой заявки' : 'Создать заявку и оплатить');
+  assert.equal(button.props.children, phase === 'saved-payment' ? 'Продолжить оплату' : 'К оплате');
   if (phase === 'saved-payment') {
     assert.equal(h.count('/api/uploads/media'), 1);
     assert.equal(h.count('/api/fair-applications'), 1);

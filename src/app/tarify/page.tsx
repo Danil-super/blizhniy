@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CreditCard, ShieldCheck } from "lucide-react";
+import { CreditCard } from "lucide-react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { readAccountTestPaymentConfig } from "@/lib/account-test-payment-config";
 import { readListingCheckoutConfig } from "@/lib/listing-checkout-config";
@@ -18,8 +18,8 @@ function hostedCheckoutNotice(): string | undefined {
     const merchant = checkout && readAccountTestPaymentConfig(process.env, checkout);
     if (merchant) {
       return merchant.registeredAccounts
-        ? "Тестовая оплата открыта зарегистрированным пользователям с подтверждённой почтой. Реальные деньги не списываются."
-        : "Оплата пока доступна только участникам тестирования. Реальные деньги не списываются. Остальные пользователи могут сохранять черновики.";
+        ? "Оплата без списания доступна пользователям с подтверждённой почтой."
+        : "Оплата без списания доступна пользователям с допуском.";
     }
   } catch {
     // Keep draft links usable when checkout configuration is invalid.
@@ -31,11 +31,11 @@ function specialistCheckoutNotice(): string | undefined {
     const specialist = readSpecialistAccountTest();
     if (specialist) {
       return specialist.merchant.registeredAccounts
-        ? "Тестовая оплата анкеты доступна после одобрения её текущей версии. Черновик можно сохранить без оплаты."
-        : "Тестовая оплата анкеты доступна участникам с допуском. Черновик можно сохранить без оплаты.";
+        ? "Оплата анкеты доступна после одобрения."
+        : "Оплата анкеты доступна пользователям с допуском.";
     }
     if (readSpecialistCheckoutEnabled()) {
-      return "Локальная проверка: модерация, симуляция оплаты и публикация анкеты. Реальные деньги не списываются.";
+      return "Анкету можно оплатить без списания.";
     }
   } catch {
     // Keep the draft link usable when checkout configuration is invalid.
@@ -98,9 +98,6 @@ export default async function Page() {
         <section className="max-w-4xl">
           <p className="text-sm font-bold uppercase tracking-wide text-[#087f2b]">Оплата публикаций</p>
           <h1 className="mt-3 text-2xl font-bold leading-tight text-[#060b27] sm:text-4xl">Тарифы</h1>
-          <p className="mt-4 text-base leading-7 text-slate-600 sm:text-lg sm:leading-8">
-            Выберите нужное действие и сохраните черновик. Доступность оплаты и условия размещения будут показаны перед оплатой.
-          </p>
           {testNotice ? (
             <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">{testNotice}</p>
           ) : null}
@@ -143,25 +140,6 @@ export default async function Page() {
           </section>
         )}
 
-        <section className="mt-8 grid gap-4 lg:grid-cols-2">
-          <article className="rounded-xl border border-blue-200 bg-blue-50 p-5 sm:p-6">
-            <h2 className="flex items-center gap-2 text-xl font-bold text-[#060b27]">
-              <ShieldCheck className="h-5 w-5 text-[#0875d1]" />
-              Оплата размещений
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-slate-700">
-              Перед оплатой проверьте сумму, срок и условия размещения.{" "}
-              {testNotice && "Результат теста указан на экране оплаты. "}
-              Проверка платежа и публикация — отдельные этапы.
-            </p>
-          </article>
-          <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">
-            <h2 className="text-xl font-bold text-[#060b27]">Платежный провайдер</h2>
-            <p className="mt-3 text-sm leading-6 text-slate-700">
-              Платежи обрабатываются через подключенного провайдера. Статус публикации обновляется после подтверждения оплаты сервером.
-            </p>
-          </article>
-        </section>
       </main>
     </>
   );

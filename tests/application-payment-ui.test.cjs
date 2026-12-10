@@ -28,11 +28,11 @@ function mount(kind,api,props={}){const instances=new Map(),effects=[],calls=[],
  render();return{calls,locks,redirects,receipts,settle,render,button,auth:value=>{auth=value;render();},get tree(){return tree;}};
 }
 test('checkout explicitly previews and prepares once with the server tariff before opening the local application payment page',async()=>{
- const h=mount('checkout',{preview:async()=>quote,prepare:async()=>order});await h.settle();assert.equal(h.calls.length,0);h.button('Оплатить отклик (локальная TEST)').props.onClick();await h.settle();
+ const h=mount('checkout',{preview:async()=>quote,prepare:async()=>order});await h.settle();assert.equal(h.calls.length,0);h.button('Оплатить отклик').props.onClick();await h.settle();
  assert.deepEqual(h.calls.map(c=>c.method),['preview','prepare']);assert.deepEqual(h.calls[1].args.slice(0,2),[owner,{applicationId:id,expectedRevision:'4',creationKey:key,expectedTariffId:'job-response',expectedAmount:'199.00'}]);assert.deepEqual(h.redirects,[`/oplata/${paymentId}?type=application`]);assert.ok(h.locks.includes(true));assert.equal(h.locks.at(-1),false);
 });
 test('checkout reuses an existing order without creating another one',async()=>{
- const h=mount('checkout',{preview:async()=>({...quote,activePayment:order})});await h.settle();h.button('Оплатить отклик (локальная TEST)').props.onClick();await h.settle();assert.deepEqual(h.calls.map(c=>c.method),['preview']);assert.deepEqual(h.redirects,[`/oplata/${paymentId}?type=application`]);
+ const h=mount('checkout',{preview:async()=>({...quote,activePayment:order})});await h.settle();h.button('Оплатить отклик').props.onClick();await h.settle();assert.deepEqual(h.calls.map(c=>c.method),['preview']);assert.deepEqual(h.redirects,[`/oplata/${paymentId}?type=application`]);
 });
 test('the explicit composer payment click starts checkout once and never retries an uncertain prepare on auth return',async()=>{
  const h=mount('checkout',{preview:async()=>quote,prepare:async()=>{throw new ClientError('UNKNOWN');}},{autoStart:true});await new Promise(resolve=>setTimeout(resolve,5));await h.settle();
@@ -43,17 +43,17 @@ test('the explicit composer payment click starts checkout once and never retries
 for(const status of ['created','pending','succeeded'])test(`closed order ${status} preserves financial history and offers no new payment`,async()=>{
  const h=mount('return',{read:async()=>({order:{...order,status},deliveredAt:null,targetClosed:true})});await h.settle();
  assert.match(text(h.tree),/Заказ(чик| закрыт)/);assert.doesNotMatch(text(h.tree),/доставка ожидается|проверьте этот заказ позже/i);
- assert.ok(!walk(h.tree).some(n=>n.type==='button'&&/Открыть локальную TEST-оплату/.test(text(n))));
+ assert.ok(!walk(h.tree).some(n=>n.type==='button'&&/Открыть симулятор/.test(text(n))));
  if(status==='succeeded')assert.match(text(h.tree),/возврат не выполнен/);
  assert.deepEqual(h.calls.map(c=>c.method),['read']);
 });
 test('unknown prepare remains locked across auth recheck and recovers the original key without automatic retry',async()=>{
- let prepares=0;const h=mount('checkout',{preview:async()=>quote,prepare:async()=>{if(++prepares===1)throw new ClientError('UNKNOWN');return order;},recover:async()=>null});await h.settle();h.button('Оплатить отклик (локальная TEST)').props.onClick();await h.settle();assert.equal(h.locks.at(-1),true);assert.deepEqual(h.redirects,[]);
- h.auth({state:'unavailable'});await h.settle();h.auth({state:'signed-in',userId:owner});await h.settle();assert.equal(h.calls.filter(c=>c.method==='prepare').length,1);h.button('Проверить сохранённый заказ').props.onClick();await h.settle();assert.equal(h.calls.find(c=>c.method==='recover').args[1],key);h.button('Повторить тот же TEST-заказ').props.onClick();await h.settle();
+ let prepares=0;const h=mount('checkout',{preview:async()=>quote,prepare:async()=>{if(++prepares===1)throw new ClientError('UNKNOWN');return order;},recover:async()=>null});await h.settle();h.button('Оплатить отклик').props.onClick();await h.settle();assert.equal(h.locks.at(-1),true);assert.deepEqual(h.redirects,[]);
+ h.auth({state:'unavailable'});await h.settle();h.auth({state:'signed-in',userId:owner});await h.settle();assert.equal(h.calls.filter(c=>c.method==='prepare').length,1);h.button('Проверить сохранённый заказ').props.onClick();await h.settle();assert.equal(h.calls.find(c=>c.method==='recover').args[1],key);h.button('Повторить тот же заказ').props.onClick();await h.settle();
  const writes=h.calls.filter(c=>c.method==='prepare');assert.equal(writes.length,2);assert.deepEqual(writes[0].args[1],writes[1].args[1]);assert.deepEqual(h.redirects,[`/oplata/${paymentId}?type=application`]);
 });
 test('return status reads are readonly and dispatch only uses the explicitly requested local simulator route',async()=>{
- const h=mount('return',{read:async()=>({order,deliveredAt:null}),dispatch:async()=>({confirmationUrl:'https://yoomoney.ru/pay',isTest:true})});await h.settle();assert.deepEqual(h.calls.map(c=>c.method),['read']);h.button('Открыть локальную TEST-оплату').props.onClick();await h.settle();assert.deepEqual(h.redirects,[`/__local/payment?intent=${paymentId}&type=application`]);h.button('Проверить статус').props.onClick();await h.settle();assert.equal(h.calls.filter(c=>c.method==='read').length,2);assert.equal(h.calls.filter(c=>c.method==='dispatch').length,1);
+ const h=mount('return',{read:async()=>({order,deliveredAt:null}),dispatch:async()=>({confirmationUrl:'https://yoomoney.ru/pay',isTest:true})});await h.settle();assert.deepEqual(h.calls.map(c=>c.method),['read']);h.button('Открыть симулятор').props.onClick();await h.settle();assert.deepEqual(h.redirects,[`/__local/payment?intent=${paymentId}&type=application`]);h.button('Проверить статус').props.onClick();await h.settle();assert.equal(h.calls.filter(c=>c.method==='read').length,2);assert.equal(h.calls.filter(c=>c.method==='dispatch').length,1);
 });
 for(const [status,deliveredAt,expected] of [['pending',null,'Платёж обрабатывается'],['failed',null,'Оплата не завершена'],['succeeded',null,'Оплата подтверждена, доставка ожидается'],['succeeded',stamp,'Отклик доставлен'],['refunded',stamp,'Платёж возвращён']])test(`return displays truthful ${status}/${!!deliveredAt} without a fake placement term`,async()=>{
  const h=mount('return',{read:async()=>({order:{...order,status},deliveredAt})});await h.settle();assert.match(text(h.tree),new RegExp(expected));assert.doesNotMatch(text(h.tree),/30 дн|Срок размещения|null дн/);assert.deepEqual(h.calls.map(c=>c.method),['read']);assert.deepEqual(h.redirects,[]);

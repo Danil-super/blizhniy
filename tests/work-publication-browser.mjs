@@ -312,11 +312,11 @@ test('work publication production pages preserve complete forms and use Russian 
     for(const [field,value] of Object.entries(privateLocation))assert.equal(collection().get(original.id).form[field],value,field);
     await page.reload();await page.getByRole('link',{name:nextTitle,exact:true}).click();await page.locator('input[name="title"]').waitFor();
     assert.equal(await page.locator('input[name="title"]').inputValue(),nextTitle);await checkLayout(page,'form');
-    await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();await page.getByText('На модерации',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'На модерацию',exact:true}).click();await page.getByText('На модерации',{exact:true}).waitFor();
     assert.equal(state.moderationCalls.filter(row=>row.method==='PUT').length,1);
     assert.deepEqual(state.moderationCalls.find(row=>row.method==='PUT').body,{expectedOwnerId:owner,kind,publicationId:chosen[kind].id,expectedRevision:'9007199254740994'});
     assert.equal(state.workCalls.filter(row=>row.method==='PUT').length,2,'moderation is not another publication save');
-    assert.equal(await page.getByRole('button',{name:'Создать и оплатить',exact:true}).count(),0,'work publication follows moderation before payment');
+    assert.equal(await page.getByRole('button',{name:'К оплате',exact:true}).count(),0,'work publication follows moderation before payment');
     await page.goto(origin+(kind==='vacancy'?'/rabota/vakansii/':'/rabota/zakazy/')+chosen[kind].id+'/edit');
     await page.locator('input[name="title"]').waitFor();assert.equal(await page.locator('input[name="title"]').inputValue(),nextTitle,'the canonical edit URL also reads the cookie-owned Russian record');
     assert.equal(state.workCalls.filter(row=>row.method==='PUT').length,2);

@@ -10,7 +10,7 @@ import {createListingThumbnailQueue} from '@/lib/listing-thumbnail-queue';
 import {formatPublicationDateTime} from '@/lib/publication-time';
 import type {ListingCabinetSummary} from '@/lib/listing-cabinet-contract';
 import {ListingKindBadge, StatusBadge} from './ListingBadges';
-import {ListingOwnerVisibilityButton} from './ListingOwnerVisibilityButton';
+import {ListingOwnerVisibilityButton,listingMenuAction} from './ListingOwnerVisibilityButton';
 import {ListingOwnerRemoveButton} from './ListingOwnerRemoveButton';
 import {useDraftRemovals,usePlacementRenewals} from './ListingWorkflowProvider';
 
@@ -58,6 +58,7 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
   },[open]);
   const {placement}=item.card;
   const canChangeVisibility=placement===undefined||placement?.active===true;
+  const canRenew = renewals && !item.card.renewalBlocked && placement !== null && ['published','expired'].includes(item.card.status);
   const editable = item.card.status === 'draft';
   const title = item.title || 'Без названия';
   const href = editable ? `/razmestit/obyavlenie?draft=${item.id}` : item.card.status === 'published' ? `/obyavlenie/${item.id}` : null;
@@ -86,16 +87,15 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
       {!managePublication&&editable&&draftRemovals&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="listing" onChanged={onChanged}/>}
       {!managePublication&&item.card.status === 'published' && <Link href={`/obyavlenie/${item.id}`} className={action}>Посмотреть</Link>}
       {['draft','pending_payment','paid'].includes(item.card.status)&&<button ref={opener} type="button" className={action} aria-haspopup="dialog" aria-expanded={open} aria-controls={detailsId} onClick={onToggle}>Статус и оплата</button>}
-      {managePublication&&<details data-listing-actions name={`listing-actions-${owner}`} className="relative w-full min-w-0 sm:w-auto sm:flex-1"><summary className={`${action} w-full cursor-pointer list-none`}>Действия</summary>
+      {managePublication&&(canRenew||item.card.archiveRemoval||['draft','published','archived','blocked'].includes(item.card.status))&&<details data-listing-actions name={`listing-actions-${owner}`} className="relative w-full min-w-0 sm:w-auto sm:flex-1"><summary className={`${action} w-full cursor-pointer list-none`}>Действия</summary>
        <div className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-0.5 sm:absolute sm:bottom-full sm:right-0 sm:z-30 sm:mb-2 sm:mt-0 sm:w-60 sm:max-w-[80vw] sm:rounded-xl sm:p-1 sm:shadow-xl">
-        {['draft','published','archived','blocked'].includes(item.card.status)&&<Link href={`/razmestit/obyavlenie?draft=${item.id}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Редактировать</Link>}
-        {item.card.status==='published'&&<Link href={`/obyavlenie/${item.id}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Посмотреть</Link>}
-        {renewals&&!item.card.renewalBlocked&&placement!==null&&['published','expired'].includes(item.card.status)&&<Link href={`/cabinet/prodlit?type=listing&id=${item.id}&revision=${item.revision}`} className="flex min-h-11 min-w-0 items-center break-words rounded-lg px-1.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 sm:px-3 sm:text-sm">Продлить размещение</Link>}
+        {['draft','published','archived','blocked'].includes(item.card.status)&&<Link href={`/razmestit/obyavlenie?draft=${item.id}`} className={listingMenuAction}>Редактировать</Link>}
+        {item.card.status==='published'&&<Link href={`/obyavlenie/${item.id}`} className={listingMenuAction}>Посмотреть</Link>}
+        {canRenew&&<Link href={`/cabinet/prodlit?type=listing&id=${item.id}&revision=${item.revision}`} className={listingMenuAction}>Продлить размещение</Link>}
         {canChangeVisibility&&['published','archived'].includes(item.card.status)&&<ListingOwnerVisibilityButton owner={owner} id={item.id} revision={item.revision} restore={item.card.status==='archived'} onChanged={onChanged}/>}
         {item.card.status==='blocked'&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} onChanged={onChanged}/>}
         {item.card.archiveRemoval&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="archive" onChanged={onChanged}/>}
         {editable&&draftRemovals&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="listing" onChanged={onChanged}/>}
-        {!['draft','published','archived','blocked'].includes(item.card.status)&&<p className="px-3 py-2 text-sm text-slate-600">Статус объявления указан в карточке.</p>}
        </div>
       </details>}
     </div>

@@ -32,7 +32,7 @@ export default async function Page({ searchParams }: PageProps) {
     <>
       <SiteHeader />
       <main className="page-container py-10">
-        <BackLink fallbackHref="/rabota">Назад к работе</BackLink>
+        <BackLink fallbackHref="/rabota" />
         <h1 className="mt-3 text-2xl font-bold text-[#060b27] sm:text-3xl">Все вакансии</h1>
         <p className="mt-3 max-w-2xl text-slate-600">Откройте вакансию, чтобы посмотреть условия работы и требования работодателя.</p>
         <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-5">

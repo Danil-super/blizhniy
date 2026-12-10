@@ -338,7 +338,7 @@ export async function CategoryGrid({ variant = "scroll" }: { variant?: "scroll" 
   const categoryTiles = categoryTilesFromCategories(await getPublicCategories());
 
   return (
-    <section className={`${sectionClassName} page-container`} aria-label="Категории">
+    <section className={`${sectionClassName} page-container`} id="kategorii" aria-label="Категории">
       <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2">
         {categoryTiles.map((category, index) => {
           const tone = toneClasses[category.tone];

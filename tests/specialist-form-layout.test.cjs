@@ -26,8 +26,8 @@ test('specialist has a single about field and saves for applications without a m
  const nodes=tree('specialist',{name:'Анна'},{form:{kind:'specialist',description:'Ремонт сантехники.',skills:'Монтаж',experience:'5 лет'}});
  const fields=nodes.filter(n=>n.type==='textarea');assert.equal(fields.length,1);assert.equal(fields[0].props.label,'О себе');
  assert.equal(fields[0].props.name,'description');assert.match(fields[0].props.defaultValue,/Ремонт сантехники/);assert.match(fields[0].props.defaultValue,/Монтаж/);assert.match(fields[0].props.defaultValue,/5 лет/);
- assert.ok(nodes.some(n=>n.type==='button'&&n.props.type==='submit'&&n.props.children==='Сохранить анкету'));
- assert.ok(!nodes.some(n=>n.type==='button'&&n.props.children==='Отправить на модерацию'));
+ assert.ok(nodes.some(n=>n.type==='button'&&n.props.type==='submit'&&n.props.children==='Сохранить'));
+ assert.ok(!nodes.some(n=>n.type==='button'&&n.props.children==='На модерацию'));
 });
 test('fair keeps its own title/media but district is not a separate field',()=>{
  const nodes=tree('fair',{});assert.ok(nodes.some(n=>n.type==='field'&&n.props.name==='title'));assert.ok(nodes.some(n=>n.type==='photos'));

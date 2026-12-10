@@ -18,14 +18,16 @@ export function createAdminListingManagementHandler(config:{origin:string},runti
   try{
    const raw=await readAuthJson(request,config,2000,'POST',8192);
    if(!raw||typeof raw!=='object'||Array.isArray(raw))throw new AuthRequestError(422,'INVALID_INPUT');const row=raw as Record<string,unknown>,action=row.action;
-   const keys=action==='list'?['action','expectedAdminId','after']:action==='inspect'?['action','expectedAdminId','listingId']:action==='block'?['action','expectedAdminId','listingId','expectedRevision','reason']:action==='photo'?['action','expectedAdminId','listingId','fileId']:[];
+   const publishedOnly=action==='list'&&Object.hasOwn(row,'publishedOnly');
+   if(publishedOnly&&row.publishedOnly!==true)throw new AuthRequestError(422,'INVALID_INPUT');
+   const keys=action==='list'?['action','expectedAdminId','after',...(publishedOnly?['publishedOnly']:[])]: action==='inspect'?['action','expectedAdminId','listingId']:action==='block'?['action','expectedAdminId','listingId','expectedRevision','reason']:action==='photo'?['action','expectedAdminId','listingId','fileId']:[];
    if(!keys.length||Object.keys(row).length!==keys.length||keys.some(key=>!Object.hasOwn(row,key)))throw new AuthRequestError(422,'INVALID_INPUT');
    const actor=parseListingDraftId(row.expectedAdminId),id=action==='list'?null:parseListingDraftId(row.listingId),after=action==='list'&&row.after!==null?parseListingDraftId(row.after):null;
    const revision=action==='block'?parseListingDraftRevision(row.expectedRevision):null,reason=action==='block'?parseListingBlockReason(row.reason):null,file=action==='photo'?parseListingDraftId(row.fileId):null;
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const state=await runtime();if(!await state.limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
-   if(action==='list')return reply(await state.store.list(token,actor,after),200);
+   if(action==='list')return reply(await state.store.list(token,actor,after,publishedOnly),200);
    if(action==='inspect')return reply(await state.store.inspect(token,actor,id),200);
    if(action==='block')return reply(await state.store.block(token,actor,id,revision,reason),200);
    releaseRead=await acquireMediaReadSlot(productionMediaAdmission,ip,request.signal);

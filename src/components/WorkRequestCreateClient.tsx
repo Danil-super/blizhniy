@@ -3,7 +3,6 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
-import { BrandName } from "@/components/BrandName";
 import { CitySelectField } from "@/components/CitySelectField";
 import { Field, FormPanel, PhotoField, TextAreaField } from "@/components/FormPanel";
 import { LegalConsentCheckbox, LegalLink } from "@/components/LegalConsentCheckbox";
@@ -195,11 +194,9 @@ export function WorkRequestCreateClient() {
 
   return (
     <main className="page-container py-6 sm:py-10">
-      <BackLink fallbackHref="/cabinet/zakazy" className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#0875d1]">
-        Назад к заказам
-      </BackLink>
-      <FormPanel title="Разместить заказ" description="Опишите задачу для исполнителя: что нужно сделать, где и как с вами связаться.">
-        <form ref={formRef} className="responsive-form-panel grid gap-4" noValidate>
+      <BackLink fallbackHref="/razmestit" className="mb-4 inline-flex items-center gap-2 text-sm font-bold text-[#b42318]" />
+      <FormPanel title="Разместить заказ">
+        <form ref={formRef} className="placement-form responsive-form-panel grid gap-4" noValidate>
           <div className="responsive-field-grid">
             <Field name="title" label="Название заказа" placeholder="Нужен сантехник" maxLength={90} minLength={3} required />
             <Field name="profession" label="Профессия / категория" placeholder="Сантехник" maxLength={80} minLength={2} required />
@@ -215,7 +212,7 @@ export function WorkRequestCreateClient() {
             <span>Подтверждаю, что заказ реальный, данные указаны корректно и я смогу связаться с выбранным исполнителем.</span>
           </label>
           <LegalConsentCheckbox name="publicOfferAccepted" paymentConsent errorMessage="Примите условия публичной оферты, чтобы перейти к оплате">
-            Я принимаю условия <LegalLink href="/legal/offer">Публичной оферты</LegalLink> и понимаю, что оплачиваю услугу размещения заказа на сайте <BrandName />.
+            Принимаю условия <LegalLink href="/legal/offer">публичной оферты</LegalLink> и соглашаюсь оплатить размещение.
           </LegalConsentCheckbox>
           {message ? <p className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-bold text-rose-700">{message}</p> : null}
           <div className="grid gap-3 sm:flex sm:flex-wrap">
@@ -225,7 +222,7 @@ export function WorkRequestCreateClient() {
               disabled={Boolean(savingMode)}
               onClick={() => void saveRequest("draft")}
             >
-              {savingMode === "draft" ? "Сохраняем..." : "Сохранить черновик"}
+              {savingMode === "draft" ? "Сохраняем..." : "В черновики"}
             </button>
             <button
               type="button"
@@ -233,7 +230,7 @@ export function WorkRequestCreateClient() {
               disabled={Boolean(savingMode)}
               onClick={() => void saveRequest("publish")}
             >
-              {savingMode === "publish" ? "Сохраняем..." : "Создать и оплатить"}
+              {savingMode === "publish" ? "Сохраняем..." : "К оплате"}
             </button>
           </div>
         </form>

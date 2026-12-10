@@ -75,12 +75,12 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
    if(scope.current?.signal.aborted)return;
    checkout.current.uncertain=false;setUncertain(false);
    if(result){checkout.current.completedId=result.id;setNextPayment(result.id);setDone(true);}
-   else setMessage(`Заказ не найден. Нажмите «${kind==='vacancy'?'Перейти к оплате':'Оплатить'}» — будет использован тот же ключ.`);return;
+   else setMessage('Заказ не найден. Нажмите «К оплате», чтобы повторить попытку с тем же заказом.');return;
   }
   if(submission.current){const saved=attempt.current!.completed!;
    const value=await workModeration.read(owner,kind,saved.id,saved.revision,{signal:scope.current?.signal});
    submission.current=false;if(['pending','approved'].includes(value.state)){finish(saved);return;}
-   setMessage(value.state==='rejected'?`Модератор просит исправления: ${value.note}`:'Отправка не подтверждена. Нажмите «Отправить на модерацию» для сохранённой версии.');return;
+   setMessage(value.state==='rejected'?`Модератор просит исправления: ${value.note}`:'Отправка не подтверждена. Нажмите «На модерацию» для сохранённой версии.');return;
   }
   const value=await attempt.current!.readback({signal:scope.current?.signal});
   if(attempt.current!.completed)await submitOrFinish(attempt.current!.completed);

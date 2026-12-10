@@ -48,11 +48,11 @@ export function PrimaryAdminDeletionClient({auth}:{auth:AccountAuthSnapshot}){
  }
  if(auth.state==='loading')return <p role="status">Проверяем доступ…</p>;
  if(auth.state!=='admin')return <p role="alert">Нужен вход администратора. <Link href="/auth" className="underline">Войти</Link></p>;
- return <section className="max-w-3xl space-y-4">
+ return <section className="min-w-0 space-y-4">
   <p className="text-sm leading-6 text-slate-600">Очередь заявок. Решение записывается после ручного рассмотрения и выполнения необходимых действий. Изменение статуса само по себе не удаляет аккаунт и данные.</p>
   <button className={button} disabled={busy} onClick={()=>setReload(value=>value+1)}>Обновить очередь</button>
   {error&&<p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-  {!loaded&&!error?<p role="status">Загружаем заявки…</p>:loaded&&!items.length?<p role="status">{page?'На этой странице активных заявок нет.':'Активных заявок нет.'}</p>:items.map(item=><CaseCard key={item.id+':'+item.revision} item={item} busy={busy} onBegin={()=>void change(item)} onResolve={decision=>void change(item,decision)}/>)}
+  {!loaded&&!error?<p role="status">Загружаем заявки…</p>:loaded&&!items.length?<p role="status">{page?'На этой странице активных заявок нет.':'Активных заявок нет.'}</p>:<ul tabIndex={0} aria-label="Заявки на удаление аккаунтов" className="admin-card-list admin-card-scroll">{items.map(item=><li key={item.id+':'+item.revision} className="min-w-0"><CaseCard item={item} busy={busy} onBegin={()=>void change(item)} onResolve={decision=>void change(item,decision)}/></li>)}</ul>}
   <div className="flex gap-3">{page>0&&<button className={button} disabled={busy} onClick={()=>setPage(value=>value-1)}>Предыдущая страница</button>}{loaded&&hasMore&&<button className={button} disabled={busy} onClick={()=>setPage(value=>value+1)}>Следующая страница</button>}</div>
  </section>;
 }

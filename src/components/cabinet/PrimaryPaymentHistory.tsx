@@ -58,13 +58,13 @@ function History({owner,receipt}:{owner:string;receipt?:PaymentHistoryReceipt}){
    const marqueeStatus=!receipt&&item.targetType==='ad_marquee'&&item.status==='succeeded'&&marquee&&item.isTest;
    return <li key={item.id} className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-white p-3 shadow-card">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><h3 className="min-w-0 break-words font-bold text-slate-950">{receipt?'Сумма платежа':target.label}</h3><p className="text-lg font-bold tabular-nums text-slate-950">{money.format(Number(item.amount))}</p></div>
-    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1"><span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${status.tone}`}>{status.label}</span>{item.isTest&&<span className="text-xs font-bold text-slate-600">TEST · без списания денег</span>}</div>
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1"><span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${status.tone}`}>{status.label}</span>{item.isTest&&<span className="text-xs font-bold text-slate-600">Без списания денег</span>}</div>
     <time dateTime={item.createdAt} className="mt-2 block text-sm text-slate-600">{date.format(new Date(item.createdAt))}</time>
     <p className="mt-0.5 break-all text-xs text-slate-500">Заказ {item.id}</p>
     <div className="mt-auto flex flex-wrap gap-2 pt-2">
     {item.status==='succeeded'&&<a className={button}
      href={`mailto:${supportEmail}?subject=${encodeURIComponent(`Возврат по заказу ${item.id}`)}&body=${encodeURIComponent([
-      `Номер заказа: ${item.id}`,`Платёж: ${target.label}, ${money.format(Number(item.amount))}${item.isTest?' (TEST)':''}`,
+      `Номер заказа: ${item.id}`,`Платёж: ${target.label}, ${money.format(Number(item.amount))}${item.isTest?' (без списания)':''}`,
       'Причина запроса:',
      ].join('\r\n'))}`}>Запросить возврат</a>}
     <Link href={resumable||marqueeStatus?orderLink:target.href} prefetch={false} className={button}>{resumable?'Продолжить':marqueeStatus?'Проверить размещение':'Перейти в раздел'}</Link>

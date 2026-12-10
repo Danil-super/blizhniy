@@ -61,10 +61,10 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
   {order?.status==='created'&&snapshot?.eventEnded&&<p role="status" className="mt-3 text-sm text-slate-700">Эта ярмарка уже завершилась. Отмените подготовку оплаты и оформите заявку на новое событие.</p>}
   {pending&&<p role="status" className="mt-3 text-sm text-slate-700">Сначала проверим начатую оплату. Новый заказ не создаётся.</p>}
   {error&&<p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>}
-  <p className="mt-4 text-sm text-slate-600">{hosted?'ЮKassa TEST. Настоящие деньги не списываются.':'Локальная симуляция. Настоящие деньги не списываются.'}</p>
+  <p className="mt-4 text-sm text-slate-600">Без списания денег</p>
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   <div className="mt-5 flex flex-wrap gap-2">
-   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{order&&['created','pending'].includes(order.status)&&!(order.status==='created'&&snapshot?.eventEnded)&&<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>void perform('dispatch')}>{hosted?'Перейти в ЮKassa TEST':'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={busy} onClick={()=>setRetry(n=>n+1)}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
+   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{order&&['created','pending'].includes(order.status)&&!(order.status==='created'&&snapshot?.eventEnded)&&<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>void perform('dispatch')}>{hosted?'Перейти в ЮKassa':'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={busy} onClick={()=>setRetry(n=>n+1)}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
    <Link href={returnPath(kind)} className={button}>Мои публикации</Link>
   </div>
   {cancellationEnabled&&paymentId&&order?.status==='created'&&<CheckoutCancellation service owner={owner} paymentId={paymentId} targetType={kind==='fair'?'fair_application':'ad_marquee'} visible={visible} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setRetry(n=>n+1);}} onPendingChange={setCancelPending}/>}
@@ -78,7 +78,7 @@ export function ServiceCheckoutClient(props:Props){
  if((auth?.state==='signed-out'||denied)&&actor)setActor(null);
  const visible=!!owner&&owner===actor;
  return <main className="page-container flex min-h-[70vh] items-center justify-center py-8"><section className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6"><h1 className="mb-4 text-2xl font-bold text-slate-950">{props.kind==='fair'?'Участие в ярмарке':'Реклама в бегущей строке'}</h1>
-  {!visible&&<p role="status" className="text-sm text-slate-700">{auth?.state==='signed-out'?'Войдите в аккаунт владельца публикации.':denied?'Тестовая оплата недоступна для этого аккаунта.':'Проверяем вход. Данные оплаты временно скрыты.'}</p>}
+  {!visible&&<p role="status" className="text-sm text-slate-700">{auth?.state==='signed-out'?'Войдите в аккаунт владельца публикации.':denied?'Оплата недоступна для этого аккаунта.':'Проверяем вход. Данные оплаты временно скрыты.'}</p>}
   {actor&&<Workspace key={`${actor}:${props.kind}:${props.publicationId??props.paymentId}:${props.revision??''}`} {...props} owner={actor} visible={visible}/>}
  </section></main>;
 }

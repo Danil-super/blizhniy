@@ -459,9 +459,6 @@ export function AdMarqueePlacementClient({ tariff }: { tariff?: Tariff }) {
             <WalletCards className="h-5 w-5" />
           </span>
         </div>
-        <p className="mt-4 text-sm leading-6 text-slate-600">
-          Текст попадает в бегущую строку только после модерации и оплаты. Одновременно на сайте показывается до 5 размещений, остальные оплаченные заявки ждут очереди.
-        </p>
         <div className="mt-4 grid grid-cols-3 gap-2">
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
             <p className="text-xs font-bold text-slate-500">Цена</p>
@@ -476,7 +473,7 @@ export function AdMarqueePlacementClient({ tariff }: { tariff?: Tariff }) {
             <p className="mt-1 text-lg font-bold text-[#060b27]">5</p>
           </div>
         </div>
-        <form onSubmit={submit} className="mt-5 grid gap-3">
+        <form onSubmit={submit} className="placement-form mt-5 grid gap-3">
           <label className="grid gap-1.5 text-sm font-bold text-slate-700">
             Текст строки
             <textarea
@@ -503,7 +500,7 @@ export function AdMarqueePlacementClient({ tariff }: { tariff?: Tariff }) {
           </label>
           <button disabled={submitting} className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-[#0aa337] px-5 text-sm font-bold text-white disabled:opacity-60">
             {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-            Отправить на модерацию
+            На модерацию
           </button>
         </form>
         <p className="mt-4 rounded-lg bg-blue-50 px-3 py-2 text-sm font-semibold leading-6 text-slate-700">{message}</p>
@@ -513,7 +510,6 @@ export function AdMarqueePlacementClient({ tariff }: { tariff?: Tariff }) {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <h2 className="text-xl font-bold text-[#060b27]">Мои размещения</h2>
-            <p className="mt-1 text-sm leading-6 text-slate-600">Проверка, оплата, очередь и сроки показа.</p>
           </div>
           <button onClick={() => void load()} disabled={loading} className="h-10 rounded-lg border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 disabled:opacity-60">
             Обновить

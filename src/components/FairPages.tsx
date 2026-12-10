@@ -1,7 +1,7 @@
 import { PublicPublicationTerms } from "@/components/PublicPublicationTerms";
 import Link from "next/link";
 import Image from "next/image";
-import { CalendarDays, CheckCircle2, ImagePlus, MapPin, PlaySquare, Store, Video } from "lucide-react";
+import { CalendarDays, ImagePlus, MapPin, PlaySquare, Store, Video } from "lucide-react";
 import { FairApplicationForm } from "@/components/FairApplicationForm";
 import { LocationMap } from "@/components/LocationMap";
 import { fairCategories } from "@/lib/data";
@@ -181,20 +181,10 @@ export async function FairApplicationFormPage({ adminMode = false }: { adminMode
         <span className="mx-2">/</span>
         <span>Заявка</span>
       </nav>
-      <section className="mb-16 grid gap-5 sm:mb-20 sm:gap-8 lg:grid-cols-[1fr_360px]">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-card sm:p-6">
-          <p className="text-xs font-bold uppercase tracking-wide text-[#0aa337] sm:text-sm">Заявка на участие</p>
-          <h1 className="mt-2 text-2xl font-bold text-[#060b27] sm:mt-3 sm:text-3xl">Ярмарка мастеров</h1>
-          <FairApplicationForm adminMode={adminMode} />
-        </div>
-        <aside className="rounded-xl border border-slate-200 bg-white p-4 shadow-card sm:p-6">
-          <CheckCircle2 className="h-8 w-8 text-[#0aa337] sm:h-10 sm:w-10" />
-          <h2 className="mt-3 text-xl font-bold text-[#060b27] sm:mt-4">После подачи заявки</h2>
-          <p className="mt-2 text-sm leading-6 text-slate-600 sm:mt-3 sm:text-base sm:leading-7">
-            После оплаты заявка получает статус «Заявка опубликована». Видео можно добавить ссылкой на внешний сервис.
-          </p>
-          <p className="mt-4 rounded-lg bg-slate-50 p-4 text-sm font-bold text-slate-700">Тариф: {formatTariffPrice(fairTariff)}</p>
-        </aside>
+      <section className="mb-16 rounded-xl border border-slate-200 bg-white p-4 shadow-card sm:mb-20 sm:p-6">
+        <h1 className="text-2xl font-bold text-[#060b27] sm:text-3xl">Заявка на ярмарку</h1>
+        {!adminMode && <p className="mt-2 text-sm text-slate-700">Тариф: {formatTariffPrice(fairTariff)}</p>}
+        <FairApplicationForm adminMode={adminMode} />
       </section>
     </main>
   );

@@ -166,6 +166,13 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   const response=await page.goto(origin+'/razmestit/obyavlenie',{waitUntil:'domcontentloaded'});assert.equal(response.status(),200,output);
   await page.getByRole('heading',{name:'Создать объявление',exact:true}).waitFor();
   assert.equal(await page.title(),'Создать объявление | БЛИЖНИЙ');
+  const placementForm=page.locator('form.listing-create-form');
+  await placementForm.getByRole('button',{name:'На модерацию',exact:true}).waitFor();
+  assert.equal(await placementForm.locator('[name="placementRightsAccepted"]').count(),1);
+  assert.equal(await placementForm.locator('[name="publicOfferAccepted"]').count(),1);
+  for(const copy of ['Публикация','Оплата','Личный кабинет']){
+   assert.equal(await page.locator('main').getByText(copy,{exact:true}).count(),0);
+  }
   assert.equal(await page.getByRole('heading',{name:'Создать объявление',exact:true}).count(),1);
   await page.locator('input[name="title"]').fill('Полная форма');await page.locator('textarea[name="description"]').fill('Не потерять описание');await page.locator('input[name="price"]').fill('1234');
   await page.getByRole('button',{name:/Город и регион/}).click();await page.getByRole('option',{name:'Краснодар, Краснодарский край',exact:true}).click();
@@ -209,7 +216,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await firstCard.getByRole('button',{name:'Проверить состояние',exact:true}).click();
   await firstCard.getByText('Точный адрес скрыт.',{exact:true}).waitFor();
   assert.equal(writes.length,1,'hiding the location never writes the listing form');
-  assert.equal(await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'На модерацию',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Изменить дополнительные поля',exact:true}).count(),0);
   const firstPhoto=saved.form.photoIds[0];
   saved={...saved,form:parseListingFormDraft({...saved.form,kind:'arenda',price:'199.99',categorySlug:'otdyh',subcategoryName:'Турбазы',cityName:'Сочи',district:'Мой район',
@@ -305,9 +312,9 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.locator('.listing-kind-field').getByRole('button').click();await page.getByRole('option',{name:'Продам',exact:true}).click();
   assert.equal(await page.locator('input[name="price"]').inputValue(),'199.99');await page.locator('input[name="price"]').fill('1234.50');
   await page.locator('input[name="placementRightsAccepted"]').check();loseSubmission=true;
-  await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();
+  await page.getByRole('button',{name:'На модерацию',exact:true}).click();
   await page.getByRole('button',{name:'Проверить отправку',exact:true}).waitFor();
-  assert.equal(submissions,1);assert.equal(saved.form.price,'1234.50');assert.equal(await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).isDisabled(),true);
+  assert.equal(submissions,1);assert.equal(saved.form.price,'1234.50');assert.equal(await page.getByRole('button',{name:'На модерацию',exact:true}).isDisabled(),true);
   await page.getByRole('button',{name:'Проверить отправку',exact:true}).focus();await page.keyboard.press('Space');await page.waitForURL(origin+'/cabinet/obyavleniya');
   const moderatedCard=page.getByRole('link',{name:'Моя полная правка',exact:true}).locator('xpath=ancestor::li[1]');
   await moderatedCard.getByRole('button',{name:'Статус и оплата',exact:true}).click();
@@ -343,9 +350,9 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   active=owner;saved=null;moderation={id:null,revision:null,state:'not_submitted',note:null};
   const beforeInitialWrites=writes.length,beforeInitialSubmissions=submissions;
   await page.goto(origin+'/razmestit/obyavlenie');
-  assert.equal(await page.getByRole('button',{name:'Создать и оплатить',exact:true}).count(),0);
+  assert.equal(await page.getByRole('button',{name:'К оплате',exact:true}).count(),0);
   await page.locator('input[name="placementRightsAccepted"]').check();
-  await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();
+  await page.getByRole('button',{name:'На модерацию',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'Название для публикации'}).waitFor();
   assert.equal(writes.length,beforeInitialWrites);assert.equal(submissions,beforeInitialSubmissions);
   await page.locator('input[name="title"]').fill('Сразу на модерацию');
@@ -355,12 +362,12 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.locator('input[name="phone"]').fill('+79990000000');
   const placementRights=page.locator('input[name="placementRightsAccepted"]');
   await placementRights.uncheck();
-  await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();
+  await page.getByRole('button',{name:'На модерацию',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'Подтвердите право размещать объявление и фотографии.'}).waitFor();
   assert.equal(writes.length,beforeInitialWrites);assert.equal(submissions,beforeInitialSubmissions);
   await placementRights.check();
   loseSubmission=true;
-  await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();
+  await page.getByRole('button',{name:'На модерацию',exact:true}).click();
   await page.getByRole('button',{name:'Проверить отправку',exact:true}).waitFor();
   assert.equal(writes.length,beforeInitialWrites+1);assert.equal(submissions,beforeInitialSubmissions+1);
   const focusedSession=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/session');
@@ -391,11 +398,11 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.getByRole('option',{name:'Краснодар, Краснодарский край',exact:true}).click();
   await page.locator('input[name="phone"]').fill('+79990000000');
   await page.locator('input[name="placementRightsAccepted"]').check();
-  await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();
+  await page.getByRole('button',{name:'На модерацию',exact:true}).click();
   await page.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).click();
-  await page.getByText('Форма сохранена. Нажмите «Отправить на модерацию», чтобы продолжить.',{exact:true}).waitFor();
+  await page.getByText('Форма сохранена. Нажмите «На модерацию», чтобы продолжить.',{exact:true}).waitFor();
   assert.equal(submissions,beforeInitialSubmissions+1);assert.equal(writes.length,beforeInitialWrites+2);
-  await page.getByRole('button',{name:'Отправить на модерацию',exact:true}).click();
+  await page.getByRole('button',{name:'На модерацию',exact:true}).click();
   await page.waitForURL(origin+'/cabinet/obyavleniya');
   assert.equal(submissions,beforeInitialSubmissions+2);assert.equal(writes.length,beforeInitialWrites+2);
   assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);
