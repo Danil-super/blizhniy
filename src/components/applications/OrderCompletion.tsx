@@ -44,7 +44,7 @@ export function OrderCompletion({owner,applicationId,customer,visible}:{owner:st
   return()=>controller.abort();
  },[run,visible]);
  if(!available)return null;
- const choices=snapshot?completionChoices(snapshot.state,customer):[];
+ const choices=snapshot?completionChoices(snapshot.state,customer,snapshot.outcomesEnabled===true):[];
  return <section className="mx-auto mt-4 w-full max-w-3xl rounded-xl border border-slate-200 bg-white p-4" aria-label="Выполнение заказа" aria-busy={busy}>
   <h3 className="font-bold text-slate-950">Выполнение заказа</h3>
   {snapshot&&<p className="mt-2 text-sm text-slate-700" role="status">{workCompletionLabels[snapshot.state]}</p>}

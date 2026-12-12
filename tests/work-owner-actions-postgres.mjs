@@ -182,7 +182,10 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
     assert.equal((await actions.change(author.token,author.id,input(item,'remove'))).action,'remove');
     assert.deepEqual(await advance(other,null,null),{state:'completed',revision:4,peer_id:null});
     assert.equal((await admin.query('select status from app.payment_orders where id=$1',[item.paymentId])).rows[0].status,'succeeded');
+    const {orderOutcomesAvailable}=load('owner-lifecycle-schema');
+    assert.equal(await orderOutcomesAvailable(limited),false);
     await admin.query(await readFile(new URL('../database/candidates/0109-order-outcomes.sql',import.meta.url),'utf8'));
+    assert.equal(await orderOutcomesAvailable(limited),true);
     assert.equal((await advance(other,null,null)).state,'completed');
     await assert.rejects(advance(author,4,'fail'),{code:'PWA02'});
     for(const [command,end] of [['cancel','cancelled'],['decline','not_completed'],['fail','not_completed']]){

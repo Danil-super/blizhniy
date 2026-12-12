@@ -15,3 +15,12 @@ test('order progress offers only actions available to each participant',()=>{
   assert.deepEqual(completionChoices(stage,false),[]);
  }
 });
+
+test('before 0109 both participants retain their original workflow',()=>{
+ for(const stage of ['in_progress','revision_requested']){
+  assert.deepEqual(completionChoices(stage,true,false),[]);
+  assert.deepEqual(completionChoices(stage,false,false),['submit']);
+ }
+ assert.deepEqual(completionChoices('review',true,false),['accept','revise']);
+ assert.deepEqual(completionChoices('review',false,false),[]);
+});

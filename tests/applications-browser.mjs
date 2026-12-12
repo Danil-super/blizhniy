@@ -18,7 +18,7 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
   app.stdout.on('data',chunk=>{output=(output+chunk).slice(-12000);});app.stderr.on('data',chunk=>{output=(output+chunk).slice(-12000);});const deadline=Date.now()+20000;
   for(;;){assert.equal(app.exitCode,null);let ready=false;try{ready=(await fetch(origin+'/api/health',{signal:AbortSignal.timeout(1000)})).ok;}catch(error){assert.ok(error.cause?.code==='ECONNREFUSED'||error.name==='TimeoutError');}if(ready)break;assert.ok(Date.now()<deadline);await new Promise(resolve=>setTimeout(resolve,100));}
   browser=await chromium.launch({headless:true});
-  const stage={state:'in_progress',revision:0};
+  const stage={state:'in_progress',revision:0,outcomesEnabled:true};
   async function fixture(own=false){
    const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),state={owner,record:own?{...detail,view:'applicant',status:'pending_payment',paid:false,sentAt:null}:structuredClone(detail),reads:0,writes:[],lost:false,offline:false,authOffline:false,errors:[],legacy:[]};page.setDefaultTimeout(6000);
    if(workflow==='postmoderation'){
@@ -58,6 +58,19 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
    await panel.getByRole('heading',{name:'Детали отклика',exact:true}).waitFor();return{context,page,state,panel};
   }
   if(workflow==='postmoderation'){
+   await suite.test('before 0109 only supported operations appear, refresh adopts the migrated schema',async()=>{
+    stage.outcomesEnabled=false;
+    const worker=await fixture(true);
+    try{
+     const progress=worker.panel.getByRole('region',{name:'Выполнение заказа'});
+     await progress.getByRole('button',{name:'Работа выполнена'}).waitFor();
+     assert.equal(await progress.getByRole('button',{name:'Не могу выполнить'}).count(),0);
+     stage.outcomesEnabled=true;
+     await progress.getByRole('button',{name:'Обновить статус'}).click();
+     await progress.getByRole('button',{name:'Не могу выполнить'}).waitFor();
+     assert.equal(stage.revision,0);
+    }finally{stage.outcomesEnabled=true;await worker.context.close();}
+   });
    await suite.test('a viewed order hides contacts until selection, then both parties can finish work', async()=>{
     const buyer=await fixture();
     let worker;

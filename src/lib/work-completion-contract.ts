@@ -7,9 +7,13 @@ export type WorkCompletionAction='submit'|'accept'|'revise'|'cancel'|'fail'|'dec
 export function orderFinished(state?:WorkCompletionState|null){
  return state==='completed'||state==='cancelled'||state==='not_completed';
 }
-export function completionChoices(state:WorkCompletionState,customer:boolean):WorkCompletionAction[]{
+export function completionChoices(state:WorkCompletionState,customer:boolean,outcomesEnabled=true):WorkCompletionAction[]{
  if(orderFinished(state))return [];
+ if(!outcomesEnabled){
+  if(customer)return state==='review'?['accept','revise']:[];
+  return state==='review'?[]:['submit'];
+ }
  if(customer)return state==='review'?['accept','revise','fail']:['cancel','fail'];
  return state==='review'?[]:['submit','decline'];
 }
-export type WorkCompletionSnapshot={state:WorkCompletionState;revision:number};
+export type WorkCompletionSnapshot={state:WorkCompletionState;revision:number;outcomesEnabled:boolean};
