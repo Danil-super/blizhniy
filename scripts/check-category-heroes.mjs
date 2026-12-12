@@ -32,7 +32,7 @@ const responsiveImageHeroScenarios = [
     fullBleed: true,
     clearPhoto: true,
     copyOnTop: true,
-    mobileSource: "/images/categories/animals-category-hero.png",
+    mobileSource: "/images/categories/animals-category-hero-mobile-1280.webp",
     desktopSource: "/images/categories/animals-category-hero-desktop-v2.webp",
     desktopBreakpoint: 1024,
     desktopAspect: 3,
@@ -229,10 +229,7 @@ try {
         assert.ok(await browse.locator("svg.lucide-clipboard-list").isVisible(), `${scenario.slug} ${width}: listings icon is visible`);
         const heroImage = hero.locator("img:visible").first();
         await heroImage.waitFor();
-        await heroImage.evaluate(async (img) => {
-          if (!img.complete) await new Promise((resolve) => img.addEventListener("load", resolve, { once: true }));
-          await img.decode().catch(() => undefined);
-        });
+        await heroImage.evaluate((img) => img.decode());
         for (const action of await hero.locator("[data-hero-actions] a:visible").all()) {
           await action.click({ trial: true });
         }

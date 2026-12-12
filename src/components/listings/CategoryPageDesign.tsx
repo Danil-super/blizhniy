@@ -194,9 +194,9 @@ export function CategoryHeaderBand({ categorySlug, createHref, description, titl
             alt=""
             className="h-full w-full object-cover object-[76%_center] lg:object-center"
             fetchPriority="high"
-            height={941}
-            {...optimizedCategoryPhoto("/images/categories/animals-category-hero.png")}
-            width={1672}
+            height={720}
+            src="/images/categories/animals-category-hero-mobile-1280.webp"
+            width={1280}
           />
         </picture>
       ) : null}
