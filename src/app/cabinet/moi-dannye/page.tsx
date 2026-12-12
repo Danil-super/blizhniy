@@ -14,11 +14,11 @@ export default function Page() {
     <>
       <SiteHeader />
       <main className="page-container py-8 sm:py-10">
-        <Link href="/cabinet" className="mb-5 inline-block text-sm font-semibold text-[#0875d1] underline">Вернуться в кабинет</Link>
+        <Link href="/cabinet" className="mb-5 inline-block text-sm font-semibold inline-action">Вернуться в кабинет</Link>
         <h1 className="text-2xl font-semibold">Мои персональные данные</h1>
         <p className="mt-3 text-sm">
           Готовый архив доступен после обработки обращения. Запросить данные можно по адресу{' '}
-          <a href={`mailto:${supportEmail}`} className="font-semibold text-[#0875d1] underline">{supportEmail}</a>.
+          <a href={`mailto:${supportEmail}`} className="font-semibold inline-action">{supportEmail}</a>.
         </p>
         <AccountExportTrial />
       </main>

@@ -76,7 +76,7 @@ export function PrimaryAccountDeletionClient({auth}:{auth:AccountAuthSnapshot}){
    <PasswordField label="Пароль" value={password} onChange={setPassword} autoComplete="current-password"/>
    {!human&&<TurnstileWidget requireProvider manualRetry inline resetKey={captchaKey} onVerify={setCaptcha}/>}
    <button className={button} disabled={busy||(!human&&!captcha)}>{busy?'Проверяем…':'Войти для подачи запроса'}</button>
-   <p className="text-sm"><Link href="/auth/recover" className="text-brand-blue underline">Восстановить пароль</Link></p>
+   <p className="text-sm"><Link href="/auth/recover" className="inline-action">Восстановить пароль</Link></p>
   </form>:<div className="mt-5 space-y-4">
    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3"><span className="break-all text-sm font-semibold">{user.email}</span>
     {mode==='data-subject'&&<button className={button} disabled={busy} onClick={()=>void logout()}>Выйти из доступа к заявке</button>}</div>

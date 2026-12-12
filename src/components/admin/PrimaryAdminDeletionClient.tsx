@@ -47,7 +47,7 @@ export function PrimaryAdminDeletionClient({auth}:{auth:AccountAuthSnapshot}){
   finally{if(version===generation.current){inFlight.current=false;setBusy(false);}}
  }
  if(auth.state==='loading')return <p role="status">Проверяем доступ…</p>;
- if(auth.state!=='admin')return <p role="alert">Нужен вход администратора. <Link href="/auth" className="underline">Войти</Link></p>;
+ if(auth.state!=='admin')return <p role="alert">Нужен вход администратора. <Link href="/auth" className="inline-action">Войти</Link></p>;
  return <section className="min-w-0 space-y-4">
   <p className="text-sm leading-6 text-slate-600">Очередь заявок. Решение записывается после ручного рассмотрения и выполнения необходимых действий. Изменение статуса само по себе не удаляет аккаунт и данные.</p>
   <button className={button} disabled={busy} onClick={()=>setReload(value=>value+1)}>Обновить очередь</button>

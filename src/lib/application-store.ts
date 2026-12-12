@@ -1,3 +1,4 @@
+import { withoutOrderContacts } from "./application-contract.ts";
 import { getStoredVacancyById } from "@/lib/vacancy-store";
 import { getStoredWorkRequestById } from "@/lib/work-request-store";
 import { isSupabaseRestConfigured, isUuid, supabaseRest } from "@/lib/supabase-rest";
@@ -119,24 +120,27 @@ function mapApplication(row: ApplicationRow, viewer: "applicant" | "employer" = 
   const profession = row.specialist_profession || row.specialist_profiles?.specialist_categories?.name || undefined;
   const targetType = rowTargetType(row);
   const targetTitle = rowTargetTitle(row);
+  const hidden = viewer === "employer" && targetType === "workRequest" && (row.status !== "selected" || !row.sent_at || !row.is_paid);
+  const canShare = viewer === "employer" && row.is_paid && !hidden;
+  const skills = skillsText(row);
 
   return {
     id: row.id,
     createdAt: row.created_at,
-    email: viewer === "employer" && row.is_paid ? row.specialist_email || row.specialist_profiles?.email || undefined : undefined,
+    email: canShare ? row.specialist_email || row.specialist_profiles?.email || undefined : undefined,
     employerMode: viewer === "employer",
-    message: row.message ?? undefined,
-    messengerUrl: viewer === "employer" && row.is_paid ? row.specialist_messenger_url || row.specialist_profiles?.messenger_url || undefined : undefined,
+    message: hidden && row.message ? withoutOrderContacts(row.message) : row.message ?? undefined,
+    messengerUrl: canShare ? row.specialist_messenger_url || row.specialist_profiles?.messenger_url || undefined : undefined,
     paymentId: payment?.id,
     paymentStatus: payment?.status,
-    phone: viewer === "employer" && row.is_paid ? row.specialist_phone || row.specialist_profiles?.contact_phone || undefined : undefined,
+    phone: canShare ? row.specialist_phone || row.specialist_profiles?.contact_phone || undefined : undefined,
     price: row.specialist_price || formatPriceFrom(row.specialist_profiles?.price_from),
-    profession,
+    profession: hidden && profession ? withoutOrderContacts(profession) : profession,
     sentAt: row.sent_at ?? undefined,
-    skills: skillsText(row),
-    specialistProfileId: row.specialist_profile_id ?? undefined,
-    specialistHref: row.specialist_profile_id ? `/specialist/${row.specialist_profile_id}` : undefined,
-    specialistName,
+    skills: hidden && skills ? withoutOrderContacts(skills) : skills,
+    specialistProfileId: hidden ? undefined : row.specialist_profile_id ?? undefined,
+    specialistHref: !hidden && row.specialist_profile_id ? `/specialist/${row.specialist_profile_id}` : undefined,
+    specialistName: hidden ? withoutOrderContacts(specialistName) : specialistName,
     status: row.status,
     targetType,
     vacancyId: row.vacancy_id ?? undefined,

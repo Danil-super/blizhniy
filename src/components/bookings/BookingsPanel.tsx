@@ -31,7 +31,7 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
    <p className="mt-2 text-sm text-slate-600">{mode==='guest'?'Отправьте заявку из объявления с календарём проживания или датой похода.':'Здесь появятся заявки на ваши опубликованные предложения аренды и экскурсий.'}</p>
    {mode==='guest'&&<Link href="/obyavleniya/arenda" className={`${bookingButton} mt-4`}>Найти предложение</Link>}</div>}
   {page&&<ul className="mt-5 grid gap-3" aria-busy={busy} aria-label={mode==='guest'?'Мои бронирования':'Входящие бронирования'}>{page.items.map(item=><li key={item.id} className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
-   <p className="text-sm font-semibold text-slate-700">{bookingLabels[item.status]}</p><Link href={`/obyavlenie/${item.listing.id}`} className="mt-2 inline-block min-h-11 break-words py-2 font-semibold text-blue-800 underline">{item.listing.title}</Link>
+   <p className="text-sm font-semibold text-slate-700">{bookingLabels[item.status]}</p><Link href={`/obyavlenie/${item.listing.id}`} className="mt-2 inline-block min-h-11 break-words py-2 font-semibold inline-action">{item.listing.title}</Link>
    <p className="break-words text-sm text-slate-700">{bookingPeriod(item)} · Гостей: {item.guests}</p><p className="mt-1 text-sm font-semibold text-slate-950">{item.total} ₽</p>
    <button type="button" className={`${bookingButton} mt-3`} disabled={busy||unknown} onClick={event=>{openedFrom.current=event.currentTarget;void run(async signal=>{const saved=await productionBookings.read(owner,item.id,{signal});if(!signal.aborted)display(saved);});}}>Подробнее</button>
   </li>)}</ul>}

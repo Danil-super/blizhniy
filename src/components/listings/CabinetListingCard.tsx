@@ -74,7 +74,7 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
       <div className="flex min-w-0 flex-1 flex-col p-2 sm:p-3">
         <div className="flex flex-wrap gap-1"><ListingKindBadge kind={item.kind}/><StatusBadge status={item.card.status} compact/></div>
         <h3 className="mt-1.5 line-clamp-2 break-words text-sm font-bold leading-tight text-[#060b27] sm:text-base">
-          {href ? <Link href={href} className="hover:text-[#0875d1] hover:underline">{title}</Link> : title}
+          {href ? <Link href={href} className="hover:text-[#0875d1]">{title}</Link> : title}
         </h3>
         <p className="mt-1 break-words text-sm font-bold text-[#060b27] sm:text-base">{price}</p>
         <p className="mt-1 flex items-start gap-1 text-xs text-slate-600"><MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true"/><span className="truncate">{place||'Город не указан'}</span></p>

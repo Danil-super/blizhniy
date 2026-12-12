@@ -11,8 +11,8 @@ type Field={field:PublicationTextField;text:string;visible:string;fingerprint:st
 
 export function PublicationTextWithdrawal(target:PublicationPrivacyTarget){
  const [open,setOpen]=useState(false);
- return <details className="my-3 rounded-lg border border-slate-200 p-3 text-sm" onToggle={event=>setOpen(event.currentTarget.open)}>
-  <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-blue-800 underline">Видимость текста</summary>
+ return <details className="publication-visibility my-2 rounded-lg border border-slate-200 px-4 text-sm" onToggle={event=>setOpen(event.currentTarget.open)}>
+  <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold text-slate-800">Видимость текста</summary>
   {open&&<TextChooser {...target}/>}
  </details>;
 }

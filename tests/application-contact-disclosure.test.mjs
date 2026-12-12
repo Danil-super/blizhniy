@@ -13,11 +13,11 @@ async function local(work){
  const previous=Object.fromEntries(Object.keys(values).map(key=>[key,process.env[key]]));Object.assign(process.env,values);
  try{return await work();}finally{for(const [key,value] of Object.entries(previous)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 }
-function fixture(failure,asApplicant=false){
+function fixture(failure,asApplicant=false,status='selected'){
  const events=[],owner=asApplicant?applicant:actor;
  const row={id,applicant,targetOwner:actor,targetId:target,kind:'workRequest',targetTitle:'Синтетический заказ',creationKey:target,targetRevision:'1',specialistId:target,specialistRevision:'1',revision:'1',
   snapshot:{name:'Синтетический специалист',profession:'Сантехник',price:'3500.00',skills:'Ремонт',phone:'+79990000000',email:'private-contact@example.invalid',messengerUrl:null},
-  message:'Синтетический отклик',status:'sent',paid:true,sentAt:'2026-11-01T00:00:00.000000Z',createdAt:'2026-10-31T00:00:00.000000Z',updatedAt:'2026-11-01T00:00:00.000000Z'};
+  message:'Синтетический отклик',status,paid:true,sentAt:'2026-11-01T00:00:00.000000Z',createdAt:'2026-10-31T00:00:00.000000Z',updatedAt:'2026-11-01T00:00:00.000000Z'};
  const result=rows=>({rows,rowCount:rows.length});
  const tx={query:async(sql)=>{
   if(sql.includes('from app.users u where'))return result([{id:owner,role:'user',isBlocked:false,verified:true,authVersion:'0'}]);
@@ -31,7 +31,7 @@ function fixture(failure,asApplicant=false){
   assert.fail('Unexpected query in disclosure boundary fixture');
  }};
  const db={transaction:async work=>{try{const value=await work(tx);events.push('commit');if(failure==='commit')throw new Error('private-commit-contact-failure');return value;}catch(error){events.push('rollback-or-unknown');throw error;}}};
- return {events,owner,store:new PostgresApplicationStore(db,{localActions:true,contactViews:true})};
+ return {events,owner,row,store:new PostgresApplicationStore(db,{localActions:true,contactViews:true})};
 }
 
 test('contact evidence commits before authorized recipient contacts return; reading own response is not a view',()=>local(async()=>{
@@ -75,3 +75,22 @@ test('hosted contact evidence requires the authorized production workflow',()=>{
   {BLIZHNIY_LISTING_WORKFLOW:'pre-moderation'},{BLIZHNIY_LOCAL_PRIMARY:'enabled'},{BLIZHNIY_LOCAL_PRIMARY_ORIGIN:'https://127.0.0.1:3045'}])
   assert.throws(()=>readApplicationContactViewsMode({...hosted,...mismatch}),/Invalid production application contact view policy/);
 });
+
+test('orders hide all contact channels until selection, including embedded contact details',()=>local(async()=>{
+ for(const status of ['sent','viewed','rejected']){
+  const f=fixture(undefined,false,status);
+  f.row.snapshot.messengerUrl='@example_name';
+  f.row.snapshot.about='Ремонт, звоните +7 (999) 000-00-00';
+  f.row.message='Пишите private-contact@example.invalid или @example_name';
+  const detail=await f.store.read(token,f.owner,id);
+  assert.deepEqual([detail.snapshot.phone,detail.snapshot.email,detail.snapshot.messengerUrl],[null,null,null]);
+  assert.doesNotMatch(JSON.stringify(detail),/999|private-contact|example_name/);
+  assert.equal(detail.snapshot.profession,'Сантехник');
+  assert.equal(detail.specialistId,null);
+  assert.equal(f.row.snapshot.phone,'+79990000000');
+ }
+ const own=fixture(undefined,true,'viewed');
+ assert.equal((await own.store.read(token,own.owner,id)).snapshot.phone,'+79990000000');
+ const vacancy=fixture(undefined,false,'sent');vacancy.row.kind='vacancy';
+ assert.equal((await vacancy.store.read(token,vacancy.owner,id)).snapshot.phone,'+79990000000');
+}));

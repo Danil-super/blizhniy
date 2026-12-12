@@ -25,9 +25,9 @@ function Editor({owner,kind,id,visible,hostedTest}:{hostedTest:boolean;owner:str
   });return()=>controller.abort();
  },[owner,kind,id,retry]);
  return <section hidden={!visible} inert={!visible} aria-label="Редактор публикации" className="mt-5 min-w-0">
-  <Link href={kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy'} prefetch={false} className="inline-flex min-h-11 items-center font-semibold text-blue-800 underline">← Вернуться в кабинет</Link>
+  <Link href={kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy'} prefetch={false} className="inline-flex min-h-11 items-center font-semibold inline-action">← Вернуться в кабинет</Link>
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
-  {error?<div><p role="alert" className="my-3 text-rose-800">{error}</p><button type="button" className="min-h-11 font-semibold text-blue-800 underline" onClick={()=>setRetry(value=>value+1)}>Повторить загрузку</button></div>:
+  {error?<div><p role="alert" className="my-3 text-rose-800">{error}</p><button type="button" className="min-h-11 font-semibold inline-action" onClick={()=>setRetry(value=>value+1)}>Повторить загрузку</button></div>:
    snapshot?<div className="mt-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-6"><PublicationPlacementPeriod publishedAt={snapshot.publishedAt} expiresAt={snapshot.expiresAt} status={snapshot.status}/>
     {visible&&<PublicationPrivacyActions owner={owner} kind={kind} publicationId={snapshot.id}/>}
     {snapshot.activeCheckout?<section aria-label="Исходный заказ" className="grid gap-3">

@@ -115,7 +115,7 @@ export function PrivateDraftWorkspace({ owner, visible, listing = false }: { own
     {page && <section className="mt-6" aria-label={listing ? "Сохранённые объявления" : "Ваши черновики"}>
       <h2 className="text-xl font-bold">{listing ? "Сохранённые объявления" : "Ваши черновики"}</h2>
       {page.items.length === 0 ? <p className="mt-3">{listing ? "Объявлений пока нет." : "Черновиков пока нет."}</p> : <ul className="mt-3 divide-y divide-slate-200">
-        {page.items.map(item => <li key={item.id}><button type="button" className="min-h-11 w-full break-words px-2 py-3 text-left font-semibold underline underline-offset-4 disabled:opacity-50"
+        {page.items.map(item => <li key={item.id}><button type="button" className="min-h-11 w-full break-words px-2 py-3 text-left font-semibold inline-action disabled:opacity-50"
           disabled={working || !!full.editor || photos.uncertain || dirty || !!editor?.blocked || creationKey.current !== null} onClick={() => open(item.id)}>{item.title || "Без названия"}</button></li>)}
       </ul>}
       {page.nextCursor && <button type="button" className={`${draftButton} mt-3`} disabled={working||!!full.editor} onClick={() => {

@@ -368,6 +368,7 @@ for (const target of ["vacancy", "workRequest"]) {
       specialist_email: privateEmail,
       specialist_messenger_url: privateMessenger,
       status: "sent",
+      sent_at: "2026-10-01T10:01:00.000Z",
       is_paid: true,
       created_at: "2026-10-01T10:00:00.000Z",
     };
@@ -383,6 +384,16 @@ for (const target of ["vacancy", "workRequest"]) {
       return [];
     });
     const store = runtime.load("src/lib/application-store.ts");
+    if (target === "workRequest") {
+      for (const status of ["sent", "viewed", "rejected"]) {
+        application.status = status;
+        const [masked] = await store.listStoredApplicationsForUser(ownerId);
+        assert.equal(masked.phone, undefined);
+        assert.equal(masked.email, undefined);
+        assert.equal(masked.messengerUrl, undefined);
+      }
+      application.status = "selected";
+    }
     const [authorized] = await store.listStoredApplicationsForUser(ownerId);
     assert.equal(authorized.phone, privatePhone);
     assert.equal(authorized.email, privateEmail);

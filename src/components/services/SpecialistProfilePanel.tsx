@@ -45,7 +45,7 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
    <p role="alert" className="break-words text-rose-800">{error}</p><button type="button" className={`${draftButton} mt-3`} onClick={()=>{if(visible)setRetry(value=>value+1);}}>Повторить загрузку</button>
   </div>:!loaded?null:!profileReady?context?.ownerId===owner&&context.error?
    <CabinetProfileFailure message={context.error} reload={context.reload}/>:<p role="status">Загружаем данные профиля…</p>:
-   snapshot&&form&&<section aria-label="Моя анкета" className="max-w-3xl rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
+   snapshot&&form&&<section data-specialist aria-label="Моя анкета" className="max-w-3xl rounded-xl border border-slate-200 bg-white p-4 sm:p-6">
     <header className="flex min-w-0 flex-wrap items-center gap-3">
      <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-50 text-2xl font-bold text-blue-800">
       {profile.avatarDataUrl?<StoredMediaImage src={profile.avatarDataUrl} alt="Фото из профиля" width={64} height={64} className="h-full w-full object-cover"/>:<span aria-hidden="true">{profile.name.slice(0,1)}</span>}
@@ -58,7 +58,7 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
     <dl className="mt-5 grid min-w-0 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
      {([['Город',form.cityName||'Не указан'],['Стоимость работ',form.price?`${new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(form.price))} ₽`:'Не указана'],
       ['Адрес',form.address],['Телефон',form.contactPhone],['Email',form.email]] as const).map(([label,value])=>value&&<div key={label} className="min-w-0"><dt className="text-slate-600">{label}</dt><dd className="mt-1 break-words font-medium text-slate-950">{value}</dd></div>)}
-     {messenger&&<div className="min-w-0"><dt className="text-slate-600">Мессенджер</dt><dd><a href={messenger} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center break-all font-semibold text-blue-800 underline">Связаться в мессенджере</a></dd></div>}
+     {messenger&&<div className="min-w-0"><dt className="text-slate-600">Мессенджер</dt><dd><a href={messenger} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center break-all font-semibold inline-action">Связаться в мессенджере</a></dd></div>}
     </dl>
     <section aria-label="О себе" className="mt-5 border-t border-slate-200 pt-4"><h3 className="font-bold text-slate-950">О себе</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{specialistAbout(form)||'Расскажите о себе в анкете.'}</p></section>
     <SpecialistApplicationStatus form={{...form,title:profile.name}}/>

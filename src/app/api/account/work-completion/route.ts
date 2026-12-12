@@ -6,12 +6,15 @@ import {getProductionAccountDatabase} from '@/lib/production-auth-runtime';
 import {readPostmoderationEnabled} from '@/lib/listing-workflow-config';
 import {ListingDraftInputError,parseListingDraftId} from '@/lib/listing-draft-contract';
 import {hashSessionToken} from '@/lib/identity';
-import {ownerLifecycleAvailable} from '@/lib/owner-lifecycle-schema';
+import {ownerLifecycleAvailable,orderOutcomesAvailable} from '@/lib/owner-lifecycle-schema';
 import {enqueueNotificationInTransaction} from '@/lib/postgres-notification-inbox';
 import type {WorkCompletionSnapshot} from '@/lib/work-completion-contract';
 
 export const runtime='nodejs';
 const notices={
+ cancel:{title:'Заказ отменён',body:'Заказчик отменил заказ. История сохранена в откликах.'},
+ fail:{title:'Заказ не выполнен',body:'Заказчик закрыл заказ как невыполненный.'},
+ decline:{title:'Исполнитель отказался от работы',body:'Заказ закрыт как невыполненный. История сохранена в откликах.'},
  submit:{title:'Работа готова к приёмке',body:'Исполнитель отметил работу выполненной. Откройте входящий отклик в кабинете и проверьте результат.'},
  accept:{title:'Заказ завершён',body:'Заказчик подтвердил выполнение работы.'},
  revise:{title:'Заказ отправлен на доработку',body:'Заказчик запросил доработку. Уточните замечания по контактам в отклике.'},
@@ -33,7 +36,9 @@ export async function POST(request:Request){
   if(!await limiter.allowProduction('session',ip))return authJson({error:{code:'RATE_LIMITED'}},429,{'Retry-After':'900'});
   if(!await ownerLifecycleAvailable(db))throw new AuthRequestError(404,'NOT_FOUND');
   const result=await db.transaction(async tx=>{
-   const row=(await tx.query<WorkCompletionSnapshot&{peer_id:string|null}>(
+   const outcomesEnabled=await orderOutcomesAvailable(tx);
+   if(!outcomesEnabled&&(action==='cancel'||action==='decline'||action==='fail'))throw new AuthRequestError(409,'ORDER_CHANGED');
+   const row=(await tx.query<Pick<WorkCompletionSnapshot,'state'|'revision'>&{peer_id:string|null}>(
     'select state,revision,peer_id from app_owner_lifecycle.complete_order($1,$2,$3,$4,$5)',[hash,owner,id,revision,action])).rows[0];
    if(!row)throw Error('Missing order completion result');
    if(row.peer_id&&action!==null){
@@ -42,7 +47,7 @@ export async function POST(request:Request){
      ...notices[action as keyof typeof notices],actionHref:'/cabinet/otkliki',bookingRequestId:null,
     });
    }
-   return {state:row.state,revision:row.revision};
+   return {state:row.state,revision:row.revision,outcomesEnabled};
   });
   return authJson(result,200);
  }catch(error){

@@ -10,7 +10,13 @@ const source=`from app.service_publications s
  left join app.cities city on city.id=s.city_id and city.name=s.form->>'cityName'
  left join app.specialist_categories profession on profession.id=s.profession_id and profession.active
   and (not(s.form ? 'professionId') or s.form->>'professionId'=s.profession_id::text)
- join app.service_moderation review on review.publication_id=s.id and review.revision=s.revision`;
+ join app.service_moderation review on review.publication_id=s.id`;
+function specialistPeriod(requireReview=false){
+ return `exists(select 1 from app.payment_checkout_intents i join app.payment_fulfillments f on f.intent_id=i.id
+   where s.kind='specialist' and i.target_type=s.kind and i.target_id=s.id and i.owner_id=s.author_id and i.is_test
+    and i.request_body::jsonb#>>'{metadata,publicationMode}'='specialist-account-test-v1'
+    and f.published_at=s.published_at and f.expires_at=s.expires_at${requireReview?' and i.target_revision=review.revision':''})`;
+}
 const live=`s.status='published' and s.is_paid and s.deleted_at is null and s.published_at<=statement_timestamp() and s.expires_at>statement_timestamp()
  and (s.kind='marquee' or city.id is not null) and (s.kind<>'specialist' or profession.id is not null)`;
 const columns=`s.id,s.kind,${professionFormSql('s')} as form,s.profession_id as "professionId",s.status,s.is_paid as paid,
@@ -24,13 +30,20 @@ export async function hasSpecialistPendingPublication(db:PostgresQueries):Promis
  return (await db.query<{enabled:boolean}>(`select coalesce(has_function_privilege(
   to_regprocedure('app.specialist_has_current_test_placement(uuid,bigint)'),'EXECUTE'),false) as enabled`,[], "bounded-read")).rows[0]?.enabled===true;
 }
-/** Public service reads require a paid live period and an eligible review for the current revision. */
+/** Public service reads require a paid live period and an eligible review. */
 export class PostgresPublicServiceStore{
- constructor(private readonly db:PostgresQueries,private readonly options:{specialistProfileIdentity?:boolean;testPublicationLabels?:boolean;enforcePublicationRestrictions?:boolean;enforceLocationWithdrawals?:boolean;specialistPendingPublication?:boolean}={}){if(typeof window!=='undefined')throw Error('Public service storage is server-only');}
+ constructor(private readonly db:PostgresQueries,private readonly options:{specialistProfileIdentity?:boolean;testPublicationLabels?:boolean;enforcePublicationRestrictions?:boolean;enforceLocationWithdrawals?:boolean;specialistPendingPublication?:boolean;specialistPostmoderation?:boolean}={}){if(typeof window!=='undefined')throw Error('Public service storage is server-only');}
  private get source(){
+  // Only specialists in postmoderation keep their existing paid period through edits.
+  // Never skip over a rejection to use an earlier approval.
+  const revision=this.options.specialistPostmoderation
+   ?"(case when s.kind='specialist' then (select max(history.revision) from app.service_moderation history where history.publication_id=s.id and history.revision<=s.revision) else s.revision end)"
+   :'s.revision';
   const pending=this.options.specialistPendingPublication
    ?" or (s.kind='specialist' and review.state='pending' and app.specialist_has_current_test_placement(s.id,s.revision))":'';
-  return `${source} and (review.state='approved'${pending})`;
+  const editedPending=this.options.specialistPostmoderation&&this.options.specialistPendingPublication
+   ?` or (review.state='pending' and review.revision<s.revision and ${specialistPeriod(true)})`:'';
+  return `${source} and review.revision=${revision} and (review.state='approved'${pending}${editedPending})`;
  }
  private privacyColumn(summary=false){const enabled=this.options.enforceLocationWithdrawals;
   return locationWithdrawalColumn('s',enabled,summary)+withdrawnPhotoColumn('s',enabled)+publicTextColumn('s',enabled)+publicLinkColumn('s',enabled)+publicTermsColumn('s',enabled);}
@@ -48,10 +61,7 @@ export class PostgresPublicServiceStore{
   if(!this.options.testPublicationLabels||kind==='fair'||kind==='marquee')return '';
   // Only an installed specialist rollout can supply the flag used by robots metadata and the sitemap.
   if(!(await this.db.query<{installed:boolean}>("select to_regclass('app.specialist_test_enrollment') is not null as installed", [], "bounded-read")).rows[0]?.installed)return '';
-  return `,exists(select 1 from app.payment_checkout_intents i join app.payment_fulfillments f on f.intent_id=i.id
-   where s.kind='specialist' and i.target_type=s.kind and i.target_id=s.id and i.owner_id=s.author_id and i.is_test
-    and i.request_body::jsonb#>>'{metadata,publicationMode}'='specialist-account-test-v1'
-    and f.published_at=s.published_at and f.expires_at=s.expires_at) as "testPublication"`;
+  return `,${specialistPeriod()} as "testPublication"`;
  }
  private async listRows(kind:ServicePublicationKind,limit:number,offset:number){
   checkKind(kind);if(!Number.isSafeInteger(limit)||limit<1||limit>(kind==='marquee'?5:1000)||!Number.isSafeInteger(offset)||offset<0||offset>1000000||kind==='marquee'&&offset!==0)throw new ListingDraftInputError();

@@ -69,7 +69,7 @@ export async function CatalogSeoContent({
             <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm">
               {relatedSections.map((section) => (
                 <li key={section.href}>
-                  <Link href={section.href} className="font-semibold text-[#0875d1] hover:underline">{section.label}</Link>
+                  <Link href={section.href} className="font-semibold text-[#0875d1]">{section.label}</Link>
                 </li>
               ))}
             </ul>

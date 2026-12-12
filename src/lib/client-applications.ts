@@ -33,12 +33,19 @@ function snapshot(value:unknown):ApplicationProfileSnapshot{
 function detail(value:unknown,id:string):ApplicationSnapshot{
  const optional=!!value&&typeof value==='object'&&Object.hasOwn(value,'withdrawn');
  const closed=!!value&&typeof value==='object'&&Object.hasOwn(value,'targetClosed');
- const row=exact(value,['id','revision','view','target','specialistId','snapshot','message','status','paid','sentAt','createdAt','updatedAt',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[])]);
+ const contact=!!value&&typeof value==='object'&&Object.hasOwn(value,'customerContact');
+ const row=exact(value,[...(contact?['customerContact']:[]),'id','revision','view','target','specialistId','snapshot','message','status','paid','sentAt','createdAt','updatedAt',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[])]);
  if(closed&&typeof row.targetClosed!=='boolean')throw Error();
  if(optional&&(typeof row.withdrawn!=='boolean'||row.withdrawn&&(row.status!=='pending_payment'||row.paid||row.sentAt!==null)))throw Error();
  if(parseListingDraftId(row.id)!==id)throw Error();const delivered=state(row),target=exact(row.target,['id','kind','title']);
  if(delivered?row.sentAt===null:row.sentAt!==null)throw Error();
- return{id,revision:parseListingDraftRevision(row.revision),view:row.view as Mode,target:{id:parseListingDraftId(target.id),kind:parseApplicationKind(target.kind),title:text(target.title,160)},
+ let customerContact:ApplicationSnapshot['customerContact'];
+ if(contact){
+  if(row.view!=='applicant'||row.status!=='selected'||target.kind!=='workRequest')throw Error();
+  const data=exact(row.customerContact,['phone','messengerUrl']);
+  customerContact={phone:data.phone===null?null:text(data.phone,40),messengerUrl:data.messengerUrl===null?null:text(data.messengerUrl,500)};
+ }
+ return{...(customerContact?{customerContact}:{}),id,revision:parseListingDraftRevision(row.revision),view:row.view as Mode,target:{id:parseListingDraftId(target.id),kind:parseApplicationKind(target.kind),title:text(target.title,160)},
   specialistId:row.specialistId===null?null:parseListingDraftId(row.specialistId),snapshot:snapshot(row.snapshot),message:text(row.message,3000,true,true),status:row.status as ApplicationSnapshot['status'],paid:row.paid as boolean,
   sentAt:row.sentAt===null?null:stamp(id,row.sentAt),createdAt:stamp(id,row.createdAt),updatedAt:stamp(id,row.updatedAt),...(optional?{withdrawn:row.withdrawn as boolean}:{}),...(closed?{targetClosed:row.targetClosed as boolean}:{})};
 }

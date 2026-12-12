@@ -20,7 +20,7 @@ export function CabinetAuthGate({ children }: { children: ReactNode }) {
   }
 
   if (state === "unavailable") return <div role="alert" className="rounded-xl border border-slate-200 bg-white p-6 text-slate-700 shadow-card">
-    Не удалось проверить вход. <Link href="/auth" className="font-semibold text-brand-blue underline">Проверить сессию</Link>
+    Не удалось проверить вход. <Link href="/auth" className="font-semibold inline-action">Проверить сессию</Link>
   </div>;
 
   return (

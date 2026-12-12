@@ -74,7 +74,7 @@ export function LocalReferenceAdmin() {
     <h1 className="text-2xl font-bold text-brand-ink">Управление справочниками</h1>
     <p className="mt-3 max-w-3xl text-sm leading-6 text-slate-700">Локальный стенд · PostgreSQL. Не рабочая админка сайта. При смене аккаунта или возврате на вкладку данные и несохранённые черновики сбрасываются; права заново проверяет сервер.</p>
     <nav aria-label="Локальное администрирование" className="my-5 flex flex-wrap items-center gap-4">
-      <Link href="/auth/local/login" prefetch={false} className="inline-flex min-h-11 items-center font-semibold text-brand-blue underline">Вход и выход</Link>
+      <Link href="/auth/local/login" prefetch={false} className="inline-flex min-h-11 items-center font-semibold inline-action">Вход и выход</Link>
       <button type="button" disabled={loading} className={adminButtonStyle} onClick={() => { void refresh(); }}>Перечитать справочники</button>
     </nav>
     <p role="status" className="mb-4 text-sm text-slate-700">{loading ? "Проверяем права и загружаем справочники…" : notice}</p>

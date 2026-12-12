@@ -23,9 +23,9 @@ export default async function Page({ params }: { params: Promise<{ action?: stri
       <p className="mb-5 mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm leading-6 text-slate-700">Локальный стенд · PostgreSQL · без внешней отправки писем. Это ещё не рабочая регистрация сайта.</p>
       {action[0] === "login" ? <LocalAccountForm /> : <LocalRegistrationForm mode={action[0] === "confirm" ? "confirm" : "register"} />}
       <nav aria-label="Локальная авторизация" className="mt-6 flex flex-wrap gap-x-5">
-        <Link href="/auth/local" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Регистрация</Link>
-        {config.origin.startsWith("https://") && <Link href="/auth/local/login" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Вход в аккаунт</Link>}
-        {config.origin.startsWith("https://") && <Link href="/auth/local/admin" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Справочники</Link>}
+        <Link href="/auth/local" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold inline-action">Регистрация</Link>
+        {config.origin.startsWith("https://") && <Link href="/auth/local/login" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold inline-action">Вход в аккаунт</Link>}
+        {config.origin.startsWith("https://") && <Link href="/auth/local/admin" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold inline-action">Справочники</Link>}
       </nav>
     </section>
   </main>;

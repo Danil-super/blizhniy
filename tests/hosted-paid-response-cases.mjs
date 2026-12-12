@@ -203,13 +203,19 @@ export async function testHostedPaidResponses({admin,config,workerDb,refundDb,co
    }
    const seen=await app(recipient,'read',read);
    assert.equal(seen.status,'sent');assert.equal(seen.paid,true);assert.equal(seen.sentAt,receipt.deliveredAt);
-   assert.deepEqual(seen.snapshot,application.snapshot);assert.equal(seen.message,application.message);
+   if(application.target.kind==='workRequest'){
+    assert.deepEqual(seen.snapshot,{...application.snapshot,phone:null,email:null,messengerUrl:null});
+    assert.equal(seen.message,application.message);
+   }else assertFullDelivery(seen,application);
    const disclosure=await evidence();
    assert.deepEqual(disclosure.map(({recipient_id,evidence})=>({recipient_id,evidence})),[{recipient_id:recipient.id,evidence:'recipient_read'}]);
    assert.deepEqual(await app(recipient,'read',read),seen);
    await app(outsider,'read',{applicationId:application.id},{status:404});
    assert.deepEqual(await evidence(),disclosure);
    return seen;
+  }
+  function assertFullDelivery(seen,application){
+   assert.deepEqual(seen.snapshot,application.snapshot);assert.equal(seen.message,application.message);
   }
   const decide=(response,status=200)=>app(recipient,'decide',
    {applicationId:response.id,expectedRevision:response.revision,state:'selected'},{method:'PUT',status});
@@ -230,8 +236,17 @@ export async function testHostedPaidResponses({admin,config,workerDb,refundDb,co
   assert.deepEqual(choices.find(result=>result.error),{error:{code:'APPLICATION_CHANGED'}});
   const [winner]=winners;
   assert.equal(winner.targetClosed,true);
+  const picked=accepted[0].id===winner.id?first:second,notPicked=picked===first?second:first;
+  const chosen=await app(picked,'read',{applicationId:winner.id});
+  assertFullDelivery(winner,chosen);
+  assert.ok(winner.snapshot.phone);
+  assert.equal(chosen.customerContact.phone,'+79995551303');
+  assert.equal(Object.hasOwn(winner,'customerContact'),false);
   const losing=accepted.find(row=>row.id!==winner.id);
   assert.equal((await app(recipient,'read',{applicationId:losing.id})).status,'rejected');
+  assert.deepEqual((await app(recipient,'read',{applicationId:losing.id})).snapshot,losing.snapshot);
+  assert.equal(Object.hasOwn(await app(notPicked,'read',{applicationId:losing.id}),'customerContact'),false);
+  await app(notPicked,'read',{applicationId:winner.id},{status:404});
   assert.equal((await admin.query('select count(*)::int as n from app.application_selection_events where work_publication_id=$1',[order])).rows[0].n,1);
   const losingPayment=[...remote.values()].find(payment=>payment.body.metadata.targetId===losing.id);
   const compensation=new(load('postgres-application-compensation').PostgresApplicationCompensationStore)(refundDb,merchant);

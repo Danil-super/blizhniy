@@ -23,16 +23,16 @@ export function ProductionAuthPage({ mode }: { mode: ProductionAuthView }) {
       </div>
       <p className="mt-4 text-xs leading-5 text-slate-600">
         Для входа используется защищённый cookie сессии.{" "}
-        <Link href="/legal/privacy" prefetch={false} className="text-brand-blue underline underline-offset-2">Политика конфиденциальности</Link>.
+        <Link href="/legal/privacy" prefetch={false} className="inline-action">Политика конфиденциальности</Link>.
       </p>
       <nav aria-label="Авторизация" className="mt-5 flex flex-wrap items-center gap-x-3 border-t border-slate-100 pt-3">
         {mode === "register" ? <>
           <span className="text-sm text-slate-600">Уже есть аккаунт?</span>
-          <Link href="/auth" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue hover:underline">Вход в аккаунт</Link>
+          <Link href="/auth" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue">Вход в аккаунт</Link>
         </> : <>
-        <Link href="/auth" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Вход в аккаунт</Link>
-        <Link href="/auth/register" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Регистрация</Link>
-        <Link href="/auth/recover" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Забыли пароль?</Link>
+        <Link href="/auth" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold inline-action">Вход в аккаунт</Link>
+        <Link href="/auth/register" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold inline-action">Регистрация</Link>
+        <Link href="/auth/recover" prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold inline-action">Забыли пароль?</Link>
         </>}
       </nav>
     </section>

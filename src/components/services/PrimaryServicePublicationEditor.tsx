@@ -42,8 +42,8 @@ function Editor({owner,kind,id,visible,embedded,specialistPayment}:{specialistPa
  },[owner,kind,id,retry,needsLookup]);
  return <section hidden={!visible} inert={!visible} aria-label="Редактор материала">
   {!embedded&&<BackLink fallbackHref={id || snapshot || kind==='marquee' ? servicePublicationNavigation[kind].cabinet : "/razmestit"} className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-bold text-[#b42318]" />}
-  {error?<div><p role="alert" className="mb-3 text-rose-800">{error}</p><button type="button" className="min-h-11 font-semibold text-blue-800 underline" onClick={()=>setRetry(value=>value+1)}>Повторить загрузку</button></div>:
-   ready?<div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">{snapshot&&<PublicationPlacementPeriod publishedAt={snapshot.publishedAt} expiresAt={snapshot.expiresAt} status={snapshot.status}/>}
+  {error?<div><p role="alert" className="mb-3 text-rose-800">{error}</p><button type="button" className="min-h-11 font-semibold inline-action" onClick={()=>setRetry(value=>value+1)}>Повторить загрузку</button></div>:
+   ready?<div data-specialist={kind==='specialist'?true:undefined} className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6">{snapshot&&<PublicationPlacementPeriod publishedAt={snapshot.publishedAt} expiresAt={snapshot.expiresAt} status={snapshot.status}/>}
     {visible&&snapshot&&<PublicationPrivacyActions key={snapshot.id} owner={owner} kind={kind} publicationId={snapshot.id} onPublicationWithdrawn={hideRepeat}/>}
     <ProfileReadyForm owner={owner} kind={kind} initial={snapshot} directCheckout={kind==='specialist'&&specialistPayment&&!snapshot?.paid} onDirtyChange={setDirty}
     onSaved={()=>setSaved(true)}/>

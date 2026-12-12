@@ -6,7 +6,7 @@ import {notifyAccountSessionChange} from '@/lib/local-account';
 import {parseApplicationCreate,type ApplicationCreateInput,type ApplicationKind} from '@/lib/application-contract';
 import {productionApplications,ApplicationClientError,applicationMatchesInput,type ApplicationPreview} from '@/lib/client-applications';
 import type {ApplicationSnapshot} from '@/lib/postgres-applications';
-import {applicationButton,applicationLabels,applicationTargetHref} from './ApplicationDetail';
+import {applicationButton,applicationStatus,applicationTargetHref} from './ApplicationDetail';
 import {ApplicationCheckout} from './ApplicationCheckout';
 import {useListingPostmoderation,useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 
@@ -49,7 +49,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
  return <div hidden={!visible} inert={!visible} className="mt-3 min-w-0" aria-busy={busy}>
   {busy&&<p role="status" className="mb-3 text-sm text-slate-700">Проверяем отклик…</p>}
   {error&&<p ref={alert} tabIndex={-1} role="alert" className="mb-3 break-words rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
-  {saved?<div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><h3 ref={success} tabIndex={-1} className="font-semibold text-slate-950">{saved.withdrawn?'Отклик отозван':saved.targetClosed&&!saved.sentAt?'Заказ закрыт':saved.status==='pending_payment'?'Отклик сохранён. Ожидает оплаты.':`Ваш отклик: ${applicationLabels[saved.status]}.`}</h3>
+  {saved?<div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><h3 ref={success} tabIndex={-1} className="font-semibold text-slate-950">{saved.withdrawn?'Отклик отозван':saved.targetClosed&&!saved.sentAt?'Заказ закрыт':saved.status==='pending_payment'?'Отклик сохранён. Ожидает оплаты.':`Ваш отклик: ${applicationStatus(saved.status,saved.view)}.`}</h3>
    {!saved.sentAt&&!saved.withdrawn&&<p className="mt-2 text-sm text-slate-800">Получатель ещё не получил отклик. {saved.targetClosed?'Заказчик уже выбрал исполнителя. Новая оплата и доставка недоступны; история сохранена.':saved.paid?'Отправку должен подтвердить сервер.':hosted?'Продолжите оплату через ЮKassa.':simulation?'Продолжите локальную оплату для доставки отклика.':'Оплата этого отклика сейчас недоступна для вашего аккаунта.'}</p>}
     {canPay&&!saved.targetClosed&&!saved.withdrawn&&!saved.paid&&saved.status==='pending_payment'&&<ApplicationCheckout owner={owner} id={saved.id} revision={saved.revision} autoStart={payAfterSave}/>}
    <Link href="/cabinet/otkliki" className={`${applicationButton} mt-3`}>Мои отклики</Link></div>:<>
@@ -61,7 +61,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
       ? 'После подтверждения оплаты автор публикации получит ваш отклик и анкету.'
       : 'Оплата и отправка отклика сейчас недоступны для вашего аккаунта.'}</p>
      <div className="grid min-w-0 gap-1"><label htmlFor={`${prefix}-message`} className="text-sm font-semibold text-slate-950">Сообщение</label><textarea id={`${prefix}-message`} name="message" maxLength={500} ref={message} value={text} disabled={locked} aria-invalid={!!issue} aria-describedby={`${prefix}-hint${issue?` ${prefix}-error`:''}`} onChange={event=>{if(!visible||locked)return;setText(event.target.value);setIssue(null);setError(null);}} className="min-h-28 w-full min-w-0 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:bg-slate-100"/></div>
-     <p id={`${prefix}-hint`} className="text-sm text-slate-600">{text.length} / 500 символов. Контакты будут взяты из вашей анкеты.</p>
+     <p id={`${prefix}-hint`} className="text-sm text-slate-600">{text.length} / 500 символов. {kind==='workRequest'?'Заказчик получит ваши контакты, если выберет вас.':'Контакты будут взяты из вашей анкеты.'}</p>
     {issue&&<p id={`${prefix}-error`} className="text-sm text-rose-800">{issue}</p>}
      {intent?.phase==='unknown'?<><p className="text-sm text-slate-800">Результат сохранения не подтверждён. Сначала проверьте его, чтобы не создавать повторный отклик.</p><button type="button" className={applicationButton} disabled={busy} onClick={recover}>Проверить сохранение</button></>:<div className="flex flex-wrap gap-2"><button type="submit" disabled={busy||!fresh||!canPay} className={`${applicationButton} border-blue-700 bg-blue-50`}>{intent?'Повторить то же сохранение':'Оплатить и отправить'}</button></div>}
    </form>}
