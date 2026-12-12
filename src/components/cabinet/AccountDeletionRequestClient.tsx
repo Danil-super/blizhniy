@@ -207,8 +207,8 @@ export function AccountDeletionRequestClient() {
 
       {!loading && signedOut ? (
         <p className="mt-6 text-slate-700">
-          <Link href="/auth" className="font-semibold text-[#0875d1] underline">Войдите в аккаунт</Link>, чтобы отправить запрос.
-          Если войти не получается, напишите на <a href={`mailto:${supportEmail}`} className="font-semibold text-[#0875d1] underline">{supportEmail}</a>.
+          <Link href="/auth" className="font-semibold inline-action">Войдите в аккаунт</Link>, чтобы отправить запрос.
+          Если войти не получается, напишите на <a href={`mailto:${supportEmail}`} className="font-semibold inline-action">{supportEmail}</a>.
         </p>
       ) : null}
 
@@ -218,7 +218,7 @@ export function AccountDeletionRequestClient() {
           <p className="mt-2 text-sm">Номер запроса: {request.id}</p>
           <p className="mt-1 text-sm">Получен: {new Date(request.requested_at).toLocaleString('ru-RU')}</p>
           <p className="mt-2 text-sm">
-            По вопросам решения напишите на <a href={`mailto:${supportEmail}`} className="text-[#0875d1] underline">{supportEmail}</a>, указав номер запроса.
+            По вопросам решения напишите на <a href={`mailto:${supportEmail}`} className="inline-action">{supportEmail}</a>, указав номер запроса.
           </p>
         </div>
       ) : null}
@@ -245,10 +245,10 @@ export function AccountDeletionRequestClient() {
         </button>
       ) : null}
 
-      {error ? <p role="alert" className="mt-5 text-red-700">{error} Обратитесь на <a href={`mailto:${supportEmail}`} className="underline">{supportEmail}</a>, если проблема повторяется.</p> : null}
+      {error ? <p role="alert" className="mt-5 text-red-700">{error} Обратитесь на <a href={`mailto:${supportEmail}`} className="inline-action">{supportEmail}</a>, если проблема повторяется.</p> : null}
 
       <p className="mt-6 text-sm text-slate-600">
-        Вы также можете подать запрос по email: <a href={`mailto:${supportEmail}`} className="text-[#0875d1] underline">{supportEmail}</a>.
+        Вы также можете подать запрос по email: <a href={`mailto:${supportEmail}`} className="inline-action">{supportEmail}</a>.
       </p>
     </section>
   );

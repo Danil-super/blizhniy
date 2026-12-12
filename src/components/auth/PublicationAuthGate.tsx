@@ -17,7 +17,7 @@ type PublicationAuthGateProps = {
 };
 
 function PlacementLogin() {
-  const linkStyle = "inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 underline";
+  const linkStyle = "inline-flex min-h-11 items-center text-sm font-semibold inline-action";
   return <>
     <LocalAccountForm production headingLevel="h2" />
     <nav aria-label="Помощь со входом" className="mt-3 flex flex-wrap gap-x-5">
@@ -54,7 +54,7 @@ function PrimaryDraftGate({children,title,expectedOwnerId}:{children:ReactNode;t
     return <main className="page-container py-10"><section className="mx-auto max-w-2xl">
       <h1 className="mb-5 text-2xl font-bold">{title}</h1>
       <p role="alert">Не удалось проверить вход.</p>
-      <button type="button" className="mt-3 min-h-11 font-semibold text-blue-700 underline" onClick={() => window.location.reload()}>
+      <button type="button" className="mt-3 min-h-11 font-semibold inline-action" onClick={() => window.location.reload()}>
         Повторить проверку входа
       </button>
     </section></main>;
@@ -65,7 +65,7 @@ function PrimaryDraftGate({children,title,expectedOwnerId}:{children:ReactNode;t
     <div role="status" className="max-w-2xl rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
       {auth?.state==='unavailable'?<>
         <p>Не удалось проверить сессию. Введённые данные остались в этой вкладке.</p>
-        <button type="button" className="mt-2 min-h-11 font-semibold text-blue-700 underline" onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>
+        <button type="button" className="mt-2 min-h-11 font-semibold inline-action" onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>
       </>:<p>Проверяем вход. Заполненная форма скрыта до подтверждения аккаунта.</p>}
     </div>
   </div>}
@@ -88,7 +88,7 @@ export function PublicationAuthGate({ children, title = "Войдите, что�
   }
 
   if (state === "unavailable") return <main className="page-container py-10"><div role="alert" className="rounded-xl border border-slate-200 bg-white p-6 text-slate-700 shadow-card">
-    Не удалось проверить вход. <Link href="/auth" className="font-semibold text-blue-700 underline">Проверить сессию</Link>
+    Не удалось проверить вход. <Link href="/auth" className="font-semibold inline-action">Проверить сессию</Link>
   </div></main>;
 
   if (state === "loading" || state === "signed-in" || state === "admin") {

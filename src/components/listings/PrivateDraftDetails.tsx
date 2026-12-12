@@ -14,7 +14,7 @@ export function PrivateDraftDetails({owner,id,revision,onEdit,disabled}:{owner:s
  return <details className="mt-6 rounded-xl border border-slate-200 bg-white p-4" open={open} onToggle={event=>setOpen(event.currentTarget.open)}>
   <summary className="min-h-11 cursor-pointer font-bold">Категория, место и контакты из полной формы</summary>
   {open&&!view&&!error&&<p role="status">Загружаем сохранённые поля…</p>}
-  {error&&<div role="alert"><p>Не удалось прочитать полную форму.</p><button type="button" className="min-h-11 underline" onClick={()=>setRefresh(value=>value+1)}>Повторить загрузку полей</button></div>}
+  {error&&<div role="alert"><p>Не удалось прочитать полную форму.</p><button type="button" className="min-h-11 inline-action" onClick={()=>setRefresh(value=>value+1)}>Повторить загрузку полей</button></div>}
   {form&&<dl className="mt-3 grid min-w-0 gap-2 break-words sm:grid-cols-[auto_1fr]">
    <dt>Категория</dt><dd>{form.subcategoryName??form.categorySlug??'Не выбрана'}</dd>
    <dt>Город</dt><dd>{form.cityName??'Не выбран'}</dd><dt>Адрес</dt><dd>{form.address??'Не указан'}</dd>

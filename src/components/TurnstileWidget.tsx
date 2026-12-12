@@ -179,7 +179,7 @@ export function TurnstileWidget({ inline = false, name = "captchaToken", onVerif
               : notice === "failed" ? "Проверка не завершена или срок истёк. Введённые данные сохранены."
               : "Ожидаем проверку безопасности."
           }</p>
-          <button type="button" className="min-h-11 font-semibold text-blue-700 underline" onClick={() => setRetryVersion(value => value + 1)}>Повторить проверку</button>
+          <button type="button" className="min-h-11 font-semibold inline-action" onClick={() => setRetryVersion(value => value + 1)}>Повторить проверку</button>
         </div>}
       </div>}
       {!turnstileSiteKey && requireProvider && <p role="alert" className="text-sm text-red-800">Проверка безопасности временно недоступна. Попробуйте позже.</p>}

@@ -8,7 +8,7 @@ export function CabinetStart({ postmoderation = false }: { postmoderation?: bool
     <nav aria-label="Быстрые действия кабинета" className="mt-4 flex flex-wrap gap-3">
       <Link href="/razmestit/obyavlenie" className="inline-flex min-h-11 items-center rounded-lg bg-brand-blue px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2">Создать объявление</Link>
       <Link href="/cabinet/obyavleniya" className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-brand-blue focus-visible:outline focus-visible:outline-2">Мои объявления</Link>
-      <a href="#cabinet-profile" className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Профиль и контакты</a>
+      <a href="#cabinet-profile" className="inline-flex min-h-11 items-center text-sm font-semibold inline-action">Профиль и контакты</a>
     </nav>
     <ol className="mt-4 list-inside list-decimal space-y-2 text-sm leading-6 text-slate-700">
       <li>Проверьте имя и контакты в настройках профиля.</li>

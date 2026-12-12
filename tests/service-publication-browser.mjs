@@ -22,6 +22,8 @@ test('service production pages use Russian cookie forms, preserve unknown result
   browser=await chromium.launch({headless:true});const png=await sharp({create:{width:40,height:20,channels:3,background:'green'}}).png().toBuffer(),webp=await sharp(png).webp().toBuffer();
   for(const kind of ['specialist','fair','marquee'])await suite.test(kind+' full save, lost acknowledgement, moderation and explicit revision edit',{timeout:30000},async()=>{
    const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),state={owner,row:null,review:null,lose:true,writes:0,uploads:0,reads:0,legacy:[],foreign:[],errors:[]};page.setDefaultTimeout(7000);
+   // Exercise the focus fallback in browsers without cross-tab notifications.
+   await context.addInitScript(()=>{delete window.BroadcastChannel;});
    page.on('pageerror',error=>state.errors.push(error.message));
    await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==origin){state.foreign.push(url.host);return route.abort();}
@@ -32,7 +34,7 @@ test('service production pages use Russian cookie forms, preserve unknown result
      return route.fulfill({json:{items:[{id:reviewId,slug:'plumber',name:'Сантехник',parent:'Строительство',active:true}]}});
     }
     assert.equal(request.headers().authorization,undefined,'service forms never send legacy bearer');const body=request.postData()?request.headers()['content-type']==='application/json'?request.postDataJSON():null:null;
-    if(url.pathname==='/api/account/session')return route.fulfill({headers:kind==='specialist'?{'X-Blizhniy-Specialist-Test':'1'}:{},json:{user:{id:state.owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+    if(url.pathname==='/api/account/session')return route.fulfill({headers:kind==='specialist'&&state.writes>0?{'X-Blizhniy-Specialist-Test':'1'}:{},json:{user:{id:state.owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
     if(url.pathname==='/api/account/publication-location'&&['publication-status','withdraw-publication'].includes(body.action)){
      assert.equal(request.method(),'POST');
      assert.equal(request.headers()['x-blizhniy-request'],'1');
@@ -66,7 +68,7 @@ test('service production pages use Russian cookie forms, preserve unknown result
      }
      state.writes++;assert.equal(request.method(),'PUT');const form=parseServicePublicationForm(kind,body.form);
      if(body.action==='update')assert.equal(body.expectedRevision,state.row.revision);else assert.equal(body.action,'create');
-     state.row={id,kind,form,photos:(form.kind==='marquee'?[]:form.photoIds).map(id=>({id,mimeType:'image/webp',width:40,height:20,size:webp.length})),revision:state.row?String(BigInt(state.row.revision)+1n):'9007199254740993',status:'draft',paid:false,createdAt:stamp,updatedAt:stamp,publishedAt:null,expiresAt:null};
+     state.row={id,kind,form,photos:(form.kind==='marquee'?[]:form.photoIds).map(id=>({id,mimeType:'image/webp',width:40,height:20,size:webp.length})),revision:state.row?String(BigInt(state.row.revision)+1n):'9007199254740993',status:state.row?.status??'draft',paid:state.row?.paid??false,createdAt:stamp,updatedAt:stamp,publishedAt:state.row?.publishedAt??null,expiresAt:state.row?.expiresAt??null};
      if(state.lose){state.lose=false;return route.abort('connectionreset');}return route.fulfill({json:state.row});
     }
     if(url.pathname==='/api/account/service-moderation'){
@@ -100,7 +102,8 @@ test('service production pages use Russian cookie forms, preserve unknown result
      await form.locator('input[name="photos"]').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:png});
     }
     for(const checkbox of await form.locator('input[type="checkbox"]').all())await checkbox.check();
-    await form.getByRole('button',{name:'В черновики',exact:true}).click();
+    const saveLabel=kind==='specialist'?'Сохранить':'В черновики';
+    await form.getByRole('button',{name:saveLabel,exact:true}).click();
     await form.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).waitFor();
     assert.equal(state.writes,1);
     await form.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).click();
@@ -119,13 +122,16 @@ test('service production pages use Russian cookie forms, preserve unknown result
     assert.equal(state.review.revision,state.row.revision);
     assert.equal(state.row.paid,false);
     assert.equal(state.row.publishedAt,null);
+    // The host offers checkout to new profiles. Existing paid profiles edit in place.
+    if(kind==='specialist')Object.assign(state.row,{paid:true,status:'published',publishedAt:stamp,expiresAt:'2099-01-01T00:00:00.000000Z'});
     const editorUrl=origin+(kind==='specialist'?'/rabota/specialisty/anketa':paths[kind])+'?draft='+id;
     await record(initialTitle).getByRole('link',{name:'Редактировать',exact:true}).click();
     await page.waitForURL(editorUrl);
     const edit=page.getByRole('form',{name:labels[kind],exact:true});
     const revised=kind==='specialist'?edit.locator('textarea[name="description"]'):edit.locator('input[name="title"]');
     await revised.fill(kind==='specialist'?updatedAbout:updatedTitle);
-    await edit.getByRole('button',{name:'В черновики',exact:true}).click();
+    if(kind==='specialist')await edit.locator('input[name="serviceLegalAccepted"]').check();
+    await edit.getByRole('button',{name:saveLabel,exact:true}).click();
     await page.waitForURL(origin+cabinets[kind]);
     await record(updatedTitle).getByRole('heading',{name:updatedTitle,exact:true}).waitFor();
     assert.equal(state.row.revision,'9007199254740994');

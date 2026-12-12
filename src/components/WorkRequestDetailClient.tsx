@@ -129,7 +129,7 @@ export function WorkRequestDetailClient({ requestId }: { requestId: string }) {
                     <>
                       <VacancyApplicationButton targetKind="workRequest" targetId={request.id} targetTitle={request.title} />
                       <p className="rounded-xl bg-slate-50 px-3 py-2 text-xs font-semibold leading-5 text-slate-600">
-                        Контакты заказчика не показываются публично. После отклика заказчик увидит вашу анкету и сам выберет исполнителя.
+                        Контакты откроются заказчику и исполнителю после подтверждения выбора.
                       </p>
                     </>
                   ) : (

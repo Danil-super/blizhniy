@@ -223,7 +223,7 @@ export function FairApplicationForm({ adminMode = false }: { adminMode?: boolean
         {state === "loading" ? (adminMode ? "Создаем заявку..." : "Подготавливаем оплату...") : savedApplication.current ? "Продолжить оплату" : adminMode ? "Подать заявку" : "К оплате"}
       </button>
       {state === "error" ? <p role="status" aria-live="polite" className="text-sm font-semibold text-rose-600">{message}</p> : null}
-      {savedApplication.current ? <Link href="/cabinet/fair-applications" className="inline-flex min-h-11 w-fit items-center rounded-lg text-sm font-bold text-[#0875d1] underline focus-visible:outline focus-visible:outline-2">Открыть сохранённые заявки в кабинете</Link> : null}
+      {savedApplication.current ? <Link href="/cabinet/fair-applications" className="inline-flex min-h-11 w-fit items-center rounded-lg text-sm font-bold inline-action focus-visible:outline focus-visible:outline-2">Открыть сохранённые заявки в кабинете</Link> : null}
     </form>
   );
 }

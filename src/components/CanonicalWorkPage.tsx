@@ -42,6 +42,7 @@ function SegmentTabs({ activeItem, onChange }: { activeItem: string; onChange: (
         <button
           key={item}
           type="button"
+          aria-pressed={item === activeItem}
           onClick={() => onChange(item)}
           className={`inline-flex h-11 min-w-0 items-center justify-center rounded-xl border px-3 text-center text-sm font-bold leading-tight transition sm:h-12 sm:text-base ${
             item === activeItem ? "border-[#0aa337] bg-emerald-50 text-[#087f2b]" : "border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:text-blue-700"
@@ -65,18 +66,18 @@ function VacancyCard({ vacancy }: { vacancy: JobVacancy }) {
         </span>
         <span className="absolute -bottom-8 -right-6 h-24 w-24 rounded-full bg-white/35" />
       </VacancyCardMedia>
-      <span className="block p-4">
+      <span className="block p-3 [overflow-wrap:anywhere] sm:p-4">
         <span className="block truncate text-xs font-semibold text-slate-500">{vacancy.organization}</span>
         <span className="mt-1 block line-clamp-2 min-h-10 text-sm font-bold leading-5 text-[#060b27] transition group-hover:text-blue-700">{vacancy.title}</span>
         <span className="mt-2 block text-base font-bold text-[#060b27]">{vacancy.salary}</span>
         {publishedLabel ? (
           <span className="mt-2 flex min-w-0 items-center gap-1 text-xs font-semibold text-slate-500">
             <Clock3 className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{publishedLabel}</span>
+            <span className="min-w-0 text-balance">{publishedLabel}</span>
           </span>
         ) : null}
         <span className="mt-2 flex items-center gap-1 text-xs text-slate-500">
-          <MapPin className="h-3.5 w-3.5" />
+          <MapPin className="h-3.5 w-3.5 shrink-0" />
           {vacancy.city}
         </span>
       </span>
@@ -88,17 +89,17 @@ function WorkRequestCard({ request }: { request: WorkRequest }) {
   const publishedLabel = formatPublicationDateTime(request.publishedAt ?? request.createdAt, "10:00");
 
   return (
-    <Link href={`/rabota/zakazy/${request.id}`} className="group block min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-card">
+    <Link href={`/rabota/zakazy/${request.id}`} className="group block min-w-0 rounded-xl border border-slate-200 bg-white p-3 [overflow-wrap:anywhere] sm:p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-card">
       <h3 className="mt-1 line-clamp-2 min-h-10 text-sm font-bold leading-5 text-[#060b27] transition group-hover:text-blue-700">{request.title}</h3>
       <p className="mt-2 text-base font-bold text-[#060b27]">{request.budget}</p>
       {publishedLabel ? (
         <p className="mt-2 flex min-w-0 items-center gap-1 text-xs font-semibold text-slate-500">
           <Clock3 className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{publishedLabel}</span>
+          <span className="min-w-0 text-balance">{publishedLabel}</span>
         </p>
       ) : null}
       <p className="mt-2 flex items-center gap-1 text-xs text-slate-500">
-        <MapPin className="h-3.5 w-3.5" />
+        <MapPin className="h-3.5 w-3.5 shrink-0" />
         {request.city}
       </p>
     </Link>
@@ -109,18 +110,18 @@ function SpecialistCard({ specialist }: { specialist: SpecialistProfile }) {
   const publishedLabel = formatPublicationDate(specialist.publishedAt ?? specialist.createdAt);
 
   return (
-    <Link href={`/specialist/${specialist.id}`} className="group block min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-card">
+    <Link href={`/specialist/${specialist.id}`} className="group block min-w-0 rounded-xl border border-slate-200 bg-white p-3 [overflow-wrap:anywhere] sm:p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-card">
       <p className="text-base font-bold text-[#060b27]">{specialist.name}</p>
       <p className="mt-1 line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-slate-900 transition group-hover:text-blue-700">{specialist.profession}</p>
       <p className="mt-2 text-base font-bold text-[#060b27]">{specialist.price}</p>
       {publishedLabel ? (
         <p className="mt-2 flex min-w-0 items-center gap-1 text-xs font-semibold text-slate-500">
           <Clock3 className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">{publishedLabel}</span>
+          <span className="min-w-0 text-balance">{publishedLabel}</span>
         </p>
       ) : null}
       <p className="mt-2 flex items-center gap-1 text-xs text-slate-500">
-        <MapPin className="h-3.5 w-3.5" />
+        <MapPin className="h-3.5 w-3.5 shrink-0" />
         {specialist.city}
       </p>
     </Link>
@@ -136,10 +137,10 @@ export function CanonicalWorkPage({
   vacancies?: JobVacancy[];
   workRequests?: WorkRequest[];
 }) {
-  const [demandTab, setDemandTab] = useState("Новые вакансии");
   const visibleVacancies = vacancies.filter((vacancy) => vacancy.status === "published").slice(0, previewLimit);
   const visibleWorkRequests = newestWorkRequests(workRequests.filter((request) => request.status === "published")).slice(0, previewLimit);
   const visibleSpecialists = specialists.filter((specialist) => specialist.status === "published").slice(0, previewLimit);
+  const [demandTab, setDemandTab] = useState(!visibleVacancies.length && visibleWorkRequests.length ? "Заказчики" : "Новые вакансии");
   const showingWorkRequests = demandTab === "Заказчики";
 
   return (
@@ -154,9 +155,7 @@ export function CanonicalWorkPage({
         <div>
           <h1 className={`${categoryTitleClassName} text-[#060b27]`}>Работа</h1>
           <p className={`${categoryDescriptionClassName} max-w-3xl text-slate-600`}>
-            <Link className="text-blue-700 underline" href="/rabota/vakansii">Вакансии</Link>,{" "}
-            <Link className="text-blue-700 underline" href="/rabota/zakazy">заказы</Link> и{" "}
-            <Link className="text-blue-700 underline" href="/rabota/specialisty">анкеты специалистов</Link> на платформе <BrandName />.
+            Вакансии, заказы и анкеты специалистов на платформе <BrandName />.
           </p>
         </div>
         <div className="grid gap-2 sm:grid-cols-3">
@@ -180,7 +179,7 @@ export function CanonicalWorkPage({
       </section>
 
       <div className="mt-6 grid gap-8 xl:grid-cols-2">
-        <section>
+        <section className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="flex min-w-0 items-center gap-2 text-xl font-bold text-[#060b27] lg:text-xl">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#087f2b] text-white">
@@ -188,11 +187,14 @@ export function CanonicalWorkPage({
               </span>
               {showingWorkRequests ? "Заказчики" : "Вакансии"}
             </h2>
-            <Link href={showingWorkRequests ? "/rabota/zakazy" : "/rabota/vakansii"} className="flex shrink-0 items-center gap-1 text-sm font-semibold text-blue-700 sm:text-base">
+            <Link href={showingWorkRequests ? "/rabota/zakazy" : "/rabota/vakansii"} className="flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-emerald-800 hover:text-emerald-950 sm:text-base">
               Смотреть все
               <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
             </Link>
           </div>
+          {!(showingWorkRequests ? visibleWorkRequests : visibleVacancies).length && (
+            <p className="text-sm text-slate-600">{showingWorkRequests ? "Открытых заказов пока нет." : "Открытых вакансий пока нет."}</p>
+          )}
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 xl:grid-cols-2">
             {showingWorkRequests
               ? visibleWorkRequests.map((request) => <WorkRequestCard key={request.id} request={request} />)
@@ -200,7 +202,7 @@ export function CanonicalWorkPage({
           </div>
         </section>
 
-        <section>
+        <section className="min-w-0">
           <div className="mb-4 flex items-center justify-between gap-3">
             <h2 className="flex min-w-0 items-center gap-2 text-xl font-bold text-[#060b27] lg:text-xl">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0875d1] text-white">
@@ -208,12 +210,13 @@ export function CanonicalWorkPage({
               </span>
               Специалисты
             </h2>
-            <Link href="/rabota/specialisty" className="flex shrink-0 items-center gap-1 text-sm font-semibold text-blue-700 sm:text-base">
+            <Link href="/rabota/specialisty" className="flex min-h-11 shrink-0 items-center gap-1 text-sm font-semibold text-emerald-800 hover:text-emerald-950 sm:text-base">
               Смотреть все
               <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
             </Link>
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-4 xl:grid-cols-2">
+            {!visibleSpecialists.length && <p className="col-span-full text-sm text-slate-600">Опубликованных анкет пока нет.</p>}
             {visibleSpecialists.map((specialist) => <SpecialistCard key={specialist.id} specialist={specialist} />)}
           </div>
         </section>

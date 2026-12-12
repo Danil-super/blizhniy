@@ -46,7 +46,7 @@ export class PostgresPublicSearchStore{
     if(enforcePublicationRestrictions)databasesWithPublicationRestrictions.add(this.db);
     const listings=new PostgresPublicListingStore(tx,visibility),
      work=new PostgresPublicWorkStore(tx,{vacancyPostmoderation:this.options.postmoderation,enforcePublicationRestrictions,enforceLocationWithdrawals}),
-     services=new PostgresPublicServiceStore(tx,{specialistProfileIdentity:this.options.specialistProfileIdentity,specialistPendingPublication:this.options.checkSpecialistPendingPublication&&await hasSpecialistPendingPublication(tx),testPublicationLabels:true,enforcePublicationRestrictions,enforceLocationWithdrawals});
+     services=new PostgresPublicServiceStore(tx,{specialistProfileIdentity:this.options.specialistProfileIdentity,specialistPostmoderation:postmoderation,specialistPendingPublication:this.options.checkSpecialistPendingPublication&&await hasSpecialistPendingPublication(tx),testPublicationLabels:true,enforcePublicationRestrictions,enforceLocationWithdrawals});
     const scopes={listing:listings.searchScope(),work:work.searchScope(),service:services.searchScope()};
     let position:PublicSearchAnchor|null=cursor?anchorOf({...cursor,metadata:{}}):null,skip=cursor?0:(input.page-1)*24,exhausted=false;
     const accepted:Array<{candidate:Candidate;result:PublicSearchResult}>=[];

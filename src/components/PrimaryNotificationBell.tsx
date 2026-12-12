@@ -52,7 +52,7 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
    {page?.items.map(item=><article key={item.id} className={`break-words border-b border-slate-200 p-4 ${item.read?'bg-white':'bg-blue-50'}`}>
     <p className="font-bold text-slate-950">{item.title}</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{item.message}</p>
     <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-slate-600"><time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time><span>{item.read?'Прочитано':'Новое'}</span></div>
-    {item.actionHref&&<Link href={item.actionHref} className="mt-2 inline-flex min-h-11 items-center font-semibold text-blue-800 underline">Открыть в кабинете</Link>}
+    {item.actionHref&&<Link href={item.actionHref} className="mt-2 inline-flex min-h-11 items-center font-semibold inline-action">Открыть в кабинете</Link>}
    </article>)}
    {page?.items.length===0&&<p role="status" className="p-6 text-center text-sm text-slate-600">Уведомлений пока нет.</p>}
    {page?.nextCursor&&<div className="p-3"><button type="button" className={button} disabled={busy||unknown} onClick={()=>refresh(page.nextCursor)}>Более ранние</button></div>}
@@ -66,7 +66,7 @@ export function PrimaryNotificationBell(){
  return <>{owner&&<InboxWorkspace key={owner} owner={owner} visible={visible} onOpenChange={setOpen}/>}
   {!visible&&<div className="relative"><button type="button" className={trigger} aria-label="Уведомления" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><Bell className="h-[18px] w-[18px]" aria-hidden="true"/></button>
    {open&&<div className={panelClass} role="status"><div className="p-4 text-sm text-slate-700">
-    {auth?.state==='signed-out'?<><p>Уведомления доступны после входа.</p><Link className="mt-3 inline-flex min-h-11 items-center font-semibold text-blue-800 underline" href="/auth">Войти в аккаунт</Link></>:
+    {auth?.state==='signed-out'?<><p>Уведомления доступны после входа.</p><Link className="mt-3 inline-flex min-h-11 items-center font-semibold inline-action" href="/auth">Войти в аккаунт</Link></>:
      auth?.state==='unavailable'?<><p>Не удалось проверить вход.</p><button type="button" className={`${button} mt-3`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку</button></>:<p>Проверяем вход. Личные сообщения временно скрыты.</p>}
    </div></div>}
   </div>}

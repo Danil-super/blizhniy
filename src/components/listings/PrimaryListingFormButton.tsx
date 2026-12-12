@@ -189,7 +189,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
    <p role="status" className="text-sm text-slate-600 md:col-span-full">{validation}</p>}
   {busy&&active&&!done&&!checkoutBlocked&&<p className="text-sm text-slate-600 md:col-span-full" role="status">Сохраняется снимок формы на момент нажатия. До подтверждения результата не создавайте объявление повторно.</p>}
   {message&&<p className="break-words text-sm font-semibold text-rose-700 md:col-span-full" role="alert">{message}</p>}
-  {checkoutBlocked&&<a href={returnHref} className="text-sm font-semibold text-[#0875d1] underline md:col-span-full">К начатой оплате в личном кабинете</a>}
+  {checkoutBlocked&&<a href={returnHref} className="text-sm font-semibold inline-action md:col-span-full">К начатой оплате в личном кабинете</a>}
   {paymentUncertain&&<button type="button" className={draftButton} disabled={busy||!owner} onClick={()=>void run(async()=>{
    if(!checkout.current.input)return;const order=await accountTestPayment.recover(owner!,checkout.current.input.creationKey,{signal:controller.current?.signal});
    if(controller.current?.signal.aborted)return;

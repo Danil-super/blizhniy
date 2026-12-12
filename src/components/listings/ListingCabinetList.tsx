@@ -17,7 +17,7 @@ import {TwoRowCardViewport} from '@/components/cabinet/TwoRowCardViewport';
 function ListingCard({owner,item,open,onToggle,checkout,onChanged}:{owner:string;item:ListingDraftSummary;open:boolean;onToggle:()=>void;checkout:ListingCheckoutAttempt;onChanged:()=>void}){
  const draftRemovals=useDraftRemovals();
  return <li className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-  <Link href={`/razmestit/obyavlenie?draft=${item.id}`} className="break-words text-lg font-bold text-[#060b27] hover:text-[#0875d1] hover:underline">{item.title||'Без названия'}</Link>
+  <Link href={`/razmestit/obyavlenie?draft=${item.id}`} className="break-words text-lg font-bold text-[#060b27] hover:text-[#0875d1]">{item.title||'Без названия'}</Link>
   {item.price&&<p className="mt-2 font-semibold">{item.price.replace('.',',')} ₽</p>}
   <div className="mt-4 flex flex-wrap gap-3">
    <Link href={`/razmestit/obyavlenie?draft=${item.id}`} className={`${draftButton} inline-flex items-center`}>Редактировать</Link>

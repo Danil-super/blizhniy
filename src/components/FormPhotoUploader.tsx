@@ -183,7 +183,7 @@ export function FormPhotoUploader({
                 <figure key={photo.id} className="min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white lg:w-44 lg:shrink-0">
                   <div className="aspect-[4/3] bg-slate-100">
                   {photo.url?<StoredMediaImage src={photo.url} alt={photo.name} className="h-full w-full object-contain" />:<div className="flex h-full flex-col items-center justify-center p-2 text-center text-xs text-slate-600"><span role={photo.error?'alert':'status'}>{photo.error?'Превью недоступно. Фото сохранено.':'Загружаем фото…'}</span>
-                   {photo.error&&<button type="button" onClick={()=>loadSaved(photo)} className="min-h-11 underline">Повторить загрузку фото</button>}</div>}
+                   {photo.error&&<button type="button" onClick={()=>loadSaved(photo)} className="min-h-11 inline-action">Повторить загрузку фото</button>}</div>}
                   </div>
                   <figcaption className="grid gap-1 border-t border-slate-200 p-2">
                   <div className="flex min-w-0 items-center justify-between gap-1">
@@ -215,7 +215,7 @@ export function FormPhotoUploader({
       </div>
       {preparing&&<p role="status" className="mt-2 text-sm text-blue-800">Подготавливаем фотографии…</p>}
       {message ? <p className="mt-2 rounded-lg bg-rose-50 px-3 py-2 text-sm font-semibold text-rose-700">{message}</p> : null}
-      {removed&&<div className="mt-3 flex flex-wrap items-center gap-3 text-sm"><p role="status">Фото убрано из формы. Изменения применятся после сохранения.</p><button type="button" disabled={photos.length>=normalizedMaxPhotos} className="min-h-11 font-semibold text-blue-800 underline" onClick={()=>{const next=[...currentPhotos.current];next.splice(Math.min(removed.index,next.length),0,removed.photo);commit(next);if(removed.photo.mediaId&&!removed.photo.url)loadSaved(removed.photo);setRemoved(null);}}>Вернуть фото</button></div>}
+      {removed&&<div className="mt-3 flex flex-wrap items-center gap-3 text-sm"><p role="status">Фото убрано из формы. Изменения применятся после сохранения.</p><button type="button" disabled={photos.length>=normalizedMaxPhotos} className="min-h-11 font-semibold inline-action" onClick={()=>{const next=[...currentPhotos.current];next.splice(Math.min(removed.index,next.length),0,removed.photo);commit(next);if(removed.photo.mediaId&&!removed.photo.url)loadSaved(removed.photo);setRemoved(null);}}>Вернуть фото</button></div>}
       {photos
         .filter((photo) => photo.persisted&&!photo.mediaId)
         .map((photo) => (

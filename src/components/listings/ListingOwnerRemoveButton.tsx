@@ -31,8 +31,8 @@ export function ListingOwnerRemoveButton({owner,id,revision,target,onChanged}:{o
  }
  return <div><button type="button" className="flex min-h-11 w-full min-w-0 items-center break-words rounded-lg px-2 text-left text-sm font-semibold text-rose-800 hover:bg-rose-50 disabled:opacity-50" disabled={busy||uncertain||stale} onClick={()=>void run(false)}>{busy?'Проверяем…':target&&target!=='archive'?'Удалить черновик':'Удалить'}</button>
   {error&&<p role="alert" className="max-w-64 px-3 py-2 text-sm text-red-800">{error}</p>}
-  {checkoutActive&&<a className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-[#0875d1] underline"
+  {checkoutActive&&<a className="inline-flex min-h-11 items-center px-3 text-sm font-semibold inline-action"
    href={target==='marquee'?`/cabinet/oplata-uslugi?type=marquee&id=${id}&revision=${revision}`:'/cabinet/oplata'}>Проверить оплату</a>}
-  {uncertain&&!stale&&<button type="button" className="min-h-11 px-3 text-sm font-semibold text-[#0875d1] underline disabled:opacity-50" disabled={busy} onClick={()=>void run(true)}>Проверить удаление</button>}
+  {uncertain&&!stale&&<button type="button" className="min-h-11 px-3 text-sm font-semibold inline-action disabled:opacity-50" disabled={busy} onClick={()=>void run(true)}>Проверить удаление</button>}
  </div>;
 }

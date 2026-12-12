@@ -21,6 +21,27 @@ export async function testPublicServiceStore(suite,admin,config,credentials){
     await admin.query("update app.service_publications set published_at=clock_timestamp()-interval '1 hour' where id=$1",[row.id]);
    }
   });
+  await suite.test('postmoderation keeps edited specialists within their paid window, never revives a rejection or other material',async()=>{
+   const live=new PostgresPublicServiceStore(db,{specialistPostmoderation:true});
+   const specialist=rows[0];
+   try{
+    for(const row of rows){
+     await admin.query("update app.service_publications set revision=2 where id=$1",[row.id]);
+     assert.equal(await store.read(row.kind,row.id),undefined);
+     if(row.kind!=='specialist')assert.equal(await live.read(row.kind,row.id),undefined);
+    }
+    const edited=await live.read('specialist',specialist.id);
+    assert.equal(edited.id,specialist.id);
+    assert.equal(edited.name,specialist.form.title);
+    assert.equal((await live.list('specialist'))[0].id,specialist.id);
+    await admin.query("insert into app.service_moderation(publication_id,revision,state,decided_at,decision_note) values($1,2,'rejected',clock_timestamp(),'Отказ')",[specialist.id]);
+    await admin.query("update app.service_publications set revision=3 where id=$1",[specialist.id]);
+    assert.equal(await live.read('specialist',specialist.id),undefined);
+   }finally{
+    await admin.query('delete from app.service_moderation where publication_id=$1 and revision=2',[specialist.id]);
+    for(const row of rows)await admin.query('update app.service_publications set revision=1 where id=$1',[row.id]);
+   }
+  });
   await suite.test('service public reads exclude blocked or unverified authors and stale or inactive reference/review state',async()=>{
    for(const row of rows){await admin.query('update app.service_publications set revision=2 where id=$1',[row.id]);assert.equal(await store.read(row.kind,row.id),undefined);await admin.query('update app.service_publications set revision=1 where id=$1',[row.id]);}
    await admin.query('update app.users set is_blocked=true where id=$1',[owner]);for(const row of rows)assert.equal(await store.read(row.kind,row.id),undefined);await admin.query('update app.users set is_blocked=false,email_verified_at=null where id=$1',[owner]);

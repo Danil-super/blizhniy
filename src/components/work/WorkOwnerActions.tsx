@@ -1,4 +1,5 @@
 "use client";
+import {orderFinished} from '@/lib/work-completion-contract';
 import {useEffect,useId,useRef,useState} from 'react';
 import {workOwnerActions,WorkOwnerActionClientError} from '@/lib/client-work-owner-actions';
 import type {WorkOwnerAction} from '@/lib/work-owner-actions-contract';
@@ -12,7 +13,7 @@ export function WorkOwnerActions({owner,item,onChanged}:{owner:string;item:WorkC
  const [action,setAction]=useState<WorkOwnerAction['action']|null>(null),[error,setError]=useState<string|null>(null),[busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false);
  const dialog=useRef<HTMLDialogElement>(null),pending=useRef<WorkOwnerAction|null>(null),sending=useRef(false),id=useId();
  const opened=action!==null,order=item.kind==='workRequest';
- const choices:WorkOwnerAction['action'][]=item.status==='assigned'&&item.orderStage!=='completed'?[]:
+ const choices:WorkOwnerAction['action'][]=item.status==='assigned'&&!orderFinished(item.orderStage)?[]:
   item.status==='published'?['withdraw','remove']:item.status==='archived'?['restore','remove']:['remove'];
  useEffect(()=>{if(!opened)return;const node=dialog.current;if(!node)return;node.showModal();return()=>node.close();},[opened]);
  function open(next=choices[0]){

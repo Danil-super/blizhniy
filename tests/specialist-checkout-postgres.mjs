@@ -439,6 +439,25 @@ for(const full of [false,true])test('specialist synthetic checkout on '+(full?'f
    const again=await dispatcher.dispatch(binding);assert.equal(again.confirmationUrl,null);
    assert.equal(posts,2);assert.equal(accepted.size,1);assert.equal(gets,3);
    assert.equal((await admin.query("select count(*)::int as n from app.service_publications s join app.payment_fulfillments f on f.published_at=s.published_at and f.expires_at=s.expires_at where s.id=$1 and s.is_paid and s.status='published' and f.intent_id=$2",[owner.id,binding.id])).rows[0].n,1);
+   await admission.test('an edited specialist pending review retains only its actual purchased period in postmoderation',async()=>{
+    // Install just the read predicate on this older, isolated fixture.
+    const migration=await readFile(new URL('../database/candidates/0102-test-placement-without-phone.sql',import.meta.url),'utf8');
+    const predicate=migration.slice(migration.indexOf('create function app.specialist_has_current_test_placement'),migration.indexOf('grant execute on function app.specialist_has_current_test_placement'));
+    await admin.query(predicate+'grant execute on function app.specialist_has_current_test_placement(uuid,bigint) to specialist_web');
+    const live=new(load('postgres-public-service').PostgresPublicServiceStore)(web,{specialistProfileIdentity:true,specialistPostmoderation:true,specialistPendingPublication:true});
+    await admin.query("update app.service_moderation set state='pending',decided_by=null,decided_at=null where publication_id=$1",[owner.id]);
+    assert.equal((await live.read('specialist',owner.id)).name,publicName);
+    const before=await owner.forms.read(owner.token,owner.owner,'specialist',owner.id);
+    const edited=await owner.forms.update(owner.token,owner.owner,'specialist',owner.id,before.revision,{...before.form,description:'Обновлённое описание после публикации анкеты.'});
+    assert.equal(edited.expiresAt,before.expiresAt);
+    assert.equal(edited.publishedAt,before.publishedAt);
+    assert.equal(await publicProfiles.read('specialist',owner.id),undefined);
+    assert.equal((await live.read('specialist',owner.id)).name,publicName);
+    assert.ok((await live.list('specialist')).some(item=>item.id===owner.id));
+    await assert.rejects(admin.query("update app.service_publications set expires_at=expires_at-interval '1 second' where id=$1",[owner.id]),{code:'PSP03'});
+    await admin.query("insert into app.service_moderation(publication_id,revision,state,decided_at,decision_note) values($1,$2,'rejected',clock_timestamp(),'Отказ')",[owner.id,edited.revision]);
+    assert.equal(await live.read('specialist',owner.id),undefined);
+   });
    // Restore the post-capture database with enrollment closed and both financial histories present.
    await docker(['exec',container,'pg_dump','-U','postgres','-Fc','-f','/tmp/admission.backup',config.database]);
    await docker(['exec',container,'createdb','-U','postgres','restored_admission']);

@@ -1,5 +1,5 @@
 import {withAppSessionTransaction,AppSessionAccessError} from './app-session-transaction';
-import {parseApplicationCreate,parseApplicationEdit,parseApplicationKind,ApplicationInputError,type ApplicationKind} from './application-contract.ts';
+import {withoutOrderContacts,parseApplicationCreate,parseApplicationEdit,parseApplicationKind,ApplicationInputError,type ApplicationKind} from './application-contract.ts';
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
 import {parseServicePublicationForm,type ServicePublicationForm} from './service-publication-contract.ts';
 import {checkSpecialistApplicationForm,specialistAbout} from './specialist-application-profile.ts';
@@ -19,11 +19,12 @@ export class ApplicationBusyError extends Error{constructor(){super('Application
 type Status='pending_payment'|'paid'|'sent'|'viewed'|'selected'|'rejected';
 export type ApplicationProfileSnapshot={name:string;profession:string;price:string;skills:string;about?:string;phone:string|null;email:string|null;messengerUrl:string|null};
 type Target={id:string;kind:ApplicationKind;title:string;revision:string};
-export type ApplicationSnapshot={id:string;revision:string;view:'applicant'|'recipient';target:Omit<Target,'revision'>;specialistId:string|null;
+type CustomerContact={phone:string|null;messengerUrl:string|null};
+export type ApplicationSnapshot={customerContact?:CustomerContact;id:string;revision:string;view:'applicant'|'recipient';target:Omit<Target,'revision'>;specialistId:string|null;
  snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean};
 export type ApplicationSummary=Pick<ApplicationSnapshot,'id'|'revision'|'view'|'status'|'paid'|'createdAt'|'withdrawn'|'targetClosed'>&{targetId:string;kind:ApplicationKind;targetTitle:string;specialistName:string};
 export type ApplicationPage={items:ApplicationSummary[];nextCursor:ListingDraftCursor|null};
-type Row={id:string;applicant:string;targetOwner:string;targetId:string;kind:ApplicationKind;targetTitle:string;creationKey:string;targetRevision:string;specialistId:string|null;specialistRevision:string;
+type Row={customerContact?:CustomerContact|null;id:string;applicant:string;targetOwner:string;targetId:string;kind:ApplicationKind;targetTitle:string;creationKey:string;targetRevision:string;specialistId:string|null;specialistRevision:string;
  revision:string;snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean};
 const closure="w.kind='workRequest' and exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null)";
 const delivered="a.is_paid and a.sent_at is not null and a.status in ('sent','viewed','selected','rejected')";
@@ -32,9 +33,22 @@ const stamp=(column:string)=>`to_char(${column} at time zone 'UTC','YYYY-MM-DD"T
 const source='from app.applications a join app.work_publications w on w.id=a.work_publication_id';
 const columns=`a.id,a.applicant_id as applicant,w.author_id as "targetOwner",w.id as "targetId",w.kind,w.title as "targetTitle",a.creation_key as "creationKey",
  a.target_revision::text as "targetRevision",a.specialist_publication_id as "specialistId",a.specialist_revision::text as "specialistRevision",a.revision::text as revision,
+ case when w.kind='workRequest' and a.applicant_id=$2 and a.status='selected' and a.is_paid and a.sent_at is not null
+  and w.deleted_at is null then json_build_object('phone',w.form->>'contactPhone','messengerUrl',w.form->>'messengerUrl') end as "customerContact",
  a.snapshot,a.message,a.status,a.is_paid as paid,${stamp('a.sent_at')} as "sentAt",${stamp('a.created_at')} as "createdAt",${stamp('a.updated_at')} as "updatedAt"`;
-function display(row:Row,actor:string):ApplicationSnapshot{return{id:row.id,revision:row.revision,view:row.applicant===actor?'applicant':'recipient',target:{id:row.targetId,kind:row.kind,title:row.targetTitle},
- specialistId:row.specialistId,snapshot:row.snapshot,message:row.message,status:row.status,paid:row.paid,sentAt:row.sentAt,createdAt:row.createdAt,updatedAt:row.updatedAt,...(row.withdrawn!==undefined?{withdrawn:row.withdrawn}:{}),...(row.targetClosed!==undefined?{targetClosed:row.targetClosed}:{})};}
+function display(row:Row,actor:string):ApplicationSnapshot{
+ const view=row.applicant===actor?'applicant':'recipient';
+ const selected=row.kind==='workRequest'&&row.status==='selected'&&row.paid&&!!row.sentAt;
+ const hidden=row.kind==='workRequest'&&view==='recipient'&&!selected;
+ const profile=row.snapshot;
+ const snapshot=hidden?{
+  name:withoutOrderContacts(profile.name??''),profession:withoutOrderContacts(profile.profession??''),price:profile.price,
+  skills:withoutOrderContacts(profile.skills??''),...(profile.about?{about:withoutOrderContacts(profile.about)}:{}),
+  phone:null,email:null,messengerUrl:null,
+ }:profile;
+ return{id:row.id,revision:row.revision,view,
+ ...(selected&&view==='applicant'&&row.customerContact?{customerContact:row.customerContact}:{}),target:{id:row.targetId,kind:row.kind,title:row.targetTitle},
+ specialistId:hidden?null:row.specialistId,snapshot,message:hidden?withoutOrderContacts(row.message):row.message,status:row.status,paid:row.paid,sentAt:row.sentAt,createdAt:row.createdAt,updatedAt:row.updatedAt,...(row.withdrawn!==undefined?{withdrawn:row.withdrawn}:{}),...(row.targetClosed!==undefined?{targetClosed:row.targetClosed}:{})};}
 
 /** No financial authority. Peer locks are nonblocking so existing actor-user locks cannot form a cross-user cycle. */
 export class PostgresApplicationStore{
@@ -47,7 +61,8 @@ export class PostgresApplicationStore{
    if(policy.contactViews&&(!policy.localActions||process.env.BLIZHNIY_LOCAL_PRIMARY!=='enabled'||process.env.BLIZHNIY_LOCAL_PRIMARY_ORIGIN!=='https://127.0.0.1:3045'))throw new ApplicationAccessError();
   }
  }
- /** Evidence must commit with the authorized request before any contact payload
+ /** A recipient read still counts for unread-response compensation, even when contacts are masked.
+  * Evidence must commit with the authorized request before any contact payload
   * escapes. A lost COMMIT reply is unknown; it never permits returning contacts.
   */
  private async disclosed(tx:PostgresQueries,actor:string,row:Row):Promise<ApplicationSnapshot>{
@@ -216,7 +231,7 @@ export class PostgresApplicationStore{
     ${this.policy.localActions?`, exists(select 1 from app.application_withdrawals x where x.application_id=a.id) as withdrawn, (${closure}) as "targetClosed"`:''}
     ${source} where ${mode==='applicant'?'a.applicant_id=$1':`w.author_id=$1 and a.applicant_id<>$1 and ${delivered}`}
     ${cursor?'and (a.created_at,a.id)<($2::timestamptz,$3::uuid)':''} order by a.created_at desc,a.id desc limit 21`,cursor?[actor,cursor.updatedAt,cursor.id]:[actor])).rows;
-   const items=rows.slice(0,20).map<ApplicationSummary>(row=>({...row,view:mode})),last=items.at(-1);return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.createdAt}:null};
+   const items=rows.slice(0,20).map<ApplicationSummary>(row=>({...row,view:mode,...(mode==='recipient'&&row.kind==='workRequest'&&row.status!=='selected'?{specialistName:withoutOrderContacts(row.specialistName)}:{})})),last=items.at(-1);return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.createdAt}:null};
   });
  }
 }

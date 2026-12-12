@@ -76,7 +76,7 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false}:{i
    <div className="min-w-0 flex-1"><h2 id="cookie-notice-heading" className="text-sm font-bold text-brand-ink">Файлы cookie</h2>
     <p className="mt-1 text-sm leading-5 text-slate-600">{analyticsAvailable
      ? 'Используем cookie для работы сайта и, с вашего согласия, для анализа посещаемости.'
-     : 'Используем cookie для входа и защиты аккаунта. Настройки сайта сохраняются в вашем браузере.'}{' '}<Link href="/legal/privacy#cookies" prefetch={false} className="font-semibold text-brand-blue underline underline-offset-2">Подробнее</Link></p>
+     : 'Используем cookie для входа и защиты аккаунта. Настройки сайта сохраняются в вашем браузере.'}{' '}<Link href="/legal/privacy#cookies" prefetch={false} className="font-semibold inline-action">Подробнее</Link></p>
     {analyticsAvailable&&manual&&<p role="status" className="mt-2 text-sm font-semibold text-slate-700">{consent==='granted'?'Аналитика включена.':consent==='denied'?'Аналитика отключена.':'Аналитика пока не включена.'} Обязательные cookie остаются доступными.</p>}
     {message&&<p role="alert" className="mt-2 text-sm text-rose-700">{message}</p>}
    </div>
@@ -84,7 +84,7 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false}:{i
   <div className="mt-3 flex flex-wrap justify-end gap-2 [@media(scripting:none)]:hidden">{analyticsAvailable?<>
    <button type="button" disabled={!canDismiss} onClick={()=>choose('granted')} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue bg-white px-4 py-2 text-sm font-semibold text-brand-blue transition-colors disabled:opacity-60 enabled:hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Принять все</button>
    <button type="button" disabled={!canDismiss} onClick={()=>choose('denied')} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue bg-white px-4 py-2 text-sm font-semibold text-brand-blue transition-colors disabled:opacity-60 enabled:hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">{manual?'Отключить аналитику':'Только необходимые'}</button>
-   {manual&&<button type="button" onClick={close} className="inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold text-slate-700 underline underline-offset-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Закрыть настройки</button>}
+   {manual&&<button type="button" onClick={close} className="inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold inline-action focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Закрыть настройки</button>}
   </>:<button type="button" disabled={!canDismiss} onClick={()=>{remember();close();}} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-blue px-5 py-2 text-sm font-semibold text-white transition-[filter] disabled:cursor-wait disabled:opacity-60 enabled:hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Понятно</button>}</div>
  </aside>;
 }

@@ -13,8 +13,8 @@ type Photo={id:string;withdrawnAt:string|null};
 
 export function PublicationPhotoWithdrawal(target:PublicationPrivacyTarget){
  const [open,setOpen]=useState(false);
- return <details className="my-3 rounded-lg border border-slate-200 p-3 text-sm" onToggle={event=>setOpen(event.currentTarget.open)}>
-  <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-blue-800 underline">
+ return <details className="publication-visibility my-2 rounded-lg border border-slate-200 px-4 text-sm" onToggle={event=>setOpen(event.currentTarget.open)}>
+  <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 font-semibold text-slate-800">
    {target.kind==='specialist'?'Видимость фото профиля':'Видимость фотографий'}
   </summary>
   {open&&<PhotoChooser {...target}/>}

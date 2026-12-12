@@ -75,8 +75,8 @@ export function PhoneVerificationButton({owner,returnTo='/cabinet',onVerified,di
    if(!window.confirm('Отвязать подтверждение Telegram? Номер останется в профиле. Для новых размещений потребуется повторное подтверждение.'))return;
    setBusy(true);setError('');try{await phoneVerification.unlink(owner);if(latest.current.owner!==owner)return;setStatus(await phoneVerification.status(owner));await onVerified?.();}
    catch(e){if(latest.current.owner===owner)setError(e instanceof Error?e.message:'Не удалось снять подтверждение.');}finally{if(latest.current.owner===owner)setBusy(false);}
-  })()} className="text-sm font-semibold text-slate-600 underline disabled:opacity-50">Отвязать подтверждение</button>}
-  {busy&&<button type="button" onClick={()=>{phoneWindowMemory.cancel();setBusy(false);}} className="ml-2 text-sm font-semibold text-slate-600 underline">Отменить</button>}
+  })()} className="text-sm font-semibold inline-action disabled:opacity-50">Отвязать подтверждение</button>}
+  {busy&&<button type="button" onClick={()=>{phoneWindowMemory.cancel();setBusy(false);}} className="ml-2 text-sm font-semibold inline-action">Отменить</button>}
   {error&&<p role="alert" className="text-sm text-rose-700">{error}</p>}
  </div>;
 }

@@ -13,7 +13,7 @@ export async function HomeHero() {
     if (publicationTerms) notices.push(placement);
     if (href) links.push(
       <li key={id} className="min-w-0 max-w-full">
-        <a href={href} rel="nofollow noreferrer" className="inline-block min-h-11 max-w-full break-words rounded px-2 py-3 text-sm font-semibold text-blue-800 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">{text}</a>
+        <a href={href} rel="nofollow noreferrer" className="inline-block min-h-11 max-w-full break-words rounded px-2 py-3 text-sm font-semibold inline-action focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">{text}</a>
       </li>
     );
     return <><span>{text}</span><span className="font-normal text-slate-600"> · Показ с <time dateTime={publishedAt}>{formatPublicationDateTime(publishedAt)}</time> по <time dateTime={expiresAt}>{formatPublicationDateTime(expiresAt)}</time></span></>;

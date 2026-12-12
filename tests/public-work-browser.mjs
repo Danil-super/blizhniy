@@ -52,6 +52,30 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
    return route.continue();
   });
   page.on('pageerror',error=>errors.push(error.message));page.setDefaultTimeout(10000);
+  await suite.test('work landing shows active cards, switches tabs and falls back to available orders',async()=>{
+   try{
+    await page.goto(origin+'/rabota');
+    assert.equal(await page.locator('main h1 + p a').count(),0);
+    for(const width of [320,390,1440]){
+     await page.setViewportSize({width,height:900});
+     for(const [index,name] of ['Новые вакансии','Заказчики'].entries()){
+      await page.getByRole('button',{name,exact:true}).click();
+      const cardTitle=page.getByText(rows[index].form.title,{exact:true});
+      await cardTitle.waitFor();
+      const date=cardTitle.locator('xpath=ancestor::a[1]').getByText(/2026/);
+      assert.equal(await date.evaluate(node=>node.scrollWidth<=node.clientWidth),true);
+      assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
+      assert.equal(await page.locator('main a').evaluateAll(nodes=>nodes.some(node=>getComputedStyle(node).textDecorationLine.includes('underline'))),false);
+     }
+    }
+    await writeFile(fixture,JSON.stringify([rows[1]]));
+    await page.reload();
+    await page.getByText(rows[1].form.title,{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Новые вакансии',exact:true}).click();
+    await page.getByText('Открытых вакансий пока нет.').waitFor();
+    await page.getByText('Опубликованных анкет пока нет.').waitFor();
+   }finally{await writeFile(fixture,JSON.stringify(rows));}
+  });
   for(const row of rows)await suite.test(row.kind+' catalog and public detail use safe current Russian projection',async()=>{
    const catalog=row.kind==='vacancy'?'/rabota/vakansii':'/rabota/zakazy',detail=row.kind==='vacancy'?`/vakansiya/${row.id}`:`/rabota/zakazy/${row.id}`;
    for(const path of [catalog,detail]){

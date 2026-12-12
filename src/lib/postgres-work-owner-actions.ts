@@ -23,7 +23,7 @@ export class PostgresWorkOwnerActions {
    if(this.ownerLifecycle&&input.kind==='workRequest'&&input.action!=='restore'){
     const active=(await tx.query<{active:boolean}>(`select exists(select 1 from app.applications
      where work_publication_id=$1 and status='selected' and is_paid and sent_at is not null)
-     and app_owner_lifecycle.order_state($1) is distinct from 'completed' as active`,[input.publicationId])).rows[0]?.active;
+     and coalesce(app_owner_lifecycle.order_state($1),'in_progress') not in ('completed','cancelled','not_completed') as active`,[input.publicationId])).rows[0]?.active;
     if(active)throw new WorkOwnerActionConflictError();
    }
    await tx.query("select set_config('blizhniy.work_owner_session',$1,true)",[hashSessionToken(token)]);

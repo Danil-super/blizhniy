@@ -15,7 +15,7 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
  const context=useCookieCabinetProfile(),profile=context?.ownerId===owner?context.profile:null;
  const about=specialist?specialistAbout(specialist):'';
  const changed=()=>{setDirty(true);onDirtyChange?.(true);};
- return <form ref={element} aria-label={serviceFormLabels[kind]} className="placement-form grid min-w-0 gap-4 [&_a]:text-blue-800 [&_.uppercase]:text-blue-800" onInput={changed} onChange={changed}
+ return <form ref={element} aria-label={serviceFormLabels[kind]} className="placement-form grid min-w-0 gap-4" onInput={changed} onChange={changed}
   onSubmit={event=>{event.preventDefault();void save.start(false);}}>
   <fieldset disabled={save.active&&!save.done} className="grid min-w-0 gap-4"><legend className="sr-only">Поля материала</legend>
    {kind==='specialist'?<section aria-label="Данные из профиля" className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
@@ -23,7 +23,7 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
      {profile?.avatarDataUrl?<StoredMediaImage src={profile.avatarDataUrl} alt="Фото из профиля" width={64} height={64} className="h-full w-full object-cover"/>:<span aria-hidden="true">{profile?.name?.slice(0,1)??'—'}</span>}
     </div>
     <div className="min-w-0 flex-1"><p className="break-words font-bold text-slate-950">{profile?.name??'Загружаем профиль…'}</p><p className="mt-1 text-sm text-slate-600">Имя и фото используются из вашего профиля.</p>
-     <a href="/cabinet?settings=1" className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-blue-800 underline">Изменить в настройках кабинета</a></div>
+     <a href="/cabinet?settings=1" className="mt-2 inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-emerald-800 hover:border-emerald-700">Изменить в настройках кабинета</a></div>
     <input type="hidden" name="title" value={profile?.name??''}/>
    </section>:<Field name="title" label={kind==='fair'?'Название мастерской или ФИО':'Текст рекламы'} defaultValue={form?.title??''} minLength={kind==='marquee'?10:2} maxLength={kind==='marquee'?140:160} required/>}
    {kind==='marquee'?<Field name="href" label="Ссылка (необязательно)" type="url" maxLength={500} defaultValue={form?.kind==='marquee'?form.href??'':''} placeholder="https://..."/>:<>

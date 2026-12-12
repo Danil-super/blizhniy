@@ -19,3 +19,8 @@ function parse(value:unknown,creating:boolean):ApplicationCreateInput|Applicatio
 }
 export const parseApplicationCreate=(value:unknown)=>parse(value,true) as ApplicationCreateInput;
 export const parseApplicationEdit=(value:unknown)=>parse(value,false) as ApplicationEditInput;
+
+// A message or a legacy profile can contain a pasted contact even without a contact field.
+export function withoutOrderContacts(text:string):string {
+ return text.replace(/(?:https?:\/\/|(?:t\.me|wa\.me)\/)\S+|[\w.+-]{0,64}@[\w.-]+|(?:\+?[78][\s().-]*)?(?:\d[\s().-]*){9}\d/gi,'…');
+}

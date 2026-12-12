@@ -206,7 +206,7 @@ export function PublicationConsent({category,photoId,field,...target}:Publicatio
   {consent!==undefined&&!withdrawn&&<button type="button" className={draftButton} disabled={busy} onClick={()=>void request()}>Обновить состояние согласия</button>}
  </section>
  {supportBody&&!withdrawn&&<p className="mt-2">
-  <a className="font-semibold text-blue-800 underline underline-offset-2"
+  <a className="font-semibold inline-action"
    aria-label={`Написать в поддержку об условиях · ${label.title}`}
    href={`mailto:prostova04@yandex.ru?subject=${supportSubject}&body=${supportBody}`}>Написать в поддержку об условиях</a>
  </p>}

@@ -40,7 +40,7 @@ test('moderation reads and submissions belong to the displayed revision', async 
           });
           Object.assign(window.modules, {
             'next/link': {default: 'a'},
-            '@/components/listings/ListingWorkflowProvider': {useSpecialistCheckout: () => true, useServiceCheckout: () => false},
+            '@/components/listings/ListingWorkflowProvider': {useListingPostmoderation: () => window.postmoderation === true, useSpecialistCheckout: () => true, useServiceCheckout: () => false},
             '@/components/listings/PrivateListingCheckout': {PrivateListingCheckout: ({repeatSpecialist}) => window.modules.react.createElement('button', null, repeatSpecialist ? 'Разместить повторно' : 'Оплатить анкету')},
             '@/lib/client-service-publications': {serviceModeration: {
               read: (...args) => request('read', ...args), submit: (...args) => request('submit', ...args)
@@ -87,6 +87,16 @@ test('moderation reads and submissions belong to the displayed revision', async 
           publishedAt: '2026-10-24T12:00:00Z', expiresAt: '2026-11-23T12:00:00Z'}), strict ? '1' : '2');
         await page.getByText('Разместить повторно', {exact: true}).waitFor({timeout: 3000});
         assert.equal(await page.getByText('Оплатить анкету').count(), 0);
+        const before = await page.evaluate(() => window.calls.length);
+        await page.evaluate(() => {
+          window.postmoderation = true;
+          window.showRevision('3', {status: 'published', paid: true});
+        });
+        await page.waitForFunction(() => document.querySelector('main').childElementCount === 0);
+        await page.evaluate(() => window.showRevision('4', {status: 'expired', paid: true, canRepeat: true}));
+        await page.getByText('Разместить повторно', {exact: true}).waitFor({timeout: 3000});
+        assert.equal(await page.getByText('Отправить на модерацию').count(), 0);
+        assert.equal(await page.evaluate(() => window.calls.length), before);
       } finally { await page.close(); }
     });
   } finally { await browser.close(); }

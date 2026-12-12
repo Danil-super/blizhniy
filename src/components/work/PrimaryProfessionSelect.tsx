@@ -20,6 +20,6 @@ export function PrimaryProfessionSelect({defaultValue='',defaultId,required=fals
  return <div className="min-w-0">
   <ProfessionSelect defaultValue={defaultValue} defaultId={defaultId} required={required} catalog={catalog} catalogState={state}/>
   {state==='loading'&&<p role="status" className="mt-1 text-sm text-slate-500">Загружаем профессии…</p>}
-  {state==='error'&&<p role="alert" className="mt-1 text-sm text-rose-700">Не удалось загрузить профессии. <button type="button" onClick={()=>setAttempt(value=>value+1)} className="font-semibold underline">Повторить</button></p>}
+  {state==='error'&&<p role="alert" className="mt-1 text-sm text-rose-700">Не удалось загрузить профессии. <button type="button" onClick={()=>setAttempt(value=>value+1)} className="font-semibold inline-action">Повторить</button></p>}
  </div>;
 }

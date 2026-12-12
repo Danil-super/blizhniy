@@ -47,7 +47,7 @@ export default async function Page({ searchParams }: PageProps) {
             <ul className="grid gap-x-4 pb-3 sm:grid-cols-2 lg:grid-cols-3">
               {professions.map((profession) => (
                 <li key={profession.slug}>
-                  <Link href={`/rabota/specialisty/${profession.slug}`} prefetch={false} className="block py-2 text-blue-700 underline">
+                  <Link href={`/rabota/specialisty/${profession.slug}`} prefetch={false} className="block py-2 inline-action">
                     {profession.name}
                   </Link>
                 </li>

@@ -87,11 +87,11 @@ test('a specialist sees the confirmed payment and its period with checkout disab
 });
 
 test('specialist checkout only opens for an approved, unpaid draft without a publication period',()=>{
- let stateIndex=0,moderationState='approved';
+ let stateIndex=0,moderationState='approved',postmoderation=false;
  const {ServiceModerationStatus}=moduleAt('ServiceModerationStatus.tsx',{
   react:{...React,useState(initial){return [stateIndex++===0?{state:moderationState}:initial,()=>{}];},useEffect(){},useRef:current=>({current}),useCallback:fn=>fn},
   'next/link':{__esModule:true,default:link},'@/lib/client-service-publications':{serviceModeration:{}},
-  '@/components/listings/ListingWorkflowProvider':{useServiceCheckout:()=>false,useSpecialistCheckout:()=>true},
+  '@/components/listings/ListingWorkflowProvider':{useListingPostmoderation:()=>postmoderation,useServiceCheckout:()=>false,useSpecialistCheckout:()=>true},
   '@/components/listings/PrivateDraftEditor':{draftButton:'min-h-11'},
   '@/components/listings/PrivateListingCheckout':{PrivateListingCheckout:()=>React.createElement('button',null,'Оплатить размещение')},
  });
@@ -109,4 +109,8 @@ test('specialist checkout only opens for an approved, unpaid draft without a pub
  assert.match(awaitingReview,/Отправить на модерацию/);
  assert.doesNotMatch(awaitingReview,/Оплатить размещение/);
  assert.doesNotMatch(render({status:'draft'}),/Оплаченный срок сохранён/);
+ postmoderation=true;
+ assert.equal(render({status:'published',paid:true,...period}),'');
+ assert.equal(render({status:'draft'}),'');
+ assert.match(render({status:'expired',paid:true,canRepeat:true,...period}),/Оплатить размещение/);
 });

@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import {useServiceCheckout,useSpecialistCheckout} from '@/components/listings/ListingWorkflowProvider';
+import {useListingPostmoderation,useServiceCheckout,useSpecialistCheckout} from '@/components/listings/ListingWorkflowProvider';
 import {PrivateListingCheckout,type ListingCheckoutAttempt} from '@/components/listings/PrivateListingCheckout';
 import {useCallback,useEffect,useRef,useState} from 'react';import {serviceModeration} from '@/lib/client-service-publications';
 import type {ServicePublicationSnapshot} from '@/lib/postgres-service-publications';import type {ServiceModerationState} from '@/lib/postgres-service-moderation';
@@ -9,7 +9,15 @@ const labels={not_submitted:'Не отправлено на модерацию',
 type ModerationProps = {owner:string;snapshot:ServicePublicationSnapshot};
 export function ServiceModerationStatus(props:ModerationProps){
  const {owner,snapshot}=props;
+ const postmoderation=useListingPostmoderation();
+ if(postmoderation&&snapshot.kind==='specialist'){
+  return snapshot.canRepeat?<RepeatSpecialist key={snapshot.id+':'+snapshot.revision} {...props}/>:null;
+ }
  return <RevisionModeration key={`${owner}:${snapshot.kind}:${snapshot.id}:${snapshot.revision}`} {...props}/>;
+}
+function RepeatSpecialist({owner,snapshot}:ModerationProps){
+ const attempt=useRef<ListingCheckoutAttempt>({input:null,uncertain:false});
+ return useSpecialistCheckout()?<PrivateListingCheckout owner={owner} id={snapshot.id} revision={snapshot.revision} attempt={attempt.current} specialist repeatSpecialist/>:null;
 }
 function RevisionModeration({owner,snapshot}:ModerationProps){
  const checkout=useServiceCheckout(snapshot.kind),specialistCheckout=useSpecialistCheckout(),attempt=useRef<ListingCheckoutAttempt>({input:null,uncertain:false});

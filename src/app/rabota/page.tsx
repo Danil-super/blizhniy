@@ -17,11 +17,13 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
-  const storedVacancies = await listStoredVacancies(12);
+  const [storedVacancies, storedWorkRequests, storedSpecialists] = await Promise.all([
+    listStoredVacancies(24),
+    listStoredWorkRequests(24),
+    listStoredSpecialistProfiles(24),
+  ]);
   const vacancies = listVacanciesWithStored(storedVacancies);
-  const storedWorkRequests = await listStoredWorkRequests(12);
   const workRequests = listWorkRequestsWithStored(storedWorkRequests);
-  const storedSpecialists = await listStoredSpecialistProfiles(12);
   const specialists = listSpecialistsWithStored(storedSpecialists, shouldShowFallbackContent() ? listSpecialists() : []);
 
   return (

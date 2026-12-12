@@ -63,7 +63,7 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
    disabled={save.busy||save.uncertain||save.active&&save.lockedAction!=='complimentary'} onPublish={day=>void save.start(false,day)}/>}
   {localPayment&&!paidEdit&&!canPay&&<p role="status" className="text-sm text-slate-600">Оплата временно недоступна.</p>}
  </>;
- return <form ref={formRef} className="placement-form grid min-w-0 gap-4 [&_a]:text-blue-800 [&_.uppercase]:text-blue-800" aria-label={initial?'Редактирование публикации':kind==='vacancy'?'Создание вакансии':'Создание заказа'}
+ return <form ref={formRef} className="placement-form grid min-w-0 gap-4 [&_.uppercase]:text-blue-800" aria-label={initial?'Редактирование публикации':kind==='vacancy'?'Создание вакансии':'Создание заказа'}
   onInput={()=>{setDirty(true);onDirtyChange?.(true);}} onChange={()=>{setDirty(true);onDirtyChange?.(true);}} onSubmit={event=>{event.preventDefault();if(localPayment&&!paidEdit&&!canPay||save.lockedAction==='complimentary')return;void save.start(paidEdit);}}>
   {localPayment&&kind==='vacancy'?<VacancyEmployerFlow defaults={defaults} prefill={prefill} preferred={preferredEmployer} saveOrganization={saveOrganization} disabled={editable} actions={actions}>{body}</VacancyEmployerFlow>:<>
    <fieldset disabled={editable} className="grid min-w-0 gap-4"><legend className="sr-only">Поля публикации</legend>

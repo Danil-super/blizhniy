@@ -108,9 +108,9 @@ export function ProductionRecoveryForm({ mode }: { mode: "recover" | "reset" }) 
     <h1 className="text-2xl font-bold text-brand-ink">{mode === "recover" ? "Восстановление доступа" : "Новый пароль"}</h1>
     {(mode === "recover" || !ready || busy || done || token) && <p role="status" className="mt-3 text-sm leading-6 text-slate-600">{!ready ? "Подготавливаем ссылку…" : busy ? "Обрабатываем запрос…" : done ? mode === "recover" ? "Если адрес зарегистрирован и восстановление доступно, мы отправим письмо. Проверьте входящие и папку «Спам»." : "Пароль изменён. Предыдущие сессии закрыты. Войдите с новым паролем." : mode === "recover" ? "Введите email, указанный при регистрации." : "Задайте новый пароль. Если почта ещё не подтверждена, она подтвердится при сохранении. Открытие ссылки ничего не меняет."}</p>}
     {issue && <p ref={alert} role="alert" tabIndex={-1} className="mt-5 rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">{issue}{" "}
-      {mode === "reset" && !token && <Link href="/auth/recover" prefetch={false} className="font-semibold underline">Запросить новую ссылку</Link>}
+      {mode === "reset" && !token && <Link href="/auth/recover" prefetch={false} className="font-semibold inline-action">Запросить новую ссылку</Link>}
     </p>}
-    {done && mode === "reset" && <Link href="/auth" prefetch={false} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Перейти к входу</Link>}
+    {done && mode === "reset" && <Link href="/auth" prefetch={false} className="mt-4 inline-flex min-h-11 items-center text-sm font-semibold inline-action">Перейти к входу</Link>}
     {!done && ready && (mode === "recover" || token) && <form ref={form} key={token ?? mode} noValidate={mode === "reset"} onSubmit={submit} aria-busy={busy} className="mt-4 space-y-3">
       {mode === "recover" ? <label className="block font-semibold text-brand-ink">Email
         <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={event => setEmail(event.target.value)} className={inputStyle} />

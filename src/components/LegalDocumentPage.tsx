@@ -34,7 +34,7 @@ export function LegalDocumentPage({ documentKey }: { documentKey: LegalDocumentK
             <section id="obrashcheniya" className="mt-8 scroll-mt-24 border-t border-slate-200 pt-5">
               <h2 className="text-xl font-bold text-[#060b27]">Обращения по персональным данным</h2>
               <p className="mt-2 text-slate-700">Если вы хотите получить свои персональные данные или удалить аккаунт, напишите в поддержку.</p>
-              <a href={`mailto:${supportEmail}`} className="mt-2 inline-flex min-h-11 items-center font-semibold text-[#0875d1] underline">
+              <a href={`mailto:${supportEmail}`} className="mt-2 inline-flex min-h-11 items-center font-semibold inline-action">
                 {supportEmail}
               </a>
             </section>

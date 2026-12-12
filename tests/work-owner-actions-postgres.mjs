@@ -182,6 +182,32 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
     assert.equal((await actions.change(author.token,author.id,input(item,'remove'))).action,'remove');
     assert.deepEqual(await advance(other,null,null),{state:'completed',revision:4,peer_id:null});
     assert.equal((await admin.query('select status from app.payment_orders where id=$1',[item.paymentId])).rows[0].status,'succeeded');
+    await admin.query(await readFile(new URL('../database/candidates/0109-order-outcomes.sql',import.meta.url),'utf8'));
+    assert.equal((await advance(other,null,null)).state,'completed');
+    await assert.rejects(advance(author,4,'fail'),{code:'PWA02'});
+    for(const [command,end] of [['cancel','cancelled'],['decline','not_completed'],['fail','not_completed']]){
+     const order=await publication(),chosen=await response(order,{captured:true,delivered:true});
+     await admin.query("update app.applications set status='selected' where id=$1",[chosen.id]);
+     const run=async(actor,rev,action)=>(await limited.query('select * from app_owner_lifecycle.complete_order($1,$2,$3,$4,$5)',
+      [hashSessionToken(actor.token),actor.id,chosen.id,rev,action])).rows[0];
+     const [actor,peer]=command==='decline'?[other,author]:[author,other];
+     await assert.rejects(run(peer,0,command),{code:'PWA01'});
+     await assert.rejects(run(outsider,0,command),{code:'PWA01'});
+     const rev=command==='fail'?1:0;
+     if(rev){
+      await run(other,0,'submit');
+      await assert.rejects(run(actor,1,'cancel'),{code:'PWA02'});
+      await assert.rejects(run(actor,0,command),{code:'PWA02'});
+     }
+     const results=await Promise.all([run(actor,rev,command),run(actor,rev,command)]);
+     assert.deepEqual(results.map(r=>r.state),[end,end]);
+     assert.deepEqual(results.map(r=>r.peer_id).filter(Boolean),[peer.id]);
+     await assert.rejects(run(other,rev+1,'submit'),{code:'PWA02'});
+     assert.equal((await run(peer,null,null)).state,end);
+     assert.equal((await actions.change(author.token,author.id,input(order,'remove'))).action,'remove');
+     assert.equal((await run(peer,null,null)).state,end);
+     assert.equal((await admin.query('select status from app.payment_orders where id=$1',[order.paymentId])).rows[0].status,'succeeded');
+    }
    }finally{await limited.close();}
   });
   await suite.test('expiry reminders respect the window, lifecycle, role and one delivery per paid period',async()=>{

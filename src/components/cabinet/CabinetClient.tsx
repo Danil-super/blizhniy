@@ -1723,7 +1723,7 @@ function PaymentStatusPill({ status }: { status: string }) {
   return <span className={`inline-flex h-7 items-center rounded-full border px-3 text-xs font-bold ${tone}`}>{label}</span>;
 }
 
-function ResponseStatusPill({ status }: { status: string }) {
+function ResponseStatusPill({ status, incoming }: { status: string; incoming: boolean }) {
   const normalizedStatus = status.trim().toLowerCase();
   const tone =
     normalizedStatus === "sent" || normalizedStatus === "viewed" || normalizedStatus === "selected"
@@ -1733,7 +1733,7 @@ function ResponseStatusPill({ status }: { status: string }) {
       : normalizedStatus === "paid"
         ? "border-blue-200 bg-blue-50 text-[#0875d1]"
         : "border-amber-200 bg-amber-50 text-amber-700";
-  const label = normalizedStatus === "selected" ? "Выбран" : normalizedStatus === "viewed" ? "Просмотрен" : normalizedStatus === "sent" ? "Отправлен" : normalizedStatus === "rejected" ? "Отклонен" : normalizedStatus === "paid" ? "Оплачен" : "Ждет оплаты";
+  const label = normalizedStatus === "selected" ? (incoming ? "Исполнитель выбран" : "Вас выбрали") : normalizedStatus === "viewed" ? "Просмотрен" : normalizedStatus === "sent" ? "Отправлен" : normalizedStatus === "rejected" ? "Отклонен" : normalizedStatus === "paid" ? "Оплачен" : "Ждет оплаты";
 
   return <span className={`inline-flex h-7 items-center rounded-full border px-3 text-xs font-bold ${tone}`}>{label}</span>;
 }
@@ -2867,7 +2867,7 @@ export function SettingsPanel({ identity, profile, onClose, saveProfile }: { ide
           </div>
         </div>
         {saveProfile ? <div className="grid gap-2 text-sm text-slate-600">
-          <Link href="/cabinet/organization" className="font-semibold text-brand-blue underline">Профиль организации</Link>
+          <Link href="/cabinet/organization" className="font-semibold inline-action">Профиль организации</Link>
         </div> : null}
         <section className="rounded-lg border border-slate-200 bg-white p-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -3086,7 +3086,7 @@ function LegacyCabinetResponsesClient({ responses = [] }: { responses?: CabinetR
         <article key={response.id} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-card sm:grid-cols-[1fr_auto] sm:items-center sm:p-5">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <ResponseStatusPill status={response.status} />
+              <ResponseStatusPill status={response.status} incoming={!!response.employerMode} />
               <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">{response.employerMode ? "Входящий" : "Мой отклик"}</span>
               {response.paymentId ? <span className="break-all text-xs font-bold text-slate-500">Платеж {response.paymentId}</span> : null}
             </div>
@@ -3094,7 +3094,7 @@ function LegacyCabinetResponsesClient({ responses = [] }: { responses?: CabinetR
             <p className="mt-1 text-sm leading-6 text-slate-600">Отклик от: <span className="font-bold text-slate-800">{response.specialistName}</span>{response.profession ? ` · ${response.profession}` : ""}</p>
             {response.message ? <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-700">{response.message}</p> : null}
             {response.skills ? <p className="mt-1 text-sm leading-6 text-slate-500">Навыки: {response.skills}</p> : null}
-            {response.employerMode && (response.phone || response.email || messengerHref) ? (
+            {response.employerMode && (response.targetType !== "workRequest" || (response.status === "selected" && response.sentAt)) && (response.phone || response.email || messengerHref) ? (
               <div className="mt-3 flex flex-wrap gap-2 text-sm font-bold">
                 {response.phone ? <a className="break-all rounded-lg bg-blue-50 px-3 py-2 text-[#0875d1]" href={`tel:${response.phone}`}>{response.phone}</a> : null}
                 {response.email ? <a className="break-all rounded-lg bg-blue-50 px-3 py-2 text-[#0875d1]" href={`mailto:${response.email}`}>{response.email}</a> : null}
@@ -3102,7 +3102,7 @@ function LegacyCabinetResponsesClient({ responses = [] }: { responses?: CabinetR
               </div>
             ) : null}
             {!response.employerMode && response.status === "selected" ? (
-              <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700">Вас выбрали. Заказчик или работодатель свяжется с вами по контактам из анкеты.</p>
+              <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-700">Заказчик или работодатель свяжется с вами по контактам из анкеты.</p>
             ) : null}
             {responseError && responseErrorItemId === response.id ? <p className="mt-2 text-xs font-bold text-rose-600">{responseError}</p> : null}
           </div>

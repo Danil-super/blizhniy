@@ -1,11 +1,18 @@
 "use client";
 
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {workCompletionLabels,type WorkCompletionAction,type WorkCompletionSnapshot} from '@/lib/work-completion-contract';
+import {completionChoices,orderFinished,workCompletionLabels,type WorkCompletionAction,type WorkCompletionSnapshot} from '@/lib/work-completion-contract';
 import {applicationButton} from './ApplicationDetail';
 
 const actions={
  submit:'Работа выполнена',accept:'Подтвердить выполнение',revise:'Вернуть на доработку',
+ cancel:'Отменить заказ',fail:'Отметить невыполненным',decline:'Не могу выполнить',
+};
+const confirmations:Partial<Record<WorkCompletionAction,string>>={
+ accept:'Подтвердить выполнение и завершить заказ?',
+ cancel:'Отменить заказ? Исполнитель получит уведомление. Отменить это решение нельзя.',
+ fail:'Закрыть заказ как невыполненный? Вместо этого можно обсудить доработку с исполнителем.',
+ decline:'Отказаться от выполнения? Заказ будет закрыт как невыполненный.',
 };
 
 export function OrderCompletion({owner,applicationId,customer,visible}:{owner:string;applicationId:string;customer:boolean;visible:boolean}){
@@ -37,18 +44,19 @@ export function OrderCompletion({owner,applicationId,customer,visible}:{owner:st
   return()=>controller.abort();
  },[run,visible]);
  if(!available)return null;
- const choices:WorkCompletionAction[]=!snapshot?[]:customer?(snapshot.state==='review'?['accept','revise']:[]):
-  (snapshot.state==='in_progress'||snapshot.state==='revision_requested'?['submit']:[]);
+ const choices=snapshot?completionChoices(snapshot.state,customer):[];
  return <section className="mx-auto mt-4 w-full max-w-3xl rounded-xl border border-slate-200 bg-white p-4" aria-label="Выполнение заказа" aria-busy={busy}>
   <h3 className="font-bold text-slate-950">Выполнение заказа</h3>
   {snapshot&&<p className="mt-2 text-sm text-slate-700" role="status">{workCompletionLabels[snapshot.state]}</p>}
+  {snapshot?.state==='review'&&!customer&&<p className="mt-1 text-sm text-slate-600">Ждём решения заказчика.</p>}
   {error&&<p className="mt-2 text-sm text-rose-800" role="alert">Не удалось подтвердить состояние. Обновите статус перед повтором.</p>}
   <div className="mt-3 flex flex-wrap gap-2">
    {choices.map(action=><button key={action} type="button" className={applicationButton} disabled={busy||error} onClick={()=>{
-    if(action==='accept'&&!window.confirm('Подтвердить выполнение и завершить заказ?'))return;
+    const prompt=confirmations[action];
+    if(prompt&&!window.confirm(prompt))return;
     void run(action,snapshot!.revision);
    }}>{actions[action]}</button>)}
-   {snapshot?.state!=='completed'&&<button type="button" className={applicationButton} disabled={busy} onClick={()=>void run()}>Обновить статус</button>}
+   {!orderFinished(snapshot?.state)&&<button type="button" className={applicationButton} disabled={busy} onClick={()=>void run()}>Обновить статус</button>}
   </div>
  </section>;
 }

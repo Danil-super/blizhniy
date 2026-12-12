@@ -27,10 +27,10 @@ export class PostgresWorkCabinetStore{
     when checkout.status in ('created','pending') then 'pending_payment' else ${effective} end`:effective;
    const status=postmoderation&&kind==='workRequest'?`case when exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null) then 'assigned' else ${withPayment} end`:withPayment;
    const orderStage=this.ownerLifecycle&&kind==='workRequest'?'app_owner_lifecycle.order_state(w.id)':null;
-   const archived=`((${status}) in ('archived','expired')${orderStage?` or coalesce(${orderStage}='completed',false)`:''})`;
+   const archived=`((${status}) in ('archived','expired')${orderStage?` or coalesce(${orderStage} in ('completed','cancelled','not_completed'),false)`:''})`;
    const folderFilter=this.retireExpired?(folder==='archive'?'and false':
     `and w.status<>'expired' and (w.status<>'archived' or w.is_paid) and not coalesce(w.is_paid and w.expires_at<=statement_timestamp(),false)
-    ${orderStage?`and ${orderStage} is distinct from 'completed'`:''}`):folder===undefined?'':folder==='archive'?`and ${archived}`:`and not ${archived}`;
+    ${orderStage?`and coalesce(${orderStage},'in_progress') not in ('completed','cancelled','not_completed')`:''}`):folder===undefined?'':folder==='archive'?`and ${archived}`:`and not ${archived}`;
    const rows=(await tx.query<WorkCabinetItem>(`select w.id,w.kind,w.revision::text as revision,${status} as status,w.is_paid as paid,w.title,
     to_char(w.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt",
     w.form->>(case when w.kind='vacancy' then 'salary' else 'budget' end) as amount,

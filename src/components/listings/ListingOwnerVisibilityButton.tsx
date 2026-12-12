@@ -24,6 +24,6 @@ export function ListingOwnerVisibilityButton({owner,id,revision,restore,onChange
  }
  return <div><button type="button" className={`${listingMenuAction} disabled:opacity-50`} disabled={busy||uncertain} onClick={()=>void change()}>{busy?'Сохраняем…':restore?'Опубликовать снова':'Снять с публикации'}</button>
   {error&&<p role="alert" className="max-w-64 px-3 py-2 text-sm text-red-800">{error}</p>}
-  {uncertain&&<button type="button" className="min-h-11 px-3 text-sm font-semibold text-[#0875d1] underline" onClick={()=>window.location.reload()}>Проверить результат</button>}
+  {uncertain&&<button type="button" className="min-h-11 px-3 text-sm font-semibold inline-action" onClick={()=>window.location.reload()}>Проверить результат</button>}
  </div>;
 }

@@ -128,11 +128,11 @@ function RegistrationForm({ production, captcha, captchaToken = "", captchaReady
       <li>Нажмите «Подтвердить email» на открывшейся странице.</li>
       <li>Войдите с вашим email и паролем.</li>
     </ol>
-    <p className="mt-3 text-sm leading-6 text-slate-600">Если почта уже подтверждена, повторное письмо не отправляется — перейдите к входу. Если аккаунт уже существует, повторная регистрация не меняет его данные. Забыли пароль? <Link href={production ? "/auth/recover" : "/auth/local/recover"} prefetch={false} className="font-semibold text-brand-blue underline">Восстановить доступ</Link>.</p>
+    <p className="mt-3 text-sm leading-6 text-slate-600">Если почта уже подтверждена, повторное письмо не отправляется — перейдите к входу. Если аккаунт уже существует, повторная регистрация не меняет его данные. Забыли пароль? <Link href={production ? "/auth/recover" : "/auth/local/recover"} prefetch={false} className="font-semibold inline-action">Восстановить доступ</Link>.</p>
     <Link href={production ? "/auth" : "/auth/local/login"} prefetch={false} className={`${buttonStyle} mt-5 flex justify-center`}>Перейти к входу</Link>
     <div className="mt-2 flex flex-wrap gap-x-4">
-      <button type="button" onClick={() => changeAction("resend")} className="min-h-11 text-sm font-semibold text-brand-blue underline">Повторить письмо</button>
-      <button type="button" onClick={() => changeAction("register")} className="min-h-11 text-sm font-semibold text-brand-blue underline">Изменить email</button>
+      <button type="button" onClick={() => changeAction("resend")} className="min-h-11 text-sm font-semibold inline-action">Повторить письмо</button>
+      <button type="button" onClick={() => changeAction("register")} className="min-h-11 text-sm font-semibold inline-action">Изменить email</button>
     </div>
   </>;
 
@@ -166,20 +166,20 @@ function RegistrationForm({ production, captcha, captchaToken = "", captchaReady
           <input type="checkbox" required checked={agreement} onChange={(event) => setAgreement(event.target.checked)} onBlur={() => touch("agreement")}
             aria-invalid={fieldError("agreement") ? true : undefined} aria-describedby={fieldError("agreement") ? `${id}-agreement-error` : undefined}
             className="mt-1 h-5 w-5 shrink-0 accent-brand-blue" />
-          <span>Принимаю <a href="/legal/agreement" target="_blank" rel="noopener noreferrer" className="text-brand-blue underline underline-offset-2">пользовательское соглашение</a>.</span>
+          <span>Принимаю <a href="/legal/agreement" target="_blank" rel="noopener noreferrer" className="inline-action">пользовательское соглашение</a>.</span>
         </label>{fieldError("agreement") && errorText("agreement")}</div>
         <div><label className="flex min-h-11 items-start gap-2.5 text-xs leading-5 text-slate-600">
           <input type="checkbox" required checked={privacy} onChange={(event) => setPrivacy(event.target.checked)} onBlur={() => touch("privacy")}
             aria-invalid={fieldError("privacy") ? true : undefined} aria-describedby={fieldError("privacy") ? `${id}-privacy-error` : undefined}
             className="mt-1 h-5 w-5 shrink-0 accent-brand-blue" />
-          <span>Ознакомлен с <a href="/legal/privacy" target="_blank" rel="noopener noreferrer" className="text-brand-blue underline underline-offset-2">политикой обработки персональных данных</a>.</span>
+          <span>Ознакомлен с <a href="/legal/privacy" target="_blank" rel="noopener noreferrer" className="inline-action">политикой обработки персональных данных</a>.</span>
         </label>{fieldError("privacy") && errorText("privacy")}</div>
       </>}
       {issue && <p ref={alert} tabIndex={-1} role="alert" className="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-800">{issue}</p>}
       <p role="status" className={busy ? "text-sm leading-5 text-slate-700" : "sr-only"}>{busy ? "Обрабатываем запрос…" : ""}</p>
       {production && captcha}
       <button type="submit" disabled={busy || (production && !captchaReady)} className={`${buttonStyle} w-full`}>{busy ? "Подождите…" : action === "register" ? "Зарегистрироваться" : "Отправить повторное письмо"}</button>
-      {action === "resend" && <button type="button" disabled={busy} onClick={() => changeAction("register")} className="min-h-11 w-full rounded-xl px-3 text-sm font-semibold text-brand-blue underline focus-visible:outline focus-visible:outline-2">Вернуться к регистрации</button>}
+      {action === "resend" && <button type="button" disabled={busy} onClick={() => changeAction("register")} className="min-h-11 w-full rounded-xl px-3 text-sm font-semibold inline-action focus-visible:outline focus-visible:outline-2">Вернуться к регистрации</button>}
       </fieldset>
     </form>
   </>;
@@ -235,12 +235,12 @@ function ConfirmationForm({ production }: { production: boolean }) {
     {issue && <div className="mt-5 space-y-2">
       <Link href={production ? "/auth" : "/auth/local/login"} prefetch={false} className={`${buttonStyle} flex justify-center`}>Перейти к входу</Link>
       <div className="flex flex-wrap gap-x-4">
-        <Link href={production ? "/auth/register#resend" : "/auth/local#resend"} prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Запросить новое письмо</Link>
-        <Link href={production ? "/auth/recover" : "/auth/local/recover"} prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Восстановить доступ</Link>
+        <Link href={production ? "/auth/register#resend" : "/auth/local#resend"} prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold inline-action">Запросить новое письмо</Link>
+        <Link href={production ? "/auth/recover" : "/auth/local/recover"} prefetch={false} className="inline-flex min-h-11 items-center text-sm font-semibold inline-action">Восстановить доступ</Link>
       </div>
     </div>}
     {!confirmed && token && <button type="button" disabled={busy} onClick={confirm} className={`${buttonStyle} mt-6 w-full`}>{busy ? "Подождите…" : "Подтвердить email"}</button>}
     {confirmed && <Link href={production ? "/auth" : "/auth/local/login"} prefetch={false} className={`${buttonStyle} mt-5 flex justify-center`}>Перейти к входу</Link>}
-    <Link href={production ? "/auth/register" : "/auth/local"} prefetch={false} className="mt-5 inline-flex min-h-11 items-center text-sm font-semibold text-brand-blue underline">Вернуться к регистрации</Link>
+    <Link href={production ? "/auth/register" : "/auth/local"} prefetch={false} className="mt-5 inline-flex min-h-11 items-center text-sm font-semibold inline-action">Вернуться к регистрации</Link>
   </>;
 }

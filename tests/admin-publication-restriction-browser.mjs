@@ -123,6 +123,11 @@ test('admin confirms the inspected revision, repeats the same decision after los
    let release;
    waitForSession=new Promise(resolve=>{release=resolve;});
    const refreshing=new Promise(resolve=>{sessionStarted=resolve;});
+   // Recent admin sessions use the account channel. Exercise focus after its one-minute freshness interval.
+   await page.evaluate(()=>{
+    const now=Date.now.bind(Date);
+    Date.now=()=>now()+61000;
+   });
    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
    await refreshing;
    await region.waitFor({state:'detached'});

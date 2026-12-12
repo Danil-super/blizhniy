@@ -30,6 +30,14 @@ test('public Russian service pages render eligible safe DTOs and local photos wi
    if(/^\/api\/service-publications\/[a-f0-9-]+\/photos\/[a-f0-9-]+$/.test(url.pathname))return route.fulfill({contentType:'image/webp',body:webp});
    if(url.pathname.startsWith('/api/')){unexpected.push(url.pathname);return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});}return route.continue();
   });
+  await suite.test('work landing links to the active specialist on mobile and desktop',async()=>{
+   await page.goto(origin+'/rabota');
+   for(const width of [320,1440]){
+    await page.setViewportSize({width,height:900});
+    await page.locator('main a[href="/specialist/'+rows[0].id+'"]').waitFor();
+    assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
+   }
+  });
   await suite.test('specialist catalog, profession and detail preserve safe fields through HTML/RSC and hydration',async()=>{
    for(const path of ['/rabota/specialisty','/rabota/specialisty/santehnik',`/specialist/${rows[0].id}`]){
     const response=await page.goto(origin+path);assert.equal(response.status(),200);const html=await response.text();for(const value of secrets)assert.equal(html.includes(value),false);
