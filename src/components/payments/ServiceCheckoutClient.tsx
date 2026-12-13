@@ -87,7 +87,9 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
   }catch(error){if(live.current&&!controller.signal.aborted)setError(paymentOfferChanged(error)?offerChangedMessage:getCheckoutPhoneError(error)??'Результат не подтверждён. Проверьте начатую оплату перед повтором.');}
   finally{if(scope.current===controller){working.current=false;if(!controller.signal.aborted)setBusy(false);}}
  }
- const order=snapshot?.order,event=quote?.fairEvent??order?.fairEvent,amount=quote?.tariff.amount??order?.amount;
+ const order=snapshot?.order;
+ const saved=order??quote?.activePayment;
+ const terms=saved??quote?.tariff,event=saved?saved.fairEvent:quote?.fairEvent;
  // The provider can return before the payment is confirmed or a queue slot opens.
  // Recheck the existing order only. A long queue must not poll indefinitely.
  const checks=useRef(0);
@@ -103,8 +105,8 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
  },[visible,paymentId,awaitingResult,busy,cancelPending,pending,error,retry]);
  const canDispatch=paymentId&&!pending&&order&&['created','pending'].includes(order.status)&&!(order.status==='created'&&snapshot?.eventEnded);
  return <div hidden={!visible} inert={!visible} aria-busy={busy&&cancellationFocus===null}>
-  {amount&&<p className="text-2xl font-bold text-slate-950">{money(amount)}</p>}
-  {event?<p className="mt-3 text-sm leading-6 text-slate-700">Ярмарка {date(event.date+'T12:00:00+03:00')}. Карточка участника действует до конца этого дня.</p>:kind==='marquee'&&<p className="mt-3 text-sm leading-6 text-slate-700">Реклама на {quote?.tariff.durationDays??order?.durationDays??'…'} дн. Если все пять мест заняты, заявка будет ждать в очереди. Оплаченный срок начнётся после появления места.</p>}
+  {terms&&<p className="text-2xl font-bold text-slate-950">{money(terms.amount)}</p>}
+  {event?<p className="mt-3 text-sm leading-6 text-slate-700">Ярмарка {date(event.date+'T12:00:00+03:00')}. Карточка участника действует до конца этого дня.</p>:kind==='marquee'&&<p className="mt-3 text-sm leading-6 text-slate-700">Реклама на {terms?.durationDays??'…'} дн. Если все пять мест заняты, заявка будет ждать в очереди. Оплаченный срок начнётся после появления места.</p>}
   {snapshot&&<p role="status" className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 font-semibold">{paymentStatus(snapshot,kind)}</p>}
   {kind==='marquee'&&order?.status==='succeeded'&&snapshot?.fulfillment&&<div className="mt-4"><PublicationPlacementPeriod {...snapshot.fulfillment} status={Date.parse(snapshot.fulfillment.expiresAt)<=Date.now()?'expired':'published'}/></div>}
   {order?.status==='created'&&snapshot?.eventEnded&&<p role="status" className="mt-3 text-sm text-slate-700">Эта ярмарка уже завершилась. Отмените подготовку оплаты и оформите заявку на новое событие.</p>}

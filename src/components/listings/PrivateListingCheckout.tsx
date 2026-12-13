@@ -31,24 +31,26 @@ export function PrivateListingCheckout({owner,id,revision,attempt,postmoderation
   }}finally{if(!controller?.signal.aborted){locked.current=false;setBusy(false);}}
  }
  function open(paymentId:string,signal?:AbortSignal,status=attempt.completedStatus){if(live.current&&!signal?.aborted)window.location.assign(placementPaymentPath(paymentId,specialist?'specialist':'listing',status));}
+ const terms=quote?.activePayment??quote?.tariff;
  return <section aria-label={specialist?"Оплата анкеты":"Оплата объявления"} hidden={!visible} inert={!visible} aria-busy={busy} className="mt-4 min-w-0 border-t border-slate-200 pt-4">
   {paymentUnavailable&&!uncertain&&<p className="text-sm text-slate-600">Оплата пока недоступна для этого аккаунта. <Link href="/cabinet/oplata" className="font-semibold inline-action">История платежей</Link></p>}
   {!paymentUnavailable&&!quote&&!uncertain&&<button type="button" className={draftButton} disabled={busy} onClick={()=>void run(async options=>{
    if(directCheckout){await ensurePhoneForPlacement(owner,!repeatSpecialist);try{open(await startListingPayment(payment,owner,id,revision,attempt,options),options.signal);}finally{if(live.current&&!options.signal?.aborted)setUncertain(attempt.uncertain);}}
    else{const value=await payment.preview(owner,id,revision,options);if(live.current&&!options.signal?.aborted)setQuote(value);}
   })}>{repeatSpecialist?'Разместить повторно':'Оплатить размещение'}</button>}
-  {!paymentUnavailable&&quote&&<>
-   <p className="mt-2 text-sm">{quote.tariff.amount.replace('.',',')} ₽ за {quote.tariff.durationDays} дн. · Без списания денег{!specialist&&'. Публикация не выполняется.'}</p>
+  {!paymentUnavailable&&quote&&terms&&<>
+   <p className="mt-2 text-sm">{terms.amount.replace('.',',')} ₽ за {terms.durationDays} дн. · Без списания денег{!specialist&&'. Публикация не выполняется.'}</p>
    {quote.activePayment?<Link href={placementPaymentPath(quote.activePayment.id,specialist?'specialist':'listing',quote.activePayment.status)} className={`${draftButton} mt-3`}>Открыть существующий заказ</Link>:<>
     <button type="button" className={`${draftButton} mt-3 bg-blue-700 text-white`} disabled={busy||uncertain} onClick={()=>void run(async options=>{
-     attempt.input??={listingId:id,expectedRevision:revision,creationKey:crypto.randomUUID(),expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays};
-     await ensurePhoneForPlacement(owner,!repeatSpecialist);attempt.uncertain=true;setUncertain(true);const order=await payment.prepare(owner,attempt.input,options);if(!options.signal?.aborted){attempt.uncertain=false;attempt.input=null;setUncertain(false);open(order.id,options.signal,order.status);}
+     attempt.input={listingId:id,expectedRevision:revision,creationKey:attempt.input?.creationKey??crypto.randomUUID(),expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays};
+     await ensurePhoneForPlacement(owner,!repeatSpecialist);if(!live.current||options.signal?.aborted)return;
+     attempt.uncertain=true;setUncertain(true);const order=await payment.prepare(owner,attempt.input,options);if(!options.signal?.aborted){attempt.uncertain=false;attempt.input=null;setUncertain(false);open(order.id,options.signal,order.status);}
     })}>К оплате</button>
    </>}
   </>}
   {uncertain&&<div className="mt-3"><p className="text-sm">Результат сохранения ещё не подтверждён. Сначала проверьте этот заказ.</p><button type="button" className={`${draftButton} mt-2`} disabled={busy} onClick={()=>void run(async options=>{
    if(!attempt.input)return;const saved=await payment.recover(owner,attempt.input.creationKey,{...options,expected:attempt.input});
-   if(saved){attempt.uncertain=false;attempt.input=null;open(saved.id,options.signal,saved.status);}else if(live.current&&!options.signal?.aborted){attempt.uncertain=false;setUncertain(false);setError('Заказ пока не найден. Проверьте предложение и повторите сохранение с тем же исходным ключом.');}
+   if(saved){attempt.uncertain=false;attempt.input=null;open(saved.id,options.signal,saved.status);}else if(live.current&&!options.signal?.aborted){attempt.uncertain=false;setUncertain(false);setQuote(null);setError('Заказ пока не найден. Проверьте предложение и повторите сохранение с тем же исходным ключом.');}
   })}>Проверить сохранённый заказ</button></div>}
   {busy&&<p role="status" className="mt-3 text-sm">Проверяем заказ…</p>}
   {error&&<p role="alert" className="mt-3 break-words text-sm text-rose-800">{error}</p>}

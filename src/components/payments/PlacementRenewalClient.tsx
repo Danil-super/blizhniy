@@ -80,9 +80,10 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
   }
   finally{if(scope.current===controller){working.current=false;if(!controller.signal.aborted)setBusy(false);}}
  }
+ const terms=quote?.activePayment??quote?.tariff;
  return <div hidden={!visible} inert={!visible} aria-busy={busy}>
   <p className="text-sm leading-6 text-slate-700">Оставшееся оплаченное время сохранится. Если срок уже истёк, новый начнётся после подтверждения оплаты.</p>
-  {quote&&!pending&&<div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4"><p className="font-bold text-slate-950">Ещё {quote.tariff.durationDays} дн. · {new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(quote.tariff.amount))}</p><p className="mt-2 text-sm text-slate-700">Без списания денег</p></div>}
+  {terms&&!pending&&<div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4"><p className="font-bold text-slate-950">Ещё {terms.durationDays} дн. · {new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(terms.amount))}</p><p className="mt-2 text-sm text-slate-700">Без списания денег</p></div>}
   {pending&&<p role="status" className="mt-4 text-sm text-slate-700">Сначала проверим начатую оплату. Новый заказ не создаётся.</p>}
   {notice&&<p role="status" className="mt-3 text-sm text-slate-700">{notice}</p>}
   {error&&<p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>}

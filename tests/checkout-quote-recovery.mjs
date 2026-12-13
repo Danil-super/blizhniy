@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto';
 // quote is unavailable. The user must be able to refresh before another write.
 export async function checkQuoteRecovery(context,origin,kind){
  const renewal=kind==='listing';
+ await checkSavedTerms(context,origin,kind);
  const page=await context.newPage();
  page.setDefaultTimeout(7500);
  let previews=0,key,reads=0;
@@ -42,6 +43,35 @@ export async function checkQuoteRecovery(context,origin,kind){
  if(renewal){
   for(const type of ['listing','vacancy','workRequest'])await checkResumedRenewal(context,origin,type);
  }
+}
+
+// Changing the catalog price or the next fair must not change an existing order.
+async function checkSavedTerms(context,origin,kind){
+ const page=await context.newPage(),id=randomUUID(),calls=[];
+ page.setDefaultTimeout(7500);
+ const renewal=kind==='listing',fair=kind==='fair';
+ const tariffId=renewal?'renewal-offer':fair?'fair-participation':'ad-marquee';
+ const event=date=>({date,endsAt:date+'T21:00:00.000000Z'});
+ const order={id:randomUUID(),creationKey:randomUUID(),targetId:id,targetRevision:'2',tariffId,
+  amount:'149.50',durationDays:fair?null:14,status:'pending',createdAt:'2026-10-12T08:00:00.000000Z',
+  ...(!renewal?{fairEvent:fair?event('2026-10-25'):null}:{})};
+ try{
+  await page.route(origin+'/api/account/'+kind+'-checkout',route=>{
+   const request=route.request(),body=request.postDataJSON();
+   calls.push([request.method(),body.action]);
+   if(request.method()!=='POST'||body.action!==(renewal?'testPreview':'preview'))return route.abort();
+   return route.fulfill({json:{revision:'2',activePayment:order,
+    ...(renewal?{listingId:id}:{publicationId:id,fairEvent:fair?event('2026-11-29'):null}),
+    tariff:{id:tariffId,name:'Новое предложение',amount:'399.00',durationDays:fair?null:30,...(renewal?{currency:'RUB'}:{})}}});
+  });
+  await page.goto(origin+'/cabinet/'+(renewal?'prodlit':'oplata-uslugi')+'?type='+kind+'&id='+id+'&revision=2');
+  await page.getByRole('button',{name:'Открыть начатую оплату'}).waitFor();
+  const text=await page.getByRole('main').innerText();
+  assert.match(text,/149,50\s*₽/);
+  assert.match(text,fair?/25 октября 2026/:/14 дн\./);
+  assert.doesNotMatch(text,/399|29 ноября 2026|30 дн\./);
+  assert.deepEqual(calls,[['POST',renewal?'testPreview':'preview']]);
+ }finally{await page.close();}
 }
 
 async function checkResumedRenewal(context,origin,type){
