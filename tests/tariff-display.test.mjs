@@ -97,6 +97,14 @@ test("active public tariff keeps its stored display price and existing action", 
   assert.match(html, /7\.29\s*₽/);
   assert.match(html, /href="\/yarmarka-masterov\/zayavka"/);
 });
+test("public guide describes checkout recovery, refund requests and order contact disclosure", () => {
+  const guide = renderToStaticMarkup(page("guide", []).default());
+  assert.doesNotMatch(guide, /черновик/i);
+  assert.match(guide, /Если сайт попросит подтвердить номер телефона/);
+  assert.match(guide, /«Платежи».*«Продолжить»/);
+  assert.match(guide, /«Запросить возврат».*отправьте письмо в поддержку/);
+  assert.match(guide, /Контакты заказчика и исполнителя откроются только после выбора исполнителя/);
+});
 test("public guide and tariffs explain that fair payment is unavailable even with a stored tariff", async () => {
   const tariffs = renderToStaticMarkup(await page("tariffs", [fair]).default());
   const guide = renderToStaticMarkup(page("guide", []).default());
@@ -144,6 +152,7 @@ test("public tariffs describe registered TEST access without advertising a priva
   const html = renderToStaticMarkup(await page("tariffs", [{ ...fair, action: "specialist_publication" }], false, hosted, env).default());
   assert.match(html, /Оплата без списания доступна пользователям с подтверждённой почтой/);
   assert.match(html, /Оплата анкеты доступна после одобрения/);
+  assert.match(html, /При первом размещении оплатить анкету можно и во время проверки, если доступна кнопка «К оплате»/);
   assert.doesNotMatch(html, /Тестовая оплата|Реальные деньги не списываются/);
   assert.doesNotMatch(html, /пользователям с допуском|test_private-fixture/);
 });
