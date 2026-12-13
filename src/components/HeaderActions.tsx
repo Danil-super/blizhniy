@@ -6,7 +6,7 @@ import { HeaderControls } from "@/components/HeaderControls";
 import { NotificationBell } from "@/components/NotificationBell";
 import { useAuthState } from "@/components/auth/useAuthState";
 
-export function HeaderActions({ compact = false }: { compact?: boolean }) {
+export function HeaderActions({ compact = false, searchCity }: { compact?: boolean; searchCity?: string }) {
   const { state } = useAuthState();
   const signedIn = state === "signed-in" || state === "admin";
   const authHref = signedIn || state === "loading" ? "/cabinet" : "/auth";
@@ -19,7 +19,7 @@ export function HeaderActions({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`flex min-w-0 shrink-0 items-center ${compact ? "gap-2 text-xs sm:text-sm xl:gap-3" : "gap-5 text-sm"} font-semibold text-slate-950`}>
       <NotificationBell />
-      <HeaderControls />
+      <HeaderControls searchCity={searchCity} />
       <Link href={authHref} aria-label={authLabel} className={`inline-flex items-center transition hover:text-[#2f8f12] ${compact ? "h-11 min-w-11 justify-center rounded-full sm:flex-row sm:gap-1.5 sm:rounded-lg sm:px-1" : "min-w-0 gap-1.5"}`}>
         <span className={actionIconClassName}>
           <AuthIcon className={iconClassName} aria-hidden="true" />

@@ -1,3 +1,4 @@
+import { readListingCity } from "@/lib/listing-city";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
@@ -1298,7 +1299,9 @@ export async function CategoryListingsPage({ categorySlug, subcategorySlug, page
   }
 
   const pageSize = 24;
+  const city = await readListingCity();
   const storedListings = await listStoredListingsForCategory(categorySlug, {
+    city,
     page,
     pageSize,
     resolvedCategory: category.listingScope,
@@ -1388,7 +1391,7 @@ export async function CategoryListingsPage({ categorySlug, subcategorySlug, page
               </section>
             ) : null}
             <section id="listings" aria-label="Объявления категории">
-              <ListingResultsPanel categorySlug={categorySlug} listings={listings} subcategorySlug={subcategorySlug} />
+              <ListingResultsPanel city={city} categorySlug={categorySlug} listings={listings} subcategorySlug={subcategorySlug} />
               <ListingPagination
                 baseHref={subcategorySlug ? `/katalog/${categorySlug}/${subcategorySlug}` : `/katalog/${categorySlug}`}
                 hasMore={storedListings.length > pageSize}

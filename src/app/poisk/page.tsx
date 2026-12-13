@@ -9,6 +9,7 @@ import { VacancyThumbnail } from "@/components/VacancyMedia";
 import { listPublicDemoListings, parseListingPage, toDemoListing } from "@/components/listings/ListingPages";
 import { getPublicCategories } from "@/lib/category-store";
 import { cities, region } from "@/lib/data";
+import { readListingCity } from "@/lib/listing-city";
 import { getPublicProfessions } from "@/lib/profession-store";
 import { listFairApplications, listSpecialists, listWorkRequests } from "@/lib/mock-store";
 import { shouldShowFallbackContent } from "@/lib/runtime-mode";
@@ -69,16 +70,19 @@ async function scanStoredResults<T>(
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string; city?: string; page?: string; cursor?: string }> }) {
   const params = await searchParams;
-  const query = (typeof params.q==='string'?params.q.trim().slice(0,200):'').replace(/[\uD800-\uDBFF]$/,'');
+  const query = (typeof params.q === "string" ? params.q : "")
+    .replace(/[\p{Cc}]+/gu, " ").trim().slice(0, 200).replace(/[\uD800-\uDBFF]$/, "").trimEnd();
   const page = parseListingPage(typeof params.page==='string'?params.page:undefined);
   const pageSize = 24;
   const skip = (page - 1) * pageSize;
-  const selectedCity = cities.find((city) => city.slug === params.city);
+  const preferredCity = params.city === undefined ? await readListingCity() : undefined;
+  const selectedCity = cities.find(city => params.city === undefined ? city.name === preferredCity : city.slug === params.city);
   const cityName = selectedCity?.name;
   const searchHref = (number: number, cursor?: string) => {
     const nextParams = new URLSearchParams();
     if (query) nextParams.set("q", query);
     if (selectedCity) nextParams.set("city", selectedCity.slug);
+    else if (params.city === region.slug && region.slug) nextParams.set("city", region.slug);
     if (number > 1) nextParams.set("page", String(number));
     if (cursor) nextParams.set("cursor", cursor);
     return `/poisk${nextParams.size ? `?${nextParams}` : ""}`;
@@ -219,7 +223,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   const hasMore=primaryPage?.hasMore??results.length>pageSize;
   return (
     <>
-      <SiteHeader />
+      <SiteHeader searchCity={selectedCity?.slug ?? region.slug} />
       <main className="page-container py-6 sm:py-10">
         <section>
           <p className="text-sm font-bold uppercase tracking-wide text-[#087f2b]">Поиск</p>

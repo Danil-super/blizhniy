@@ -1,3 +1,4 @@
+import { readListingCity } from "@/lib/listing-city";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -74,7 +75,8 @@ export default async function InstrumentSubcategoryPage({ params, searchParams }
 
   const page = parseListingPage((await searchParams)?.page);
   const pageSize = 24;
-  const storedListings = await listStoredListingsForCategory("instrumenty", { subcategoryName: subcategory.name, page, pageSize });
+  const city = await readListingCity();
+  const storedListings = await listStoredListingsForCategory("instrumenty", { city, subcategoryName: subcategory.name, page, pageSize });
   const listings = [
     ...storedListings.slice(0, pageSize).map(toDemoListing),
     ...(page === 1 && shouldShowFallbackContent() ? [instrumentListing(subcategory, subcategoryIndex)] : []),
@@ -109,7 +111,7 @@ export default async function InstrumentSubcategoryPage({ params, searchParams }
               title={subcategory.name}
             />
             <section id="listings" aria-label="Объявления подкатегории">
-              <ListingResultsPanel categorySlug="instrumenty" listings={listings} subcategorySlug={subcategory.slug} />
+              <ListingResultsPanel city={city} categorySlug="instrumenty" listings={listings} subcategorySlug={subcategory.slug} />
               <ListingPagination baseHref={`/katalog/instrumenty/${subcategory.slug}`} hasMore={storedListings.length > pageSize} page={page} />
             </section>
             <CatalogSeoContent categoryName="Инструменты" categoryPath="/katalog/instrumenty" description={subcategory.description} sectionName={subcategory.name} sectionPath={`/katalog/instrumenty/${subcategory.slug}`} relatedSections={instrumentSubcategories.filter((item) => item.slug !== subcategory.slug).map((item) => ({ href: `/katalog/instrumenty/${item.slug}`, label: item.name }))} />

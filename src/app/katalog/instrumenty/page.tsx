@@ -1,3 +1,4 @@
+import { readListingCity } from "@/lib/listing-city";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { BackLink } from "@/components/BackLink";
@@ -65,7 +66,8 @@ export const dynamic = "force-dynamic";
 export default async function InstrumentsCategoryPage({ searchParams }: { searchParams?: Promise<{ page?: string }> }) {
   const page = parseListingPage((await searchParams)?.page);
   const pageSize = 24;
-  const storedListings = await listStoredListingsForCategory("instrumenty", { page, pageSize });
+  const city = await readListingCity();
+  const storedListings = await listStoredListingsForCategory("instrumenty", { city, page, pageSize });
   const listings = [
     ...storedListings.slice(0, pageSize).map(toDemoListing),
     ...(page === 1 && shouldShowFallbackContent() ? demoListings : []),
@@ -116,7 +118,7 @@ export default async function InstrumentsCategoryPage({ searchParams }: { search
             </section>
 
             <section id="listings" aria-label="Объявления категории">
-              <ListingResultsPanel categorySlug="instrumenty" listings={listings} />
+              <ListingResultsPanel city={city} categorySlug="instrumenty" listings={listings} />
               <ListingPagination baseHref="/katalog/instrumenty" hasMore={storedListings.length > pageSize} page={page} />
             </section>
             <CatalogSeoContent categoryName="Инструменты" categoryPath="/katalog/instrumenty" description="Раздел с ручным, электрическим, измерительным, строительным и садовым инструментом для ремонта, стройки и участка." relatedSections={instrumentSubcategories.map((subcategory) => ({ href: `/katalog/instrumenty/${subcategory.slug}`, label: subcategory.name }))} />

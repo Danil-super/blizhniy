@@ -50,6 +50,12 @@ export const cities: City[] = [
   { slug: "khadyzhensk", name: "Хадыженск", regionSlug: region.slug },
 ];
 
+export function selectedListingCity(cookieHeader: string) {
+  const prefix = cityPreferenceKey + "=";
+  const slug = cookieHeader.split(";").map(item => item.trim()).find(item => item.startsWith(prefix))?.slice(prefix.length);
+  return cities.find(city => city.slug === slug)?.name;
+}
+
 export const categories: Category[] = [
   { slug: "zhivotnye", name: "Животные", children: ["Домашние питомцы", "Сельхоз животные", "Экзотические животные"] },
   {

@@ -3,7 +3,7 @@ import { HeaderActions } from "@/components/HeaderActions";
 import { HeaderControls } from "@/components/HeaderControls";
 import { HeaderNav } from "@/components/HeaderNav";
 
-export function SiteHeader() {
+export function SiteHeader({ searchCity }: { searchCity?: string } = {}) {
   return (
     <header className="relative z-[100] border-b border-slate-200/80 bg-white">
       <div className="page-container grid gap-1 py-1.5 md:gap-2 md:py-3">
@@ -16,9 +16,9 @@ export function SiteHeader() {
             БЛИЖНИЙ
           </Link>
           <HeaderNav />
-          <HeaderActions compact />
+          <HeaderActions compact searchCity={searchCity} />
         </div>
-        <HeaderControls placement="mobile" />
+        <HeaderControls placement="mobile" searchCity={searchCity} />
       </div>
     </header>
   );

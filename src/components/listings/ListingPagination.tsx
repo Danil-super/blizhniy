@@ -15,7 +15,7 @@ export function ListingPagination({ baseHref, hasMore, page, label = "Стран
         </Link>
       ) : null}
       <span className="text-sm font-bold text-slate-700">Страница {page}</span>
-      {hasMore ? (
+      {hasMore && page < 1000 ? (
         <Link className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-[#0875d1]" href={pageHref(page + 1)}>
           Далее
         </Link>

@@ -16,6 +16,7 @@ import { shouldShowClientFallbackContent } from "@/lib/client-runtime-mode";
 import { normalizeMessengerHref } from "@/lib/messenger-url";
 
 type DemoListingFeedProps = {
+  city?: string;
   categorySlug?: string;
   filters?: ListingFilterCriteria;
   kind?: ListingKind | ListingKind[];
@@ -277,7 +278,7 @@ function DemoListCard({ item }: { item: DemoPublication }) {
   );
 }
 
-export function DemoListingFeed({ categorySlug, filters, kind, subcategorySlug, variant = "list" }: DemoListingFeedProps) {
+export function DemoListingFeed({ categorySlug, city, filters, kind, subcategorySlug, variant = "list" }: DemoListingFeedProps) {
   const [items, setItems] = useState<DemoPublication[]>([]);
 
   useEffect(() => {
@@ -302,12 +303,13 @@ export function DemoListingFeed({ categorySlug, filters, kind, subcategorySlug, 
           return (
             isLocalOnlyPublication(item) &&
             isDemoPublicationPubliclyVisible(item) &&
+            (!city || item.city === city) &&
             matchesListingScope(item, { categorySlug, kind, subcategorySlug }) &&
             (!filters || matchesDemoPublicationFilters(item, filters))
           );
         })
         .sort((left, right) => publicationTimestamp(right.createdAt) - publicationTimestamp(left.createdAt)),
-    [categorySlug, filters, items, kind, subcategorySlug],
+    [categorySlug, city, filters, items, kind, subcategorySlug],
   );
 
   if (!visibleItems.length) {

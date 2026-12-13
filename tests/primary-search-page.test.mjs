@@ -28,6 +28,7 @@ function fixture({items=[],hasMore=false,nextCursor,previousCursor,error,catalog
   'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'fragment'},
   'next/navigation':{redirect:destination=>{throw Error(destination);}},
   '@/lib/public-search-contract':{PublicSearchError},
+  '@/lib/listing-city':{readListingCity:async()=>undefined},
   '@/lib/public-search-cursor':{decodePublicSearchCursor:validateCursor},
   'next/link':{__esModule:true,default:'search-link'},'lucide-react':{ArrowRight:'arrow',Search:'search',UserRound:'person'},
   '@/components/SiteHeader':{SiteHeader:'site-header'},'@/components/VacancyMedia':{VacancyThumbnail:'vacancy-thumbnail'},
@@ -66,6 +67,15 @@ test('negative primary search reads a bounded SQL result instead of transferring
  assert.equal(f.calls.primary.length,1);
  assert.deepEqual(f.calls.primary[0],{query:'несуществующая-фраза-из-аудита',cityName:undefined,page:1});
  noScans(f.calls);assert.equal(cards(tree).length,0);assert.match(text(tree),/Ничего не найдено/);
+});
+
+test('pasted whitespace and truncation at a word or emoji boundary produce valid public search input',async()=>{
+ for(const [q,query] of [['  мебель\tдля\r\nкухни  ','мебель для кухни'],['а'.repeat(199)+' б','а'.repeat(199)],['а'.repeat(198)+' 🪑','а'.repeat(198)]]){
+  const f=fixture({items:[result(1)],hasMore:true}),tree=await f.run({q});
+  assert.equal(f.calls.primary[0].query,query);
+  const link=links(pager(tree)).find(node=>text(node)==='Далее');
+  assert.equal(new URL(link.props.href,'https://example.invalid').searchParams.get('q'),query);
+ }
 });
 
 test('primary search forwards trimmed case-preserving query, selected city and bounded page exactly once',async()=>{

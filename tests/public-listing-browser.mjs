@@ -99,6 +99,64 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     await page.goto(origin+'/o-proekte');await page.waitForTimeout(1600);assert.equal(imageAttempts.get(path),1);
    }finally{imageMode='normal';}
   });
+  await suite.test('changing the header city resets category paging and filters before the page limit across feeds',async()=>{
+   const data=Array.from({length:26},(_,index)=>({...rows[0],id:crypto.randomUUID(),isSubcategory:true,
+    form:{...rows[0].form,subcategoryName:'Кухонная',title:'Посуда номер '+(index+1),cityName:index===25?'Сочи':'Краснодар'}}));
+   const other=data[0].form.title,local=data[25].form.title;
+   const select=async name=>{
+    await page.getByRole('button',{name:/^Регион/}).click();
+    await page.getByRole('group',{name:'Выбор региона'}).getByRole('button',{name,exact:true}).click();
+   };
+   try{
+    await writeFile(fixture,JSON.stringify(data));
+    await page.goto(origin+'/katalog/posuda?page=2#listings');
+    await page.getByText('Страница 2',{exact:true}).waitFor();
+    await select('Сочи');
+    await page.waitForURL(origin+'/katalog/posuda#listings',{timeout:4500});
+    for(const path of ['/katalog/posuda','/katalog/posuda/kuhonnaya-posuda','/obyavleniya?kind=prodam']){
+     if(path!=='/katalog/posuda')await page.goto(origin+path);
+     await page.getByText(local,{exact:true}).waitFor();
+     assert.equal(await page.getByText(other,{exact:true}).count(),0,path);
+     assert.equal(await page.getByRole('navigation',{name:'Страницы объявлений'}).count(),0,path);
+    }
+    await page.setViewportSize({width:375,height:812});
+    await page.goto(origin+'/katalog/posuda/kuhonnaya-posuda');
+    await select('Во всех регионах');
+    await page.getByText(other,{exact:true}).waitFor();
+    await page.getByText('Страница 1',{exact:true}).waitFor();
+    assert.equal(await page.getByText(local,{exact:true}).count(),0);
+   }finally{
+    await page.setViewportSize({width:1280,height:720});
+    await page.evaluate(()=>localStorage.removeItem('blizhniy-city'));
+    await context.clearCookies();
+    await writeFile(fixture,JSON.stringify(rows));
+   }
+  });
+  await suite.test('search uses the header city, respects a shared city URL and preserves the query on city change',async()=>{
+   const url=new URL('/poisk',origin);
+   url.searchParams.set('q',rows[0].form.title);
+   const title=page.getByText(rows[0].form.title,{exact:true});
+   try{
+    await context.addCookies([{name:'blizhniy-city',value:'sochi',url:origin}]);
+    await page.goto(url.href);
+    await page.getByRole('button',{name:/^Регион.*Сочи/}).waitFor();
+    assert.equal(await title.count(),0);
+    await page.getByText('Ничего не найдено',{exact:true}).waitFor();
+    url.searchParams.set('city','krasnodar');
+    await page.goto(url.href);
+    await title.waitFor();
+    await page.getByRole('button',{name:/^Регион.*Краснодар/}).click();
+    await page.getByRole('group',{name:'Выбор региона'}).getByRole('button',{name:'Сочи',exact:true}).click();
+    await page.getByText('Ничего не найдено',{exact:true}).waitFor();
+    const updated=new URL(page.url());
+    assert.equal(updated.searchParams.get('q'),rows[0].form.title);
+    assert.equal(updated.searchParams.get('city'),'sochi');
+    assert.equal(await title.count(),0);
+   }finally{
+    await page.evaluate(()=>localStorage.removeItem('blizhniy-city'));
+    await context.clearCookies();
+   }
+  });
   await suite.test('listing feed, category, search and seller consume primary rows; expired items disappear from direct detail and catalog without fallback',async()=>{
    // The unchanged home is a category landing page; the public feed lives at /obyavleniya.
    for(const path of ['/obyavleniya','/katalog/posuda','/poisk?q='+encodeURIComponent(rows[0].form.title),'/prodavets/'+owner]){const response=await page.goto(origin+path);assert.equal(response.status(),200);assert.ok((await response.text()).includes(rows[0].form.title),path+' has primary listing in server HTML');await page.getByText(rows[0].form.title,{exact:true}).first().waitFor();}

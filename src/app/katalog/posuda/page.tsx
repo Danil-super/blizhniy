@@ -1,3 +1,4 @@
+import { readListingCity } from "@/lib/listing-city";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { BackLink } from "@/components/BackLink";
@@ -65,7 +66,8 @@ export const dynamic = "force-dynamic";
 export default async function PosudaCategoryPage({ searchParams }: { searchParams?: Promise<{ page?: string }> }) {
   const page = parseListingPage((await searchParams)?.page);
   const pageSize = 24;
-  const storedListings = await listStoredListingsForCategory("posuda", { page, pageSize });
+  const city = await readListingCity();
+  const storedListings = await listStoredListingsForCategory("posuda", { city, page, pageSize });
   const listings = [
     ...storedListings.slice(0, pageSize).map(toDemoListing),
     ...(page === 1 && shouldShowFallbackContent() ? demoListings : []),
@@ -116,7 +118,7 @@ export default async function PosudaCategoryPage({ searchParams }: { searchParam
             </section>
 
             <section id="listings" aria-label="Объявления категории">
-              <ListingResultsPanel categorySlug="posuda" listings={listings} />
+              <ListingResultsPanel city={city} categorySlug="posuda" listings={listings} />
               <ListingPagination baseHref="/katalog/posuda" hasMore={storedListings.length > pageSize} page={page} />
             </section>
             <CatalogSeoContent categoryName="Посуда" categoryPath="/katalog/posuda" description="Кухонная и столовая посуда, товары для напитков, хранения, сервировки и другая полезная утварь рядом." relatedSections={posudaSubcategories.map((subcategory) => ({ href: `/katalog/posuda/${subcategory.slug}`, label: subcategory.name }))} />

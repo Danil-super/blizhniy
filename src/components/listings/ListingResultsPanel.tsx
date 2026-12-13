@@ -13,10 +13,12 @@ import {
   matchesListingScope,
   type ListingFilterCriteria,
 } from "@/lib/listing-filters";
+import { useListingCity } from "./useListingCity";
 import { DemoListing, ListingGridCard, ListingKind } from "./ListingCard";
 
 type ListingResultsPanelProps = {
   categorySlug?: string;
+  city?: string;
   emptyText?: string;
   kind?: ListingKind | ListingKind[];
   listings: DemoListing[];
@@ -68,7 +70,9 @@ function formatCount(count: number) {
   return `${count} объявлений`;
 }
 
-export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, subcategorySlug }: ListingResultsPanelProps) {
+export function ListingResultsPanel({ categorySlug, city, emptyText, kind, listings: items, subcategorySlug }: ListingResultsPanelProps) {
+  useListingCity(city, Boolean(categorySlug));
+  const listings = useMemo(() => city ? items.filter(item => item.city === city) : items, [items, city]);
   const [draftFilters, setDraftFilters] = useState<ListingFilterCriteria>(emptyListingFilters);
   const [appliedFilters, setAppliedFilters] = useState<ListingFilterCriteria>(emptyListingFilters);
   const [storedItems, setStoredItems] = useState<DemoPublication[]>([]);
@@ -96,9 +100,9 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
   const scopedStoredItems = useMemo(
     () =>
       storedItems.filter(
-        (item) => isLocalOnlyPublication(item) && isDemoPublicationPubliclyVisible(item) && matchesListingScope(item, { categorySlug, kind, subcategorySlug }),
+        (item) => (!city || item.city === city) && isLocalOnlyPublication(item) && isDemoPublicationPubliclyVisible(item) && matchesListingScope(item, { categorySlug, kind, subcategorySlug }),
       ),
-    [categorySlug, kind, storedItems, subcategorySlug],
+    [categorySlug, city, kind, storedItems, subcategorySlug],
   );
 
   const liveCount = useMemo(() => {
@@ -217,7 +221,7 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
         </div>
         {visibleTotal ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
-            {clientFallbackContentEnabled ? <DemoListingFeed categorySlug={categorySlug} filters={appliedFilters} kind={kind} subcategorySlug={subcategorySlug} variant="grid" /> : null}
+            {clientFallbackContentEnabled ? <DemoListingFeed city={city} categorySlug={categorySlug} filters={appliedFilters} kind={kind} subcategorySlug={subcategorySlug} variant="grid" /> : null}
             {visibleListings.map((listing) => (
               <ListingGridCard key={listing.slug} listing={listing} />
             ))}

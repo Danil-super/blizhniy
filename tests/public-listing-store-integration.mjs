@@ -39,6 +39,17 @@ export async function testPublicListingStore(suite,admin,config,credentials){
    assert.deepEqual((await store.list({ownerId:owner})).map(item=>item.kind).sort(),['arenda','kuplyu','otdam-darom','prodam']);assert.equal((await store.read(ids[0])).isSubcategory,false);assert.equal((await store.read(ids[1])).isSubcategory,true);
    assert.equal((await store.read(ids[0])).price,'1 234,50 ₽');assert.equal((await store.read(ids[3])).price,'от 100 ₽/сутки');
   });
+  await suite.test('city filtering applies to both the category and its children before pagination',async()=>{
+   const category={ownerId:owner,categorySlug:'sad-i-rasteniya'};
+   const krasnodar=await store.list({...category,city:'Краснодар'});
+   assert.equal(krasnodar.length,4);
+   assert.deepEqual(await store.list({...category,city:'Сочи'}),[]);
+   const subcategory={...category,subcategoryName:child.name};
+   const children=await store.list({...subcategory,city:'Краснодар'});
+   assert.equal(children.length,3);
+   assert.deepEqual(await store.list({...subcategory,city:'Сочи'}),[]);
+   assert.deepEqual((await store.list({...subcategory,city:'Краснодар',limit:1,offset:1})).map(row=>row.id),[children[1].id]);
+  });
   await suite.test('public list filtering is bounded, stably ordered and tied to actual root/child and owner identities, not names claimed by a caller',async()=>{
    await admin.query("update app.listings set published_at='2026-01-01T00:00:00.123456Z',created_at='2026-01-01T00:00:00.000001Z' where author_id=$1",[owner]);
    const all=await store.list({ownerId:owner}),pages=[...await store.list({ownerId:owner,limit:2}),...await store.list({ownerId:owner,limit:2,offset:2})];assert.deepEqual(pages.map(item=>item.id),all.map(item=>item.id));assert.equal(new Set(pages.map(item=>item.id)).size,4);

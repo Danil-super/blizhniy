@@ -1,5 +1,4 @@
-import { cookies } from "next/headers";
-import { cities, cityPreferenceKey } from "@/lib/data";
+import { readListingCity } from "@/lib/listing-city";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HomeListingsFeed } from "@/components/HomeListingsFeed";
@@ -18,8 +17,7 @@ const kindLabels: Record<ListingKind, string> = {
 };
 
 export async function HomeListings({ kind, page = 1 }: { kind?: ListingKind; page?: number }) {
-  const citySlug = (await cookies()).get(cityPreferenceKey)?.value;
-  const city = cities.find(item => item.slug === citySlug)?.name;
+  const city = await readListingCity();
   const pageSize = 24;
   const storedListings = await listStoredListings(pageSize + 1, { kind, city, offset: (page - 1) * pageSize });
 
@@ -34,7 +32,7 @@ export async function HomeListings({ kind, page = 1 }: { kind?: ListingKind; pag
     .filter((listing) => !city || listing.city === city)
     .filter((listing) => !kind || listing.kind === kind)
     .sort((left, right) => publicationTimestamp(right.publishedAt) - publicationTimestamp(left.publishedAt));
-  const hasMore = storedListings.length > pageSize;
+  const hasMore = storedListings.length > pageSize && page < 1000;
   const visibleListings = listings.slice(0, pageSize);
   const pageHref = (number: number) => {
     const params = new URLSearchParams();

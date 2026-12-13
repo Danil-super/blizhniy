@@ -16,8 +16,9 @@ function writeCityCookie(slug: string) {
   document.cookie = `${cityPreferenceKey}=${slug}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
 }
 
-export function HeaderControls({ placement = "desktop" }: { placement?: "desktop" | "mobile" }) {
-  const [selectedCity, setSelectedCity] = useState(region.slug);
+export function HeaderControls({ placement = "desktop", searchCity }: { placement?: "desktop" | "mobile"; searchCity?: string }) {
+  const [preferredCity, setPreferredCity] = useState(region.slug);
+  const selectedCity = searchCity ?? preferredCity;
   const [cityMenuOpen, setCityMenuOpen] = useState(false);
   const [cityQuery, setCityQuery] = useState("");
   const cityMenuId = useId();
@@ -57,7 +58,7 @@ export function HeaderControls({ placement = "desktop" }: { placement?: "desktop
           if (savedCityCookie() === slug) window.dispatchEvent(new Event(cityPreferenceKey));
         }
       }
-      setSelectedCity(cityOptions.find(city => city.slug === slug)?.slug ?? region.slug);
+      setPreferredCity(cityOptions.find(city => city.slug === slug)?.slug ?? region.slug);
     }
     function onStorage(event: StorageEvent) {
       if (event.key === cityPreferenceKey) {
@@ -95,6 +96,13 @@ export function HeaderControls({ placement = "desktop" }: { placement?: "desktop
     window.dispatchEvent(new Event(cityPreferenceKey));
     setCityQuery("");
     closeCityMenu();
+    if (searchCity && searchCity !== citySlug) {
+      const url = new URL(window.location.href);
+      url.searchParams.set("city", citySlug);
+      url.searchParams.delete("page");
+      url.searchParams.delete("cursor");
+      window.location.assign(url.href);
+    }
   }
 
   const mobile = placement === "mobile";

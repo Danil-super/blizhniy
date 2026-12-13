@@ -1,3 +1,4 @@
+import { readListingCity } from "@/lib/listing-city";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -74,7 +75,8 @@ export default async function PosudaSubcategoryPage({ params, searchParams }: Pa
 
   const page = parseListingPage((await searchParams)?.page);
   const pageSize = 24;
-  const storedListings = await listStoredListingsForCategory("posuda", { subcategoryName: subcategory.name, page, pageSize });
+  const city = await readListingCity();
+  const storedListings = await listStoredListingsForCategory("posuda", { city, subcategoryName: subcategory.name, page, pageSize });
   const listings = [
     ...storedListings.slice(0, pageSize).map(toDemoListing),
     ...(page === 1 && shouldShowFallbackContent() ? [posudaListing(subcategory, subcategoryIndex)] : []),
@@ -109,7 +111,7 @@ export default async function PosudaSubcategoryPage({ params, searchParams }: Pa
               title={subcategory.name}
             />
             <section id="listings" aria-label="Объявления подкатегории">
-              <ListingResultsPanel categorySlug="posuda" listings={listings} subcategorySlug={subcategory.slug} />
+              <ListingResultsPanel city={city} categorySlug="posuda" listings={listings} subcategorySlug={subcategory.slug} />
               <ListingPagination baseHref={`/katalog/posuda/${subcategory.slug}`} hasMore={storedListings.length > pageSize} page={page} />
             </section>
             <CatalogSeoContent categoryName="Посуда" categoryPath="/katalog/posuda" description={subcategory.description} sectionName={subcategory.name} sectionPath={`/katalog/posuda/${subcategory.slug}`} relatedSections={posudaSubcategories.filter((item) => item.slug !== subcategory.slug).map((item) => ({ href: `/katalog/posuda/${item.slug}`, label: item.name }))} />
