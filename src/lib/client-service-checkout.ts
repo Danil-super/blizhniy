@@ -38,6 +38,10 @@ async function request(kind:PaidServiceKind,value:unknown,options:Options,method
  }
  return result as unknown;
 }
+function confirmedOrder(order:ServicePaymentOrder,input:ServiceCheckoutInput){
+ if(order.creationKey!==input.creationKey||order.targetId!==input.publicationId||order.targetRevision!==input.expectedRevision||order.tariffId!==input.expectedTariffId||order.amount!==input.expectedAmount||order.durationDays!==input.expectedDurationDays||(order.fairEvent?.date??null)!==input.expectedFairDate)return fail();
+ return order;
+}
 export const serviceCheckout={
  async preview(kind:PaidServiceKind,owner:string,id:string,revision:string,options:Options={}):Promise<ServiceQuote>{
   const row=object(await request(kind,{action:'preview',expectedOwnerId:owner,publicationId:id,expectedRevision:revision},options),['publicationId','revision','tariff','fairEvent','activePayment']),tariff=object(row.tariff,['id','name','amount','durationDays']),fairEvent=event(row.fairEvent);
@@ -46,8 +50,20 @@ export const serviceCheckout={
   const activePayment=row.activePayment===null?null:parseServicePaymentOrder(kind,row.activePayment);if(activePayment&&(activePayment.targetId!==id||activePayment.targetRevision!==revision))return fail();
   return{publicationId:parseListingDraftId(row.publicationId),revision:parseListingDraftRevision(row.revision),tariff:{id:parsed.expectedTariffId,name:tariff.name,amount:parsed.expectedAmount,durationDays:parsed.expectedDurationDays},fairEvent,activePayment};
  },
- async prepare(kind:PaidServiceKind,owner:string,input:ServiceCheckoutInput,options:Options={}){const order=parseServicePaymentOrder(kind,await request(kind,{expectedOwnerId:owner,...parseServiceCheckout(kind,input)},options,'PUT'));if(order.creationKey!==input.creationKey||order.targetId!==input.publicationId||order.targetRevision!==input.expectedRevision||order.tariffId!==input.expectedTariffId||order.amount!==input.expectedAmount||order.durationDays!==input.expectedDurationDays||(order.fairEvent?.date??null)!==input.expectedFairDate)return fail();return order;},
- async recover(kind:PaidServiceKind,owner:string,key:string,options:Options={}){const row=await request(kind,{action:'intent',expectedOwnerId:owner,creationKey:key},options);return row===null?null:parseServicePaymentOrder(kind,row);},
+ async prepare(kind:PaidServiceKind,owner:string,value:ServiceCheckoutInput,options:Options={}){
+  const input=parseServiceCheckout(kind,value);
+  const order=parseServicePaymentOrder(kind,await request(kind,{expectedOwnerId:owner,...input},options,'PUT'));
+  return confirmedOrder(order,input);
+ },
+ async recover(kind:PaidServiceKind,owner:string,key:string,options:Options&{expected?:ServiceCheckoutInput}={}){
+  const expected=options.expected&&parseServiceCheckout(kind,options.expected);
+  const creationKey=parseListingDraftId(key);
+  const row=await request(kind,{action:'intent',expectedOwnerId:owner,creationKey},options);
+  if(row===null)return null;
+  const order=parseServicePaymentOrder(kind,row);
+  if(order.creationKey!==creationKey)return fail();
+  return expected?confirmedOrder(order,expected):order;
+ },
  async order(kind:PaidServiceKind,owner:string,id:string,options:Options={}){return parseServicePaymentSnapshot(kind,await request(kind,{action:'order',expectedOwnerId:owner,paymentId:id},options),id);},
  async dispatch(kind:PaidServiceKind,owner:string,id:string,options:Options={}){const row=object(await request(kind,{action:'dispatch',expectedOwnerId:owner,paymentId:id},options),['confirmationUrl','isTest']);if(row.isTest!==true)return fail();return row.confirmationUrl===null?null:validateConfirmationUrl(row.confirmationUrl);},
 };

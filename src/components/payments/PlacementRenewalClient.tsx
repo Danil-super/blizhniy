@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
+import type {ListingCheckoutInput} from '@/lib/listing-checkout-contract';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {ListingPaymentClientError} from '@/lib/client-listing-payment';
 import {vacancyPayment,workRequestPayment} from '@/lib/client-vacancy-payment';
@@ -15,6 +16,7 @@ const cabinet={listing:'/cabinet/obyavleniya',vacancy:'/cabinet/vakansii',workRe
 function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revision:string;kind:RenewalKind;visible:boolean}){
  const client=kind==='listing'?accountTestPayment:kind==='vacancy'?vacancyPayment:workRequestPayment;
  const [quote,setQuote]=useState<Awaited<ReturnType<typeof client.preview>>|null>(null),[ready,setReady]=useState(false),[pending,setPending]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState(0);
+ const expected=useRef<ListingCheckoutInput|undefined>(undefined);
  const key=useRef<string|null>(null),working=useRef(false),scope=useRef<AbortController|null>(null),live=useRef(visible);live.current=visible;
  useEffect(()=>{
   try{if(window.location.hash){if(!/^#checkout=[a-f0-9-]{36}$/.test(window.location.hash))throw Error();key.current=parseListingDraftId(window.location.hash.slice(10));setPending(true);}setReady(true);}
@@ -23,7 +25,7 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
  useEffect(()=>{const controller=new AbortController();scope.current=controller;working.current=false;setBusy(false);return()=>controller.abort();},[visible]);
  useEffect(()=>{const controller=new AbortController();
   if(ready&&visible&&!pending){setBusy(true);setError('');void client.preview(owner,id,revision,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setQuote(value);})
-   .catch(()=>{if(!controller.signal.aborted)setError('Размещение сейчас нельзя продлить. Проверьте статус, телефон и обязательные поля.');})
+   .catch(()=>{if(!controller.signal.aborted){setQuote(null);setError('Размещение сейчас нельзя продлить. Проверьте статус, телефон и обязательные поля.');}})
    .finally(()=>{if(!controller.signal.aborted)setBusy(false);});}
   return()=>controller.abort();
  },[client,owner,id,revision,ready,visible,pending,retry]);
@@ -33,10 +35,10 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
   working.current=true;setBusy(true);setError('');setNotice('');
   try{
    if(read){
-    if(!key.current)throw Error();const saved=await client.recover(owner,key.current,{signal:controller.signal});
+    if(!key.current)throw Error();const saved=await client.recover(owner,key.current,{expected:expected.current,signal:controller.signal});
     if(!live.current||controller.signal.aborted)return;
     if(saved){if(saved.targetId!==id||saved.targetRevision!==revision)throw Error();open(saved.id,controller.signal);}
-    else{setPending(false);setNotice('Заказ пока не найден. Можно повторить оплату с тем же ключом после проверки тарифа.');}
+    else{setQuote(null);setPending(false);setNotice('Заказ пока не найден. Можно повторить оплату с тем же ключом после проверки тарифа.');}
    }else{
     if(!quote||pending)return;
     if(quote.activePayment){open(quote.activePayment.id,controller.signal);return;}
@@ -45,7 +47,8 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
     if(window.location.hash!=='#checkout='+key.current)throw Error();
     // Keep the original key in the URL before the write. Reload can only read it back.
     setPending(true);
-    const order=await client.prepare(owner,{listingId:id,expectedRevision:revision,creationKey:key.current,expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays},{signal:controller.signal});
+    expected.current={listingId:id,expectedRevision:revision,creationKey:key.current,expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays};
+    const order=await client.prepare(owner,expected.current,{signal:controller.signal});
     open(order.id,controller.signal);
    }
   }catch(error){

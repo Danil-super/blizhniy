@@ -1,3 +1,4 @@
+import {checkWorkPaymentRecovery,checkSpecialistRecovery} from './work-payment-recovery-cases.mjs';
 import {paymentOfferHeader,paymentOfferHash} from '../src/lib/payment-offer.ts';
 // Real built page, isolated Chromium, synthetic same-origin transports only. Never merchant I/O.
 import {parseWorkPublicationForm} from '../src/lib/work-publication-contract.ts';
@@ -147,6 +148,8 @@ test('resuming a pending work checkout from its card never creates another order
   assert.equal(await reopened.getByRole('button',{name:'Восстановить переход к оплате'}).count(),1);
   assert.equal(calls.filter(action=>action==='dispatch').length,1,'reopening must not dispatch');
   await reopened.close();
+  for(const kind of ['workRequest','vacancy'])await checkWorkPaymentRecovery({context,origin,owner,other,id,stamp,kind});
+  await checkSpecialistRecovery({context,origin,owner,other,id,stamp});
   assert.deepEqual(errors,[]);
   assert.deepEqual(foreign,[]);
  }finally{await browser?.close();if(app&&app.exitCode===null){process.kill(-app.pid,'SIGTERM');await once(app,'exit');}await rm(directory,{recursive:true});}

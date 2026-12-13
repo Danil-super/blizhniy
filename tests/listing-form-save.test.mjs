@@ -59,3 +59,26 @@ test('editing after a definite rejection reuses the known draft without creating
  assert.equal(creates,1);
  assert.equal(writes,2);
 });
+
+for(const code of ['INVALID_INPUT','RATE_LIMITED'])test('an edit with a lost reply stays recoverable after a stale read and '+code,async()=>{
+ const initial={id,revision:'2',form:parseListingFormDraft({kind:'prodam',title:'До правки'}),photos:[]};
+ const changed={...initial.form,title:'После правки'};
+ let writes=0,stored=initial;
+ const attempt=createListingFormSave(owner,changed,[],{
+  read:async()=>stored,
+  write:async()=>{
+   if(++writes===1)throw Error('lost');
+   throw new ListingFormClientError(code);
+  },
+ },initial);
+ await assert.rejects(attempt.save(),/lost/);
+ assert.equal(await attempt.readback(),initial);
+ await assert.rejects(attempt.save(),ListingFormClientError);
+ assert.equal(attempt.writeRejected,false);
+ assert.equal(attempt.uncertain,true);
+ await assert.rejects(attempt.save(),/проверьте сохранённую версию/);
+ stored={...initial,revision:'3',form:changed};
+ await attempt.readback();
+ assert.equal(attempt.completed,stored);
+ assert.equal(writes,2);
+});

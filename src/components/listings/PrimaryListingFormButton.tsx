@@ -191,7 +191,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   {message&&<p className="break-words text-sm font-semibold text-rose-700 md:col-span-full" role="alert">{message}</p>}
   {checkoutBlocked&&<a href={returnHref} className="text-sm font-semibold inline-action md:col-span-full">К начатой оплате в личном кабинете</a>}
   {paymentUncertain&&<button type="button" className={draftButton} disabled={busy||!owner} onClick={()=>void run(async()=>{
-   if(!checkout.current.input)return;const order=await accountTestPayment.recover(owner!,checkout.current.input.creationKey,{signal:controller.current?.signal});
+   if(!checkout.current.input)return;const order=await accountTestPayment.recover(owner!,checkout.current.input.creationKey,{expected:checkout.current.input,signal:controller.current?.signal});
    if(controller.current?.signal.aborted)return;
    checkout.current.uncertain=false;setPaymentUncertain(false);
    if(order){paymentId.current=order.id;setDone(true);}else setMessage('Заказ не найден. Нажмите «К оплате» ещё раз: исходный ключ сохранён, повторного заказа не будет.');

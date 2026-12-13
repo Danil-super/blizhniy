@@ -47,7 +47,7 @@ export function PrivateListingCheckout({owner,id,revision,attempt,postmoderation
    </>}
   </>}
   {uncertain&&<div className="mt-3"><p className="text-sm">Результат сохранения ещё не подтверждён. Сначала проверьте этот заказ.</p><button type="button" className={`${draftButton} mt-2`} disabled={busy} onClick={()=>void run(async options=>{
-   if(!attempt.input)return;const saved=await payment.recover(owner,attempt.input.creationKey,options);
+   if(!attempt.input)return;const saved=await payment.recover(owner,attempt.input.creationKey,{...options,expected:attempt.input});
    if(saved){attempt.uncertain=false;attempt.input=null;open(saved.id,options.signal);}else if(live.current&&!options.signal?.aborted){attempt.uncertain=false;setUncertain(false);setError('Заказ пока не найден. Проверьте предложение и повторите сохранение с тем же исходным ключом.');}
   })}>Проверить сохранённый заказ</button></div>}
   {busy&&<p role="status" className="mt-3 text-sm">Проверяем заказ…</p>}

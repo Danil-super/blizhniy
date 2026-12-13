@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+
+// Initial quote succeeds, the write is lost, the intent is absent, and the next
+// quote is unavailable. The user must be able to refresh before another write.
+export async function checkQuoteRecovery(context,origin,kind){
+ const renewal=kind==='listing';
+ const page=await context.newPage();
+ page.setDefaultTimeout(7500);
+ let previews=0,key,reads=0;
+ try{
+  await page.route(origin+'/api/account/'+kind+'-checkout',route=>{
+   const request=route.request(),body=request.postDataJSON();
+   if(request.method()==='PUT'){
+    assert.equal(key,undefined);
+    key=body.creationKey;
+    return route.abort();
+   }
+   if(body.action==='intent'){
+    assert.equal(body.creationKey,key);
+    reads++;
+    return route.fulfill({json:null});
+   }
+   assert.equal(body.action,renewal?'testPreview':'preview');
+   return ++previews===2?route.abort():route.fallback();
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const pay=button(renewal?'Оплатить продление':'Перейти к оплате');
+  const retry=button(renewal?'Проверить тариф':'Проверить условия');
+  await page.goto(origin+'/cabinet/'+(renewal?'prodlit':'oplata-uslugi')+'?type='+kind+'&id='+randomUUID()+'&revision=2');
+  await pay.click();
+  await button('Проверить начатую оплату').click();
+  await page.getByRole('alert').filter({hasText:renewal?'нельзя продлить':'Не удалось проверить размещение'}).waitFor();
+  if(kind==='fair')assert.equal(await page.getByText(/Реклама на/).count(),0);
+  assert.equal(await pay.count(),0,'stale quote must not be actionable');
+  await retry.click();
+  await pay.waitFor();
+  assert.equal(previews,3);
+  assert.equal(reads,1);
+  assert.ok(key);
+ }finally{await page.close();}
+}

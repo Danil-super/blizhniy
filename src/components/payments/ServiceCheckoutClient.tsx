@@ -7,7 +7,7 @@ import {CheckoutCancellation,CheckoutCancellationFeedback} from './CheckoutCance
 import {useEffect,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {serviceCheckout,type ServiceQuote} from '@/lib/client-service-checkout';
-import type {PaidServiceKind} from '@/lib/service-checkout-contract';
+import type {PaidServiceKind,ServiceCheckoutInput} from '@/lib/service-checkout-contract';
 import type {ServicePaymentSnapshot} from '@/lib/postgres-service-checkout';
 import {parseListingDraftId} from '@/lib/listing-draft-contract';
 import {ensurePhoneForPlacement,getCheckoutPhoneError} from '@/lib/phone-placement';
@@ -19,13 +19,14 @@ type Props={kind:PaidServiceKind;hosted?:boolean;cancellationEnabled?:boolean;pu
 function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}){
  const {kind,hosted,cancellationEnabled,publicationId,revision,paymentId}=props,[quote,setQuote]=useState<ServiceQuote|null>(null),[snapshot,setSnapshot]=useState<ServicePaymentSnapshot|null>(null),[busy,setBusy]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[ready,setReady]=useState(false),[cancelPending,setCancelPending]=useState(false);
  const [cancellationFocus,setCancellationFocus]=useState<boolean|null>(null);
+ const expected=useRef<ServiceCheckoutInput|undefined>(undefined);
  const key=useRef<string|null>(null),working=useRef(false),scope=useRef<AbortController|null>(null),live=useRef(visible);live.current=visible;
  useEffect(()=>{try{if(!paymentId&&window.location.hash){if(!/^#checkout=[a-f0-9-]{36}$/.test(window.location.hash))throw Error();key.current=parseListingDraftId(window.location.hash.slice(10));setPending(true);}setReady(true);}catch{setError('Сохранённая попытка повреждена. Проверьте историю оплат в кабинете.');}},[paymentId]);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;working.current=false;setBusy(false);return()=>controller.abort();},[visible]);
  useEffect(()=>{
   const controller=new AbortController();if(ready&&visible&&!pending){setBusy(true);setError('');
    const work=paymentId?serviceCheckout.order(kind,owner,paymentId,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setSnapshot(value);}):serviceCheckout.preview(kind,owner,publicationId!,revision!,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setQuote(value);});
-   void work.catch(()=>{if(!controller.signal.aborted)setError('Не удалось проверить размещение. Проверьте телефон, одобрение и сохранённую оплату.');}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
+   void work.catch(()=>{if(!controller.signal.aborted){setQuote(null);setSnapshot(null);setError('Не удалось проверить размещение. Проверьте телефон, одобрение и сохранённую оплату.');}}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   }return()=>controller.abort();
  },[kind,owner,publicationId,revision,paymentId,ready,visible,pending,retry]);
  function open(id:string,signal:AbortSignal){if(live.current&&!signal.aborted)window.location.assign(`/oplata/uslugi/${id}?type=${kind}`);}
@@ -34,9 +35,9 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
   working.current=true;setBusy(true);setError('');
   try{
    if(action==='recover'){
-    if(!key.current)throw Error();const saved=await serviceCheckout.recover(kind,owner,key.current,{signal:controller.signal});
+    if(!key.current)throw Error();const saved=await serviceCheckout.recover(kind,owner,key.current,{expected:expected.current,signal:controller.signal});
     if(saved){if(saved.targetId!==publicationId||saved.targetRevision!==revision)throw Error();open(saved.id,controller.signal);}
-    else if(live.current&&!controller.signal.aborted)setPending(false);
+    else if(live.current&&!controller.signal.aborted){setQuote(null);setPending(false);}
    }else if(action==='dispatch'){
     if(!paymentId||snapshot?.order.status!=='created'&&snapshot?.order.status!=='pending')throw Error();
     const confirmationUrl=await serviceCheckout.dispatch(kind,owner,paymentId,{signal:controller.signal});
@@ -49,7 +50,8 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
     if(!quote||pending||!publicationId||!revision)return;if(quote.activePayment){open(quote.activePayment.id,controller.signal);return;}
     await ensurePhoneForPlacement(owner);if(!live.current||controller.signal.aborted)return;
     key.current??=crypto.randomUUID();window.history.replaceState(null,'',window.location.pathname+window.location.search+'#checkout='+key.current);if(window.location.hash!=='#checkout='+key.current)throw Error();
-    setPending(true);const order=await serviceCheckout.prepare(kind,owner,{publicationId,expectedRevision:revision,creationKey:key.current,expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays,expectedFairDate:quote.fairEvent?.date??null},{signal:controller.signal});open(order.id,controller.signal);
+    setPending(true);expected.current={publicationId,expectedRevision:revision,creationKey:key.current,expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays,expectedFairDate:quote.fairEvent?.date??null};
+    const order=await serviceCheckout.prepare(kind,owner,expected.current,{signal:controller.signal});open(order.id,controller.signal);
    }
   }catch(error){if(live.current&&!controller.signal.aborted)setError(paymentOfferChanged(error)?offerChangedMessage:getCheckoutPhoneError(error)??'Результат не подтверждён. Проверьте начатую оплату перед повтором.');}
   finally{if(scope.current===controller){working.current=false;if(!controller.signal.aborted)setBusy(false);}}
@@ -58,7 +60,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
  const canDispatch=paymentId&&!pending&&order&&['created','pending'].includes(order.status)&&!(order.status==='created'&&snapshot?.eventEnded);
  return <div hidden={!visible} inert={!visible} aria-busy={busy&&cancellationFocus===null}>
   {amount&&<p className="text-2xl font-bold text-slate-950">{money(amount)}</p>}
-  {event?<p className="mt-3 text-sm leading-6 text-slate-700">Ярмарка {date(event.date+'T12:00:00+03:00')}. Карточка участника действует до конца этого дня.</p>:<p className="mt-3 text-sm leading-6 text-slate-700">Реклама на {quote?.tariff.durationDays??order?.durationDays??'…'} дн. Если все пять мест заняты, заявка будет ждать в очереди. Оплаченный срок начнётся после появления места.</p>}
+  {event?<p className="mt-3 text-sm leading-6 text-slate-700">Ярмарка {date(event.date+'T12:00:00+03:00')}. Карточка участника действует до конца этого дня.</p>:kind==='marquee'&&<p className="mt-3 text-sm leading-6 text-slate-700">Реклама на {quote?.tariff.durationDays??order?.durationDays??'…'} дн. Если все пять мест заняты, заявка будет ждать в очереди. Оплаченный срок начнётся после появления места.</p>}
   {order&&<p role="status" className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 font-semibold">{order.status==='refunded'?'Плата возвращена':order.status==='failed'?'Оплата отменена':order.status==='succeeded'?snapshot.fulfillment?'Размещение выполнено':snapshot.eventEnded?'Ярмарка завершилась. Размещение не началось; обратитесь к администратору за возвратом.':'Оплата подтверждена. '+(kind==='marquee'?'Ожидаем место или проверку размещения.':'Проверяем размещение для выбранной ярмарки.'):'Ожидает оплаты'}</p>}
   {kind==='marquee'&&order?.status==='succeeded'&&snapshot?.fulfillment&&<div className="mt-4"><PublicationPlacementPeriod {...snapshot.fulfillment} status={Date.parse(snapshot.fulfillment.expiresAt)<=Date.now()?'expired':'published'}/></div>}
   {order?.status==='created'&&snapshot?.eventEnded&&<p role="status" className="mt-3 text-sm text-slate-700">Эта ярмарка уже завершилась. Отмените подготовку оплаты и оформите заявку на новое событие.</p>}

@@ -103,7 +103,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
  }
  async function readback(){await run(async()=>{
   if(checkout.current.uncertain&&checkout.current.input){
-   const result=await payment.recover(owner,checkout.current.input.creationKey,{signal:scope.current?.signal});
+   const result=await payment.recover(owner,checkout.current.input.creationKey,{expected:checkout.current.input,signal:scope.current?.signal});
    if(scope.current?.signal.aborted)return;
    checkout.current.uncertain=false;setUncertain(false);
    if(result){checkout.current.completedId=result.id;setNextPayment(result.id);setDone(true);}

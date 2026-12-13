@@ -13,6 +13,10 @@ function order(value:unknown):ListingPaymentOrder{
  const row=exact(value,['id','creationKey','targetId','targetRevision','tariffId','amount','durationDays','status','createdAt']);
  return parseListingPaymentSnapshot({order:row,fulfillment:null},parseListingDraftId(row.id))!.order;
 }
+function confirmedOrder(saved:ListingPaymentOrder,input:ListingCheckoutInput){
+ if(saved.creationKey!==input.creationKey||saved.targetId!==input.listingId||saved.targetRevision!==input.expectedRevision||saved.tariffId!==input.expectedTariffId||saved.amount!==input.expectedAmount||saved.durationDays!==input.expectedDurationDays)throw new ListingPaymentClientError('UNKNOWN');
+ return saved;
+}
 export function createAccountTestPaymentClient(transport:typeof fetch){
  async function call(owner:string,body:Record<string,unknown>,method='POST',options:Options={}):Promise<unknown>{
   try{
@@ -40,11 +44,13 @@ export function createAccountTestPaymentClient(transport:typeof fetch){
   },
   async prepare(owner:string,value:ListingCheckoutInput,options:Options={}){
    const input=parseListingCheckout(value),saved=order(await call(owner,{...input},'PUT',options));
-   if(saved.creationKey!==input.creationKey||saved.targetId!==input.listingId||saved.targetRevision!==input.expectedRevision||saved.tariffId!==input.expectedTariffId||saved.amount!==input.expectedAmount||saved.durationDays!==input.expectedDurationDays)throw new ListingPaymentClientError('UNKNOWN');return saved;
+   return confirmedOrder(saved,input);
   },
-  async recover(owner:string,key:string,options:Options={}){
+  async recover(owner:string,key:string,options:Options&{expected?:ListingCheckoutInput}={}){
+   const expected=options.expected&&parseListingCheckout(options.expected);
    const creationKey=parseListingDraftId(key),value=await call(owner,{action:'intent',creationKey},'POST',options);if(value===null)return null;
-   const saved=order(value);if(saved.creationKey!==creationKey)throw new ListingPaymentClientError('UNKNOWN');return saved;
+   const saved=order(value);if(saved.creationKey!==creationKey)throw new ListingPaymentClientError('UNKNOWN');
+   return expected?confirmedOrder(saved,expected):saved;
   },
   async dispatch(owner:string,id:string,options:Options={}){
    const value=exact(await call(owner,{action:'dispatch',paymentId:parseListingDraftId(id)},'POST',options),['confirmationUrl','isTest']);

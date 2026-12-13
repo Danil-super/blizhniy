@@ -37,7 +37,7 @@ export function createListingFormSave(owner:string,input:unknown,files:Blob[],de
  const creationKey=crypto.randomUUID(),uploads=files.map(file=>({file,intent:crypto.randomUUID(),ready:null as UploadedImage|null}));
  const order=parsePhotoOrder(photoOrder,form.photoIds,files.length);
  const target=retryTarget??existing;
- let created:{id:string;revision:string}|null=target?{id:parseListingDraftId(target.id),revision:parseListingDraftRevision(target.revision)}:null,unknown=false,writeRejected=false,remote:ListingFormSnapshot|null=null,busy=false,complete:ListingFormSnapshot|null=null;
+ let created:{id:string;revision:string}|null=target?{id:parseListingDraftId(target.id),revision:parseListingDraftRevision(target.revision)}:null,unknown=false,writeStarted=false,writeRejected=false,remote:ListingFormSnapshot|null=null,busy=false,complete:ListingFormSnapshot|null=null;
  const payload=()=>({...form,photoIds:resolvePhotoOrder(order,uploads.map(item=>{if(!item.ready)throw new Error('Загрузка не подтверждена.');return item.ready.id;}))});
  return{
   get target(){return created?{...created}:null;},get id(){return created?.id??null;},get uncertain(){return unknown;},get writeRejected(){return writeRejected;},get completed(){return complete;},
@@ -47,12 +47,13 @@ export function createListingFormSave(owner:string,input:unknown,files:Blob[],de
     created??=await dependencies.create(owner,creationKey,options);
     if(!target&&created.revision!=='1'&&!remote){unknown=true;throw new Error('Создание уже выполнялось. Сверьте сохранённую версию.');}
     for(const item of uploads)item.ready??=await dependencies.upload(owner,item.intent,item.file,options);
-    const input=payload();
-    unknown=true;
+    const input=payload(),firstWrite=!writeStarted;
+    writeStarted=true;unknown=true;
     let saved:ListingFormSnapshot;
     try{saved=await dependencies.write(owner,created.id,created.revision,input,options);}
     catch(error){
-     writeRejected=error instanceof ListingFormClientError&&['INVALID_INPUT','RATE_LIMITED'].includes(error.code);
+     // Only a definitive rejection of the first write permits leaving recovery mode.
+     writeRejected=firstWrite&&error instanceof ListingFormClientError&&['INVALID_INPUT','RATE_LIMITED'].includes(error.code);
      if(writeRejected)unknown=false;
      throw error;
     }

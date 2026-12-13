@@ -11,16 +11,20 @@ import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-pay
 export function useServicePublicationSave(owner:string,kind:ServicePublicationKind,formRef:RefObject<HTMLFormElement|null>,dirty:boolean,initial:ServicePublicationSnapshot|undefined,onSaved:(value:ServicePublicationSnapshot)=>void,directCheckout=false){
  const attempt=useRef<ReturnType<typeof createServicePublicationSave>|null>(null),scope=useRef<AbortController|null>(null),pending=useRef(false),submission=useRef(false),draft=useRef(true);
  const checkout=useRef<ListingCheckoutAttempt>({input:null,uncertain:false});
+ const reviewed=useRef<ServicePublicationSnapshot|null>(null);
  const [nextPayment,setNextPayment]=useState<string|null>(null);
  const [busy,setBusy]=useState(false),[active,setActive]=useState(false),[done,setDone]=useState(false),[uncertain,setUncertain]=useState(false),[message,setMessage]=useState<string|null>(null),[remote,setRemote]=useState<ServicePublicationSnapshot|null>(null);
  useDraftLeaveGuard((dirty||active)&&!done);useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
  useEffect(()=>{if(nextPayment)window.location.assign(`/oplata/${nextPayment}?type=specialist`);},[nextPayment]);
  async function openCheckout(value:ServicePublicationSnapshot){
+  reviewed.current=value;
   const id=await startListingPayment(specialistPayment,owner,value.id,value.revision,checkout.current,{signal:scope.current?.signal});
   if(!scope.current?.signal.aborted){setDone(true);setNextPayment(id);}
  }
  function finish(value:ServicePublicationSnapshot){if(!scope.current?.signal.aborted){setDone(true);onSaved(value);}}
  async function submitOrFinish(value:ServicePublicationSnapshot){
+  // A retry for this exact saved snapshot needs a fresh quote, not another submission.
+  if(directCheckout&&reviewed.current===value)return openCheckout(value);
   if(!draft.current&&kind!=='specialist')await ensurePhoneForPlacement(owner);
   if(!draft.current&&(kind!=='specialist'||directCheckout)){
    submission.current=true;setUncertain(true);
@@ -51,7 +55,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
  }
  async function readback(){await run(async()=>{
   if(checkout.current.uncertain&&checkout.current.input){
-   const order=await specialistPayment.recover(owner,checkout.current.input.creationKey,{signal:scope.current?.signal});
+   const order=await specialistPayment.recover(owner,checkout.current.input.creationKey,{expected:checkout.current.input,signal:scope.current?.signal});
    if(scope.current?.signal.aborted)return;
    checkout.current.uncertain=false;
    if(order){checkout.current.completedId=order.id;setDone(true);setNextPayment(order.id);}
