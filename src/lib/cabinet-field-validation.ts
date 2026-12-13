@@ -43,14 +43,24 @@ export function normalizeProfileName(value:unknown):string|null {
  return validProfileName(name)?name:null;
 }
 
-export function validPhone(value:string):boolean {
+// Older snapshots must remain readable so owners can correct them on the next save.
+export function validPhone(value:string,mode:'input'|'stored'='input'):boolean {
  if(!value)return true;
+ if(!/^\+?[\d ().-]{1,40}$/.test(value))return false;
  const digits=value.replace(/\D/g,'');
- return /^[+\d ().-]+$/.test(value)&&(digits.length===10||digits.length===11&&/^[78]/.test(digits))&&
-  (value.match(/\+/g)?.length??0)<=1&&(!value.includes('+')||value.startsWith('+'));
+ if(mode==='input'){
+  if(!/^[^()]*(?:\(\d+\)[^()]*)?$/.test(value))return false;
+  if(value.startsWith('+'))return value.startsWith('+7')&&digits.length===11;
+ }
+ return digits.length===10||digits.length===11&&/^[78]/.test(digits);
 }
-export function validEmail(value:string):boolean {
- return !value||value.length<=254&&validPlainText(value)&&/^[^\s@<>"(),;:\\]+@[^\s@<>"(),;:\\]+\.[^\s@<>"(),;:\\]+$/.test(value);
+export function validEmail(value:string,mode:'input'|'stored'='input'):boolean {
+ if(!value)return true;
+ if(value.length>254||!validPlainText(value)||!/^[^\s@<>"(),;:\\]+@[^\s@<>"(),;:\\]+\.[^\s@<>"(),;:\\]+$/.test(value))return false;
+ if(mode==='stored')return true;
+ const [local,domain]=value.split('@');
+ if(local.length>64||local.startsWith('.')||local.endsWith('.')||local.includes('..')||/[\p{Cf}\[\]]/u.test(local))return false;
+ return domain.split('.').every(label=>label.length<=63&&/^[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}-]*[\p{L}\p{N}\p{M}])?$/u.test(label));
 }
 export function validWebUrl(value:string):boolean {
  if(!value)return true;

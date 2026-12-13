@@ -1,3 +1,4 @@
+import { validEmail, validPhone } from "@/lib/cabinet-field-validation";
 import { readLegacyJson } from "@/lib/legacy-request-body";
 import { NextResponse } from "next/server";
 import { createPayment, validatePaymentCreationPrerequisites } from "@/lib/payment-provider";
@@ -24,21 +25,11 @@ type CreateFairApplicationBody = {
   skipPayment?: boolean;
 };
 
-const requiredFields: Array<keyof CreateFairApplicationBody> = ["participantName", "city", "category", "description", "phone", "email"];
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const requiredFields = ["participantName", "city", "category", "description", "phone", "email"] as const;
 const urlPattern = /^https?:\/\/[^\s]+$/;
 
 function cleanText(value?: string) {
   return value?.trim() ?? "";
-}
-
-function hasValidPhone(value: string) {
-  const digits = value.replace(/\D/g, "");
-  return digits.length === 10 || (digits.length === 11 && (digits.startsWith("7") || digits.startsWith("8")));
-}
-
-function hasValidEmail(value: string) {
-  return emailPattern.test(value);
 }
 
 function hasValidOptionalUrl(value: string) {
@@ -76,11 +67,13 @@ export async function POST(request: Request) {
 
   const body = (await readLegacyJson(request).catch(() => null)) as CreateFairApplicationBody | null;
 
-  if (!body) {
+  if (!body || typeof body !== "object" || Array.isArray(body) ||
+      [body.videoUrl, body.comment].some(value => value != null && typeof value !== "string") ||
+      (body.productPhotos != null && (!Array.isArray(body.productPhotos) || body.productPhotos.some(item => typeof item !== "string")))) {
     return NextResponse.json({ error: "Некорректные данные заявки" }, { status: 400 });
   }
 
-  const missingField = requiredFields.find((field) => !cleanText(String(body[field] ?? "")));
+  const missingField = requiredFields.find(field => typeof body[field] !== "string" || !cleanText(body[field]));
 
   if (missingField) {
     return NextResponse.json({ error: "Заполните обязательные поля заявки" }, { status: 400 });
@@ -108,11 +101,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Описание должно быть от 20 до 3000 символов" }, { status: 400 });
   }
 
-  if (!hasValidPhone(phone)) {
+  if (!phone || !validPhone(phone)) {
     return NextResponse.json({ error: "Введите корректный телефон" }, { status: 400 });
   }
 
-  if (!hasValidEmail(email)) {
+  if (!email || !validEmail(email)) {
     return NextResponse.json({ error: "Введите корректный email" }, { status: 400 });
   }
 

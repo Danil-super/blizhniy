@@ -1,3 +1,4 @@
+import { validEmail, validPhone } from "@/lib/cabinet-field-validation";
 import { readLegacyJson } from "@/lib/legacy-request-body";
 import { NextResponse } from "next/server";
 import { getAuthenticatedRequestUser, isSupabaseServerConfigured } from "@/lib/server-auth";
@@ -60,19 +61,6 @@ function cleanMediaPaths(value: unknown) {
 }
 
 const messengerPattern = /^(@[A-Za-z0-9_]{5,32}|https?:\/\/[^\s]+)$/;
-
-function hasValidPhone(value: string) {
-  if (!value) {
-    return false;
-  }
-
-  const digits = value.replace(/\D/g, "");
-  return digits.length === 10 || (digits.length === 11 && (digits.startsWith("7") || digits.startsWith("8")));
-}
-
-function hasValidEmail(value: string) {
-  return Boolean(value && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
-}
 
 function hasValidMessenger(value: string) {
   return Boolean(value && messengerPattern.test(value));
@@ -167,11 +155,11 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Укажите телефон, email или мессенджер для связи" }, { status: 400 });
     }
 
-    if (phone && !hasValidPhone(phone)) {
+    if (!validPhone(phone)) {
       return NextResponse.json({ error: "Введите корректный телефон" }, { status: 400 });
     }
 
-    if (email && !hasValidEmail(email)) {
+    if (!validEmail(email)) {
       return NextResponse.json({ error: "Введите корректный email" }, { status: 400 });
     }
 

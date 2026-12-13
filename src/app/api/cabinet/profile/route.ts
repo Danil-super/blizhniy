@@ -1,3 +1,4 @@
+import { validEmail, validPhone } from "@/lib/cabinet-field-validation";
 import { LegacyBodyError, readLegacyProfileText } from "@/lib/legacy-request-body";
 import { NextResponse } from "next/server";
 import { createDefaultCabinetProfile, type CabinetProfile } from "@/lib/cabinet-profile";
@@ -161,6 +162,11 @@ export async function PUT(request: Request) {
     let profile: CabinetProfile;
 
     try {
+      const { organizationPhone = "", organizationEmail = "" } = payload.profile as Record<string, unknown>;
+      if (typeof organizationPhone !== "string" || !validPhone(organizationPhone.trim()) ||
+          typeof organizationEmail !== "string" || !validEmail(organizationEmail.trim())) {
+        return NextResponse.json({ error: "Проверьте телефон и email организации." }, { status: 400, headers: noStore });
+      }
       profile = normalizeProfile(payload.profile, user);
     } catch (error) {
       return NextResponse.json(

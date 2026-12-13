@@ -94,8 +94,16 @@ test('service production pages use Russian cookie forms, preserve unknown result
     }else await form.locator('input[name="title"]').fill(initialTitle);
     if(kind!=='marquee'){
      await form.locator('textarea[name="description"]').fill('Синтетическое описание работ, товаров и условий размещения.');
+     const phone=form.locator('input[name="phone"]'),email=form.locator('input[name="email"]');
+     await phone.fill('+7999000000');
+     assert.equal(await phone.evaluate(input=>input.validity.customError),true);
      await form.locator('input[name="phone"]').fill('+79990000000');
+     assert.equal(await phone.evaluate(input=>input.validity.valid),true);
+     await email.fill('fixture..test@example.invalid');
+     assert.equal(await email.evaluate(input=>input.validity.customError),true);
      await form.locator('input[name="email"]').fill('fixture@example.invalid');
+     assert.equal(await email.evaluate(input=>input.validity.valid),true);
+     assert.equal(state.writes,0);
     }
     if(kind==='fair'){
      await form.locator('select[name="category"]').selectOption('Посуда');

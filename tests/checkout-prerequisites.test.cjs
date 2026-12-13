@@ -21,6 +21,7 @@ function execute(relative, dependencies, lexical = {}) {
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', ...Object.keys(lexical), js)(name => {
     if (name === "@/lib/legacy-request-body") return require("../src/lib/legacy-request-body.ts");
+    if (name === "@/lib/cabinet-field-validation") return require("../src/lib/cabinet-field-validation.ts");
     assert.ok(name in dependencies, `Unexpected dependency ${name}`);
     return dependencies[name];
   }, mod, mod.exports, ...Object.values(lexical));
@@ -176,4 +177,29 @@ test('an uncertain provider failure returns the saved pending fair application f
   assert.equal(f.payments.length, 1);
   assert.equal(f.requests.length, 3);
   assert.equal(JSON.stringify(payload).includes('synthetic-sensitive-provider-description'), false);
+});
+
+for (const entry of cases.filter(([, , , body]) => body.phone)) {
+  test(entry[0] + ' rejects malformed publication contacts before a write or payment', async () => {
+    const f = fixture(entry);
+    for (const phone of ['+7999555012', '8abc9995550123', '+89995550123']) {
+      assert.equal((await f.send({ phone })).status, 400);
+    }
+    if (['vacancies', 'fair-applications'].includes(entry[0])) {
+      assert.equal((await f.send({ email: 'contact..name@example.test' })).status, 400);
+    }
+    assert.deepEqual(f.writes, []);
+    assert.deepEqual(f.payments, []);
+    assert.deepEqual(f.requests, []);
+  });
+}
+
+test('fair application rejects wrong field types without losing the form to a server error', async () => {
+  const f = fixture(cases.find(([route]) => route === 'fair-applications'));
+  for (const change of [{ phone: 79995550123 }, { email: [] }, { city: {} }, { productPhotos: [null] }, { videoUrl: 3 }, { comment: false }]) {
+    assert.equal((await f.send(change)).status, 400);
+  }
+  assert.deepEqual(f.writes, []);
+  assert.deepEqual(f.payments, []);
+  assert.deepEqual(f.requests, []);
 });

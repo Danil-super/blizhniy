@@ -1,3 +1,4 @@
+import { validEmail, validPhone } from "@/lib/cabinet-field-validation";
 import { readLegacyJson } from "@/lib/legacy-request-body";
 import { NextResponse } from "next/server";
 import { createPayment, validatePaymentCreationPrerequisites } from "@/lib/payment-provider";
@@ -62,21 +63,8 @@ function cleanMediaPaths(value: unknown) {
   return value.map((item) => cleanString(item)).filter((item) => item && item.length <= 500).slice(0, 20);
 }
 
-function hasValidPhone(value: string) {
-  if (!value) {
-    return false;
-  }
-
-  const digits = value.replace(/\D/g, "");
-  return digits.length === 10 || (digits.length === 11 && (digits.startsWith("7") || digits.startsWith("8")));
-}
-
 function hasValidMessenger(value: string) {
   return Boolean(value && messengerPattern.test(value));
-}
-
-function hasValidEmail(value: string) {
-  return Boolean(value && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value));
 }
 
 function salaryDigits(value: string) {
@@ -171,11 +159,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Укажите телефон, email или мессенджер для связи" }, { status: 400 });
   }
 
-  if (phone && !hasValidPhone(phone)) {
+  if (!validPhone(phone)) {
     return NextResponse.json({ error: "Введите корректный телефон" }, { status: 400 });
   }
 
-  if (email && !hasValidEmail(email)) {
+  if (!validEmail(email)) {
     return NextResponse.json({ error: "Введите корректный email" }, { status: 400 });
   }
 

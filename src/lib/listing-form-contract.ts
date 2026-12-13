@@ -54,7 +54,7 @@ export function parseListingFormDraft(value:unknown,forWrite=false):ListingFormD
  if(typeof showExactAddress!=='boolean'||(latitude===null)!==(longitude===null)||(showExactAddress&&latitude===null&&!address))return invalid();
  const messenger=text(row.messengerUrl,500),messengerUrl=messenger?normalizeMessengerHref(messenger):null;if(messenger&&!messengerUrl)return invalid();
  if(row.contactMethod!==undefined&&row.contactMethod!=='phone'&&row.contactMethod!=='messenger')return invalid();
- const contactPhone=text(row.contactPhone,40);if(contactPhone&&!validPhone(contactPhone))return invalid();
+ const contactPhone=text(row.contactPhone,40);if(contactPhone&&!validPhone(contactPhone,forWrite?'input':'stored'))return invalid();
  // Keep stored snapshots intact for revision checks. A gift has no sale amount on write.
  const price=forWrite&&core.kind==='otdam-darom'?null:core.price;
  return{kind:core.kind,title:core.title,description:core.description,price,categorySlug,subcategoryName,cityName:text(row.cityName,160),
