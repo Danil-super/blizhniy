@@ -6,6 +6,7 @@ export async function checkListingResume({browser,origin,owner,id,other,stamp}) 
  const page=await context.newPage();
  page.setDefaultTimeout(5000);
  const calls=[],writes=[];
+ let expired=false;
  const order={id,creationKey:other,targetId:other,targetRevision:'1',tariffId:'listing-publication',
   amount:'199.00',durationDays:30,status:'pending',createdAt:stamp};
  const email='listing-check@example.invalid';
@@ -14,6 +15,7 @@ export async function checkListingResume({browser,origin,owner,id,other,stamp}) 
    const request=route.request(),url=new URL(request.url());
    if(url.origin!==origin)return route.abort();
    if(!url.pathname.startsWith('/api/'))return route.continue();
+   if(url.pathname==='/api/account/session'&&expired)return route.fulfill({json:{user:null}});
    if(url.pathname==='/api/account/session')return route.fulfill({headers:{'X-Blizhniy-Work-Publication-Test':'1'},
     json:{user:{id:owner,email,role:'user',isBlocked:false}}});
    if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,profile:createDefaultCabinetProfile({name:'Владелец',email}),revision:null}});
@@ -23,6 +25,13 @@ export async function checkListingResume({browser,origin,owner,id,other,stamp}) 
    if(url.pathname!=='/api/account/listing-checkout')return route.abort();
    const body=request.postDataJSON();
    assert.equal(body.expectedOwnerId,owner);
+   if(body.action==='dispatch'){
+    assert.equal(body.paymentId,id);
+    writes.push(body.action);
+    expired=true;
+    return route.fulfill({status:401,json:{error:{code:'UNAUTHENTICATED'}}});
+   }
+   if(expired)return route.abort();
    if(request.method()!=='POST'||!['testPreview','order'].includes(body.action)){
     writes.push(body.action??request.method());return route.abort();
    }
@@ -46,5 +55,11 @@ export async function checkListingResume({browser,origin,owner,id,other,stamp}) 
   assert.equal(new URL(page.url()).searchParams.get('resume'),'1');
   assert.deepEqual(calls.slice(0,2),['testPreview','order']);
   assert.deepEqual(writes,[]);
+  await page.getByRole('button',{name:'Восстановить переход к оплате'}).click();
+  const login=page.getByRole('link',{name:'Войти и проверить оплату'});
+  await login.waitFor();
+  assert.equal(new URL(await login.getAttribute('href'),origin).searchParams.get('returnTo'),'/oplata/'+id+'?resume=1');
+  assert.equal(await page.getByRole('button',{name:'Восстановить переход к оплате'}).count(),0);
+  assert.deepEqual(writes,['dispatch']);
  }finally{await context.close();}
 }

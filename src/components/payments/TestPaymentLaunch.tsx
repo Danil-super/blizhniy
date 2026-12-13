@@ -3,6 +3,8 @@ import {PaymentOfferNotice} from './PaymentOfferNotice';
 import {offerChangedMessage,paymentOfferChanged} from '@/lib/payment-offer';
 import {useEffect,useRef,useState} from 'react';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
+import {ListingPaymentClientError} from '@/lib/client-listing-payment';
+import {notifyAccountSessionChange} from '@/lib/local-account';
 import {specialistPayment} from '@/lib/client-specialist-payment';
 import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import {vacancyPayment,workRequestPayment} from '@/lib/client-vacancy-payment';
@@ -24,7 +26,14 @@ export function TestPaymentLaunch({owner,paymentId,visible,vacancy=false,workReq
     }
     window.location.assign(localPreview?`/__local/payment?intent=${paymentId}${specialist?'&type=specialist':workRequest?'&type=workRequest':vacancy?'&type=vacancy':''}`:result.confirmationUrl);
    }else{setUncertain(false);setMessage('Ссылка оплаты больше не требуется или недоступна. Проверьте статус этого заказа.');}
-  }catch(error){if(allowed.current&&!controller?.signal.aborted)setMessage(paymentOfferChanged(error)?offerChangedMessage:'Переход не подтверждён. Восстановите оплату этого же заказа — новый заказ не создаётся.');}
+  }catch(error){
+   if(!allowed.current||controller?.signal.aborted)return;
+   if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED'){
+    notifyAccountSessionChange(false);
+    return;
+   }
+   setMessage(paymentOfferChanged(error)?offerChangedMessage:'Переход не подтверждён. Восстановите оплату этого же заказа — новый заказ не создаётся.');
+  }
   finally{if(!controller?.signal.aborted){locked.current=false;setBusy(false);}}
  }
  return <section hidden={!visible} inert={!visible} aria-label="Переход к оплате" aria-busy={busy} className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4">
