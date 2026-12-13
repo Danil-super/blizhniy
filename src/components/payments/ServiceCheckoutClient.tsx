@@ -1,4 +1,6 @@
 'use client';
+import {PaymentOfferNotice} from './PaymentOfferNotice';
+import {offerChangedMessage,paymentOfferChanged} from '@/lib/payment-offer';
 import Link from 'next/link';
 import {PublicationPlacementPeriod} from '@/components/PublicationPlacementPeriod';
 import {CheckoutCancellation,CheckoutCancellationFeedback} from './CheckoutCancellation';
@@ -49,10 +51,11 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
     key.current??=crypto.randomUUID();window.history.replaceState(null,'',window.location.pathname+window.location.search+'#checkout='+key.current);if(window.location.hash!=='#checkout='+key.current)throw Error();
     setPending(true);const order=await serviceCheckout.prepare(kind,owner,{publicationId,expectedRevision:revision,creationKey:key.current,expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays,expectedFairDate:quote.fairEvent?.date??null},{signal:controller.signal});open(order.id,controller.signal);
    }
-  }catch(error){if(live.current&&!controller.signal.aborted)setError(getCheckoutPhoneError(error)??'Результат не подтверждён. Проверьте начатую оплату перед повтором.');}
+  }catch(error){if(live.current&&!controller.signal.aborted)setError(paymentOfferChanged(error)?offerChangedMessage:getCheckoutPhoneError(error)??'Результат не подтверждён. Проверьте начатую оплату перед повтором.');}
   finally{if(scope.current===controller){working.current=false;if(!controller.signal.aborted)setBusy(false);}}
  }
  const order=snapshot?.order,event=quote?.fairEvent??order?.fairEvent,amount=quote?.tariff.amount??order?.amount;
+ const canDispatch=paymentId&&!pending&&order&&['created','pending'].includes(order.status)&&!(order.status==='created'&&snapshot?.eventEnded);
  return <div hidden={!visible} inert={!visible} aria-busy={busy&&cancellationFocus===null}>
   {amount&&<p className="text-2xl font-bold text-slate-950">{money(amount)}</p>}
   {event?<p className="mt-3 text-sm leading-6 text-slate-700">Ярмарка {date(event.date+'T12:00:00+03:00')}. Карточка участника действует до конца этого дня.</p>:<p className="mt-3 text-sm leading-6 text-slate-700">Реклама на {quote?.tariff.durationDays??order?.durationDays??'…'} дн. Если все пять мест заняты, заявка будет ждать в очереди. Оплаченный срок начнётся после появления места.</p>}
@@ -61,10 +64,10 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
   {order?.status==='created'&&snapshot?.eventEnded&&<p role="status" className="mt-3 text-sm text-slate-700">Эта ярмарка уже завершилась. Отмените подготовку оплаты и оформите заявку на новое событие.</p>}
   {pending&&<p role="status" className="mt-3 text-sm text-slate-700">Сначала проверим начатую оплату. Новый заказ не создаётся.</p>}
   {error&&<p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>}
-  <p className="mt-4 text-sm text-slate-600">Без списания денег</p>
+  <div className="mt-4 text-sm text-slate-600">{canDispatch?<PaymentOfferNotice/>:<>Без списания денег</>}</div>
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   <div className="mt-5 flex flex-wrap gap-2">
-   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{order&&['created','pending'].includes(order.status)&&!(order.status==='created'&&snapshot?.eventEnded)&&<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>void perform('dispatch')}>{hosted?'Перейти в ЮKassa':'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={busy} onClick={()=>setRetry(n=>n+1)}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
+   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{canDispatch&&<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>void perform('dispatch')}>{hosted?'Перейти в ЮKassa':'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={busy} onClick={()=>setRetry(n=>n+1)}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
    <Link href={returnPath(kind)} className={button}>Мои публикации</Link>
   </div>
   {cancellationEnabled&&paymentId&&order?.status==='created'&&<CheckoutCancellation service owner={owner} paymentId={paymentId} targetType={kind==='fair'?'fair_application':'ad_marquee'} visible={visible} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setRetry(n=>n+1);}} onPendingChange={setCancelPending}/>}

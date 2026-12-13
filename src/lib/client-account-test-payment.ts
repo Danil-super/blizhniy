@@ -1,4 +1,5 @@
 "use client";
+import {paymentOfferHeaders} from './payment-offer.ts';
 import {parseListingDraftId,parseListingDraftRevision} from './listing-draft-contract.ts';
 import {parseListingCheckout,type ListingCheckoutInput} from './listing-checkout-contract.ts';
 import {parseListingPaymentSnapshot,ListingPaymentClientError} from './client-listing-payment.ts';
@@ -16,13 +17,13 @@ export function createAccountTestPaymentClient(transport:typeof fetch){
  async function call(owner:string,body:Record<string,unknown>,method='POST',options:Options={}):Promise<unknown>{
   try{
    const expectedOwnerId=parseListingDraftId(owner),timeout=AbortSignal.timeout(50000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;signal.throwIfAborted();
-   const response=await transport('/api/account/listing-checkout',{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1'},body:JSON.stringify({expectedOwnerId,...body})});
+   const response=await transport('/api/account/listing-checkout',{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...paymentOfferHeaders(body)},body:JSON.stringify({expectedOwnerId,...body})});
    if(!response.body)throw Error();const reader=response.body.getReader();let size=0,chunks=0,complete=false;const bytes:Uint8Array[]=[];
    try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;break;}size+=part.value.byteLength;if(size>16384||++chunks>1024)throw Error();bytes.push(part.value);}}
    finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
    const all=new Uint8Array(size);let offset=0;for(const part of bytes){all.set(part,offset);offset+=part.byteLength;}
    const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(all));
-   if(response.status!==200){const codes:Record<string,number>={PHONE_REQUIRED:403,UNAUTHENTICATED:401,RATE_LIMITED:429,CHECKOUT_DISABLED:503,CHECKOUT_NOT_READY:409,CHECKOUT_CHANGED:409,DRAFT_CHANGED:409,DRAFT_NOT_FOUND:404},code=value?.error?.code;
+   if(response.status!==200){const codes:Record<string,number>={OFFER_CHANGED:409,PHONE_REQUIRED:403,UNAUTHENTICATED:401,RATE_LIMITED:429,CHECKOUT_DISABLED:503,CHECKOUT_NOT_READY:409,CHECKOUT_CHANGED:409,DRAFT_CHANGED:409,DRAFT_NOT_FOUND:404},code=value?.error?.code;
     throw new ListingPaymentClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN');}
    return value;
   }catch(error){if(error instanceof ListingPaymentClientError)throw error;throw new ListingPaymentClientError('UNKNOWN');}

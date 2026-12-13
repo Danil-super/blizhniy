@@ -1,4 +1,6 @@
 "use client";
+import {PaymentOfferNotice} from './PaymentOfferNotice';
+import {offerChangedMessage,paymentOfferChanged} from '@/lib/payment-offer';
 import {useEffect,useRef,useState} from 'react';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {specialistPayment} from '@/lib/client-specialist-payment';
@@ -22,11 +24,11 @@ export function TestPaymentLaunch({owner,paymentId,visible,vacancy=false,workReq
     }
     window.location.assign(localPreview?`/__local/payment?intent=${paymentId}${specialist?'&type=specialist':workRequest?'&type=workRequest':vacancy?'&type=vacancy':''}`:result.confirmationUrl);
    }else{setUncertain(false);setMessage('Ссылка оплаты больше не требуется или недоступна. Проверьте статус этого заказа.');}
-  }catch{if(allowed.current&&!controller?.signal.aborted)setMessage('Переход не подтверждён. Восстановите оплату этого же заказа — новый заказ не создаётся.');}
+  }catch(error){if(allowed.current&&!controller?.signal.aborted)setMessage(paymentOfferChanged(error)?offerChangedMessage:'Переход не подтверждён. Восстановите оплату этого же заказа — новый заказ не создаётся.');}
   finally{if(!controller?.signal.aborted){locked.current=false;setBusy(false);}}
  }
  return <section hidden={!visible} inert={!visible} aria-label="Переход к оплате" aria-busy={busy} className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4">
-  <p className="text-sm text-slate-800">Без списания денег</p>
+  <PaymentOfferNotice/>
   <button type="button" disabled={busy||disabled} onClick={()=>void launch()} className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60">{busy?'Получаем ссылку…':uncertain||resuming?'Восстановить переход к оплате':localPreview?'Открыть локальный симулятор':'Перейти в ЮKassa'}</button>
   {message&&<p role="alert" className="mt-3 text-sm leading-6 text-slate-800">{message}</p>}
  </section>;

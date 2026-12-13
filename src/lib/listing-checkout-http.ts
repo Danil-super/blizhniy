@@ -1,3 +1,4 @@
+import {paymentOfferRequired,paymentOfferHeader,paymentOfferHash} from './payment-offer.ts';
 import {randomUUID} from 'node:crypto';
 import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
 import {readAccountSessionToken} from './account-cookie';
@@ -50,6 +51,7 @@ export function createListingCheckoutHandler(config:{origin:string},runtime:()=>
     const returning=request.headers.get('x-blizhniy-placement-return')==='1';
     execute=({store},token)=>returning?store.readOrder(token,owner,id,true):store.readOrder(token,owner,id);
    }else throw new AuthRequestError(422,'INVALID_INPUT');
+   if(row.action==='dispatch'&&paymentOfferRequired()&&request.headers.get(paymentOfferHeader)!==paymentOfferHash)throw new AuthRequestError(409,'OFFER_CHANGED');
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const current=await runtime();if(!await current.limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');

@@ -1,4 +1,6 @@
 "use client";
+import {PaymentOfferNotice} from './PaymentOfferNotice';
+import {offerChangedMessage,paymentOfferChanged} from '@/lib/payment-offer';
 import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import {CheckoutCancellation,CheckoutCancellationFeedback} from './CheckoutCancellation';
 import Link from 'next/link';
@@ -59,7 +61,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   try{const result=await applicationPayment.dispatch(owner,paymentId,{signal:controller.signal});if(controller.signal.aborted)return;
    if(result.confirmationUrl){if(live.current)window.location.assign(hosted?result.confirmationUrl:`/__local/payment?intent=${paymentId}&type=application`);}
    else{setUncertain(false);setLaunchError('Ссылка оплаты больше не требуется или недоступна. Проверьте статус этого же заказа.');}
-  }catch(cause){if(!controller.signal.aborted){if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}setLaunchError('Переход не подтверждён. Проверьте статус или восстановите переход для этого же заказа — новый не создаётся.');if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);}}
+  }catch(cause){if(!controller.signal.aborted){if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}setLaunchError(paymentOfferChanged(cause)?offerChangedMessage:'Переход не подтверждён. Проверьте статус или восстановите переход для этого же заказа — новый не создаётся.');if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);}}
   finally{if(!controller.signal.aborted){pending.current=false;setLaunchBusy(false);}}
  }
  const delivered=snapshot?.order.status==='succeeded'&&!!snapshot.deliveredAt&&!error;
@@ -79,7 +81,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
    <h2 className="text-xl font-bold text-slate-950">{headline(snapshot)}</h2>
    <dl className="mt-4 border-y border-slate-200 py-4 text-sm"><dt className="text-slate-600">Стоимость отклика</dt><dd className="mt-1 font-bold text-slate-950">{new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(snapshot.order.amount))} ₽</dd></dl>
    <p className="mt-3 text-sm text-slate-700">{snapshot.order.status==='refunded'?'Оплата возвращена. Учитывайте актуальный статус отклика в кабинете.':snapshot.order.status==='failed'?'Отклик не отправлен по этому платежу.':snapshot.order.status==='succeeded'?snapshot.deliveredAt?'Отклик доступен получателю. Возвращаемся в «Мои отклики».':snapshot.targetClosed?'Оплата подтверждена, но заказчик уже выбрал исполнителя. Отклик не доставлен; возврат не выполнен. История платежа сохранена. Реальных списаний на локальном стенде нет.':'Повторно платить не нужно. Ожидаем подтверждения доставки.':snapshot.targetClosed?'Новая оплата недоступна: заказ закрыт. История этого платежа сохранена.':'После подтверждения оплаты отклик получит автор публикации.'}</p>
-   {!error&&!snapshot.targetClosed&&['created','pending'].includes(snapshot.order.status)&&<section aria-label="Переход к оплате" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4"><p className="text-sm text-slate-800">Без списания денег</p>
+   {!error&&!snapshot.targetClosed&&['created','pending'].includes(snapshot.order.status)&&<section aria-label="Переход к оплате" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4"><PaymentOfferNotice/>
     <button type="button" className={`${button} mt-3`} disabled={busy||launchBusy||cancellationPending} onClick={()=>void launch()}>{launchBusy?'Получаем переход…':uncertain||hosted&&snapshot.order.status==='pending'?'Восстановить переход':hosted?'Перейти в ЮKassa':'Открыть симулятор'}</button>
     {launchError&&<p role="alert" className="mt-3 break-words text-sm text-slate-800">{launchError}</p>}
    </section>}

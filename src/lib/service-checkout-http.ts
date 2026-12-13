@@ -1,3 +1,4 @@
+import {paymentOfferRequired,paymentOfferHeader,paymentOfferHash} from './payment-offer.ts';
 import {randomUUID} from 'node:crypto';
 import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
 import {readAccountSessionToken} from './account-cookie';
@@ -28,6 +29,7 @@ export function createServiceCheckoutHandler(config:{origin:string},kind:PaidSer
    }else if(row.action==='order'||row.action==='dispatch'){
     exact(row,['expectedOwnerId','action','paymentId']);const id=parseListingDraftId(row.paymentId);execute=(current,token)=>row.action==='order'?current.store.readOrder(token,owner,id):current.dispatch(token,owner,id);
    }else throw new AuthRequestError(422,'INVALID_INPUT');
+   if(row.action==='dispatch'&&paymentOfferRequired()&&request.headers.get(paymentOfferHeader)!==paymentOfferHash)throw new AuthRequestError(409,'OFFER_CHANGED');
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const current=typeof runtime==='function'?await runtime():runtime;

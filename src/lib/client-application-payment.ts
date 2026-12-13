@@ -1,4 +1,5 @@
 "use client";
+import {paymentOfferHeaders} from './payment-offer.ts';
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor} from './listing-draft-contract.ts';
 import {parseApplicationCheckout,type ApplicationCheckoutInput,type ApplicationPaymentOrder,type ApplicationPaymentSnapshot,type ApplicationQuote} from './application-checkout-contract.ts';
 type Options={signal?:AbortSignal};
@@ -23,12 +24,12 @@ export function createApplicationPaymentClient(transport:typeof fetch){
    if(body.action==='order'&&!options.signal?.aborted)throw new ApplicationPaymentClientError('STATUS_NETWORK_UNAVAILABLE');
    throw cause;
   }
-  const response=await transport('/api/account/application-checkout',{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1'},body:JSON.stringify({expectedOwnerId,...body})}).catch(transportFailure);
+  const response=await transport('/api/account/application-checkout',{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...paymentOfferHeaders(body)},body:JSON.stringify({expectedOwnerId,...body})}).catch(transportFailure);
   if(!response.body)throw Error();const reader=response.body.getReader(),chunks:Uint8Array[]=[];let size=0,complete=false;
   try{for(;;){signal.throwIfAborted();const part=await reader.read().catch(transportFailure);signal.throwIfAborted();if(part.done){complete=true;break;}size+=part.value.byteLength;if(size>16384||chunks.length>=1024)throw Error();chunks.push(part.value);}}
   finally{try{if(!complete)await reader.cancel().catch(()=>undefined);}finally{reader.releaseLock();}}
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-  if(response.status!==200){const codes:Record<string,number>={UNAUTHENTICATED:401,INVALID_INPUT:422,RATE_LIMITED:429,CHECKOUT_DISABLED:503,CHECKOUT_NOT_READY:409,CHECKOUT_CHANGED:409,APPLICATION_CHANGED:409,APPLICATION_BUSY:409,APPLICATION_NOT_FOUND:404},code=value?.error?.code;
+  if(response.status!==200){const codes:Record<string,number>={OFFER_CHANGED:409,UNAUTHENTICATED:401,INVALID_INPUT:422,RATE_LIMITED:429,CHECKOUT_DISABLED:503,CHECKOUT_NOT_READY:409,CHECKOUT_CHANGED:409,APPLICATION_CHANGED:409,APPLICATION_BUSY:409,APPLICATION_NOT_FOUND:404},code=value?.error?.code;
    throw new ApplicationPaymentClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN');}return value;
  }
  const checked=async<T>(work:()=>Promise<T>):Promise<T>=>{try{return await work();}catch(error){if(error instanceof ApplicationPaymentClientError)throw error;throw new ApplicationPaymentClientError('UNKNOWN');}};

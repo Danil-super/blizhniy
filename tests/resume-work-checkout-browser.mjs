@@ -1,3 +1,4 @@
+import {paymentOfferHeader,paymentOfferHash} from '../src/lib/payment-offer.ts';
 // Real built page, isolated Chromium, synthetic same-origin transports only. Never merchant I/O.
 import {parseWorkPublicationForm} from '../src/lib/work-publication-contract.ts';
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';
@@ -48,6 +49,7 @@ test('resuming a pending work checkout from its card never creates another order
    assert.equal(body.expectedOwnerId,owner);
    assert.equal(body.paymentId,id);
    calls.push(body.action);
+   if(body.action==='dispatch')assert.equal(await route.request().headerValue(paymentOfferHeader),paymentOfferHash);
    if(body.action==='dispatch')return route.fulfill({json:{confirmationUrl:provider,isTest:true}});
    assert.equal(body.action,'order');
    return route.fulfill({json:{order,fulfillment:null,testPublication:true}});
@@ -109,6 +111,7 @@ test('resuming a pending work checkout from its card never creates another order
   const launch=page.getByRole('button',{name:'Восстановить переход к оплате'});
   await launch.waitFor();
   assert.deepEqual(calls,['order']);
+  assert.equal(await page.getByRole('link',{name:'публичной оферты'}).getAttribute('href'),'/legal/offer');
   await launch.click();
   await page.waitForURL(provider);
   assert.equal(calls.filter(action=>action==='dispatch').length,1);

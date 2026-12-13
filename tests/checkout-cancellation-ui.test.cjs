@@ -23,6 +23,8 @@ function mount(application,{noCancellation=false,hosted=false}={}){const instanc
   if(dep==='@/lib/client-application-payment')return{applicationPayment:{read},ApplicationPaymentClientError:ClientError};
   if(dep==='@/lib/client-checkout-cancellation')return{CheckoutCancellationClientError:ClientError,checkoutCancellation:{cancel:async()=>{calls.push('cancel.write');return pendingWrite;},read:async()=>{calls.push('cancel.read');return noCancellation?null:{paymentId:payment,targetType:application?'application':'listing',state:'cancelled'};}}};
   if(dep==='@/components/cabinet/PrimaryPaymentHistory')return{PrimaryPaymentHistory:()=>jsx('p',{children:'История оплаты'})};
+  if(dep==='./PaymentOfferNotice')return load('PaymentOfferNotice');
+  if(dep==='@/lib/payment-offer')return require('../src/lib/payment-offer.ts');
   if(dep==='./ApplicationPaymentReturnClient')return load('ApplicationPaymentReturnClient');
   if(dep==='./CheckoutCancellation')return load('CheckoutCancellation');if(dep==='./ListingPaymentStatus')return{ListingPaymentStatus:({snapshot})=>jsx('h2',{children:snapshot.order.status})};
   if(dep==='./PlacementReturnNotice')return{usePlacementReturnNotice:()=>({rememberReceipt:()=>assert.fail('Cancellation must not create a success receipt')})};

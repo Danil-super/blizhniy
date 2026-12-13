@@ -1,3 +1,4 @@
+import {paymentOfferRequired,paymentOfferHash} from './payment-offer.ts';
 import {createHash} from 'node:crypto';
 import type {PostgresDatabase,PostgresQueries} from './postgres';
 
@@ -106,7 +107,16 @@ export class PostgresPaymentIntentStore{
  async authorizeInTransaction(tx:PostgresQueries,binding:PaymentIntentBinding):Promise<PaymentDispatch>{
   const dispatch=await this.readDispatchInTransaction(tx,binding);
   if(dispatch.decision==='recover')return dispatch;
-  await tx.query('insert into app.payment_dispatch_anchors(intent_id) values($1) on conflict(intent_id) do nothing',[binding.id]);
+  const anchor=await tx.query('insert into app.payment_dispatch_anchors(intent_id) values($1) on conflict(intent_id) do nothing',[binding.id]);
+  // The anchor and its offer must commit together, before any provider I/O.
+  // Never attribute today's terms to an earlier dispatch or recovery.
+  if(paymentOfferRequired()){
+   if(anchor.rowCount!==0&&anchor.rowCount!==1)fail();
+   if(anchor.rowCount===1){
+    const recorded=await tx.query('insert into app_payment_terms.dispatch_offers(intent_id,offer_sha256) values($1,$2)',[binding.id,paymentOfferHash]);
+    if(recorded.rowCount!==1)fail();
+   }
+  }
   const clock=(await tx.query<{remaining:string}>(`select floor(extract(epoch from (authorized_at+interval '23 hours 55 minutes'-clock_timestamp()))*1000)::text as remaining from app.payment_dispatch_anchors where intent_id=$1`,[binding.id])).rows[0];
   if(!clock||!/^\d+$/.test(clock.remaining)||Number(clock.remaining)<=0)fail();
   return{...dispatch,remainingMs:Number(clock.remaining)};
