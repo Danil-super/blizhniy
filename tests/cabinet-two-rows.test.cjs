@@ -117,3 +117,20 @@ test('vacancy cards in the cabinet only offer Edit and View, with no duplicate D
  const html=renderToStaticMarkup(React.createElement(WorkCabinetList,{owner,page:{items:[vacancy('11111111-1111-4111-8111-111111111112')],nextCursor:null},disabled:false,onDetails(){}}));
  assert.match(html,/Редактировать/);assert.match(html,/Посмотреть/);assert.doesNotMatch(html,/Подробнее/);
 });
+
+for(const kind of ['listing','vacancy','workRequest']){
+ test(kind+' reconnect rebuilds the expanded list with new cursors and removes retired cards',async()=>{
+  const previous=global.window;
+  global.window=new EventTarget();
+  try{
+   const page=(ids,nextCursor)=>({items:ids.map(id=>kind==='listing'?listing(id):{...vacancy(id),kind}),nextCursor,
+    ...(kind==='listing'?{workflow:'postmoderation'}:{})});
+   const host=mount(kind,[page(['old'],'before'),page(['kept'],null),page(['new'],'after'),page(['kept'],null)]);
+   await host.settle();host.scroll();await host.settle();
+   assert.deepEqual(host.records(),['old','kept']);
+   window.dispatchEvent(new Event('online'));await host.settle();
+   assert.deepEqual(host.records(),['new','kept']);
+   assert.deepEqual(host.calls.map(args=>args[kind==='listing'?1:2]),[null,'before',null,'after']);
+  }finally{if(previous===undefined)delete global.window;else global.window=previous;}
+ });
+}
