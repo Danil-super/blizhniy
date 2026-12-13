@@ -1,3 +1,4 @@
+import {checkOrderReadback} from './checkout-readback-browser-cases.mjs';
 import {checkCancellationRecovery} from './cancellation-recovery-cases.mjs';
 import {checkListingResume} from './resume-listing-payment-cases.mjs';
 import {checkPaidWorkEdit,checkWorkPaymentRecovery,checkSpecialistRecovery} from './work-payment-recovery-cases.mjs';
@@ -29,6 +30,7 @@ test('resuming a pending work checkout from its card never creates another order
   const stamp='2026-10-19T12:00:00.123456Z';
   await checkListingResume({browser,origin,owner,id,other,stamp});
   for(const kind of ['listing','application'])await checkCancellationRecovery(browser,origin,owner,kind);
+  for(const kind of ['listing','application'])await checkOrderReadback(browser,origin,owner,kind);
   const order={id,creationKey:other,targetId:owner,targetRevision:'1',tariffId:'work-publication',amount:'199.00',durationDays:30,status:'pending',createdAt:stamp};
   const item={id:owner,kind:'workRequest',revision:'1',status:'pending_payment',paid:false,title:'Нужен сварщик',updatedAt:stamp,
    amount:'3600.00',organization:null,city:'Крымск',district:null,profession:'Сварщик',schedule:null,workFormat:null,coverPhotoId:null,paymentId:id,paymentStatus:'pending'};

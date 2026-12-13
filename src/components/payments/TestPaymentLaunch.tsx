@@ -9,7 +9,7 @@ import {specialistPayment} from '@/lib/client-specialist-payment';
 import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import {vacancyPayment,workRequestPayment} from '@/lib/client-vacancy-payment';
 export const placementProviderReturnKey='blizhniy:placement-provider-return';
-export function TestPaymentLaunch({owner,paymentId,visible,busy,setBusy,vacancy=false,workRequest=false,specialist=false,disabled=false,resuming=false}:{owner:string;paymentId:string;visible:boolean;busy:boolean;setBusy:(busy:boolean)=>void;vacancy?:boolean;workRequest?:boolean;specialist?:boolean;disabled?:boolean;resuming?:boolean}){
+export function TestPaymentLaunch({owner,paymentId,visible,busy,setBusy,onCheckStatus,vacancy=false,workRequest=false,specialist=false,disabled=false,resuming=false}:{owner:string;paymentId:string;visible:boolean;busy:boolean;setBusy:(busy:boolean)=>void;onCheckStatus:()=>void;vacancy?:boolean;workRequest?:boolean;specialist?:boolean;disabled?:boolean;resuming?:boolean}){
  const localPreview=useLocalPaymentSimulation();
  const [uncertain,setUncertain]=useState(false),[message,setMessage]=useState<string|null>(null);
  const allowed=useRef(visible),locked=useRef(false),scope=useRef<AbortController|null>(null);allowed.current=visible;
@@ -25,7 +25,7 @@ export function TestPaymentLaunch({owner,paymentId,visible,busy,setBusy,vacancy=
      catch{/* Manual status and cabinet navigation still work without storage. */}
     }
     window.location.assign(localPreview?`/__local/payment?intent=${paymentId}${specialist?'&type=specialist':workRequest?'&type=workRequest':vacancy?'&type=vacancy':''}`:result.confirmationUrl);
-   }else{setUncertain(false);setMessage('Ссылка оплаты больше не требуется или недоступна. Проверьте статус этого заказа.');}
+   }else{setUncertain(false);setMessage('Ссылка оплаты больше не требуется или недоступна.');onCheckStatus();}
   }catch(error){
    if(!allowed.current||controller?.signal.aborted)return;
    if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED'){

@@ -43,6 +43,9 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
    if(returningFromProvider&&value?.order.status==='succeeded'&&value.fulfillment)setProviderReturn('confirmed');
   }).catch(error=>{
    if(controller.signal.aborted)return;setError(error instanceof Error?error:new Error('Не удалось проверить платёж.'));
+   if(error instanceof ListingPaymentClientError&&error.code==='STATUS_NETWORK_UNAVAILABLE'){
+    window.addEventListener('online',()=>setRetry(n=>n+1),{once:true,signal:controller.signal});
+   }
    if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED'){
     setSnapshot(null);setLoaded(false);
     // A successful session check makes this same reader visible again.
@@ -83,7 +86,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
   {busy&&!loaded&&!error&&<p role="status" className="mb-4 text-sm text-slate-700">Получаем статус заказа…</p>}
   {error&&<p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-800">{retryingConnection?'Связь прервалась. Продолжим проверять статус автоматически.':error.message}</p>}
   {snapshot&&<>{error&&<p className="mb-3 text-sm text-slate-700">Последний полученный статус. Актуальность пока не подтверждена.</p>}<ListingPaymentStatus resuming={resuming&&(testCheckout||hostedSpecialist)} returningFromProvider={providerReturn==='waiting'} checkingAutomatically={visible&&(!error||retryingConnection)&&!cancellationPending&&automaticChecks<statusCheckDelaysMs.length} focusCompletion={showCompletion} snapshot={snapshot} testMode={verificationOnly} target={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'}/></>}
-  {(testCheckout||hostedSpecialist)&&!waitingForProvider&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch busy={launchBusy} setBusy={setLaunchBusy} disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist} resuming={resuming||providerReturn==='waiting'}/>}
+  {(testCheckout||hostedSpecialist)&&!waitingForProvider&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch busy={launchBusy} setBusy={setLaunchBusy} onCheckStatus={()=>setRetry(n=>n+1)} disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist} resuming={resuming||providerReturn==='waiting'}/>}
   {/* Keep the cancellation readback while the session temporarily has no admission flags. */}
   {cancellationEnabled&&!waitingForProvider&&(localOrEnrolled||!visible)&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'} visible={visible} checkingOrder={busy||launchBusy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRetry(value=>value+1);}}/>}
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>

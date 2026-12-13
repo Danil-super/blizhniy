@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+
+// All payment requests stay within a fresh synthetic browser context.
+export async function checkOrderReadback(browser,origin,owner,kind){
+ const context=await browser.newContext(),page=await context.newPage();
+ const service=kind==='marquee',application=kind==='application';
+ const order={id:randomUUID(),creationKey:randomUUID(),targetId:randomUUID(),targetRevision:'1',
+  tariffId:application?'job-response':service?'ad-marquee':'listing-publication',status:'pending',
+  amount:application?'99.00':service?'299.00':'199.00',durationDays:application?null:service?7:30,
+  createdAt:'2026-11-13T10:00:00.000000Z',...(service?{fairEvent:null}:{})};
+ const url=origin+(service?'/oplata/uslugi/':'/oplata/')+order.id+(kind==='listing'?'':'?type='+kind);
+ const reads=[],unexpected=[];
+ let offline=false,fulfillment=null,allowLaunch=false,launches=0;
+ page.setDefaultTimeout(5500);
+ page.on('pageerror',error=>unexpected.push(error.message));
+ try{
+  await context.route('**/*',route=>{
+   const request=route.request(),path=new URL(request.url());
+   if(path.origin!==origin){unexpected.push(path.origin);return route.abort();}
+   if(!path.pathname.startsWith('/api/'))return route.continue();
+   if(path.pathname==='/api/account/session')return route.fulfill({
+    headers:{'X-Blizhniy-Work-Publication-Test':'1','X-Blizhniy-Application-Test':'1','X-Blizhniy-Marquee-Test':'1'},
+    json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+   const body=request.postDataJSON();
+   if(allowLaunch&&path.pathname==='/api/account/'+kind+'-checkout'&&request.method()==='POST'&&body.action==='dispatch'&&body.paymentId===order.id&&body.expectedOwnerId===owner){
+    launches++;order.status='refunded';
+    return route.fulfill({json:{isTest:true,confirmationUrl:null}});
+   }
+   if(path.pathname!=='/api/account/'+kind+'-checkout'||request.method()!=='POST'||body.action!=='order'||body.paymentId!==order.id||body.expectedOwnerId!==owner){
+    unexpected.push(path.pathname+' '+body.action);return route.abort();
+   }
+   reads.push(order.status);
+   if(offline)return route.abort();
+   return route.fulfill({json:application?{order,deliveredAt:null,targetClosed:false}:
+    service?{order,eventEnded:false,fulfillment}:{order,testPublication:true,fulfillment:null}});
+  });
+  if(service){
+   await page.goto(url);
+   await page.getByText('Платёж обрабатывается',{exact:true}).waitFor();
+   order.status='succeeded';
+   await page.getByText('Оплата подтверждена. Ожидаем место или проверку размещения.',{exact:true}).waitFor();
+   fulfillment={publishedAt:'2026-11-13T11:00:00.000000Z',expiresAt:'2026-11-20T11:00:00.000000Z'};
+   await page.getByText('Размещение выполнено',{exact:true}).waitFor();
+   assert.deepEqual(reads,['pending','succeeded','succeeded']);
+  }
+  // Freeze polling. Reconnect and a provider reply with no URL must each
+  // trigger an authoritative read without waiting for the next timer.
+  await page.clock.install({time:new Date('2026-11-14T01:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-11-14T01:01:00Z'));
+  offline=true;
+  await page.goto(url);
+  const failure=service?'Не удалось проверить размещение':application?'Связь прервалась':'Не удалось получить актуальный статус';
+  await page.getByRole('alert').filter({hasText:failure}).waitFor();
+  const before=reads.length;
+  order.status='refunded';offline=false;
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  const title=service?'Плата возвращена':application?'Платёж возвращён':'Средства возвращены';
+  await page.getByText(title,{exact:true}).waitFor();
+  assert.equal(reads.length,before+1);
+  assert.equal(await page.getByRole('button',{name:/ЮKassa|Восстановить переход/}).count(),0);
+  order.status='created';fulfillment=null;allowLaunch=true;
+  await page.goto(url);
+  await page.getByRole('button',{name:'Перейти в ЮKassa',exact:true}).click();
+  await page.getByText(title,{exact:true}).waitFor();
+  assert.equal(launches,1);
+  assert.deepEqual(reads.slice(before+1),['created','refunded']);
+  assert.equal(await page.getByRole('button',{name:'Отменить подготовку оплаты'}).count(),0);
+  assert.deepEqual(unexpected,[]);
+ }finally{await context.close();}
+}

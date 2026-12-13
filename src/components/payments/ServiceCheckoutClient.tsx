@@ -18,6 +18,18 @@ const money=(value:string)=>new Intl.NumberFormat('ru-RU',{style:'currency',curr
 const date=(value:string)=>new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeZone:'Europe/Moscow'}).format(new Date(value));
 const returnPath=(kind:PaidServiceKind)=>kind==='fair'?'/cabinet/fair-applications':'/reklama/begushchaya-stroka?view=list';
 type Props={kind:PaidServiceKind;hosted?:boolean;cancellationEnabled?:boolean;publicationId?:string;revision?:string;paymentId?:string};
+function paymentStatus(snapshot:ServicePaymentSnapshot,kind:PaidServiceKind){
+ switch(snapshot.order.status){
+  case 'created':return 'Ожидает оплаты';
+  case 'pending':return 'Платёж обрабатывается';
+  case 'refunded':return 'Плата возвращена';
+  case 'failed':return 'Оплата отменена';
+  case 'succeeded':
+   if(snapshot.fulfillment)return 'Размещение выполнено';
+   if(snapshot.eventEnded)return 'Ярмарка завершилась. Размещение не началось; обратитесь к администратору за возвратом.';
+   return 'Оплата подтверждена. '+(kind==='marquee'?'Ожидаем место или проверку размещения.':'Проверяем размещение для выбранной ярмарки.');
+ }
+}
 function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}){
  const {kind,hosted,cancellationEnabled,publicationId,revision,paymentId}=props,[quote,setQuote]=useState<ServiceQuote|null>(null),[snapshot,setSnapshot]=useState<ServicePaymentSnapshot|null>(null),[busy,setBusy]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[ready,setReady]=useState(false),[cancelPending,setCancelPending]=useState(false);
  const [cancellationFocus,setCancellationFocus]=useState<boolean|null>(null);
@@ -38,8 +50,11 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
    const work=paymentId
     ?serviceCheckout.order(kind,owner,paymentId,options).then(value=>{if(!controller.signal.aborted)setSnapshot(value);})
     :serviceCheckout.preview(kind,owner,publicationId!,revision!,options).then(value=>{if(!controller.signal.aborted)setQuote(value);});
-   void work.then(()=>{if(!controller.signal.aborted)rechecked.current=null;}).catch(()=>{
+   void work.then(()=>{if(!controller.signal.aborted)rechecked.current=null;}).catch(cause=>{
     if(controller.signal.aborted)return;
+    if(paymentId&&(cause instanceof TypeError||cause instanceof DOMException&&cause.name==='TimeoutError')){
+     window.addEventListener('online',()=>setRetry(n=>n+1),{once:true,signal:controller.signal});
+    }
     setQuote(null);setSnapshot(null);
     setError(rechecked.current===retry?'Не удалось подтвердить вход. Повторите проверку.':'Не удалось проверить размещение. Проверьте телефон, одобрение и сохранённую оплату.');
    }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
@@ -73,11 +88,24 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
   finally{if(scope.current===controller){working.current=false;if(!controller.signal.aborted)setBusy(false);}}
  }
  const order=snapshot?.order,event=quote?.fairEvent??order?.fairEvent,amount=quote?.tariff.amount??order?.amount;
+ // The provider can return before the payment is confirmed or a queue slot opens.
+ // Recheck the existing order only. A long queue must not poll indefinitely.
+ const checks=useRef(0);
+ const awaitingResult=order?.status==='pending'||(order?.status==='succeeded'&&!snapshot?.fulfillment&&!snapshot?.eventEnded);
+ useEffect(()=>{
+  if(!visible||!paymentId||!awaitingResult||busy||cancelPending||pending||error||checks.current>=8)return;
+  const timer=setTimeout(()=>{
+   if(!live.current||working.current)return;
+   checks.current++;
+   setRetry(n=>n+1);
+  },Math.min(2000*2**checks.current,30000));
+  return()=>clearTimeout(timer);
+ },[visible,paymentId,awaitingResult,busy,cancelPending,pending,error,retry]);
  const canDispatch=paymentId&&!pending&&order&&['created','pending'].includes(order.status)&&!(order.status==='created'&&snapshot?.eventEnded);
  return <div hidden={!visible} inert={!visible} aria-busy={busy&&cancellationFocus===null}>
   {amount&&<p className="text-2xl font-bold text-slate-950">{money(amount)}</p>}
   {event?<p className="mt-3 text-sm leading-6 text-slate-700">Ярмарка {date(event.date+'T12:00:00+03:00')}. Карточка участника действует до конца этого дня.</p>:kind==='marquee'&&<p className="mt-3 text-sm leading-6 text-slate-700">Реклама на {quote?.tariff.durationDays??order?.durationDays??'…'} дн. Если все пять мест заняты, заявка будет ждать в очереди. Оплаченный срок начнётся после появления места.</p>}
-  {order&&<p role="status" className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 font-semibold">{order.status==='refunded'?'Плата возвращена':order.status==='failed'?'Оплата отменена':order.status==='succeeded'?snapshot.fulfillment?'Размещение выполнено':snapshot.eventEnded?'Ярмарка завершилась. Размещение не началось; обратитесь к администратору за возвратом.':'Оплата подтверждена. '+(kind==='marquee'?'Ожидаем место или проверку размещения.':'Проверяем размещение для выбранной ярмарки.'):'Ожидает оплаты'}</p>}
+  {snapshot&&<p role="status" className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 font-semibold">{paymentStatus(snapshot,kind)}</p>}
   {kind==='marquee'&&order?.status==='succeeded'&&snapshot?.fulfillment&&<div className="mt-4"><PublicationPlacementPeriod {...snapshot.fulfillment} status={Date.parse(snapshot.fulfillment.expiresAt)<=Date.now()?'expired':'published'}/></div>}
   {order?.status==='created'&&snapshot?.eventEnded&&<p role="status" className="mt-3 text-sm text-slate-700">Эта ярмарка уже завершилась. Отмените подготовку оплаты и оформите заявку на новое событие.</p>}
   {pending&&<p role="status" className="mt-3 text-sm text-slate-700">Сначала проверим начатую оплату. Новый заказ не создаётся.</p>}
@@ -85,7 +113,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
   <div className="mt-4 text-sm text-slate-600">{canDispatch?<PaymentOfferNotice/>:<>Без списания денег</>}</div>
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   <div className="mt-5 flex flex-wrap gap-2">
-   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{canDispatch&&<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>void perform('dispatch')}>{hosted?'Перейти в ЮKassa':'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>setRetry(n=>n+1)}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
+   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{canDispatch&&<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>void perform('dispatch')}>{hosted?(order.status==='pending'?'Восстановить переход':'Перейти в ЮKassa'):'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>setRetry(n=>n+1)}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
    <Link href={returnPath(kind)} className={button}>Мои публикации</Link>
   </div>
   {cancellationEnabled&&paymentId&&order?.status==='created'&&<CheckoutCancellation service checkingOrder={busy} owner={owner} paymentId={paymentId} targetType={kind==='fair'?'fair_application':'ad_marquee'} visible={visible} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setRetry(n=>n+1);}} onPendingChange={setCancelPending}/>}

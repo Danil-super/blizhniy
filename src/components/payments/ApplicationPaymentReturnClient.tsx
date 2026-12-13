@@ -38,7 +38,11 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
    timer=setTimeout(()=>void read(),delay);
    return true;
   }
+  // Reconnection can bring the next read forward. Keep the timer as a fallback
+  // when network events are unavailable, and never race it with a second read.
+  const reconnect=()=>{clearTimeout(timer);setRefresh(n=>n+1);};
   async function read(){
+   globalThis.removeEventListener?.('online',reconnect);
    try{
     const value=await applicationPayment.read(owner,paymentId,{signal:controller.signal});
     if(controller.signal.aborted)return;
@@ -49,7 +53,9 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
    }catch(cause){
     if(controller.signal.aborted)return;
     if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}
-    const retrying=cause instanceof ApplicationPaymentClientError&&cause.code==='STATUS_NETWORK_UNAVAILABLE'&&scheduleRead();
+    const disconnected=cause instanceof ApplicationPaymentClientError&&cause.code==='STATUS_NETWORK_UNAVAILABLE';
+    if(disconnected)globalThis.addEventListener?.('online',reconnect,{once:true,signal:controller.signal});
+    const retrying=disconnected&&scheduleRead();
     setError(retrying?'Связь прервалась. Продолжим проверять статус этого заказа.':cause instanceof Error?cause.message:'Не удалось проверить заказ.');
     if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED'){
      setSnapshot(null);setLoaded(false);
@@ -65,7 +71,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   pending.current=true;setLaunchBusy(true);setLaunchError(null);setUncertain(true);
   try{const result=await applicationPayment.dispatch(owner,paymentId,{signal:controller.signal});if(controller.signal.aborted)return;
    if(result.confirmationUrl){if(live.current)window.location.assign(hosted?result.confirmationUrl:`/__local/payment?intent=${paymentId}&type=application`);}
-   else{setUncertain(false);setLaunchError('Ссылка оплаты больше не требуется или недоступна. Проверьте статус этого же заказа.');}
+   else{setUncertain(false);setLaunchError('Ссылка оплаты больше не требуется или недоступна.');setRefresh(n=>n+1);}
   }catch(cause){if(!controller.signal.aborted){if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}setLaunchError(paymentOfferChanged(cause)?offerChangedMessage:'Переход не подтверждён. Проверьте статус или восстановите переход для этого же заказа — новый не создаётся.');if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);}}
   finally{if(!controller.signal.aborted){pending.current=false;setLaunchBusy(false);}}
  }
