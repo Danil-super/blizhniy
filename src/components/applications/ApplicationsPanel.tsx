@@ -15,6 +15,7 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
  const [busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[message,setMessage]=useState<string|null>(null),[success,setSuccess]=useState<string|null>(null);
  const [editing,setEditing]=useState(false);
  const [checkoutLocked,setCheckoutLocked]=useState(false),[withdrawConfirm,setWithdrawConfirm]=useState(false);
+ const pageStart=useRef<ListingDraftCursor|null>(null);
  const pending=useRef<object|null>(null),scope=useRef<AbortController|null>(null),openedFrom=useRef<HTMLButtonElement|null>(null);
  const run=useCallback(async(work:(signal:AbortSignal)=>Promise<void>)=>{
   const controller=scope.current;if(pending.current||!controller||controller.signal.aborted)return;const attempt={};pending.current=attempt;setBusy(true);setMessage(null);setSuccess(null);
@@ -22,7 +23,18 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
    if(error instanceof ApplicationClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);}}
   finally{if(pending.current===attempt){pending.current=null;if(!controller.signal.aborted)setBusy(false);}}
  },[]);
- const load=useCallback(async(mode:Mode,after:ListingDraftCursor|null,signal:AbortSignal)=>{const result=await productionApplications.list(owner,mode,after,{signal});if(!signal.aborted){setMode(mode);setPage(result);}},[owner]);
+ const load=useCallback(async(mode:Mode,after:ListingDraftCursor|null,signal:AbortSignal)=>{
+  const result=await productionApplications.list(owner,mode,after,{signal});
+  if(signal.aborted)return;
+  pageStart.current=after;setMode(mode);setPage(result);
+  setSelected(previous=>{
+   if(!previous)return null;
+   const current=result.items.find(item=>item.id===previous.id&&item.view===previous.view);
+   return current&&current.revision===previous.revision&&current.status===previous.status&&current.paid===previous.paid&&
+    current.withdrawn===previous.withdrawn&&current.targetClosed===previous.targetClosed&&current.orderStage===previous.orderStage?previous:null;
+  });
+  setWithdrawConfirm(false);
+ },[owner]);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;pending.current=null;
   const initialMode=typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('incoming')==='1'?'recipient':'applicant';
   void run(signal=>load(initialMode,null,signal));
@@ -33,22 +45,26 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
   setPage(page=>page?{...page,items:page.items.map(item=>item.id===id?{...item,orderStage:state}:item)}:null);
  },[]);
  function switchMode(next:Mode){if(unknown||editing||checkoutLocked||!visible)return;void run(async signal=>{await load(next,null,signal);if(!signal.aborted)setSelected(null);});}
- function applySaved(saved:ApplicationSnapshot){setSelected(saved);setUnknown(false);setPage(current=>current?{...current,items:current.items.map(item=>item.id===saved.id?{...item,status:saved.status,revision:saved.revision,paid:saved.paid,withdrawn:saved.withdrawn,targetClosed:saved.targetClosed,orderStage:saved.orderStage,specialistName:saved.snapshot.name}:item)}:null);}
+ function applySaved(saved:ApplicationSnapshot){
+  setSelected(saved);setUnknown(false);setWithdrawConfirm(false);
+  setPage(current=>current?{...current,items:current.items.map(item=>item.id===saved.id?{
+   ...item,status:saved.status,revision:saved.revision,paid:saved.paid,withdrawn:saved.withdrawn,
+   targetClosed:saved.targetClosed,orderStage:saved.orderStage,specialistName:saved.snapshot.name,targetTitle:saved.target.title,
+  }:item)}:null);
+ }
  function refresh(){if(!selected||!visible||editing||checkoutLocked)return;const id=selected.id;void run(async signal=>{
-  const saved=await productionApplications.read(owner,id,{signal});if(!signal.aborted){applySaved(saved);setWithdrawConfirm(false);setSuccess('Актуальное состояние загружено.');
-   setPage(current=>current?{...current,items:current.items.map(item=>item.id===saved.id?{...item,status:saved.status,revision:saved.revision,paid:saved.paid}:item)}:null);}
+  const saved=await productionApplications.read(owner,id,{signal});if(!signal.aborted){applySaved(saved);setSuccess('Актуальное состояние загружено.');}
  });}
  function decide(state:'viewed'|'selected'|'rejected'){
   if(!visible||!selected||unknown||editing||checkoutLocked)return;const current=selected;void run(async signal=>{
-   setUnknown(true);const saved=await productionApplications.decide(owner,current.id,current.revision,state,{signal});if(!signal.aborted){setSelected(saved);setUnknown(false);setSuccess('Решение сохранено.');
-    setPage(page=>page?{...page,items:page.items.map(item=>item.id===saved.id?{...item,status:saved.status,revision:saved.revision}:item)}:null);
-    if(local&&state==='selected'&&saved.target.kind==='workRequest')await load(mode,null,signal);}
+   setUnknown(true);const saved=await productionApplications.decide(owner,current.id,current.revision,state,{signal});if(!signal.aborted){applySaved(saved);setSuccess('Решение сохранено.');
+    if(local&&state==='selected'&&saved.target.kind==='workRequest')await load(mode,pageStart.current,signal);}
   });
  }
  return <div hidden={!visible} inert={!visible} className="mt-5 min-w-0" aria-busy={busy}>
   <div className="flex flex-wrap gap-2" role="group" aria-label="Направление откликов">{([['applicant','Свои отклики'],['recipient','Входящие отклики']] as const).map(([value,label])=>
    <button key={value} type="button" className={applicationButton} aria-pressed={mode===value} disabled={busy||unknown||editing||checkoutLocked} onClick={()=>switchMode(value)}>{label}</button>)}
-   <button type="button" className={applicationButton} disabled={busy||editing||checkoutLocked} onClick={()=>void run(signal=>load(mode,null,signal))}>Обновить список</button></div>
+   <button type="button" className={applicationButton} disabled={busy||unknown||editing||checkoutLocked} onClick={()=>void run(signal=>load(mode,null,signal))}>Обновить список</button></div>
   {busy&&<p role="status" className="mt-4 text-slate-600">Загружаем отклики…</p>}
   {message&&<p role="alert" className="mt-4 break-words rounded-lg border border-rose-200 bg-rose-50 p-3 text-rose-800">{message}</p>}
   {success&&<p role="status" className="mt-4 text-green-800">{success}</p>}
@@ -61,7 +77,8 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
     <div className="mt-2 flex items-center gap-2"><span aria-hidden="true" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-50 font-bold text-blue-800">{item.specialistName.slice(0,1)}</span><p className="break-words text-sm font-medium text-slate-700">{item.specialistName}</p></div>
     <p className="mt-3 text-xs text-slate-600">{new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',year:'numeric'}).format(new Date(item.createdAt))}</p>
    <button type="button" className={`${applicationButton} mt-3`} disabled={busy||unknown||editing||checkoutLocked} onClick={event=>{if(!visible||editing||unknown||checkoutLocked)return;setWithdrawConfirm(false);openedFrom.current=event.currentTarget;void run(async signal=>{
-    const saved=await productionApplications.read(owner,item.id,{signal});if(signal.aborted)return;setSelected(saved);setUnknown(false);
+    setSelected(null);
+    const saved=await productionApplications.read(owner,item.id,{signal});if(signal.aborted)return;applySaved(saved);
     if(local&&saved.view==='recipient'&&saved.status==='sent'){
      setUnknown(true);const viewed=await productionApplications.decide(owner,saved.id,saved.revision,'viewed',{signal});if(!signal.aborted)applySaved(viewed);
     }
