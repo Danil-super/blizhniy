@@ -21,6 +21,10 @@ export function formModule(name,extra={}){
  dependencies['./publication-consent-terms.ts']=loadLocalPrimaryModule('publication-consent-terms');
  dependencies['./owner-lifecycle-schema']=loadLocalPrimaryModule('owner-lifecycle-schema');
  if(name==='postgres-bookings')dependencies['./postgres-booking-expiry.ts']=bookingExpiry;
+ if(name==='production-public-service-runtime'){
+  dependencies['./postgres-editorial-marquee']=loadLocalPrimaryModule('postgres-editorial-marquee');
+  dependencies['./editorial-marquee']=loadLocalPrimaryModule('editorial-marquee');
+ }
  const exports={};new Function('require','exports',ts.transpileModule(readFileSync(new URL(`../src/lib/${name}.ts`,import.meta.url),'utf8'),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
  }).outputText)(path=>{if(!Object.hasOwn(dependencies,path))throw new Error('Unapproved form test dependency');return dependencies[path];},exports);return exports;
