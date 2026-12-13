@@ -1,3 +1,4 @@
+import {checkCancellationRecovery} from './cancellation-recovery-cases.mjs';
 import {checkListingResume} from './resume-listing-payment-cases.mjs';
 import {checkPaidWorkEdit,checkWorkPaymentRecovery,checkSpecialistRecovery} from './work-payment-recovery-cases.mjs';
 import {paymentOfferHeader,paymentOfferHash} from '../src/lib/payment-offer.ts';
@@ -14,7 +15,9 @@ test('resuming a pending work checkout from its card never creates another order
   const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
   const origin=`http://127.0.0.1:${port}`,owner='12345678-1234-4321-8765-123456789abc',other='32345678-1234-4321-8765-123456789abc',id='22345678-1234-4321-8765-123456789abc';
   const env={PATH:process.env.PATH,LANG:'C.UTF-8',NODE_ENV:'production',__NEXT_PROCESSED_ENV:'true',NEXT_TELEMETRY_DISABLED:'1',BLIZHNIY_AUTH_MODE:'postgres',
-   BLIZHNIY_APPLICATION_PAYMENT:'account-response-test',BLIZHNIY_LISTING_CHECKOUT:'prepare-only',BLIZHNIY_PAYMENT_MODE:'test',BLIZHNIY_PAYMENT_SHOP_ID:'fixture',BLIZHNIY_PAYMENT_RECEIPT_VAT:'none',
+   BLIZHNIY_APPLICATION_PAYMENT:'account-response-test',BLIZHNIY_LISTING_CHECKOUT:'prepare-only',BLIZHNIY_PAYMENT_MODE:'test',
+   BLIZHNIY_CHECKOUT_CANCELLATION:'hosted-test-v1',BLIZHNIY_PAYMENT_TEST_USER_ID:owner,BLIZHNIY_PAYMENT_RECEIPT_VAT:'1',
+   BLIZHNIY_PAYMENT_SHOP_ID:'12345678',YOOKASSA_SHOP_ID:'12345678',YOOKASSA_SECRET_KEY:'test_browser_synthetic_only',
    BLIZHNIY_AUTH_ORIGIN:'https://xn----9sbphbgks4a4a.xn--p1ai',BLIZHNIY_LISTING_WORKFLOW:'postmoderation',BLIZHNIY_LISTING_PAYMENT:'account-publication-test',BLIZHNIY_DB_HOST:'17e86f80f26733d39ef4b84d.twc1.net',BLIZHNIY_DB_PORT:'5432',BLIZHNIY_DB_NAME:'blizhniy_prod',BLIZHNIY_DB_USER:'blizhniy_runtime',
    BLIZHNIY_DB_PASSWORD:'synthetic-ui-db-password',BLIZHNIY_DB_SSL_MODE:'verify-full',BLIZHNIY_DB_CA_FILE:ca,BLIZHNIY_AUTH_MAIL_KEY_FILE:key,BLIZHNIY_AUTH_RATE_SECRET:'synthetic-ui-only-rate-secret-not-used-by-api',
    BLIZHNIY_MAIL_MODE:'timeweb',BLIZHNIY_SMTP_USER:'notifications@ближний-ру.рф',BLIZHNIY_SMTP_PASSWORD:'synthetic-ui-smtp-password',TURNSTILE_SECRET_KEY:'synthetic-ui-captcha-secret',NEXT_PUBLIC_TURNSTILE_SITE_KEY:''};
@@ -25,6 +28,7 @@ test('resuming a pending work checkout from its card never creates another order
   page.setDefaultTimeout(10000);page.on('pageerror',()=>errors.push('pageerror'));
   const stamp='2026-10-19T12:00:00.123456Z';
   await checkListingResume({browser,origin,owner,id,other,stamp});
+  for(const kind of ['listing','application'])await checkCancellationRecovery(browser,origin,owner,kind);
   const order={id,creationKey:other,targetId:owner,targetRevision:'1',tariffId:'work-publication',amount:'199.00',durationDays:30,status:'pending',createdAt:stamp};
   const item={id:owner,kind:'workRequest',revision:'1',status:'pending_payment',paid:false,title:'Нужен сварщик',updatedAt:stamp,
    amount:'3600.00',organization:null,city:'Крымск',district:null,profession:'Сварщик',schedule:null,workFormat:null,coverPhotoId:null,paymentId:id,paymentStatus:'pending'};

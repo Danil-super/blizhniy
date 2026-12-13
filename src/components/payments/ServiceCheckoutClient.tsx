@@ -27,7 +27,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
  useEffect(()=>{const controller=new AbortController();scope.current=controller;working.current=false;setBusy(false);return()=>controller.abort();},[visible]);
  const rechecked=useRef<number|null>(null);
  useEffect(()=>{
-  const controller=new AbortController();if(ready&&visible&&!pending){setBusy(true);setError('');
+  const controller=new AbortController();if(ready&&visible&&!pending&&!cancelPending){setBusy(true);setError('');
    const options={signal:controller.signal,onUnauthenticated:()=>{
     // Rechecking the cookie can remount the read effect. Stop after one
     // recheck until a successful read or an explicit retry.
@@ -44,7 +44,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
     setError(rechecked.current===retry?'Не удалось подтвердить вход. Повторите проверку.':'Не удалось проверить размещение. Проверьте телефон, одобрение и сохранённую оплату.');
    }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   }return()=>controller.abort();
- },[kind,owner,publicationId,revision,paymentId,ready,visible,pending,retry]);
+ },[kind,owner,publicationId,revision,paymentId,ready,visible,pending,cancelPending,retry]);
  function open(id:string,signal:AbortSignal){if(live.current&&!signal.aborted)window.location.assign(`/oplata/uslugi/${id}?type=${kind}`);}
  async function perform(action:'prepare'|'recover'|'dispatch'){
   const controller=scope.current;if(!visible||!ready||working.current||!controller||controller.signal.aborted)return;
@@ -85,10 +85,10 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
   <div className="mt-4 text-sm text-slate-600">{canDispatch?<PaymentOfferNotice/>:<>Без списания денег</>}</div>
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   <div className="mt-5 flex flex-wrap gap-2">
-   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{canDispatch&&<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>void perform('dispatch')}>{hosted?'Перейти в ЮKassa':'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={busy} onClick={()=>setRetry(n=>n+1)}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
+   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{canDispatch&&<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>void perform('dispatch')}>{hosted?'Перейти в ЮKassa':'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>setRetry(n=>n+1)}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
    <Link href={returnPath(kind)} className={button}>Мои публикации</Link>
   </div>
-  {cancellationEnabled&&paymentId&&order?.status==='created'&&<CheckoutCancellation service owner={owner} paymentId={paymentId} targetType={kind==='fair'?'fair_application':'ad_marquee'} visible={visible} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setRetry(n=>n+1);}} onPendingChange={setCancelPending}/>}
+  {cancellationEnabled&&paymentId&&order?.status==='created'&&<CheckoutCancellation service checkingOrder={busy} owner={owner} paymentId={paymentId} targetType={kind==='fair'?'fair_application':'ad_marquee'} visible={visible} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setRetry(n=>n+1);}} onPendingChange={setCancelPending}/>}
  </div>;
 }
 export function ServiceCheckoutClient(props:Props){

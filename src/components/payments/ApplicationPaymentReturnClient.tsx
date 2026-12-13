@@ -91,7 +91,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
     {launchError&&<p role="alert" className="mt-3 break-words text-sm text-slate-800">{launchError}</p>}
    </section>}
   </>}
-  {cancellationEnabled&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType="application" visible={visible} checkingOrder={busy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRefresh(value=>value+1);}}/>}
+  {cancellationEnabled&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType="application" visible={visible} checkingOrder={busy||launchBusy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRefresh(value=>value+1);}}/>}
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   {cancellationFocus===null&&loaded&&!snapshot&&!error&&!busy&&<p role="status" className="text-sm text-slate-700">заказ недоступен. Проверьте ссылку и аккаунт, из которого оформляли оплату.</p>}
   <div className="mt-5 flex flex-wrap gap-2">{!delivered&&<button type="button" className={`${button} aria-disabled:cursor-not-allowed aria-disabled:text-slate-500`} aria-disabled={busy||undefined} disabled={launchBusy||cancellationPending} onClick={()=>{

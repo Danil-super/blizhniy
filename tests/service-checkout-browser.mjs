@@ -1,3 +1,4 @@
+import {checkCancellationRecovery} from './cancellation-recovery-cases.mjs';
 import {checkQuoteRecovery} from './checkout-quote-recovery.mjs';
 import {checkCheckoutSessionRecovery} from './checkout-session-recovery.mjs';
 // Real compiled Next/Chromium; local isolated transport only, no DB/provider.
@@ -76,6 +77,7 @@ for(const hosted of [false,true])test((hosted?'hosted TEST marquee':'local servi
    enrolled=true;
   }
   await checkQuoteRecovery(context,origin,'marquee');
+  if(hosted)await checkCancellationRecovery(browser,origin,actor,'marquee');
   if(!hosted)await checkQuoteRecovery(context,origin,'fair');
   for(const kind of hosted?['marquee']:['fair','marquee']){
    const target=randomUUID(),url=origin+`/cabinet/oplata-uslugi?type=${kind}&id=${target}&revision=2`;await page.goto(url,{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Перейти к оплате',exact:true}).waitFor();
