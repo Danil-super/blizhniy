@@ -77,7 +77,7 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
   {save.message&&<p role="alert" className="break-words text-sm font-semibold text-rose-700">{save.message}</p>}
   {save.uncertain&&<button type="button" className={draftButton} disabled={save.busy} onClick={()=>void save.readback()}>{save.paymentUncertain?'Проверить сохранённый заказ':'Проверить сохранённую форму'}</button>}
   {save.remote&&<section aria-label="Сохранённая форма" className="min-w-0 rounded-lg border border-amber-400 bg-amber-50 p-4">
-   <p>В БД другая версия. Ваши введённые данные остаются в этой вкладке.</p><pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(save.remote.form,null,2)}</pre>
+   <p>На сервере сохранена другая версия. Сравните её с вашими правками в этой вкладке.</p><pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(save.remote.form,null,2)}</pre>
    <button type="button" className={`${draftButton} mt-3`} disabled={save.busy} onClick={save.acceptRemote}>Оставить мои правки вместо показанной версии</button>
   </section>}
   {dirty&&!save.done&&<p className="sr-only" role="status">Есть несохранённые изменения.</p>}

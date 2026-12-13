@@ -241,6 +241,49 @@ test('service production pages use Russian cookie forms, preserve unknown result
     assert.equal(await corrected.inputValue(),'Исправленная синтетическая версия');assert.equal(writes,2);
    }finally{await context.close();}
   });
+  await suite.test('a second editor must refresh a failed comparison before accepting a newer revision',{timeout:30000},async()=>{
+   const context=await browser.newContext(),first=await context.newPage(),second=await context.newPage(),writes=[];
+   context.setDefaultTimeout(5000);
+   let offline=false,saved={id,kind:'marquee',form:parseServicePublicationForm('marquee',{title:'Сохранённый текст'}),photos:[],revision:'1',status:'draft',paid:false,createdAt:stamp,updatedAt:stamp,publishedAt:null,expiresAt:null};
+   await context.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());if(url.origin!==origin)return route.abort();if(!url.pathname.startsWith('/api/'))return route.continue();
+    if(url.pathname==='/api/account/session')return route.fulfill({json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+    if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,revision:null,profile:createDefaultCabinetProfile({email:'fixture@example.invalid'})}});
+    if(url.pathname==='/api/account/service-publications'){
+     const body=request.postDataJSON();
+     if(body.action==='list')return route.fulfill({json:{items:[{id,kind:'marquee',title:saved.form.title,revision:saved.revision,status:'draft',paid:false,updatedAt:stamp}],nextCursor:null}});
+     if(body.action==='read')return offline?route.abort():route.fulfill({json:saved});
+     assert.equal(body.action,'update');assert.equal(body.publicationId,id);writes.push(body.expectedRevision);
+     if(body.expectedRevision!==saved.revision)return route.fulfill({status:409,json:{error:{code:'CONFLICT'}}});
+     saved={...saved,form:parseServicePublicationForm('marquee',body.form),revision:String(Number(saved.revision)+1)};
+     return route.fulfill({json:saved});
+    }
+    return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});
+   });
+   try{
+    const edit=async(page,text)=>{
+     await page.goto(origin+paths.marquee+'?draft='+id);
+     const form=page.getByRole('form',{name:labels.marquee,exact:true});
+     await form.locator('input[name="title"]').fill(text);
+     return form;
+    };
+    const a=await edit(first,'Первая правка'),b=await edit(second,'Вторая правка');
+    const save=form=>form.getByRole('button',{name:'В черновики',exact:true}).click();
+    await save(a);await first.waitForURL(origin+cabinets.marquee);
+    await save(b);
+    const check=b.getByRole('button',{name:'Проверить сохранённую форму',exact:true});
+    const compare=b.getByRole('region',{name:'Сохранённая версия',exact:true});
+    await check.click();await compare.getByText(/Первая правка/).waitFor();
+    offline=true;await check.click();await b.getByRole('alert').waitFor();
+    assert.equal(await compare.count(),0);
+    assert.equal(await b.locator('input[name="title"]').inputValue(),'Вторая правка');
+    assert.deepEqual(writes,['1','1']);
+    offline=false;await check.click();await compare.getByText(/Первая правка/).waitFor();
+    await compare.getByRole('button',{name:'Оставить мои правки вместо показанной версии'}).click();
+    await save(b);await second.waitForURL(origin+cabinets.marquee);
+    assert.deepEqual(writes,['1','1','2']);assert.equal(saved.form.title,'Вторая правка');
+   }finally{await context.close();}
+  });
   assert.equal(output.includes('Unexpected browser fixture query'),false);
  }finally{await browser?.close();if(app?.exitCode===null){process.kill(-app.pid,'SIGTERM');await once(app,'exit');}await rm(directory,{recursive:true,force:true});}
 });

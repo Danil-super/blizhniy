@@ -37,7 +37,7 @@ export function createListingFormSave(owner:string,input:unknown,files:Blob[],de
  const creationKey=crypto.randomUUID(),uploads=files.map(file=>({file,intent:crypto.randomUUID(),ready:null as UploadedImage|null}));
  const order=parsePhotoOrder(photoOrder,form.photoIds,files.length);
  const target=retryTarget??existing;
- let created:{id:string;revision:string}|null=target?{id:parseListingDraftId(target.id),revision:parseListingDraftRevision(target.revision)}:null,unknown=false,writeStarted=false,writeRejected=false,remote:ListingFormSnapshot|null=null,busy=false,complete:ListingFormSnapshot|null=null;
+ let created:{id:string;revision:string}|null=target?{id:parseListingDraftId(target.id),revision:parseListingDraftRevision(target.revision)}:null,unknown=false,writeStarted=false,writeRejected=false,conflictRevision:string|null=null,revisionAccepted=false,busy=false,complete:ListingFormSnapshot|null=null;
  const payload=()=>({...form,photoIds:resolvePhotoOrder(order,uploads.map(item=>{if(!item.ready)throw new Error('Загрузка не подтверждена.');return item.ready.id;}))});
  return{
   get target(){return created?{...created}:null;},get id(){return created?.id??null;},get uncertain(){return unknown;},get writeRejected(){return writeRejected;},get completed(){return complete;},
@@ -45,7 +45,7 @@ export function createListingFormSave(owner:string,input:unknown,files:Blob[],de
    if(busy||unknown)throw new Error('Сначала проверьте сохранённую версию.');if(complete)return complete;busy=true;writeRejected=false;
    try{
     created??=await dependencies.create(owner,creationKey,options);
-    if(!target&&created.revision!=='1'&&!remote){unknown=true;throw new Error('Создание уже выполнялось. Сверьте сохранённую версию.');}
+    if(!target&&created.revision!=='1'&&!revisionAccepted){unknown=true;throw new Error('Создание уже выполнялось. Сверьте сохранённую версию.');}
     for(const item of uploads)item.ready??=await dependencies.upload(owner,item.intent,item.file,options);
     const input=payload(),firstWrite=!writeStarted;
     writeStarted=true;unknown=true;
@@ -63,15 +63,16 @@ export function createListingFormSave(owner:string,input:unknown,files:Blob[],de
   },
   async readback(options?:Options){
    if(busy||!created)throw new Error('Дождитесь завершения запроса.');busy=true;
-   try{remote=await dependencies.read(owner,created.id,options);
+   conflictRevision=null;
+   try{const remote=await dependencies.read(owner,created.id,options);
     if(uploads.every(item=>item.ready)&&sameListingForm(remote.form,payload())){
      complete=remote;unknown=false;
     }else if(existing&&remote.revision===created.revision&&remote.revision===existing.revision&&sameListingForm(remote.form,existing.form)){
      unknown=false;
-    }
+    }else{conflictRevision=remote.revision;}
     return remote;
    }finally{busy=false;}
   },
-  acceptRemoteRevision(){if(busy||!remote||!created)throw new Error('Сначала прочитайте сохранённую версию.');created.revision=remote.revision;unknown=false;},
+  acceptRemoteRevision(){if(busy||!unknown||!conflictRevision||!created)throw new Error('Сначала прочитайте сохранённую версию.');created.revision=conflictRevision;revisionAccepted=true;conflictRevision=null;unknown=false;},
  };
 }

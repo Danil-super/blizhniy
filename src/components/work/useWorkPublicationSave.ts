@@ -123,10 +123,11 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
    if(value.state==='rejected')return correctRejected(saved,value.note);
    setMessage('Отправка не подтверждена. Нажмите «На модерацию» для сохранённой версии.');return;
   }
+  setRemote(null);
   const value=await attempt.current!.readback({signal:scope.current?.signal});
   if(attempt.current!.completed)await submitOrFinish(attempt.current!.completed);
   else if(value&&attempt.current!.uncertain)setRemote(value);
-  else if(value){setRemote(null);setMessage('На сервере прежняя версия. Ваши правки остались в форме. Повторите сохранение.');}
+  else if(value)setMessage('На сервере прежняя версия. Ваши правки остались в форме. Повторите сохранение.');
   else setMessage('Запись не найдена. Можно повторить сохранение с тем же идентификатором.');
  });}
  return{start,readback,busy,active,done,uncertain,checkoutReady:ready,lockedAction:attempt.current?(complimentaryDay.current?'complimentary':draft.current?'draft':'submit'):null,paymentUncertain:checkout.current.uncertain,message,remote,acceptRemote:()=>{attempt.current!.acceptRemoteRevision();setRemote(null);setUncertain(false);}};
