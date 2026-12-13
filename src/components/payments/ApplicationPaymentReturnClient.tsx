@@ -24,6 +24,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
  const [snapshot,setSnapshot]=useState<ApplicationPaymentSnapshot|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
  const [launchBusy,setLaunchBusy]=useState(false),[launchError,setLaunchError]=useState<string|null>(null),[uncertain,setUncertain]=useState(false);
  const live=useRef(visible),launchScope=useRef<AbortController|null>(null),pending=useRef(false);live.current=visible;
+ const sessionRechecked=useRef<number|null>(null);
  useEffect(()=>{const controller=new AbortController();launchScope.current=controller;return()=>controller.abort();},[owner,paymentId]);
  useEffect(()=>{
   if(!visible||cancellationPending)return;
@@ -41,6 +42,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
    try{
     const value=await applicationPayment.read(owner,paymentId,{signal:controller.signal});
     if(controller.signal.aborted)return;
+    sessionRechecked.current=null;
     setSnapshot(value);setLoaded(true);setError(null);
     const delivered=value?.order.status==='succeeded'&&!!value.deliveredAt;
     if(value&&!delivered&&!value.targetClosed&&(['pending','succeeded'].includes(value.order.status)||hosted&&value.order.status==='created'))scheduleRead();
@@ -49,7 +51,10 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
     if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}
     const retrying=cause instanceof ApplicationPaymentClientError&&cause.code==='STATUS_NETWORK_UNAVAILABLE'&&scheduleRead();
     setError(retrying?'Связь прервалась. Продолжим проверять статус этого заказа.':cause instanceof Error?cause.message:'Не удалось проверить заказ.');
-    if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
+    if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED'){
+     setSnapshot(null);setLoaded(false);
+     if(sessionRechecked.current!==refresh){sessionRechecked.current=refresh;notifyAccountSessionChange(false);}
+    }
    }finally{if(!controller.signal.aborted)setBusy(false);}
   }
   setBusy(true);setError(null);void read();

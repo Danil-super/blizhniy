@@ -1,5 +1,6 @@
 import {checkPaidWorkEdit,checkWorkPaymentRecovery,checkSpecialistRecovery} from './work-payment-recovery-cases.mjs';
 import {paymentOfferHeader,paymentOfferHash} from '../src/lib/payment-offer.ts';
+import {checkPaymentSessionRecovery} from './payment-session-recovery-cases.mjs';
 // Real built page, isolated Chromium, synthetic same-origin transports only. Never merchant I/O.
 import {parseWorkPublicationForm} from '../src/lib/work-publication-contract.ts';
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';
@@ -151,6 +152,7 @@ test('resuming a pending work checkout from its card never creates another order
   for(const kind of ['workRequest','vacancy'])await checkWorkPaymentRecovery({context,origin,owner,other,id,stamp,kind});
   await checkSpecialistRecovery({context,origin,owner,other,id,stamp});
   for(const kind of ["workRequest","vacancy"])await checkPaidWorkEdit({context,origin,owner,other,id,stamp,kind});
+  for(const kind of ['workRequest','application','history'])await checkPaymentSessionRecovery({browser,origin,order,owner,other},kind);
   assert.deepEqual(errors,[]);
   assert.deepEqual(foreign,[]);
  }finally{await browser?.close();if(app&&app.exitCode===null){process.kill(-app.pid,'SIGTERM');await once(app,'exit');}await rm(directory,{recursive:true});}

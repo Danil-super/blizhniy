@@ -1,7 +1,7 @@
 "use client";
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {listingPayment,ListingPaymentClientError} from '@/lib/client-listing-payment';
@@ -23,6 +23,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  const router=useRouter();
  const {rememberReceipt}=usePlacementReturnNotice();
  const [automaticChecks,setAutomaticChecks]=useState(0);
+ const sessionRechecked=useRef<number|null>(null);
  const [providerReturn,setProviderReturn]=useState<'waiting'|'confirmed'|null>(null);
  const [cancellationPending,setCancellationPending]=useState(false);
  const [cancellationFocus,setCancellationFocus]=useState<boolean|null>(null);
@@ -36,11 +37,16 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
   setProviderReturn(returningFromProvider?'waiting':null);
   void (specialist?specialistPaymentStatus:workRequest?workRequestPaymentStatus:vacancy?vacancyPaymentStatus:listingPayment).read(owner,paymentId,{signal:controller.signal,returning:returningFromProvider}).then(value=>{
    if(controller.signal.aborted)return;
+   sessionRechecked.current=null;
    setSnapshot(value);setLoaded(true);setError(null);
    if(returningFromProvider&&value?.order.status==='succeeded'&&value.fulfillment)setProviderReturn('confirmed');
   }).catch(error=>{
    if(controller.signal.aborted)return;setError(error instanceof Error?error:new Error('Не удалось проверить платёж.'));
-   if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
+   if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED'){
+    setSnapshot(null);setLoaded(false);
+    // A successful session check makes this same reader visible again.
+    if(sessionRechecked.current!==retry){sessionRechecked.current=retry;notifyAccountSessionChange(false);}
+   }
   }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   return()=>controller.abort();
  },[owner,paymentId,visible,retry,vacancy,workRequest,specialist,cancellationPending]);
