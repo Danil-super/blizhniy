@@ -980,6 +980,10 @@ main:has(.placement-form) h1 {
   overflow-wrap: anywhere;
 }
 
+a.inline-action[href^="/legal/"] {
+  border-bottom: 1px dotted currentColor;
+}
+
 .inline-action:hover {
   background-color: #d7f4e1;
 }

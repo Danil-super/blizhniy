@@ -249,7 +249,7 @@ test('work publication production pages preserve complete forms and use Russian 
    });
   }
   for(const kind of ['vacancy','workRequest']){
-   await run(kind+' fresh draft save reaches the cookie publication API without legacy or payment requests',kind,async({page,state})=>{
+   await run(kind+' incomplete form stays private, complete form saves once before moderation',kind,async({page,state})=>{
     await page.goto(origin+chosen[kind].path);
     if(kind==='vacancy'){
      await page.getByRole('button',{name:/Частное лицо/}).click();await page.getByRole('button',{name:'Продолжить',exact:true}).click();
@@ -258,10 +258,19 @@ test('work publication production pages preserve complete forms and use Russian 
     }
     await page.locator('input[name="title"]').fill('Незавершённый рабочий черновик');
     await page.locator('input[name="profession"][data-reference-state="empty"]').waitFor();
+    assert.equal(await page.getByRole('button',{name:'Сохранить черновик',exact:true}).count(),0);
+    await page.getByRole('button',{name:'На модерацию',exact:true}).click();
+    assert.equal(state.workCalls.filter(row=>row.method==='PUT').length,0);
+    await page.locator('input[name="profession"]').fill('Сантехник');
+    await page.getByRole('option',{name:/Сантехник/}).click();
+    await page.locator('input[name="phone"]').fill('+79990000000');
+    await page.locator('textarea[name="description"]').fill('Работы на строительной площадке.');
+    for(const checkbox of await page.locator('form input[type="checkbox"]').all())await checkbox.check();
+    state.loseCreate=true;
     const created=page.waitForRequest(request=>new URL(request.url()).pathname==='/api/account/work-publications'&&request.method()==='PUT'&&request.postDataJSON()?.action==='create',{timeout:3000}).catch(()=>null);
-    await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
-    assert.ok(await created,'saving a work draft must reach PUT /api/account/work-publications action=create; the legacy-only form currently sends no such request');
-    await page.waitForURL(origin+chosen[kind].cabinet);
+    await page.getByRole('button',{name:'На модерацию',exact:true}).click();
+    assert.ok(await created,'the first valid submission must create one work publication');
+    await page.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).waitFor();
     assert.equal(state.workCalls.filter(row=>row.body.action==='create').length,1);assert.equal(state.uploads.length,0);
     assert.equal(state.moderationCalls.filter(row=>row.method==='PUT').length,0,'saving a draft does not submit or pay for it');
    });
@@ -281,7 +290,7 @@ test('work publication production pages preserve complete forms and use Russian 
     assert.equal(await page.locator('input[name="profession"]').inputValue(),'Сантехник');
     assert.equal(await page.locator('input[name="photos"]').evaluate(input=>input.files.length),1);
     await page.locator('input[name="profession"][data-reference-state="selected"]').waitFor();
-    state.loseCreate=true;await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+    state.loseCreate=true;await page.getByRole('button',{name:'На модерацию',exact:true}).click();
     await page.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).waitFor();
     assert.equal(state.workCalls.filter(row=>row.method==='PUT').length,1);assert.equal(state.uploads.length,1);
     assert.ok(state.sequence.indexOf('upload')<state.sequence.indexOf('work:create'),'photos are uploaded before creating the publication');
@@ -293,28 +302,32 @@ test('work publication production pages preserve complete forms and use Russian 
     if(kind==='vacancy')assert.equal(create.form.employerType,'person');
     await checkLayout(page,'form');
     await page.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).click();await page.waitForURL(origin+chosen[kind].cabinet);
-    await page.getByRole('link',{name:chosen[kind].title,exact:true}).waitFor();
+    await page.getByRole('button',{name:chosen[kind].title,exact:true}).waitFor();
     assert.equal(state.workCalls.filter(row=>row.method==='PUT').length,1);assert.equal(state.workCalls.filter(row=>row.body.action==='intent').length,1);
     assert.equal(state.uploads.length,1);assert.ok(state.workCalls.some(row=>row.body.action==='list'));
     const original=collection().get(chosen[kind].id);
     const privateLocation={showExactAddress:false,address:'Стендовый адрес',latitude:45.1,longitude:38.9};
     collection().set(original.id,{...original,form:{...original.form,...privateLocation}});
-    await page.getByRole('link',{name:chosen[kind].title,exact:true}).click();
+    await page.getByRole('button',{name:chosen[kind].title,exact:true}).click();
     await page.locator('input[name="title"]').waitFor();assert.equal(await page.locator('input[name="title"]').inputValue(),chosen[kind].title);
-    assert.equal(await page.getByRole('radio',{name:'Только город'}).isChecked(),true);
-    assert.equal(await page.locator('input[name="address"]').getAttribute('type'),'hidden');
+    assert.equal(await page.locator('input[name="locationMode"]').inputValue(),'city');
+    assert.equal(await page.locator('input[name="address"]').inputValue(),'');
+    assert.equal(await page.locator('input[name="privateAddress"]').getAttribute('type'),'hidden');
+    assert.equal(await page.locator('input[name="privateAddress"]').inputValue(),privateLocation.address);
     const nextTitle=chosen[kind].title+' исправлена';await page.locator('input[name="title"]').fill(nextTitle);
+    await page.locator('[name=workLegalAccepted]').check();
     const updated=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/work-publications'&&response.request().postDataJSON()?.action==='update')
      .then(async response=>{await page.waitForURL(origin+chosen[kind].cabinet);return response;});
-    await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();assert.equal((await updated).status(),200);await render(page);
+    await page.getByRole('button',{name:'На модерацию',exact:true}).click();assert.equal((await updated).status(),200);await page.getByRole('button',{name:nextTitle,exact:true}).waitFor();
     assert.equal(state.workCalls.find(row=>row.body.action==='update').body.expectedRevision,'9007199254740993');
     assert.equal(collection().get(chosen[kind].id).revision,'9007199254740994');assert.equal(collection().get(chosen[kind].id).form.title,nextTitle);
     for(const [field,value] of Object.entries(privateLocation))assert.equal(collection().get(original.id).form[field],value,field);
-    await page.reload();await page.getByRole('link',{name:nextTitle,exact:true}).click();await page.locator('input[name="title"]').waitFor();
+    await page.reload();await page.getByRole('button',{name:nextTitle,exact:true}).click();await page.locator('input[name="title"]').waitFor();
     assert.equal(await page.locator('input[name="title"]').inputValue(),nextTitle);await checkLayout(page,'form');
-    await page.getByRole('button',{name:'На модерацию',exact:true}).click();await page.getByText('На модерации',{exact:true}).waitFor();
-    assert.equal(state.moderationCalls.filter(row=>row.method==='PUT').length,1);
-    assert.deepEqual(state.moderationCalls.find(row=>row.method==='PUT').body,{expectedOwnerId:owner,kind,publicationId:chosen[kind].id,expectedRevision:'9007199254740994'});
+    await page.getByText('На модерации',{exact:true}).waitFor();
+    assert.equal(state.moderationCalls.filter(row=>row.method==='PUT').length,2);
+    assert.deepEqual(state.moderationCalls.filter(row=>row.method==='PUT').map(row=>row.body.expectedRevision),['9007199254740993','9007199254740994']);
+    assert.deepEqual(state.moderationCalls.filter(row=>row.method==='PUT').at(-1).body,{expectedOwnerId:owner,kind,publicationId:chosen[kind].id,expectedRevision:'9007199254740994'});
     assert.equal(state.workCalls.filter(row=>row.method==='PUT').length,2,'moderation is not another publication save');
     assert.equal(await page.getByRole('button',{name:'К оплате',exact:true}).count(),0,'work publication follows moderation before payment');
     await page.goto(origin+(kind==='vacancy'?'/rabota/vakansii/':'/rabota/zakazy/')+chosen[kind].id+'/edit');
@@ -428,8 +441,12 @@ test('work publication production pages preserve complete forms and use Russian 
    assert.equal(await employerField(page,'website').inputValue(),'https://first.example.invalid');
    await employerField(page,'title').fill(chosen.vacancy.title);
    await page.locator('input[name="profession"][data-reference-state="empty"]').waitFor();
+   await page.locator('input[name="profession"]').fill('Сантехник');
+   await page.getByRole('option',{name:/Сантехник/}).click();
+   await page.locator('textarea[name="description"]').fill('Требуется сотрудник для проверки оборудования.');
+   for(const name of ['workLegalAccepted','placementRightConfirmed'])await page.locator('input[name='+name+']').check();
    state.loseCreate=true;
-   await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+   await page.getByRole('button',{name:'На модерацию',exact:true}).click();
    await page.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).click();
    await page.waitForURL(origin+chosen.vacancy.cabinet);
    const saved=collection().get(chosen.vacancy.id);
@@ -441,7 +458,9 @@ test('work publication production pages preserve complete forms and use Russian 
    assert.equal(state.workCalls.filter(row=>row.body.action==='intent').length,1);
    await saveOrganization('Обновлённая мастерская','2000000004','2000000000009','https://updated.example.invalid');
    await page.goto(origin+chosen.vacancy.cabinet);
-   await page.getByRole('link',{name:chosen.vacancy.title,exact:true}).click();
+   assert.equal(state.moderationCalls.filter(call=>call.method==='PUT').length,1);
+   await page.getByRole('button',{name:chosen.vacancy.title,exact:true}).click();
+   await page.locator('input[name="title"]').waitFor();
    assert.equal(await employerField(page,'organization').inputValue(),'Синтетическая мастерская');
    assert.equal(await employerField(page,'website').inputValue(),'https://first.example.invalid');
    assert.deepEqual(collection().get(saved.id),saved);
