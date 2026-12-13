@@ -29,3 +29,15 @@ test('cabinet next cursor belongs to the last item of an exactly full page, incl
   assert.throws(()=>parseWorkCabinetPage({items:rows,nextCursor},'vacancy'));
  }
 });
+test('a checkout can round-trip through the owner API and client without losing the payment binding',()=>{
+ for(const kind of ['workRequest','vacancy']){
+  for(const paymentStatus of ['created','pending','failed','succeeded']){
+   const card={...item,kind,paid:false,status:paymentStatus==='succeeded'?'paid':'pending_payment',
+    paymentStatus,paymentId:paymentStatus==='failed'?null:'22222222-2222-4222-8222-222222222222'};
+   const parse=row=>parseWorkCabinetPage({items:[row],nextCursor:null},kind).items[0];
+   assert.deepEqual(parse(parse(card)),card);
+   assert.throws(()=>parse({...card,paid:true}));
+   assert.throws(()=>parse({...card,paymentId:'invalid'}));
+  }
+ }
+});

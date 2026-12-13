@@ -123,3 +123,14 @@ test('same-actor session recheck hides editor without losing original recovery i
 });
 
 test('session recheck of an idle editor returns to editable ready state',()=>{const h=harness();h.render();h.render({visible:false});let tree=h.render({visible:true});assert.equal(nodes(tree).find(node=>node.type==='fieldset').props.disabled,false);h.stop();});
+test('a read fallback in editable mode shows real prices but cannot submit changes',async()=>{
+ const h=harness(),props={actor,visible:true,editable:true,hosted:true};
+ h.list(props);
+ h.requests[0].resolve({tariffs:[row],receipt:null,history:[],viewOnly:true});
+ await flush();
+ const tree=h.list(props);
+ assert.ok(text(tree).includes('199.00'));
+ assert.ok(text(tree).includes('Редактирование временно недоступно'));
+ assert.equal(nodes(tree).some(node=>node.props?.id?.startsWith('tariff-')),false);
+ h.stop();
+});

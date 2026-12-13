@@ -93,16 +93,21 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
       await user.page.setViewportSize({width:320,height:900});
       assert.equal(await user.page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
      }
+     const progress=user=>user.panel.getByRole('region',{name:'Выполнение заказа'});
      for(const action of ['Вернуть на доработку','Подтвердить выполнение']){
       await click(worker,'Работа выполнена');
-      await worker.panel.getByText('На приёмке',{exact:true}).waitFor();
+      await progress(worker).getByText('На приёмке',{exact:true}).waitFor();
       await click(buyer,'Обновить статус');
       if(action==='Подтвердить выполнение')buyer.page.once('dialog',dialog=>dialog.accept());
       await click(buyer,action);
       const label=action==='Вернуть на доработку'?'На доработке':'Завершён';
-      await buyer.panel.getByText(label,{exact:true}).waitFor();
+      await progress(buyer).getByText(label,{exact:true}).waitFor();
       await click(worker,'Обновить статус');
-      await worker.panel.getByText(label,{exact:true}).waitFor();
+      await progress(worker).getByText(label,{exact:true}).waitFor();
+     }
+     for(const user of [buyer,worker]){
+      assert.equal(await user.panel.getByText('Заказ выполнен',{exact:true}).count(),2);
+      assert.equal(await user.panel.getByText('Вас выбрали',{exact:true}).count(),0);
      }
      assert.equal(stage.revision,4);
      for(const user of [buyer,worker]){

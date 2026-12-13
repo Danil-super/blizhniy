@@ -17,17 +17,19 @@ import type {WorkOwnerActionResult} from '@/lib/postgres-work-owner-actions';
 import {WorkCabinetCard} from './WorkCabinetCard';
 import {TwoRowCardViewport} from '@/components/cabinet/TwoRowCardViewport';
 
-export function WorkCabinetList({owner,page,disabled,onDetails,onLoadMore,error=false,visible=true,onChanged}:{owner:string;page:WorkCabinetPage;disabled:boolean;onDetails:(id:string)=>void;onLoadMore?:()=>void;error?:boolean;visible?:boolean;onChanged?:(result:WorkOwnerActionResult)=>void}){
+export function WorkCabinetList({owner,page,disabled,onEdit,onDetails,onLoadMore,error=false,visible=true,onChanged}:{owner:string;page:WorkCabinetPage;disabled:boolean;onEdit?:(id:string)=>void;onDetails:(id:string)=>void;onLoadMore?:()=>void;error?:boolean;visible?:boolean;onChanged?:(result:WorkOwnerActionResult)=>void}){
  return <TwoRowCardViewport label={page.items[0]?.kind==='workRequest'?'Список заказов':'Список вакансий'} className="mt-5"
   gridClassName="grid min-w-0 items-stretch gap-2 max-sm:grid-cols-2 sm:auto-rows-fr sm:grid-cols-2 sm:gap-3 xl:grid-cols-4 2xl:grid-cols-5"
   hasMore={!!page.nextCursor} loading={disabled} error={error} onLoadMore={onLoadMore} enabled={visible}>
-   {page.items.map(item=><li key={item.id} className="min-w-0"><WorkCabinetCard owner={owner} item={item} disabled={disabled} showDetails={false} onDetails={()=>onDetails(item.id)} ownerActions={onChanged&&visible?<WorkOwnerActions owner={owner} item={item} onChanged={onChanged}/>:undefined}/></li>)}
+   {page.items.map(item=><li key={item.id} className="min-w-0"><WorkCabinetCard owner={owner} item={item} disabled={disabled} showDetails={false} onEdit={onEdit?()=>onEdit(item.id):undefined} onDetails={()=>onDetails(item.id)} ownerActions={onChanged&&visible?<WorkOwnerActions owner={owner} item={item} onChanged={onChanged}/>:undefined}/></li>)}
  </TwoRowCardViewport>;
 }
 
 function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;visible:boolean}){
  const localVacancy=useListingPostmoderation();
  const ownerActions=useWorkOwnerActions();
+ const [editing,setEditing]=useState<string|null>(null);
+ const [revision,setRevision]=useState(0);
  const [page,setPage]=useState<WorkCabinetPage|null>(null),[editor,setEditor]=useState<WorkPublicationSnapshot|null>(null);
  const [message,setMessage]=useState<string|null>(null),[busy,setBusy]=useState(false);
  const pending=useRef(false),scope=useRef<AbortController|null>(null);
@@ -39,18 +41,21 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
  useEffect(()=>{const controller=new AbortController();scope.current=controller;
   void run(async()=>{const result=await workCabinet.list(owner,kind,null,{signal:controller.signal});if(!controller.signal.aborted)setPage(result);});
   return()=>controller.abort();
- },[owner,kind]);
+ },[owner,kind,revision]);
  async function next(){if(!visible||!page?.nextCursor)return;const cursor=page.nextCursor;
   await run(async()=>{const result=await workCabinet.list(owner,kind,cursor,{signal:scope.current?.signal});
    if(!scope.current?.signal.aborted)setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor}:result);
   });
  }
+ if(editing)return <PrimaryWorkPublicationEditor kind={kind} initialId={editing} onClose={()=>{
+  setEditing(null);setPage(null);setRevision(n=>n+1);
+ }}/>;
  return <div hidden={!visible} inert={!visible} className="mt-5 min-w-0">
   <div className="flex flex-wrap gap-3"><Link href={kind==='vacancy'?'/rabota/vakansii/sozdat':'/rabota/zakazy/sozdat'} className={`${draftButton} inline-flex bg-brand-blue text-white`}>{kind==='vacancy'?'Создать вакансию':'Создать заказ'}</Link></div>
   {busy&&<p className="mt-4" role="status">Загружаем публикации…</p>}{message&&<div className="mt-4"><p className="break-words text-rose-700" role="alert">{message}</p>
    <button type="button" className={`${draftButton} mt-2`} disabled={busy} onClick={()=>{if(retry.current)void run(retry.current);}}>Повторить загрузку</button></div>}
   {page?.items.length===0&&!page.nextCursor&&<p className="mt-5">{kind==='vacancy'?'Нет активных вакансий.':'Нет активных заказов.'}</p>}
-  {page&&(page.items.length>0||page.nextCursor)&&<WorkCabinetList owner={owner} page={page} disabled={busy} error={!!message} visible={visible} onChanged={ownerActions?result=>setPage(current=>current?{...current,items:current.items.flatMap(item=>{
+  {page&&(page.items.length>0||page.nextCursor)&&<WorkCabinetList owner={owner} onEdit={setEditing} page={page} disabled={busy} error={!!message} visible={visible} onChanged={ownerActions?result=>setPage(current=>current?{...current,items:current.items.flatMap(item=>{
     if(item.id!==result.publicationId||BigInt(item.revision)>BigInt(result.resultingRevision))return [item];
     return result.action==='remove'?[]:[{...item,status:result.status,revision:result.resultingRevision,updatedAt:result.occurredAt}];
    })}:current):undefined} onLoadMore={()=>void next()} onDetails={id=>void run(async()=>{
@@ -61,7 +66,7 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
    <p className="whitespace-pre-wrap break-words">{editor.form.description}</p>
    <p className="mt-3 text-sm text-slate-600">{editor.form.cityName} · {editor.form.professionName} · Фотографий: {editor.photos.length}</p>
    {localVacancy?<p className="mt-4 text-sm text-slate-600">{editor.paid?'Оплата подтверждена. Текущий статус указан на карточке.':'Черновик сохранён. Его можно открыть для редактирования.'}</p>:<WorkModerationStatus key={`moderation:${editor.id}:${editor.revision}`} owner={owner} snapshot={editor}/>}
-   <div className="mt-4 flex flex-wrap gap-3"><Link href={`/rabota/${kind==='vacancy'?'vakansii':'zakazy'}/${editor.id}/edit`} prefetch={false} className={draftButton}>Редактировать</Link>
+   <div className="mt-4 flex flex-wrap gap-3"><button type="button" onClick={()=>setEditing(editor.id)} className={draftButton}>Редактировать</button>
     <button type="button" className={draftButton} onClick={()=>setEditor(null)}>Закрыть сведения</button></div>
   </section>}
  </div>;

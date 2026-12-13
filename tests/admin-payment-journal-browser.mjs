@@ -1,3 +1,4 @@
+import {useSyntheticAdmin} from './admin-browser-session.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -151,11 +152,14 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    if (url.pathname.startsWith('/api/admin/')) { legacy.push(url.pathname);return route.abort(); }
    return route.continue();
   });
+  await useSyntheticAdmin(context,origin);
   await page.goto(origin+'/admin/payments',{waitUntil:'domcontentloaded'});
   const region=page.getByRole('region',{name:'Журнал платежей'}), cards=region.getByRole('listitem');
   const deliveredLabel=region.getByText('Отклик доставлен');
   await deliveredLabel.waitFor();
   assert.equal(await cards.count(),50);
+  const grid=region.getByRole('list',{name:'Карточки платежей'});
+  assert.ok(await grid.evaluate(node=>node.scrollWidth<=node.clientWidth&&node.lastElementChild.offsetTop>node.firstElementChild.offsetTop));
   const readsBeforeFocus = sessionReads;
   await page.evaluate(() => {window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'));});
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -221,7 +225,7 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),'blizhniy-refund-action:'+adminId),null);
   }else assert.equal(await region.getByRole('button',{name:'Вернуть плату'}).count(),0);
   const nextPage=region.getByRole('button',{name:'Следующие платежи'});
-  const results=region.getByRole('region',{name:'Результаты журнала TEST-платежей',exact:true});
+  const results=region.getByRole('region',{name:'Результаты журнала платежей',exact:true});
   refreshGate=new Promise(resolve=>{releaseRefresh=resolve;});
   await nextPage.press('Enter');
   await nextPage.waitFor({state:'detached'});

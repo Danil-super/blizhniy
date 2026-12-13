@@ -20,11 +20,11 @@ export class PostgresWorkCabinetStore{
    const renewal=this.renewals&&includeRenewal?`,${await publicationRenewalBlockedSql(tx,'w')} as "renewalBlocked"`:'';
    const original=effectivePublicationStatusSql('w'),effective=this.renewals?`case when w.status='archived' and w.is_paid and w.expires_at<=statement_timestamp() then 'expired' else ${original} end`:original;
    const postmoderation=readPostmoderationEnabled();
-   const checkout=postmoderation?`left join lateral(select p.status from app.payment_orders p
-    where p.target_id=w.id and p.target_type=w.kind and p.owner_id=w.author_id and p.status in ('created','pending','succeeded')
-    order by p.created_at desc,p.id desc limit 1) checkout on w.status='draft' and not w.is_paid`:'';
+   const checkout=postmoderation?`left join lateral(select p.id,p.status from app.payment_orders p
+    where p.target_id=w.id and p.target_type=w.kind and p.owner_id=w.author_id and p.status in ('created','pending','succeeded','failed')
+    order by (p.status in ('created','pending','succeeded')) desc,p.created_at desc,p.id desc limit 1) checkout on w.status='draft' and not w.is_paid`:'';
    const withPayment=postmoderation?`case when checkout.status='succeeded' then 'paid'
-    when checkout.status in ('created','pending') then 'pending_payment' else ${effective} end`:effective;
+    when checkout.status in ('created','pending','failed') then 'pending_payment' else ${effective} end`:effective;
    const status=postmoderation&&kind==='workRequest'?`case when exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null) then 'assigned' else ${withPayment} end`:withPayment;
    const orderStage=this.ownerLifecycle&&kind==='workRequest'?'app_owner_lifecycle.order_state(w.id)':null;
    const archived=`((${status}) in ('archived','expired')${orderStage?` or coalesce(${orderStage} in ('completed','cancelled','not_completed'),false)`:''})`;
@@ -36,7 +36,8 @@ export class PostgresWorkCabinetStore{
     w.form->>(case when w.kind='vacancy' then 'salary' else 'budget' end) as amount,
     w.form->>'organization' as organization,w.form->>'cityName' as city,w.form->>'district' as district,
     coalesce((select name from app.specialist_categories p where p.id=w.profession_id),w.form->>'professionName') as profession,w.form->>'schedule' as schedule,w.form->>'workFormat' as "workFormat",
-    photo.id as "coverPhotoId"${renewal}${orderStage?`,${orderStage} as "orderStage"`:''} from app.work_publications w
+    photo.id as "coverPhotoId"${postmoderation?`,case when checkout.status in ('created','pending','succeeded')
+     then checkout.id end as "paymentId",checkout.status as "paymentStatus"`:''}${renewal}${orderStage?`,${orderStage} as "orderStage"`:''} from app.work_publications w
     left join lateral(select m.id from app.work_publication_photos p join app.media_objects m on m.id=p.media_id
      where p.publication_id=w.id and m.owner_id=w.author_id and m.state='ready' order by p.position limit 1) photo on true
     ${checkout}

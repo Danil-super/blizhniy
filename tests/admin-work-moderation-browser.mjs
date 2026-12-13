@@ -1,3 +1,4 @@
+import {useSyntheticAdmin} from './admin-browser-session.mjs';
 // Real built moderator pages; every SQL/account/media transport is an owned fixture.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -89,6 +90,7 @@ test('Russian cookie moderation reviews work publications, resolves lost decisio
      return route.fulfill({json:{request:{id:currentId,revision:snapshot.revision,state:decision,note},snapshot,issues:[]}});
     });
     try{
+     await useSyntheticAdmin(context,origin);
      await page.goto(origin+path,{waitUntil:'domcontentloaded'});
      await page.getByRole('heading',{name:'Вакансии и заказы на модерации',exact:true}).waitFor();
      await page.getByRole('button',{name:form.title,exact:true}).click();

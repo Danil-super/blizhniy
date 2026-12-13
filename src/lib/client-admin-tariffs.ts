@@ -20,7 +20,8 @@ export function createAdminTariffClient(transport:typeof fetch){
         if(typeof code==='string'&&Object.hasOwn(tariffAdminErrorStatus,code)&&tariffAdminErrorStatus[code as TariffAdminErrorCode]===response.status)throw new AdminTariffError(code as TariffAdminErrorCode);
         throw Error();
       }
-      return parseAdminTariffResult(command,value);
+      const result=parseAdminTariffResult(command,value);
+      return {...result,...(command.action==='list'&&response.headers.get('X-Blizhniy-Tariff-Mode')==='read-only'?{viewOnly:true}:{})};
     }catch(error){if(error instanceof AdminTariffError)throw error;throw new AdminTariffError('TARIFF_UNAVAILABLE');}
   }};
 }

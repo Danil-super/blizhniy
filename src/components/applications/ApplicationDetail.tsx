@@ -3,7 +3,11 @@ import Link from 'next/link';import {useEffect,useRef,useState} from 'react';
 import type {ApplicationSnapshot} from '@/lib/postgres-applications';import {normalizeMessengerHref} from '@/lib/messenger-url';
 export const applicationButton='inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:text-slate-500';
 export const applicationLabels={pending_payment:'Ожидает оплаты',paid:'Оплата подтверждена',sent:'Отправлен',viewed:'Просмотрен',selected:'Исполнитель выбран',rejected:'Отклонён'};
-export function applicationStatus(status:ApplicationSnapshot['status'],view:ApplicationSnapshot['view']){
+export function applicationStatus(status:ApplicationSnapshot['status'],view:ApplicationSnapshot['view'],stage?:ApplicationSnapshot['orderStage']){
+ if(status==='selected'&&stage&&stage!=='in_progress')return {
+  completed:'Заказ выполнен',cancelled:'Заказ отменён',not_completed:'Заказ не выполнен',
+  review:'На приёмке',revision_requested:'На доработке',
+ }[stage];
  return status==='selected'&&view==='applicant'?'Вас выбрали':applicationLabels[status];
 }
 export const applicationTargetHref=(kind:'vacancy'|'workRequest',id:string)=>kind==='vacancy'?`/vakansiya/${id}`:`/rabota/zakazy/${id}`;
@@ -22,7 +26,7 @@ export function ApplicationDetail({value,busy,unknown,onDecision,onRefresh,onClo
   return <section className="mx-auto mt-5 w-full min-w-0 max-w-3xl overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="application-details-title">
   <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="application-details-title" ref={heading} tabIndex={-1} className="text-xl font-bold text-slate-950">Детали отклика</h2>
    <button type="button" className={applicationButton} disabled={busy||unknown} onClick={onClose}>Закрыть детали</button></div>
-  <p className="mt-4 text-sm font-semibold text-slate-700">{value.withdrawn?'Отозван':value.targetClosed&&!value.sentAt?'Заказ закрыт':applicationStatus(value.status,value.view)}</p>
+  <p className="mt-4 text-sm font-semibold text-slate-700">{value.withdrawn?'Отозван':value.targetClosed&&!value.sentAt?'Заказ закрыт':applicationStatus(value.status,value.view,value.orderStage)}</p>
   <h3 className="mt-2 break-words font-bold text-slate-950">{order&&(value.targetClosed||selected)?value.target.title:
    <Link href={applicationTargetHref(value.target.kind,value.target.id)} className="inline-action inline-block min-h-11 py-2">{value.target.title}</Link>}</h3>
    <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4 sm:p-5">

@@ -7,6 +7,21 @@ const rows=categories.flatMap((root,i)=>[{id:uuid(root.slug),parent_id:null,slug
  ...root.children.map((name,j)=>({id:uuid(root.slug+name),parent_id:uuid(root.slug),slug:root.slug+'-'+j,name,sort_order:j,active:true}))]);
 pg.Pool=class{
  constructor(config){assert.equal(config.password,'synthetic-ui-db-password');}on(){}async end(){}
+ async connect(){
+  return {release(){},query:async({text,values})=>{
+   if(['BEGIN','ROLLBACK','COMMIT'].includes(text))return {rows:[]};
+   const hash=token=>createHash('sha256').update(token).digest('hex');
+   const admin=values[0]===hash('a'.repeat(64));
+   if(text.startsWith('select u.id,u.role,')&&text.includes('from app.sessions where token_hash=$1')){
+    return {rows:admin||values[0]===hash('b'.repeat(64))?
+     [{id:uuid('fixture-admin'),role:admin?'admin':'user',verified:true,isBlocked:false,authVersion:'1'}]:[]};
+   }
+   if((text.startsWith('select token_hash from app.sessions')||text.startsWith('update app.sessions set last_seen_at'))&&admin&&values[1]===uuid('fixture-admin')){
+    return {rows:[],rowCount:1};
+   }
+   throw Error('Unexpected browser fixture transaction');
+  }};
+ }
  async query(sql){
   sql=typeof sql==='string'?sql:sql.text;
   if(sql.includes('from pg_roles'))return{rows:[{name:'blizhniy_runtime',rolsuper:false,rolcreatedb:false,rolcreaterole:false,rolreplication:false,rolbypassrls:false,

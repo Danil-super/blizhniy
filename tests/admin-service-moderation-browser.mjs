@@ -1,3 +1,4 @@
+import {useSyntheticAdmin} from './admin-browser-session.mjs';
 // Built production pages, with owned cookie/SQL/media boundaries and synthetic data only.
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';import {once} from 'node:events';
 import {createServer} from 'node:net';import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
@@ -16,6 +17,14 @@ test('service moderator pages use current cookie rights and recover lost decisio
    BLIZHNIY_SMTP_USER:'notifications@ближний-ру.рф',BLIZHNIY_SMTP_PASSWORD:'synthetic-ui-smtp-password',TURNSTILE_SECRET_KEY:'synthetic-ui-captcha-secret'};
   app=spawn(process.execPath,['--experimental-strip-types','--require','./tests/listing-form-browser-pg.cjs','node_modules/next/dist/bin/next','start','-H','127.0.0.1','-p',String(port)],{env,detached:true,stdio:'ignore'});
   const deadline=Date.now()+20000;for(;;){assert.equal(app.exitCode,null);let ready=false;try{ready=(await fetch(origin+'/api/health',{signal:AbortSignal.timeout(1000)})).ok;}catch(error){assert.ok(error.cause?.code==='ECONNREFUSED'||error.name==='TimeoutError');}if(ready)break;assert.ok(Date.now()<deadline);await new Promise(resolve=>setTimeout(resolve,100));}
+  for(const path of ['/admin','/admin/ad-marquee']){
+   for(const [cookie,location] of [['','/auth'],['__Host-blizhniy_session='+'b'.repeat(64),'/cabinet']]){
+    const response=await fetch(origin+path,{headers:{cookie},redirect:'manual'});
+    assert.equal(response.status,307);
+    assert.equal(new URL(response.headers.get('location'),origin).pathname,location);
+    assert.match(response.headers.get('cache-control'),/no-store/);
+   }
+  }
   browser=await chromium.launch({headless:true});const webp=await sharp({create:{width:40,height:20,channels:3,background:'green'}}).webp().toBuffer();
   for(const kind of ['specialist','fair','marquee'])await suite.test(kind+' inspect, private photo, decision readback and administrator isolation',{timeout:25000},async()=>{
    const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage();page.setDefaultTimeout(6000);
@@ -27,15 +36,39 @@ test('service moderator pages use current cookie rights and recover lost decisio
     const request=route.request(),url=new URL(request.url());if(['http:','https:'].includes(url.protocol)&&url.origin!==origin){state.foreign.push(url.host);return route.abort();}
     if(!url.pathname.startsWith('/api/'))return route.continue();assert.equal(request.headers().authorization,undefined);
     if(url.pathname==='/api/account/session')return route.fulfill({json:{user:{id:state.actor,email:'admin@example.invalid',role:state.role,isBlocked:false}}});
+    if(kind==='marquee'&&url.pathname==='/api/admin/marquee-messages'){
+     assert.equal(request.postDataJSON().expectedAdminId,state.actor);
+     if(request.method()==='PUT'){
+      const {version}=request.postDataJSON();
+      assert.equal(version.revision,0);
+      assert.deepEqual(version.messages,[{text:'Новости региона',enabled:true}]);
+      return route.fulfill({json:{...version,revision:1}});
+     }
+     return route.fulfill({json:{revision:0,messages:[]}});
+    }
     if(url.pathname!=='/api/admin/service-moderation'){state.unexpected.push(url.pathname);return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});}
     const body=request.postDataJSON();assert.equal(body.kind,kind);assert.equal(body.expectedAdminId,state.actor);assert.equal(request.headers()['x-blizhniy-request'],'1');
     if(request.method()==='PUT'){state.writes++;state.decision=body.state;state.note=body.note;assert.equal(body.requestId,id);return route.abort('connectionreset');}
-    if(body.action==='list')return route.fulfill({json:{items:state.decision==='pending'?[{id,publicationId,kind,revision,title:form.title,updatedAt:stamp}]:[],nextCursor:null}});
+    if(body.action==='list')return route.fulfill({json:{...(kind==='marquee'?{currentMarquee:[]}:{}),items:state.decision==='pending'?[{id,publicationId,kind,revision,title:form.title,updatedAt:stamp}]:[],nextCursor:null}});
     if(body.action==='photo'){assert.equal(kind!=='marquee',true);assert.equal(body.requestId,id);assert.equal(body.fileId,file);state.photos++;return route.fulfill({contentType:'image/webp',body:webp});}
     assert.equal(body.action,'inspect');assert.equal(body.requestId,id);return route.fulfill({json:{request:{id,revision,state:state.decision,note:state.note},snapshot,issues:[]}});
    });
    try{
-    await page.goto(origin+paths[kind]);await page.getByRole('heading',{name:{specialist:'Анкета специалиста',fair:'Заявка на ярмарку',marquee:'Рекламный текст'}[kind],exact:true}).waitFor();
+    await useSyntheticAdmin(context,origin);
+    await page.goto(origin+paths[kind]);await page.getByRole('heading',{name:{specialist:'Анкета специалиста',fair:'Заявка на ярмарку',marquee:'Бегущая строка'}[kind],exact:true}).waitFor();
+    if(kind==='marquee'){
+     const editor=page.getByRole('region',{name:'Сообщения сайта'});
+     await editor.getByRole('button',{name:'Добавить сообщение'}).click();
+     await editor.getByLabel('Сообщение 1',{exact:true}).fill('Новости региона');
+     await editor.getByRole('button',{name:'Добавить сообщение'}).click();
+     await editor.getByLabel('Сообщение 2',{exact:true}).fill('Другое сообщение');
+     await editor.getByLabel('Показывать сообщение 2').uncheck();
+     await editor.getByLabel('Выше: сообщение 2').click();
+     assert.equal(await editor.getByLabel('Сообщение 1',{exact:true}).inputValue(),'Другое сообщение');
+     await editor.getByLabel('Удалить сообщение 1').click();
+     await editor.getByRole('button',{name:'Сохранить',exact:true}).click();
+     await editor.getByText('Изменения сохранены.').waitFor();
+    }
     await page.getByRole('button',{name:form.title,exact:true}).click();
     if(kind!=='marquee'){await page.getByRole('img',{name:'Фотография 1 из 1',exact:true}).waitFor();assert.equal(state.photos,1);await page.getByText('+79990000000',{exact:true}).waitFor();}
     if(kind==='fair')await page.getByText('Приватный комментарий организатору',{exact:true}).waitFor();

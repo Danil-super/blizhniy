@@ -1,3 +1,4 @@
+import {useSyntheticAdmin} from './admin-browser-session.mjs';
 // Actual Next production UI with isolated session/provider transport. Never reads dotenv or a real DB/provider.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -49,6 +50,7 @@ test('local refund admin UI preserves uncertain IDs, scopes private data to curr
    if(url.pathname.startsWith('/api/admin/')){legacy.push(url.pathname);return route.fulfill({status:503,json:{error:{code:'FORBIDDEN_LEGACY'}}});}
    return route.continue();
   });
+  await useSyntheticAdmin(context,origin);
   await page.goto(origin+'/admin/payments',{waitUntil:'domcontentloaded'});const region=()=>page.getByRole('region',{name:'Локальный журнал возвратов',exact:true});
   await region().getByRole('button',{name:'Вернуть плату',exact:true}).waitFor();
   await region().getByRole('button',{name:'Вернуть плату',exact:true}).click();const form=page.getByRole('form',{name:'Решение о полном возврате',exact:true});

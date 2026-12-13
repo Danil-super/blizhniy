@@ -9,7 +9,7 @@ import {ApplicationPaymentReturnClient} from '@/components/payments/ApplicationP
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { robots: { index: false, follow: false } };
 
-export default async function Page({ params,searchParams }: { params: Promise<{ paymentId: string }>;searchParams?:Promise<{type?:string}> }) {
+export default async function Page({ params,searchParams }: { params: Promise<{ paymentId: string }>;searchParams?:Promise<{type?:string;resume?:string}> }) {
   const { paymentId } = await params;
   const requestedType=(await searchParams)?.type,postmoderation=readPostmoderationEnabled();
   const mode = process.env.BLIZHNIY_AUTH_MODE;
@@ -36,5 +36,5 @@ export default async function Page({ params,searchParams }: { params: Promise<{ 
   }
   if(type==='application')return <ApplicationPaymentReturnClient paymentId={paymentId} cancellationEnabled={!!cancellation?.application}/>;
 
-  return mode && mode !== "local" ? <PrimaryPaymentReturnClient cancellationEnabled={!!cancellation?.[specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing']} paymentId={paymentId} vacancy={vacancy} workRequest={workRequest} specialist={specialist} testCheckout={(!specialist||postmoderation&&readSpecialistCheckoutEnabled())&&(process.env.BLIZHNIY_LISTING_PAYMENT==='account-publication-test'||process.env.BLIZHNIY_LISTING_PAYMENT==='account-test'&&(!vacancy&&!workRequest)||postmoderation&&process.env.BLIZHNIY_LOCAL_PRIMARY==='enabled')} /> : <PaymentReturnClient paymentId={paymentId} />;
+  return mode && mode !== "local" ? <PrimaryPaymentReturnClient resume={(await searchParams)?.resume==='1'} cancellationEnabled={!!cancellation?.[specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing']} paymentId={paymentId} vacancy={vacancy} workRequest={workRequest} specialist={specialist} testCheckout={(!specialist||postmoderation&&readSpecialistCheckoutEnabled())&&(process.env.BLIZHNIY_LISTING_PAYMENT==='account-publication-test'||process.env.BLIZHNIY_LISTING_PAYMENT==='account-test'&&(!vacancy&&!workRequest)||postmoderation&&process.env.BLIZHNIY_LOCAL_PRIMARY==='enabled')} /> : <PaymentReturnClient paymentId={paymentId} />;
 }

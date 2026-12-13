@@ -1,3 +1,4 @@
+import type {WorkCompletionState} from './work-completion-contract';
 import {withAppSessionTransaction,AppSessionAccessError} from './app-session-transaction';
 import {withoutOrderContacts,parseApplicationCreate,parseApplicationEdit,parseApplicationKind,ApplicationInputError,type ApplicationKind} from './application-contract.ts';
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
@@ -21,11 +22,11 @@ export type ApplicationProfileSnapshot={name:string;profession:string;price:stri
 type Target={id:string;kind:ApplicationKind;title:string;revision:string};
 type CustomerContact={phone:string|null;messengerUrl:string|null};
 export type ApplicationSnapshot={customerContact?:CustomerContact;id:string;revision:string;view:'applicant'|'recipient';target:Omit<Target,'revision'>;specialistId:string|null;
- snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean};
-export type ApplicationSummary=Pick<ApplicationSnapshot,'id'|'revision'|'view'|'status'|'paid'|'createdAt'|'withdrawn'|'targetClosed'>&{targetId:string;kind:ApplicationKind;targetTitle:string;specialistName:string};
+ snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean;orderStage?:WorkCompletionState|null};
+export type ApplicationSummary=Pick<ApplicationSnapshot,'id'|'revision'|'view'|'status'|'paid'|'createdAt'|'withdrawn'|'targetClosed'|'orderStage'>&{targetId:string;kind:ApplicationKind;targetTitle:string;specialistName:string};
 export type ApplicationPage={items:ApplicationSummary[];nextCursor:ListingDraftCursor|null};
 type Row={customerContact?:CustomerContact|null;id:string;applicant:string;targetOwner:string;targetId:string;kind:ApplicationKind;targetTitle:string;creationKey:string;targetRevision:string;specialistId:string|null;specialistRevision:string;
- revision:string;snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean};
+ revision:string;snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean;orderStage?:WorkCompletionState|null};
 const closure="w.kind='workRequest' and exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null)";
 const delivered="a.is_paid and a.sent_at is not null and a.status in ('sent','viewed','selected','rejected')";
 const membership=`(a.applicant_id=$2 or (w.author_id=$2 and ${delivered}))`;
@@ -47,12 +48,12 @@ function display(row:Row,actor:string):ApplicationSnapshot{
   phone:null,email:null,messengerUrl:null,
  }:profile;
  return{id:row.id,revision:row.revision,view,
- ...(selected&&view==='applicant'&&row.customerContact?{customerContact:row.customerContact}:{}),target:{id:row.targetId,kind:row.kind,title:row.targetTitle},
+ ...(selected&&row.orderStage?{orderStage:row.orderStage}:{}),...(selected&&view==='applicant'&&row.customerContact?{customerContact:row.customerContact}:{}),target:{id:row.targetId,kind:row.kind,title:row.targetTitle},
  specialistId:hidden?null:row.specialistId,snapshot,message:hidden?withoutOrderContacts(row.message):row.message,status:row.status,paid:row.paid,sentAt:row.sentAt,createdAt:row.createdAt,updatedAt:row.updatedAt,...(row.withdrawn!==undefined?{withdrawn:row.withdrawn}:{}),...(row.targetClosed!==undefined?{targetClosed:row.targetClosed}:{})};}
 
 /** No financial authority. Peer locks are nonblocking so existing actor-user locks cannot form a cross-user cycle. */
 export class PostgresApplicationStore{
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly policy:{vacancyPostmoderation?:boolean;specialistApplicationReady?:boolean;localActions?:boolean;contactViews?:boolean|'production-v1'}={}){
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly policy:{vacancyPostmoderation?:boolean;specialistApplicationReady?:boolean;localActions?:boolean;orderLifecycle?:boolean;contactViews?:boolean|'production-v1'}={}){
   if(policy.localActions&&!readPostmoderationEnabled())throw new ApplicationAccessError();
   if(policy.contactViews==='production-v1'){
    if(!policy.localActions||readApplicationContactViewsMode()!=='production-v1')throw new ApplicationAccessError();
@@ -74,7 +75,11 @@ export class PostgresApplicationStore{
   }
   return display(row,actor);
  }
- private get rowColumns(){return columns+(this.policy.localActions?`, exists(select 1 from app.application_withdrawals x where x.application_id=a.id) as withdrawn, (${closure}) as "targetClosed"`:'');}
+ private get stageColumn(){
+  return this.policy.orderLifecycle?`,case when w.kind='workRequest' and a.status='selected' and ${delivered}
+   then app_owner_lifecycle.order_state(w.id) end as "orderStage"`:'';
+ }
+ private get rowColumns(){return columns+this.stageColumn+(this.policy.localActions?`, exists(select 1 from app.application_withdrawals x where x.application_id=a.id) as withdrawn, (${closure}) as "targetClosed"`:'');}
  private async editable(tx:PostgresQueries,row:Row){
   if(!this.policy.localActions)return;
   if(row.withdrawn||row.paid||row.sentAt||row.status!=='pending_payment'||(await tx.query("select id from app.payment_orders where target_type='application' and target_id=$1 and status in ('created','pending','succeeded')",[row.id])).rowCount)throw new ApplicationConflictError();
@@ -227,7 +232,7 @@ export class PostgresApplicationStore{
  list(token:string,owner:string,mode:unknown,after:unknown):Promise<ApplicationPage>{
   if(mode!=='applicant'&&mode!=='recipient')throw new ApplicationInputError();const cursor=parseListingDraftCursor(after);
   return this.owner(token,owner,async(tx,actor)=>{
-   const rows=(await tx.query<Omit<ApplicationSummary,'view'>>(`select a.id,a.revision::text as revision,w.id as "targetId",w.kind,w.title as "targetTitle",a.snapshot->>'name' as "specialistName",a.status,a.is_paid as paid,${stamp('a.created_at')} as "createdAt"
+   const rows=(await tx.query<Omit<ApplicationSummary,'view'>>(`select a.id,a.revision::text as revision,w.id as "targetId",w.kind,w.title as "targetTitle",a.snapshot->>'name' as "specialistName",a.status,a.is_paid as paid,${stamp('a.created_at')} as "createdAt"${this.stageColumn}
     ${this.policy.localActions?`, exists(select 1 from app.application_withdrawals x where x.application_id=a.id) as withdrawn, (${closure}) as "targetClosed"`:''}
     ${source} where ${mode==='applicant'?'a.applicant_id=$1':`w.author_id=$1 and a.applicant_id<>$1 and ${delivered}`}
     ${cursor?'and (a.created_at,a.id)<($2::timestamptz,$3::uuid)':''} order by a.created_at desc,a.id desc limit 21`,cursor?[actor,cursor.updatedAt,cursor.id]:[actor])).rows;

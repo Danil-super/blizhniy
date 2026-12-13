@@ -48,7 +48,7 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
   const input=(item,action,revision='1')=>({operationId:randomUUID(),publicationId:item.id,kind:item.kind,expectedRevision:revision,action,reason:action==='restore'?null:'Работы больше не требуются.'});
   const snapshot=async item=>(await admin.query('select form,is_paid,published_at::text,expires_at::text,deleted_at::text,status,revision::text from app.work_publications where id=$1',[item.id])).rows[0];
   async function response(item,{captured=false,delivered=false}={}){
-   const id=(await admin.query("insert into app.applications(applicant_id,work_publication_id,creation_key,target_revision,specialist_revision,snapshot) values($1,$2,$3,1,1,'{}') returning id",[other.id,item.id,randomUUID()])).rows[0].id;
+   const id=(await admin.query("insert into app.applications(applicant_id,work_publication_id,creation_key,target_revision,specialist_revision,snapshot) values($1,$2,$3,1,1,jsonb_build_object('name','Специалист')) returning id",[other.id,item.id,randomUUID()])).rows[0].id;
    const paymentId=randomUUID(),provider=randomUUID();await ownerDb.transaction(async tx=>{
     const body=JSON.stringify({amount:{value:'99.00',currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:'https://fixture.example.invalid/return'},metadata:{localPaymentId:paymentId,targetId:id,targetType:'application',tariffId:'job-response'}});
     await new PostgresPaymentIntentStore(ownerDb).persistInTransaction(tx,{id:paymentId,ownerId:other.id,targetType:'application',targetId:id,targetRevision:'1',tariffId:'job-response',amount:'99.00',durationDays:null,shopId:'local-fixture-shop',isTest:true,requestBody:body});
@@ -187,6 +187,12 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
     await admin.query(await readFile(new URL('../database/candidates/0109-order-outcomes.sql',import.meta.url),'utf8'));
     assert.equal(await orderOutcomesAvailable(limited),true);
     assert.equal((await advance(other,null,null)).state,'completed');
+    const {PostgresApplicationStore}=load('postgres-applications');
+    const responses=new PostgresApplicationStore(ownerDb,{orderLifecycle:true});
+    for(const [actor,view] of [[other,'applicant'],[author,'recipient']]){
+     const page=await responses.list(actor.token,actor.id,view,null);
+     assert.equal(page.items.find(row=>row.id===reply.id)?.orderStage,'completed');
+    }
     await assert.rejects(advance(author,4,'fail'),{code:'PWA02'});
     for(const [command,end] of [['cancel','cancelled'],['decline','not_completed'],['fail','not_completed']]){
      const order=await publication(),chosen=await response(order,{captured:true,delivered:true});

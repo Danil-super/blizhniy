@@ -54,3 +54,36 @@ test('the hosted endpoint rejects commands for changing tariffs or recovering a 
   }
   assert.equal(db.tariffReads(), 0);
 });
+
+test('only an unavailable list operator may fall back to an independently authorized, read-only tariff list', async t => {
+  const { handleAdminTariffRequest } = load('admin-tariff-runtime');
+  const { AdminTariffError } = load('admin-tariff-contract');
+  const origin = 'https://tariffs.example.invalid';
+  const send = body => handleAdminTariffRequest(new Request(origin + '/api/admin/tariff-management', {
+    method: 'POST', body: JSON.stringify(body), headers: {
+      host: 'tariffs.example.invalid', origin, 'content-type': 'application/json',
+      'x-blizhniy-request': '1', 'x-real-ip': '192.0.2.4', cookie: '__Host-blizhniy_session=' + token,
+    },
+  }));
+  let db = database(), failure = 'TARIFF_UNAVAILABLE';
+  t.mock.method(load('hosted-user-access-config'), 'readTariffOperatorConfig', () => ({ mode: 'hosted' }));
+  t.mock.method(load('production-auth-config'), 'readProductionAuthConfig', () => ({ origin }));
+  t.mock.method(load('production-auth-runtime'), 'getProductionAccountDatabase', async () => ({
+    db, limiter: { allowProduction: async () => true },
+  }));
+  t.mock.method(load('local-user-access-operator-client'), 'callHostedTariffOperator', async () => {
+    throw new AdminTariffError(failure);
+  });
+  const result = await send(command);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('X-Blizhniy-Tariff-Mode'), 'read-only');
+  assert.equal((await result.json()).tariffs[0].price, stored.price);
+  assert.equal((await send({ ...command, action: 'recover', tariffId: stored.id, id: other })).status, 503);
+  failure = 'ADMIN_REQUIRED';
+  assert.equal((await send(command)).status, 403);
+  assert.equal(db.tariffReads(), 1);
+  failure = 'TARIFF_UNAVAILABLE';
+  db = database({ role: 'user' });
+  assert.equal((await send(command)).status, 403);
+  assert.equal(db.tariffReads(), 0);
+});

@@ -1,3 +1,4 @@
+import {useSyntheticAdmin} from './admin-browser-session.mjs';
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';import {once} from 'node:events';
 import {createServer} from 'node:net';import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {rootCertificates} from 'node:tls';import {randomBytes} from 'node:crypto';import {createRequire} from 'node:module';import {chromium} from 'playwright';import sharp from 'sharp';
@@ -32,6 +33,7 @@ test('moderator reviews private photos, preserves a rejection reason through ses
    if(request.method()==='PUT'){writes.push(body);state=body.state;note=body.note;if(lose){lose=false;return route.abort();}return route.fulfill({json:{id:requestId,revision:snapshot.revision,state,note}});}
    return route.fulfill({json:{request:{id:requestId,revision:snapshot.revision,state,note},snapshot,check:{listingId:listing,revision:snapshot.revision,checksPassed:true,issues:[],tariff:{id:'listing-standard',name:'Объявление',amount:'199.00',currency:'RUB',durationDays:30}}}});
   });
+  await useSyntheticAdmin(context,origin);
   await page.goto(origin+'/admin/obyavleniya',{waitUntil:'domcontentloaded'});await page.getByRole('heading',{name:'Объявления на модерации',exact:true}).waitFor();
   await page.getByRole('button',{name:form.title,exact:true}).click();await page.getByRole('img',{name:'Фотография 1 из 1',exact:true}).waitFor();
   await page.getByLabel('Причина отказа',{exact:true}).fill('Исправьте фотографию');
@@ -51,6 +53,7 @@ test('moderator reviews private photos, preserves a rejection reason through ses
   await page.getByRole('button',{name:'Обновить очередь',exact:true}).click();await page.getByRole('button',{name:'Повторная версия',exact:true}).click();
   await page.getByRole('button',{name:'Одобрить для оплаты',exact:true}).click();await page.getByText('Одобрено для оплаты. Объявление ещё не опубликовано.',{exact:true}).waitFor();
   assert.equal(writes.length,2);assert.equal(writes[1].state,'approved');assert.equal(writes[1].note,null);assert.equal(await page.getByRole('button',{name:'Оплатить',exact:true}).count(),0);
+  await page.evaluate(()=>{const now=Date.now.bind(Date);Date.now=()=>now()+61000;});
   active='52345678-1234-4321-8765-123456789abc';await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.getByText('Доступ администратора не подтверждён.',{exact:true}).waitFor();
   assert.equal(await page.getByText(form.description,{exact:true}).count(),0);assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);
   await testAdminOverviewBrowser({context,page,origin});assert.deepEqual(errors,[]);assert.deepEqual(foreign,[]);

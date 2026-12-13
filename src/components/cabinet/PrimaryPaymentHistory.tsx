@@ -67,7 +67,7 @@ function History({owner,receipt}:{owner:string;receipt?:PaymentHistoryReceipt}){
       `Номер заказа: ${item.id}`,`Платёж: ${target.label}, ${money.format(Number(item.amount))}${item.isTest?' (без списания)':''}`,
       'Причина запроса:',
      ].join('\r\n'))}`}>Запросить возврат</a>}
-    <Link href={resumable||marqueeStatus?orderLink:target.href} prefetch={false} className={button}>{resumable?'Продолжить':marqueeStatus?'Проверить размещение':'Перейти в раздел'}</Link>
+    <Link href={resumable&&item.status==='pending'&&['listing','workRequest','vacancy','specialist'].includes(item.targetType)?orderLink+(orderLink.includes('?')?'&':'?')+'resume=1':resumable||marqueeStatus?orderLink:target.href} prefetch={false} className={button}>{resumable?'Продолжить':marqueeStatus?'Проверить размещение':'Перейти в раздел'}</Link>
     </div>
    </li>;
   })}</ul>}

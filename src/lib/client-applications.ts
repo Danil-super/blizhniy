@@ -2,6 +2,12 @@
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
 import {parseApplicationKind,parseApplicationCreate,parseApplicationEdit,type ApplicationCreateInput,type ApplicationEditInput,type ApplicationKind} from './application-contract.ts';
 import type {ApplicationPage,ApplicationSnapshot,ApplicationSummary,ApplicationProfileSnapshot} from './postgres-applications';
+import {workCompletionLabels,type WorkCompletionState} from './work-completion-contract.ts';
+function orderStage(row:Record<string,unknown>,kind:unknown){
+ if(row.orderStage===undefined||row.orderStage===null)return {};
+ if(kind!=='workRequest'||row.status!=='selected'||row.paid!==true||typeof row.orderStage!=='string'||!Object.hasOwn(workCompletionLabels,row.orderStage))throw Error();
+ return {orderStage:row.orderStage as WorkCompletionState};
+}
 type Options={signal?:AbortSignal};type Mode='applicant'|'recipient';type Decision='viewed'|'selected'|'rejected';
 export type ApplicationPreview={target:{id:string;kind:ApplicationKind;title:string;revision:string};specialist:{id:string;revision:string;snapshot:ApplicationProfileSnapshot};existing:ApplicationSnapshot|null};
 export class ApplicationClientError extends Error{
@@ -32,9 +38,10 @@ function snapshot(value:unknown):ApplicationProfileSnapshot{
 }
 function detail(value:unknown,id:string):ApplicationSnapshot{
  const optional=!!value&&typeof value==='object'&&Object.hasOwn(value,'withdrawn');
+ const staged=!!value&&typeof value==='object'&&Object.hasOwn(value,'orderStage');
  const closed=!!value&&typeof value==='object'&&Object.hasOwn(value,'targetClosed');
  const contact=!!value&&typeof value==='object'&&Object.hasOwn(value,'customerContact');
- const row=exact(value,[...(contact?['customerContact']:[]),'id','revision','view','target','specialistId','snapshot','message','status','paid','sentAt','createdAt','updatedAt',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[])]);
+ const row=exact(value,[...(contact?['customerContact']:[]),'id','revision','view','target','specialistId','snapshot','message','status','paid','sentAt','createdAt','updatedAt',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[]),...(staged?['orderStage']:[])]);
  if(closed&&typeof row.targetClosed!=='boolean')throw Error();
  if(optional&&(typeof row.withdrawn!=='boolean'||row.withdrawn&&(row.status!=='pending_payment'||row.paid||row.sentAt!==null)))throw Error();
  if(parseListingDraftId(row.id)!==id)throw Error();const delivered=state(row),target=exact(row.target,['id','kind','title']);
@@ -45,15 +52,16 @@ function detail(value:unknown,id:string):ApplicationSnapshot{
   const data=exact(row.customerContact,['phone','messengerUrl']);
   customerContact={phone:data.phone===null?null:text(data.phone,40),messengerUrl:data.messengerUrl===null?null:text(data.messengerUrl,500)};
  }
- return{...(customerContact?{customerContact}:{}),id,revision:parseListingDraftRevision(row.revision),view:row.view as Mode,target:{id:parseListingDraftId(target.id),kind:parseApplicationKind(target.kind),title:text(target.title,160)},
+ return{...orderStage(row,target.kind),...(customerContact?{customerContact}:{}),id,revision:parseListingDraftRevision(row.revision),view:row.view as Mode,target:{id:parseListingDraftId(target.id),kind:parseApplicationKind(target.kind),title:text(target.title,160)},
   specialistId:row.specialistId===null?null:parseListingDraftId(row.specialistId),snapshot:snapshot(row.snapshot),message:text(row.message,3000,true,true),status:row.status as ApplicationSnapshot['status'],paid:row.paid as boolean,
   sentAt:row.sentAt===null?null:stamp(id,row.sentAt),createdAt:stamp(id,row.createdAt),updatedAt:stamp(id,row.updatedAt),...(optional?{withdrawn:row.withdrawn as boolean}:{}),...(closed?{targetClosed:row.targetClosed as boolean}:{})};
 }
 function summary(value:unknown,mode:Mode):ApplicationSummary{
  const optional=!!value&&typeof value==='object'&&Object.hasOwn(value,'withdrawn');
+ const staged=!!value&&typeof value==='object'&&Object.hasOwn(value,'orderStage');
  const closed=!!value&&typeof value==='object'&&Object.hasOwn(value,'targetClosed');
- const row=exact(value,['id','revision','view','status','paid','createdAt','targetId','kind','targetTitle','specialistName',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[])]);state(row);if(row.view!==mode||closed&&typeof row.targetClosed!=='boolean'||optional&&(typeof row.withdrawn!=='boolean'||row.withdrawn&&(row.status!=='pending_payment'||row.paid)))throw Error();const id=parseListingDraftId(row.id);
- return{id,revision:parseListingDraftRevision(row.revision),view:mode,status:row.status as ApplicationSummary['status'],paid:row.paid as boolean,createdAt:stamp(id,row.createdAt),
+ const row=exact(value,['id','revision','view','status','paid','createdAt','targetId','kind','targetTitle','specialistName',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[]),...(staged?['orderStage']:[])]);state(row);if(row.view!==mode||closed&&typeof row.targetClosed!=='boolean'||optional&&(typeof row.withdrawn!=='boolean'||row.withdrawn&&(row.status!=='pending_payment'||row.paid)))throw Error();const id=parseListingDraftId(row.id);
+ return{...orderStage(row,row.kind),id,revision:parseListingDraftRevision(row.revision),view:mode,status:row.status as ApplicationSummary['status'],paid:row.paid as boolean,createdAt:stamp(id,row.createdAt),
   targetId:parseListingDraftId(row.targetId),kind:parseApplicationKind(row.kind),targetTitle:text(row.targetTitle,160),specialistName:text(row.specialistName,160),...(optional?{withdrawn:row.withdrawn as boolean}:{}),...(closed?{targetClosed:row.targetClosed as boolean}:{})};
 }
 export function applicationMatchesInput(saved:ApplicationSnapshot,input:ApplicationCreateInput){

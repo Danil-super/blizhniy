@@ -92,3 +92,20 @@ test('successful initial work cabinet does not show a redundant Refresh button',
  const html=renderToStaticMarkup(React.createElement(WorkPublicationsPanel,{kind:'vacancy'}));
  assert.match(html,/Создать вакансию/);assert.doesNotMatch(html,/Обновить список|Повторить загрузку/);
 });
+test('pending orders reopen only their own checkout, failed orders allow correction and removal',()=>{
+ const {WorkCabinetCard}=load('WorkCabinetCard');
+ const render=(paymentStatus,paymentId)=>renderToStaticMarkup(React.createElement(WorkCabinetCard,{
+  owner,item:{...item,kind:'workRequest',status:'pending_payment',paid:false,paymentId,paymentStatus},
+  disabled:false,showDetails:false,onEdit(){},ownerActions:'Удалить'
+ }));
+ const original='22222222-2222-4222-8222-222222222222';
+ const pending=render('pending',original);
+ assert.ok(pending.includes('/oplata/'+original+'?type=workRequest&amp;resume=1'));
+ assert.match(pending,/Продолжить оплату/);
+ assert.doesNotMatch(pending,/Редактировать|Удалить|Отменить подготовку|\/edit/);
+ assert.match(render('created',original),/Отменить подготовку оплаты/);
+ const failed=render('failed',null);
+ assert.match(failed,/Изменить и оплатить/);
+ assert.match(failed,/Удалить/);
+ assert.doesNotMatch(failed,/\/oplata\/|\/edit/);
+});

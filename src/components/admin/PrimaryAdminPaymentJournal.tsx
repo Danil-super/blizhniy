@@ -133,7 +133,7 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
   {view?.page && actions.panel}
   {visibleRows && (visibleRows.length === 0
    ? <p className="mt-4 text-sm text-slate-600">{rows?.length?'На этой странице только завершённые платежи старше 30 дней. Они доступны во всей истории.':'По выбранным условиям платежей нет.'}</p>
-   : <ul tabIndex={0} aria-label="Карточки платежей" className="admin-card-list admin-card-scroll mt-4">{visibleRows.map(row => {
+   : <ul aria-label="Карточки платежей" className="mt-4 grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">{visibleRows.map(row => {
     const action = refundActions ? row.refundAction : null;
     const button = action && <button type="button" className={refundButton} disabled={actions.disabled} onClick={event => {
      const recovery = action.kind === 'recover' ? action : null;

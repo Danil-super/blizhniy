@@ -196,9 +196,11 @@ export async function listActiveAdMarqueePlacements(options: { refresh?: boolean
 
 export async function getActiveAdMarqueeMessages(format?: (placement:PublicMarquee)=>ReactNode) {
   if(process.env.BLIZHNIY_AUTH_MODE==='postgres'){
-    const {getProductionPublicServiceStore}=await import('./production-public-service-runtime');
+    const {getProductionPublicServiceStore,getPublicEditorialMessages}=await import('./production-public-service-runtime');
     const placements=await (await getProductionPublicServiceStore()).list('marquee',5,0);
-    return placements.length?placements.map(placement=>format?format(placement):placement.text):defaultAdMarqueeMessages;
+    if(placements.length)return placements.map(placement=>format?format(placement):placement.text);
+    // An editorial outage must not break the page or revive messages disabled by an admin.
+    return getPublicEditorialMessages().catch(()=>[]);
   }
   const placements = await listActiveAdMarqueePlacements({ refresh: false, timeoutMs: 300 }).catch((error) => {
     if (error && typeof error === "object" && "digest" in error && error.digest === "DYNAMIC_SERVER_USAGE") {

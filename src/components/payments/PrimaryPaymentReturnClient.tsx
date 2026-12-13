@@ -18,7 +18,7 @@ const button='inline-flex min-h-11 items-center justify-center rounded-lg border
 // Watch closely after return, then back off for a provider that is still processing.
 const statusCheckDelaysMs = [1500, 1500, 1500, 2000, 4000, 8000, 16000, 30000, 30000, 56000];
 
-function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,specialist,cancellationEnabled}:{owner:string;paymentId:string;visible:boolean;testCheckout:boolean;vacancy:boolean;workRequest:boolean;specialist:boolean;cancellationEnabled:boolean}){
+function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workRequest,specialist,cancellationEnabled}:{resume:boolean;owner:string;paymentId:string;visible:boolean;testCheckout:boolean;vacancy:boolean;workRequest:boolean;specialist:boolean;cancellationEnabled:boolean}){
  const cabinet=specialist?'/cabinet/specialist':workRequest?'/cabinet/zakazy':vacancy?'/cabinet/vakansii':'/cabinet/obyavleniya';
  const router=useRouter();
  const {rememberReceipt}=usePlacementReturnNotice();
@@ -53,7 +53,7 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
  const result=confirmed?(snapshot.fulfillment?'fulfilled':'verified-test'):null;
  const showCompletion=confirmed&&visible&&!busy&&!error&&!cancellationPending;
  const terminal=confirmed||snapshot?.order.status==='failed'||snapshot?.order.status==='refunded';
- const waitingForProvider=providerReturn==='waiting'&&automaticChecks<statusCheckDelaysMs.length;
+ const waitingForProvider=!resume&&providerReturn==='waiting'&&automaticChecks<statusCheckDelaysMs.length;
  const retryingConnection=waitingForProvider&&error instanceof ListingPaymentClientError&&error.code==='STATUS_NETWORK_UNAVAILABLE';
  useEffect(()=>{
   if(!showCompletion||providerReturn!=='confirmed')return;
@@ -73,8 +73,8 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
  return <div hidden={!visible} inert={!visible} aria-busy={cancellationFocus===null&&busy} className="min-w-0">
   {busy&&!loaded&&!error&&<p role="status" className="mb-4 text-sm text-slate-700">Получаем статус заказа…</p>}
   {error&&<p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-800">{retryingConnection?'Связь прервалась. Продолжим проверять статус автоматически.':error.message}</p>}
-  {snapshot&&<>{error&&<p className="mb-3 text-sm text-slate-700">Последний полученный статус. Актуальность пока не подтверждена.</p>}<ListingPaymentStatus returningFromProvider={providerReturn==='waiting'} checkingAutomatically={visible&&(!error||retryingConnection)&&!cancellationPending&&automaticChecks<statusCheckDelaysMs.length} focusCompletion={showCompletion} snapshot={snapshot} testMode={verificationOnly} target={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'}/></>}
-  {(testCheckout||hostedSpecialist)&&!waitingForProvider&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist} resuming={providerReturn==='waiting'}/>}
+  {snapshot&&<>{error&&<p className="mb-3 text-sm text-slate-700">Последний полученный статус. Актуальность пока не подтверждена.</p>}<ListingPaymentStatus resuming={resume&&(testCheckout||hostedSpecialist)} returningFromProvider={providerReturn==='waiting'} checkingAutomatically={visible&&(!error||retryingConnection)&&!cancellationPending&&automaticChecks<statusCheckDelaysMs.length} focusCompletion={showCompletion} snapshot={snapshot} testMode={verificationOnly} target={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'}/></>}
+  {(testCheckout||hostedSpecialist)&&!waitingForProvider&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist} resuming={resume||providerReturn==='waiting'}/>}
   {/* Keep the cancellation readback while the session temporarily has no admission flags. */}
   {cancellationEnabled&&!waitingForProvider&&(localOrEnrolled||!visible)&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'} visible={visible} checkingOrder={busy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRetry(value=>value+1);}}/>}
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
@@ -92,7 +92,7 @@ function StatusReader({owner,paymentId,visible,testCheckout,vacancy,workRequest,
   }}>{showCompletion?'Перейти в личный кабинет':specialist?'Моя анкета':workRequest?'Мои заказы':vacancy?'Мои вакансии':'Мои объявления'}</Link></div>
  </div>;
 }
-export function PrimaryPaymentReturnClient({paymentId,testCheckout=false,vacancy=false,workRequest=false,specialist=false,cancellationEnabled=false}:{paymentId:string;testCheckout?:boolean;vacancy?:boolean;workRequest?:boolean;specialist?:boolean;cancellationEnabled?:boolean}){
+export function PrimaryPaymentReturnClient({resume=false,paymentId,testCheckout=false,vacancy=false,workRequest=false,specialist=false,cancellationEnabled=false}:{resume?:boolean;paymentId:string;testCheckout?:boolean;vacancy?:boolean;workRequest?:boolean;specialist?:boolean;cancellationEnabled?:boolean}){
  const auth=usePrimaryAccountAuth(),owner=auth&&(auth.state==='signed-in'||auth.state==='admin')?auth.userId:null;
  const [scope,setScope]=useState(owner);
  if(owner&&owner!==scope)setScope(owner);if(auth?.state==='signed-out'&&scope)setScope(null);
@@ -101,7 +101,7 @@ export function PrimaryPaymentReturnClient({paymentId,testCheckout=false,vacancy
   <section aria-label="Статус оплаты" className="w-full min-w-0 max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">
    <h1 className="mb-4 text-2xl font-bold text-slate-950">Оплата размещения</h1>
    {!visible&&<div role="status" className="text-sm leading-6 text-slate-700">{auth?.state==='signed-out'?<><p>Войдите в аккаунт, из которого оформляли заказ.</p><Link className={`${button} mt-4`} href={`/auth?returnTo=${encodeURIComponent(`/oplata/${paymentId}${specialist?'?type=specialist':workRequest?'?type=workRequest':vacancy?'?type=vacancy':''}`)}`}>Войти и проверить оплату</Link></>:<><p>Проверяем доступ. Данные заказа временно скрыты.</p>{(!auth||auth.state==='unavailable')&&<button type="button" className={`${button} mt-4`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>}</>}</div>}
-   {scope&&<StatusReader key={`${scope}:${paymentId}:${vacancy}:${workRequest}:${specialist}`} owner={scope} paymentId={paymentId} visible={visible} cancellationEnabled={cancellationEnabled} testCheckout={testCheckout} vacancy={vacancy} workRequest={workRequest} specialist={specialist}/>}
+   {scope&&<StatusReader resume={resume} key={`${scope}:${paymentId}:${vacancy}:${workRequest}:${specialist}`} owner={scope} paymentId={paymentId} visible={visible} cancellationEnabled={cancellationEnabled} testCheckout={testCheckout} vacancy={vacancy} workRequest={workRequest} specialist={specialist}/>}
   </section>
  </main>;
 }

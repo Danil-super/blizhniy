@@ -52,3 +52,14 @@ test('application detail preserves previously sent messages up to the historical
  assert.equal((await readMessage(historicalMessage)).message, historicalMessage);
  await assert.rejects(readMessage(historicalMessage + 'Я'), ApplicationClientError);
 });
+test('selected responses receive the current order outcome in both list and detail',async()=>{
+ for(const orderStage of ['in_progress','review','revision_requested','completed','cancelled','not_completed']){
+  const status={status:'selected',paid:true,orderStage};
+  const item={...summary,...status,kind:'workRequest'};
+  const snapshot={...detail,...status,sentAt:stamp,target:{...detail.target,kind:'workRequest'}};
+  const client=createApplicationsClient(async(_,init)=>Response.json(JSON.parse(init.body).action==='list'?{items:[item],nextCursor:null}:snapshot));
+  assert.equal((await client.list(owner,'applicant',null)).items[0].orderStage,orderStage);
+  assert.equal((await client.read(owner,id)).orderStage,orderStage);
+  await assert.rejects(createApplicationsClient(async()=>Response.json({...snapshot,status:'viewed'})).read(owner,id),ApplicationClientError);
+ }
+});

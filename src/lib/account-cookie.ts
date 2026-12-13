@@ -8,7 +8,7 @@ export function createAccountSessionCookie(token: string, maxAge: number): strin
 }
 
 /** One canonical HttpOnly cookie only; body/query/Bearer are never authority. */
-export function readAccountSessionToken(request: Request): string | null {
+export function readAccountSessionToken(request: Pick<Request, 'headers'>): string | null {
   const header = request.headers.get("cookie") ?? "";
   if (header.length > 4096) return null;
   const matches = header.split(";").map(part => part.trim()).filter(part => part.startsWith(`${accountSessionCookieName}=`));

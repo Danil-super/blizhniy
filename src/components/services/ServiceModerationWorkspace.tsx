@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useId,useRef,useState} from 'react';
-import {defaultAdMarqueeMessages} from '@/lib/ad-marquee';
+import {EditorialMarquee} from '../admin/EditorialMarquee';
 import {serviceModeration,ServiceClientError,type ServiceReviewDetail,type ServiceReviewItem,type ServiceReviewQueue} from '@/lib/client-service-publications';
 import type {ServicePublicationKind} from '@/lib/service-publication-contract';import {notifyAccountSessionChange} from '@/lib/local-account';
 import {draftButton} from '@/components/listings/PrivateDraftEditor';import {useDraftLeaveGuard} from '@/components/listings/useDraftLeaveGuard';
@@ -44,16 +44,11 @@ export function ServiceModerationWorkspace({actor,kind,visible}:{actor:string;ki
    setDetail(current=>current?{...current,request:value}:null);setUncertain(false);setNote(value.note??'');setQueue(current=>current?{...current,items:current.items.filter(row=>row.id!==selected.id)}:null);
   },true);
  }
- if(!visible)return null;const form=detail?.snapshot.form,photos=detail?.snapshot.photos??[];
+ const form=detail?.snapshot.form,photos=detail?.snapshot.photos??[];
  const marquee=queue?.currentMarquee;
- const messages=marquee?.length?marquee:defaultAdMarqueeMessages;
- return <div className="min-w-0">
-  {kind==='marquee'&&<section aria-labelledby="current-marquee-title" className="mb-5">
-   <h2 id="current-marquee-title" className="text-xl font-bold">Сейчас в бегущей строке</h2>
-   {Array.isArray(marquee)?<><p className="mt-2 text-sm text-slate-600">{marquee.length?'Опубликованные рекламные тексты':'Стандартные сообщения'}</p>
-    <ul tabIndex={0} aria-label="Тексты бегущей строки" className="admin-card-list admin-card-scroll mt-3">{messages.map((text,index)=><li key={index} className="flex items-center rounded-lg border border-slate-200 bg-white p-3 text-sm font-semibold [overflow-wrap:anywhere]">{text}</li>)}</ul></>
-    :<p className="mt-2 text-sm text-slate-600">{busy?'Загружаем тексты…':'Тексты не загружены. Обновите список.'}</p>}
-  </section>}
+ return <div hidden={!visible} inert={!visible} className="min-w-0">
+  {kind==='marquee'&&<EditorialMarquee actor={actor} visible={visible} paid={marquee}/>}
+  {visible&&<>
   <p className="mt-3 text-slate-600">{kind==='marquee'?'Новые рекламные тексты можно проверить в очереди модерации.':'Проверьте текст, контакты и фотографии этой редакции.'}</p>
   <button type="button" className={`${draftButton} mt-4`} disabled={busy} onClick={()=>void run(signal=>serviceModeration.adminList(actor,kind,null,{signal}),setQueue)}>{kind==='marquee'?'Обновить список':'Обновить очередь'}</button>
   {busy&&<p className="mt-3" role="status">Проверяем данные…</p>}{message&&<p className="mt-3 break-words text-rose-700" role="alert">{message}</p>}
@@ -78,5 +73,5 @@ export function ServiceModerationWorkspace({actor,kind,visible}:{actor:string;ki
      <button type="button" className={draftButton} disabled={busy||uncertain||!note.trim()} onClick={()=>decide('rejected')}>Отклонить с причиной</button></div></div>}
    <button type="button" className={`${draftButton} mt-4`} disabled={busy} onClick={()=>open(item(),true)}>Сверить решение</button>
   </section>}
- </div>;
+ </>}</div>;
 }
