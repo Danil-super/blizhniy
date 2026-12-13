@@ -50,7 +50,10 @@ export class PostgresNotificationInbox{
     to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "createdAt",
     read_at is not null as read,
     case when $2::boolean and category='message' and action_href='/cabinet/otkliki'
-      and starts_with(event_key,'application_paid:') then '/cabinet/otkliki?incoming=1'
+      and (starts_with(event_key,'application_paid:') or starts_with(event_key,'work_completion_customer:')
+       -- Old events did not record the recipient role. Only these two notices went to customers.
+       or (starts_with(event_key,'work_completion:') and title in ('Работа готова к приёмке','Исполнитель отказался от работы')))
+      then '/cabinet/otkliki?incoming=1'
      when $2::boolean and category='booking' and action_href='/cabinet/bronirovaniya'
       and exists(select 1 from app.booking_requests b where b.id=booking_request_id and b.guest_id<>$1)
       then '/cabinet/bronirovaniya?incoming=1'

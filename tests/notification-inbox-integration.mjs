@@ -3,6 +3,7 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createPostgresDatabase} from '../src/lib/postgres.ts';
 import {hashSessionToken} from '../src/lib/identity.ts';
+import {completionNotificationKey} from '../src/lib/work-completion-contract.ts';
 import {workPublicationModule} from './work-publication-module.mjs';
 import {loadAdminModule} from './admin-module.mjs';import {createRequire} from 'node:module';
 import * as http from '../src/lib/auth-http.ts';import * as cookie from '../src/lib/account-cookie.ts';import * as proxy from '../src/lib/trusted-proxy-ip.ts';import * as drafts from '../src/lib/listing-draft-contract.ts';
@@ -85,6 +86,25 @@ export async function testNotificationInbox(suite,admin,config,credentials){
    assert.equal((await store.list(owner.token,owner.id,null)).items.find(item=>item.id===incoming).actionHref,'/cabinet/otkliki');
    assert.equal(await enqueue(owner.id,row),incoming);
    await store.mark(owner.token,owner.id,'dismiss',[incoming,outgoing]);
+  });
+  await suite.test('work completion takes the customer to incoming responses and the contractor to their own',async()=>{
+   const reply=randomUUID(),incoming='/cabinet/otkliki?incoming=1',own='/cabinet/otkliki';
+   for(const [recipient,key,title,expected] of [
+    [owner,completionNotificationKey('submit',reply,1),'Проверьте результат',incoming],
+    [other,completionNotificationKey('revise',reply,2),'Работа готова к приёмке',own],
+    [owner,completionNotificationKey('decline',reply,3),'Отказ от работы',incoming],
+    [other,completionNotificationKey('accept',reply,4),'Заказ завершён',own],
+    [other,completionNotificationKey('cancel',reply,5),'Заказ отменён',own],
+    [other,completionNotificationKey('fail',reply,6),'Заказ не выполнен',own],
+    [owner,`work_completion:${reply}:7`,'Работа готова к приёмке',incoming],
+    [owner,`work_completion:${reply}:8`,'Исполнитель отказался от работы',incoming],
+    [other,`work_completion:${reply}:9`,'Заказ завершён',own],
+   ]){
+    const noticeId=await enqueue(recipient.id,{...event(key,title),category:'message',actionHref:own});
+    const page=await store.list(recipient.token,recipient.id,null,true);
+    assert.equal(page.items.find(item=>item.id===noticeId).actionHref,expected);
+    await store.mark(recipient.token,recipient.id,'dismiss',[noticeId]);
+   }
   });
   await suite.test('0064 suppresses new events per recipient and category, including replay after opt-in',async()=>{
    await admin.query(await readFile(new URL('../database/candidates/0064-inbox-notification-preferences.sql',import.meta.url),'utf8'));
