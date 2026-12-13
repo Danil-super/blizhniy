@@ -2,6 +2,20 @@ import assert from 'node:assert/strict';import {test} from 'node:test';
 import {createNotificationInboxClient,InboxClientError} from '../src/lib/client-notification-inbox.ts';
 const owner='10000000-0000-4000-8000-000000000001',id='10000000-0000-4000-8000-000000000002',stamp='2026-10-18T00:00:00.123456Z';
 const item={id,category:'system',tone:'info',title:'Событие',message:'Синтетическое уведомление',createdAt:stamp,read:false,actionHref:'/cabinet',bookingRequestId:null};
+test('the inbox accepts only the two exact incoming destinations and matching event categories',async()=>{
+ for(const [category,path] of [['message','/cabinet/otkliki'],['booking','/cabinet/bronirovaniya']]){
+  const actionHref=path+'?incoming=1';
+  const client=createNotificationInboxClient(async(_path,init)=>{
+   assert.equal(new Headers(init.headers).get('X-Blizhniy-Inbox-Tabs'),'1');
+   return Response.json({items:[{...item,category,actionHref}],nextCursor:null});
+  });
+  assert.equal((await client.list(owner,null)).items[0].actionHref,actionHref);
+  for(const other of [{category:'payment',actionHref},{category,actionHref:actionHref+'&extra=1'},{category,actionHref:'/cabinet?incoming=1'}]){
+   const invalid=createNotificationInboxClient(async()=>Response.json({items:[{...item,...other}],nextCursor:null}));
+   await assert.rejects(invalid.list(owner,null),InboxClientError);
+  }
+ }
+});
 test('inbox client uses bounded same-origin cookie list and explicit seen-ID marks without bearer or automatic retries',async()=>{
  const calls=[],client=createNotificationInboxClient(async(path,init)=>{const body=JSON.parse(init.body);calls.push({path,init,body});return Response.json(body.action==='list'?{items:[item],nextCursor:null}:{ok:true});});
  assert.deepEqual(await client.list(owner,null),{items:[item],nextCursor:null});await client.mark(owner,'read',[id]);await client.mark(owner,'dismiss',[id]);

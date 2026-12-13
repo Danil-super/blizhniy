@@ -71,6 +71,21 @@ export async function testNotificationInbox(suite,admin,config,credentials){
    assert.equal((await handler(request({action:'list',expectedOwnerId:other.id,after:null}))).status,401);
    assert.equal(JSON.stringify(events).includes(owner.token),false);
   });
+  await suite.test('incoming response links use the event kind and clarify when contacts are available without rewriting the event',async()=>{
+   const body='На ваш заказ поступил отклик. Анкета и контакты доступны в кабинете.';
+   const row={...event('application_paid:'+randomUUID(),'Новый отклик'),body,category:'message',actionHref:'/cabinet/otkliki'};
+   const incoming=await enqueue(owner.id,row);
+   const outgoing=await enqueue(owner.id,{...row,eventKey:'application_decision:'+randomUUID()+':selected'});
+   const current=await store.list(owner.token,owner.id,null,true);
+   const result=current.items.find(item=>item.id===incoming);
+   assert.equal(result.actionHref,'/cabinet/otkliki?incoming=1');
+   assert.equal(result.message,'На ваш заказ поступил отклик. Контакты станут доступны после выбора исполнителя.');
+   assert.equal(current.items.find(item=>item.id===outgoing).actionHref,'/cabinet/otkliki');
+   assert.equal(JSON.stringify(current).includes(row.eventKey),false);
+   assert.equal((await store.list(owner.token,owner.id,null)).items.find(item=>item.id===incoming).actionHref,'/cabinet/otkliki');
+   assert.equal(await enqueue(owner.id,row),incoming);
+   await store.mark(owner.token,owner.id,'dismiss',[incoming,outgoing]);
+  });
   await suite.test('0064 suppresses new events per recipient and category, including replay after opt-in',async()=>{
    await admin.query(await readFile(new URL('../database/candidates/0064-inbox-notification-preferences.sql',import.meta.url),'utf8'));
    const categories={booking:'notifyBookings',message:'notifyMessages',payment:'notifyPayments',publication:'notifyPublicationStatus',system:'notifySystem'};

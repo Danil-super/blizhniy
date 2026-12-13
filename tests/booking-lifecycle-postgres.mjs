@@ -63,6 +63,9 @@ test('booking lifecycle: real restricted PostgreSQL expiry, cancellation, audit 
    await store.cancel(guest.token,guest.id,previous.id,'1','Изменились планы.');
    const before=await visible(host);
    assert.equal(before.filter(item=>item.bookingRequestId===previous.id).length,2);
+   const incoming=(await inbox.list(host.token,host.id,null,true)).items.filter(item=>item.bookingRequestId===previous.id);
+   assert.deepEqual(incoming.map(item=>item.actionHref),['/cabinet/bronirovaniya?incoming=1','/cabinet/bronirovaniya?incoming=1']);
+   assert.equal(before.every(item=>item.actionHref==='/cabinet/bronirovaniya'),true);
    await admin.query(await readFile(new URL('../database/candidates/0064-inbox-notification-preferences.sql',import.meta.url),'utf8'));
    await admin.query("insert into app.cabinet_profiles(user_id,profile) values($1,$2)",[host.id,{notifyBookings:false}]);
    const data=input(id),muted=await store.create(guest.token,guest.id,data);
@@ -71,6 +74,7 @@ test('booking lifecycle: real restricted PostgreSQL expiry, cancellation, audit 
    await store.cancel(guest.token,guest.id,muted.id,'2','Поездка отменилась.');
    assert.deepEqual(await visible(host),before);
    assert.equal((await visible(guest)).filter(item=>item.bookingRequestId===muted.id).length,1);
+   assert.equal((await inbox.list(guest.token,guest.id,null,true)).items.find(item=>item.bookingRequestId===muted.id).actionHref,'/cabinet/bronirovaniya');
    await admin.query("update app.cabinet_profiles set profile=$2 where user_id=$1",[host.id,{notifyBookings:true}]);
    await store.cancel(guest.token,guest.id,muted.id,'2','Поездка отменилась.');
    assert.deepEqual(await visible(host),before);

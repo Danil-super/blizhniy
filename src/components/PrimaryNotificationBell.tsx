@@ -8,6 +8,14 @@ const trigger='relative inline-flex h-11 w-11 items-center justify-center rounde
 const panelClass='fixed right-3 top-12 z-[100] max-h-[calc(100dvh-4rem)] w-[min(24rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-xl md:absolute md:right-0 md:top-[calc(100%+8px)]';
 const formatDate=(value:string)=>new Intl.DateTimeFormat('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}).format(new Date(value));
 
+function InboxLink({href,close}:{href:string;close:()=>void}){
+ // A soft navigation to the same URL keeps the manually selected tab and its previous list.
+ const path=href.split('?')[0];
+ const samePanel=(path==='/cabinet/otkliki'||path==='/cabinet/bronirovaniya')&&typeof window!=='undefined'&&window.location.pathname===path;
+ const Destination=samePanel?'a':Link;
+ return <Destination href={href} onClick={close} className="mt-2 inline-flex min-h-11 items-center font-semibold inline-action">Открыть в кабинете</Destination>;
+}
+
 function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boolean;onOpenChange:(open:boolean)=>void}){
  const [open,setOpen]=useState(false),[page,setPage]=useState<InboxPage|null>(null),[busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[message,setMessage]=useState<string|null>(null);
  const scope=useRef<AbortController|null>(null),pending=useRef(false),root=useRef<HTMLDivElement>(null),toggle=useRef<HTMLButtonElement>(null);
@@ -52,7 +60,7 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
    {page?.items.map(item=><article key={item.id} className={`break-words border-b border-slate-200 p-4 ${item.read?'bg-white':'bg-blue-50'}`}>
     <p className="font-bold text-slate-950">{item.title}</p><p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{item.message}</p>
     <div className="mt-2 flex flex-wrap justify-between gap-2 text-xs text-slate-600"><time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time><span>{item.read?'Прочитано':'Новое'}</span></div>
-    {item.actionHref&&<Link href={item.actionHref} className="mt-2 inline-flex min-h-11 items-center font-semibold inline-action">Открыть в кабинете</Link>}
+    {item.actionHref&&<InboxLink href={item.actionHref} close={()=>setOpen(false)}/>}
    </article>)}
    {page?.items.length===0&&<p role="status" className="p-6 text-center text-sm text-slate-600">Уведомлений пока нет.</p>}
    {page?.nextCursor&&<div className="p-3"><button type="button" className={button} disabled={busy||unknown} onClick={()=>refresh(page.nextCursor)}>Более ранние</button></div>}

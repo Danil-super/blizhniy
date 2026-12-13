@@ -30,7 +30,11 @@ export function createProductionNotificationInboxHandler(config:{origin:string},
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
-   if(!writing)return reply(await store.list(token,owner,cursor),200);
+   if(!writing){
+    // Older clients reject the entire page if any link contains a query.
+    const tabs=request.headers.get('X-Blizhniy-Inbox-Tabs')==='1';
+    return reply(tabs?await store.list(token,owner,cursor,true):await store.list(token,owner,cursor),200);
+   }
    await store.mark(token,owner,action,ids);return reply({ok:true},200);
   }catch(error){
    if(error instanceof AppSessionAccessError)error=new AuthRequestError(401,'UNAUTHENTICATED');

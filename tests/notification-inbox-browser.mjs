@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';import {once} from 'node:events';
 import {createServer} from 'node:net';import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {rootCertificates} from 'node:tls';import {randomBytes} from 'node:crypto';import {createRequire} from 'node:module';import {chromium} from 'playwright';
 import {request as httpRequest} from 'node:http';
+import {createDefaultCabinetProfile} from '../src/lib/cabinet-profile.ts';
 const owner='10000000-0000-4000-8000-000000000001',other='10000000-0000-4000-8000-000000000004',id='10000000-0000-4000-8000-000000000002',stamp='2026-10-18T12:00:00.123456Z';
 const item=(key,title='Синтетическое событие')=>({id:key,category:'system',tone:'info',title,message:'Приватное сообщение текущего аккаунта',createdAt:stamp,read:false,actionHref:'/cabinet',bookingRequestId:null});
 test('primary notification inbox renders real production components with isolated cookie transport',{timeout:90000},async suite=>{
@@ -23,8 +24,15 @@ test('primary notification inbox renders real production components with isolate
    await context.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());
     if(url.origin!==origin){state.legacy.push(url.hostname);return route.abort();}if(!url.pathname.startsWith('/api/'))return route.continue();
     if(url.pathname==='/api/account/session')return route.fulfill(state.authOffline?{status:503,json:{error:{code:'UNAVAILABLE'}}}:{json:{user:state.owner?{id:state.owner,email:'fixture@example.invalid',role:'user',isBlocked:false}:null}});
+    if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,profile:createDefaultCabinetProfile({name:'Технический',email:'fixture@example.invalid'}),revision:null}});
+    if(state.destinations&&['/api/account/applications','/api/account/bookings'].includes(url.pathname)){
+     const body=request.postDataJSON();
+     state.destinations.push([url.pathname,body.action,body.mode,body.expectedOwnerId]);
+     return route.fulfill({json:{items:[],nextCursor:null}});
+    }
     if(url.pathname==='/api/account/notifications'){
      const body=request.postDataJSON();assert.equal(request.headers().authorization,undefined);assert.equal(body.expectedOwnerId,state.owner);
+     if(state.destinations)assert.equal(request.headers()['x-blizhniy-inbox-tabs'],'1');
      if(body.action==='list'){state.reads++;return route.fulfill(state.offline?{status:503,json:{error:{code:'NOTIFICATIONS_UNAVAILABLE'}}}:{json:{items:state.items,nextCursor:null}});}
      state.writes.push(body);if(body.action==='read')state.items=state.items.map(value=>body.ids.includes(value.id)?{...value,read:true}:value);else state.items=state.items.filter(value=>!body.ids.includes(value.id));
      if(state.lost){state.lost=false;return route.abort('failed');}return route.fulfill({json:{ok:true}});
@@ -33,6 +41,40 @@ test('primary notification inbox renders real production components with isolate
    });
    await page.goto(origin+'/tarify');await page.getByRole('button',{name:'Уведомления',exact:true}).click();
    const panel=page.getByRole('region',{name:'Личные уведомления',exact:true});await panel.getByText('Синтетическое событие',{exact:true}).waitFor();return{context,page,state,panel};
+  }
+  for(const [category,title,actionHref,endpoint,mode,tab] of [
+   ['message','Новый отклик','/cabinet/otkliki','applications','recipient','Входящие отклики'],
+   ['message','Ваш отклик выбран','/cabinet/otkliki','applications','applicant','Свои отклики'],
+   ['booking','Новая заявка на бронирование','/cabinet/bronirovaniya','bookings','host','Заявки гостей'],
+   ['booking','Бронирование подтверждено','/cabinet/bronirovaniya','bookings','guest','Мои поездки'],
+  ]){
+   await suite.test('notification opens the correct cabinet tab for '+title,async()=>{
+    const {context,page,state,panel}=await fixture();try{
+     state.destinations=[];
+     const href=mode==='host'||mode==='recipient'?actionHref+'?incoming=1':actionHref;
+     state.items=[{...item(id,title),category,actionHref:href,bookingRequestId:category==='booking'?other:null}];
+     await panel.getByRole('button',{name:'Обновить',exact:true}).click();
+     await panel.getByText(title,{exact:true}).waitFor();
+     await panel.getByRole('link',{name:'Открыть в кабинете',exact:true}).click();
+     const button=page.getByRole('button',{name:tab,exact:true});
+     await button.click({trial:true});
+     assert.deepEqual(state.destinations,[[`/api/account/${endpoint}`,'list',mode,owner]]);
+     assert.equal(await button.getAttribute('aria-pressed'),'true');
+     assert.equal(await panel.isVisible(),false);
+     if(mode==='host'||mode==='recipient'){
+      const current=category==='booking'?'Мои поездки':'Свои отклики';
+      await page.getByRole('button',{name:current,exact:true}).click();
+      await page.getByRole('button',{name:current,exact:true,pressed:true}).waitFor();
+      await page.getByRole('button',{name:'Уведомления',exact:true}).click();
+      await panel.getByRole('link',{name:'Открыть в кабинете',exact:true}).click();
+      await page.getByRole('button',{name:tab,exact:true,pressed:true}).waitFor({timeout:4000});
+      assert.equal(await panel.isVisible(),false);
+     }
+     assert.equal(state.writes.length,0);
+     assert.deepEqual(state.legacy,[]);
+     assert.deepEqual(state.errors,[]);
+    }finally{await context.close();}
+   });
   }
   await suite.test('reopening the bell displays events received while it was closed',async()=>{
    const {context,page,state,panel}=await fixture();

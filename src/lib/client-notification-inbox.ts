@@ -15,8 +15,10 @@ function text(value:unknown,max:number,multiline=false):string{
 }
 function item(value:unknown):InboxItem{
  const row=exact(value,['id','category','tone','title','message','createdAt','read','actionHref','bookingRequestId']),id=parseListingDraftId(row.id);
+ const incoming=row.category==='message'&&row.actionHref==='/cabinet/otkliki?incoming=1'||
+  row.category==='booking'&&row.actionHref==='/cabinet/bronirovaniya?incoming=1';
  if(!['system','publication','payment','message','booking'].includes(row.category as string)||!['info','success','warning'].includes(row.tone as string)||typeof row.read!=='boolean'||
-  row.actionHref!==null&&(typeof row.actionHref!=='string'||!/^\/cabinet(?:\/[a-z0-9-]+)*$/.test(row.actionHref)))throw Error();
+  row.actionHref!==null&&!incoming&&(typeof row.actionHref!=='string'||!/^\/cabinet(?:\/[a-z0-9-]+)*$/.test(row.actionHref)))throw Error();
  const createdAt=parseListingDraftCursor({id,updatedAt:row.createdAt})!.updatedAt;
  return{id,category:row.category as InboxItem['category'],tone:row.tone as InboxItem['tone'],title:text(row.title,200),message:text(row.message,4000,true),createdAt,read:row.read,
   actionHref:row.actionHref as string|null,bookingRequestId:row.bookingRequestId===null?null:parseListingDraftId(row.bookingRequestId)};
@@ -27,7 +29,7 @@ export function createNotificationInboxClient(transport:typeof fetch){
   try{
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
    const response=await transport('/api/account/notifications',{method:action==='list'?'POST':'PUT',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1'},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
+    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1','X-Blizhniy-Inbox-Tabs':'1'},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
    if(!response.body)throw Error();const reader=response.body.getReader(),chunks:Uint8Array[]=[],decoder=new TextDecoder('utf-8',{fatal:true});let length=0,complete=false;
    try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;break;}length+=part.value.byteLength;
     if(length>524288||chunks.length>=2048)throw Error();chunks.push(part.value);}}

@@ -38,15 +38,26 @@ export class PostgresNotificationInbox{
    if(user.id!==expected)throw new AppSessionAccessError();return work(tx,user.id);
   });
  }
- list(token:string,owner:string,after:unknown):Promise<InboxPage>{
+ list(token:string,owner:string,after:unknown,directionalLinks=false):Promise<InboxPage>{
   const cursor=parseListingDraftCursor(after);
   return this.owner(token,owner,async(tx,id)=>{
-   const rows=(await tx.query<InboxItem>(`select id,category,tone,title,body as message,
+   // Keep the original event intact for delivery retries. Only project the display text and destination.
+   const rows=(await tx.query<InboxItem>(`select id,category,tone,title,
+    case when category='message' and starts_with(event_key,'application_paid:')
+     and body='На ваш заказ поступил отклик. Анкета и контакты доступны в кабинете.'
+     then 'На ваш заказ поступил отклик. Контакты станут доступны после выбора исполнителя.'
+     else body end as message,
     to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "createdAt",
-    read_at is not null as read,action_href as "actionHref",booking_request_id as "bookingRequestId"
+    read_at is not null as read,
+    case when $2::boolean and category='message' and action_href='/cabinet/otkliki'
+      and starts_with(event_key,'application_paid:') then '/cabinet/otkliki?incoming=1'
+     when $2::boolean and category='booking' and action_href='/cabinet/bronirovaniya'
+      and exists(select 1 from app.booking_requests b where b.id=booking_request_id and b.guest_id<>$1)
+      then '/cabinet/bronirovaniya?incoming=1'
+     else action_href end as "actionHref",booking_request_id as "bookingRequestId"
     from app.notifications where user_id=$1 and dismissed_at is null
-    ${cursor?'and (created_at,id)<($2::timestamptz,$3::uuid)':''}
-    order by created_at desc,id desc limit 21`,cursor?[id,cursor.updatedAt,cursor.id]:[id])).rows;
+    ${cursor?'and (created_at,id)<($3::timestamptz,$4::uuid)':''}
+    order by created_at desc,id desc limit 21`,cursor?[id,directionalLinks,cursor.updatedAt,cursor.id]:[id,directionalLinks])).rows;
    const items=rows.slice(0,20),last=items.at(-1);
    return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.createdAt}:null};
   });

@@ -9,6 +9,11 @@ function fixture(error=null,allowed=true){const calls=[],events=[];let factories
  const handler=createProductionNotificationInboxHandler({origin},()=>{factories++;return{store:{list:async(...args)=>{calls.push(['list',...args]);if(error)throw error;return{items:[],nextCursor:null};},mark:async(...args)=>{calls.push(['mark',...args]);if(error)throw error;}},limiter:{allowProduction:async()=>allowed}};},event=>events.push(event));
  const request=(value=body,headers={},method='POST',query='')=>new Request(origin+'/api/account/notifications'+query,{method,headers:{host:'inbox.example.invalid',origin,'x-real-ip':'192.0.2.5','x-blizhniy-request':'1','content-type':'application/json',cookie:'__Host-blizhniy_session='+token,...headers},...(['GET','HEAD'].includes(method)?{}:{body:JSON.stringify(value)})});
  return{handler,request,calls,events,get factories(){return factories;}};}
+test('only clients requesting directional inbox links opt in to query strings',async()=>{
+ const f=fixture();
+ assert.equal((await f.handler(f.request(body,{'x-blizhniy-inbox-tabs':'1'}))).status,200);
+ assert.deepEqual(f.calls,[['list',token,owner,null,true]]);
+});
 test('inbox HTTP requires safe same-origin cookie ingress before private runtime construction',async()=>{
  for(const [headers,method,query,status] of [[{},'GET','',405],[{},'DELETE','',405],[{origin:'https://foreign.invalid'},'POST','',403],[{host:'foreign.invalid'},'POST','',403],
   [{'x-blizhniy-request':''},'POST','',403],[{'x-real-ip':''},'POST','',403],[{cookie:'',authorization:'Bearer synthetic'},'POST','',401],[{},'POST','?userId=other',400],[{'content-type':'text/plain'},'POST','',415]]){
