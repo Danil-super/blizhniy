@@ -7,7 +7,7 @@ import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {specialistPayment} from '@/lib/client-specialist-payment';
 import {ListingPaymentClientError} from '@/lib/client-listing-payment';
-import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
+import {placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 import {useLocalPaymentSimulation} from './ListingWorkflowProvider';
 import {canStartListingTest} from '@/lib/account-session-state';
 import {draftButton} from './PrivateDraftEditor';
@@ -30,7 +30,7 @@ export function PrivateListingCheckout({owner,id,revision,attempt,postmoderation
    setError(code==='PHONE_REQUIRED'?'Подтвердите номер телефона, чтобы перейти к оплате размещения.':code==='CHECKOUT_DISABLED'||code==='CHECKOUT_NOT_READY'?specialist?'Оплата анкеты сейчас недоступна. Проверьте подтверждение телефона и статус модерации.':directCheckout?'Объявление пока не готово к оплате: проверьте обязательные поля и статус блокировки.':'Оплата недоступна для этого аккаунта.':code==='CHECKOUT_CHANGED'||code==='DRAFT_CHANGED'?specialist?'Анкета или тариф изменились. Обновите сохранённую версию.':'Объявление или тариф изменились. Обновите сохранённую версию.':'Не удалось подтвердить результат. Не создавайте новый заказ: проверьте сохранённый.');
   }}finally{if(!controller?.signal.aborted){locked.current=false;setBusy(false);}}
  }
- function open(paymentId:string,signal?:AbortSignal){if(live.current&&!signal?.aborted)window.location.assign(`/oplata/${paymentId}${specialist?'?type=specialist':''}`);}
+ function open(paymentId:string,signal?:AbortSignal,status=attempt.completedStatus){if(live.current&&!signal?.aborted)window.location.assign(placementPaymentPath(paymentId,specialist?'specialist':'listing',status));}
  return <section aria-label={specialist?"Оплата анкеты":"Оплата объявления"} hidden={!visible} inert={!visible} aria-busy={busy} className="mt-4 min-w-0 border-t border-slate-200 pt-4">
   {paymentUnavailable&&!uncertain&&<p className="text-sm text-slate-600">Оплата пока недоступна для этого аккаунта. <Link href="/cabinet/oplata" className="font-semibold inline-action">История платежей</Link></p>}
   {!paymentUnavailable&&!quote&&!uncertain&&<button type="button" className={draftButton} disabled={busy} onClick={()=>void run(async options=>{
@@ -39,16 +39,16 @@ export function PrivateListingCheckout({owner,id,revision,attempt,postmoderation
   })}>{repeatSpecialist?'Разместить повторно':'Оплатить размещение'}</button>}
   {!paymentUnavailable&&quote&&<>
    <p className="mt-2 text-sm">{quote.tariff.amount.replace('.',',')} ₽ за {quote.tariff.durationDays} дн. · Без списания денег{!specialist&&'. Публикация не выполняется.'}</p>
-   {quote.activePayment?<Link href={`/oplata/${quote.activePayment.id}${specialist?'?type=specialist':''}`} className={`${draftButton} mt-3`}>Открыть существующий заказ</Link>:<>
+   {quote.activePayment?<Link href={placementPaymentPath(quote.activePayment.id,specialist?'specialist':'listing',quote.activePayment.status)} className={`${draftButton} mt-3`}>Открыть существующий заказ</Link>:<>
     <button type="button" className={`${draftButton} mt-3 bg-blue-700 text-white`} disabled={busy||uncertain} onClick={()=>void run(async options=>{
      attempt.input??={listingId:id,expectedRevision:revision,creationKey:crypto.randomUUID(),expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays};
-     await ensurePhoneForPlacement(owner,!repeatSpecialist);attempt.uncertain=true;setUncertain(true);const order=await payment.prepare(owner,attempt.input,options);if(!options.signal?.aborted){attempt.uncertain=false;attempt.input=null;setUncertain(false);open(order.id,options.signal);}
+     await ensurePhoneForPlacement(owner,!repeatSpecialist);attempt.uncertain=true;setUncertain(true);const order=await payment.prepare(owner,attempt.input,options);if(!options.signal?.aborted){attempt.uncertain=false;attempt.input=null;setUncertain(false);open(order.id,options.signal,order.status);}
     })}>К оплате</button>
    </>}
   </>}
   {uncertain&&<div className="mt-3"><p className="text-sm">Результат сохранения ещё не подтверждён. Сначала проверьте этот заказ.</p><button type="button" className={`${draftButton} mt-2`} disabled={busy} onClick={()=>void run(async options=>{
    if(!attempt.input)return;const saved=await payment.recover(owner,attempt.input.creationKey,{...options,expected:attempt.input});
-   if(saved){attempt.uncertain=false;attempt.input=null;open(saved.id,options.signal);}else if(live.current&&!options.signal?.aborted){attempt.uncertain=false;setUncertain(false);setError('Заказ пока не найден. Проверьте предложение и повторите сохранение с тем же исходным ключом.');}
+   if(saved){attempt.uncertain=false;attempt.input=null;open(saved.id,options.signal,saved.status);}else if(live.current&&!options.signal?.aborted){attempt.uncertain=false;setUncertain(false);setError('Заказ пока не найден. Проверьте предложение и повторите сохранение с тем же исходным ключом.');}
   })}>Проверить сохранённый заказ</button></div>}
   {busy&&<p role="status" className="mt-3 text-sm">Проверяем заказ…</p>}
   {error&&<p role="alert" className="mt-3 break-words text-sm text-rose-800">{error}</p>}

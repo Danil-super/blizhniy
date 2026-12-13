@@ -4,6 +4,8 @@ import {CheckoutAccess} from './CheckoutAccess';
 import {useEffect,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {notifyAccountSessionChange} from '@/lib/local-account';
+import {placementPaymentPath} from '@/lib/listing-payment-start';
+import type {ListingPaymentOrder} from '@/lib/postgres-listing-checkout';
 import type {ListingCheckoutInput} from '@/lib/listing-checkout-contract';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {ListingPaymentClientError} from '@/lib/client-listing-payment';
@@ -43,7 +45,7 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
    .finally(()=>{if(!controller.signal.aborted)setBusy(false);});}
   return()=>controller.abort();
  },[client,owner,id,revision,ready,visible,pending,retry]);
- function open(paymentId:string,signal:AbortSignal){if(live.current&&!signal.aborted)window.location.assign(`/oplata/${paymentId}${kind==='listing'?'':'?type='+kind}`);}
+ function open(payment:ListingPaymentOrder,signal:AbortSignal){if(live.current&&!signal.aborted)window.location.assign(placementPaymentPath(payment.id,kind,payment.status));}
  async function perform(read:boolean){
   const controller=scope.current;if(!visible||working.current||!ready||!controller||controller.signal.aborted)return;
   working.current=true;setBusy(true);setError('');setNotice('');
@@ -51,11 +53,11 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
    if(read){
     if(!key.current)throw Error();const saved=await client.recover(owner,key.current,{expected:expected.current,signal:controller.signal});
     if(!live.current||controller.signal.aborted)return;
-    if(saved){if(saved.targetId!==id||saved.targetRevision!==revision)throw Error();open(saved.id,controller.signal);}
+    if(saved){if(saved.targetId!==id||saved.targetRevision!==revision)throw Error();open(saved,controller.signal);}
     else{setQuote(null);setPending(false);setNotice('Заказ пока не найден. Можно повторить оплату с тем же ключом после проверки тарифа.');}
    }else{
     if(!quote||pending)return;
-    if(quote.activePayment){open(quote.activePayment.id,controller.signal);return;}
+    if(quote.activePayment){open(quote.activePayment,controller.signal);return;}
     await ensurePhoneForPlacement(owner);if(!live.current||controller.signal.aborted)return;
     key.current??=crypto.randomUUID();window.history.replaceState(null,'',window.location.pathname+window.location.search+'#checkout='+key.current);
     if(window.location.hash!=='#checkout='+key.current)throw Error();
@@ -63,7 +65,7 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
     setPending(true);
     expected.current={listingId:id,expectedRevision:revision,creationKey:key.current,expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays};
     const order=await client.prepare(owner,expected.current,{signal:controller.signal});
-    open(order.id,controller.signal);
+    open(order,controller.signal);
    }
   }catch(error){
    if(live.current&&!controller.signal.aborted){

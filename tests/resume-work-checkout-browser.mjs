@@ -1,3 +1,4 @@
+import {checkListingResume} from './resume-listing-payment-cases.mjs';
 import {checkPaidWorkEdit,checkWorkPaymentRecovery,checkSpecialistRecovery} from './work-payment-recovery-cases.mjs';
 import {paymentOfferHeader,paymentOfferHash} from '../src/lib/payment-offer.ts';
 import {checkPaymentSessionRecovery} from './payment-session-recovery-cases.mjs';
@@ -23,6 +24,7 @@ test('resuming a pending work checkout from its card never creates another order
   browser=await chromium.launch({headless:true});const context=await browser.newContext(),page=await context.newPage(),errors=[],foreign=[],calls=[];
   page.setDefaultTimeout(10000);page.on('pageerror',()=>errors.push('pageerror'));
   const stamp='2026-10-19T12:00:00.123456Z';
+  await checkListingResume({browser,origin,owner,id,other,stamp});
   const order={id,creationKey:other,targetId:owner,targetRevision:'1',tariffId:'work-publication',amount:'199.00',durationDays:30,status:'pending',createdAt:stamp};
   const item={id:owner,kind:'workRequest',revision:'1',status:'pending_payment',paid:false,title:'Нужен сварщик',updatedAt:stamp,
    amount:'3600.00',organization:null,city:'Крымск',district:null,profession:'Сварщик',schedule:null,workFormat:null,coverPhotoId:null,paymentId:id,paymentStatus:'pending'};

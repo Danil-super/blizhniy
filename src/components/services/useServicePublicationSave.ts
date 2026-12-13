@@ -8,7 +8,7 @@ import {checkServicePublicationForm,type ServicePublicationKind} from '@/lib/ser
 import {useDraftLeaveGuard} from '@/components/listings/useDraftLeaveGuard';
 import {checkSpecialistApplicationForm} from '@/lib/specialist-application-profile';
 import {specialistPayment} from '@/lib/client-specialist-payment';
-import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
+import {placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 export function useServicePublicationSave(owner:string,kind:ServicePublicationKind,formRef:RefObject<HTMLFormElement|null>,dirty:boolean,initial:ServicePublicationSnapshot|undefined,onSaved:(value:ServicePublicationSnapshot)=>void,directCheckout=false){
  const attempt=useRef<ReturnType<typeof createServicePublicationSave>|null>(null),scope=useRef<AbortController|null>(null),pending=useRef(false),submission=useRef(false),draft=useRef(true);
  const checkout=useRef<ListingCheckoutAttempt>({input:null,uncertain:false});
@@ -18,7 +18,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
  const [nextPayment,setNextPayment]=useState<string|null>(null);
  const [busy,setBusy]=useState(false),[active,setActive]=useState(false),[done,setDone]=useState(false),[uncertain,setUncertain]=useState(false),[message,setMessage]=useState<string|null>(null),[remote,setRemote]=useState<ServicePublicationSnapshot|null>(null);
  useDraftLeaveGuard((dirty||active)&&!done);useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
- useEffect(()=>{if(nextPayment)window.location.assign(`/oplata/${nextPayment}?type=specialist`);},[nextPayment]);
+ useEffect(()=>{if(nextPayment)window.location.assign(placementPaymentPath(nextPayment,'specialist',checkout.current.completedStatus));},[nextPayment]);
  async function openCheckout(value:ServicePublicationSnapshot){
   reviewed.current=value;
   const id=await startListingPayment(specialistPayment,owner,value.id,value.revision,checkout.current,{signal:scope.current?.signal});
@@ -76,7 +76,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
    const order=await specialistPayment.recover(owner,checkout.current.input.creationKey,{expected:checkout.current.input,signal:scope.current?.signal});
    if(scope.current?.signal.aborted)return;
    checkout.current.uncertain=false;
-   if(order){checkout.current.completedId=order.id;setDone(true);setNextPayment(order.id);}
+   if(order){checkout.current.completedId=order.id;checkout.current.completedStatus=order.status;setDone(true);setNextPayment(order.id);}
    else setMessage('Заказ не найден. Нажмите «К оплате» для повтора с тем же ключом.');
    return;
   }

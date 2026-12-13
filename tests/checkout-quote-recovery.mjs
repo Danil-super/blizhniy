@@ -39,4 +39,43 @@ export async function checkQuoteRecovery(context,origin,kind){
   assert.equal(reads,1);
   assert.ok(key);
  }finally{await page.close();}
+ if(renewal){
+  for(const type of ['listing','vacancy','workRequest'])await checkResumedRenewal(context,origin,type);
+ }
+}
+
+async function checkResumedRenewal(context,origin,type){
+ const page=await context.newPage();
+ page.setDefaultTimeout(7500);
+ const order={id:randomUUID(),creationKey:randomUUID(),targetId:randomUUID(),targetRevision:'2',
+  tariffId:'renewal-offer',amount:'199.00',durationDays:30,status:'pending',createdAt:'2026-10-19T12:00:00.123456Z'};
+ const calls=[],writes=[];
+ try{
+  const endpoint=type==='workRequest'?'work-request':type;
+  await page.route(origin+'/api/account/'+endpoint+'-checkout',route=>{
+   const request=route.request(),body=request.postDataJSON();
+   if(request.method()!=='POST'||!['testPreview','order'].includes(body.action)){
+    writes.push(body.action??request.method());
+    return route.abort();
+   }
+   calls.push(body.action);
+   if(body.action==='testPreview'){
+    assert.equal(body.listingId,order.targetId);
+    return route.fulfill({json:{listingId:order.targetId,revision:'2',activePayment:order,
+     tariff:{id:order.tariffId,name:'Продление',amount:order.amount,currency:'RUB',durationDays:30}}});
+   }
+   assert.equal(body.paymentId,order.id);
+   return route.fulfill({json:{order,fulfillment:null,testPublication:true}});
+  });
+  await page.goto(origin+'/cabinet/prodlit?type='+type+'&id='+order.targetId+'&revision=2');
+  await page.evaluate(id=>sessionStorage.setItem('blizhniy:placement-provider-return',id),order.id);
+  await page.getByRole('button',{name:'Открыть начатую оплату'}).click();
+  await page.waitForURL(url=>url.pathname==='/oplata/'+order.id);
+  const query=new URL(page.url()).searchParams;
+  assert.equal(query.get('type'),type==='listing'?null:type);
+  assert.equal(query.get('resume'),'1');
+  await page.getByRole('heading',{name:/Оплата начата|Платёж обрабатывается/}).waitFor();
+  assert.deepEqual(calls.slice(0,2),['testPreview','order']);
+  assert.deepEqual(writes,[]);
+ }finally{await page.close();}
 }

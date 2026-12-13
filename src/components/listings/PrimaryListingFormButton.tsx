@@ -20,7 +20,7 @@ import {ListingPaymentClientError} from '@/lib/client-listing-payment';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import {ComplimentaryPlacement,publishComplimentaryPlacement} from './ComplimentaryPlacement';
-import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
+import {placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
 const citySelectionRequired = Symbol('city selection required');
 
@@ -85,7 +85,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
  useEffect(()=>{
   if(!done)return;
   formRef.current?.dispatchEvent(new Event(listingFormSaveConfirmed));
-  window.location.assign(paymentId.current?`/oplata/${paymentId.current}`:returnHref);
+  window.location.assign(paymentId.current?placementPaymentPath(paymentId.current,'listing',checkout.current.completedStatus):returnHref);
  },[done,returnHref]);
  async function finish(){
   if(complimentaryDay.current){
@@ -196,7 +196,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
    if(!checkout.current.input)return;const order=await accountTestPayment.recover(owner!,checkout.current.input.creationKey,{expected:checkout.current.input,signal:controller.current?.signal});
    if(controller.current?.signal.aborted)return;
    checkout.current.uncertain=false;setPaymentUncertain(false);
-   if(order){paymentId.current=order.id;setDone(true);}else setMessage('Заказ не найден. Нажмите «К оплате» ещё раз: исходный ключ сохранён, повторного заказа не будет.');
+   if(order){paymentId.current=order.id;checkout.current.completedStatus=order.status;setDone(true);}else setMessage('Заказ не найден. Нажмите «К оплате» ещё раз: исходный ключ сохранён, повторного заказа не будет.');
   })}>Проверить сохранённый заказ</button>}
   {(attempt.current?.uncertain||moderation.current?.uncertain)&&<button type="button" data-primary-control="readback" className={draftButton} disabled={busy} onClick={()=>void run(async()=>{
    if(moderation.current?.uncertain){await moderation.current.readback({signal:controller.current?.signal});if(moderation.current.completed)setDone(true);else setMessage('Отправка не подтверждена. Нажмите «На модерацию», чтобы отправить сохранённую версию.');}

@@ -13,7 +13,7 @@ import {useListingPostmoderation} from '@/components/listings/ListingWorkflowPro
 import {checkWorkCheckoutForm} from '@/lib/work-checkout-validation';
 import {vacancyPayment,workRequestPayment} from '@/lib/client-vacancy-payment';
 import {publishComplimentaryPlacement} from '@/components/listings/ComplimentaryPlacement';
-import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
+import {placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
 // The free path uses the same form but never requires accepting paid terms.
 function checkoutReady(form:HTMLFormElement,kind:WorkPublicationKind){
@@ -53,7 +53,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
   return()=>{cancelAnimationFrame(frame);observer.disconnect();form.removeEventListener('input',update);form.removeEventListener('change',update);};
  },[active,formRef,initial?.paid,kind,localPayment]);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
- useEffect(()=>{if(done){if(nextPayment)window.location.assign(`/oplata/${nextPayment}?type=${kind}`);else if(!onSaved)window.location.assign(kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy');}},[done,kind,onSaved,nextPayment]);
+ useEffect(()=>{if(done){if(nextPayment)window.location.assign(placementPaymentPath(nextPayment,kind,checkout.current.completedStatus));else if(!onSaved)window.location.assign(kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy');}},[done,kind,onSaved,nextPayment]);
  function finish(value:WorkPublicationSnapshot){
   setDone(true);onSaved?.(value);
  }
@@ -114,7 +114,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
    const result=await payment.recover(owner,checkout.current.input.creationKey,{expected:checkout.current.input,signal:scope.current?.signal});
    if(scope.current?.signal.aborted)return;
    checkout.current.uncertain=false;setUncertain(false);
-   if(result){checkout.current.completedId=result.id;setNextPayment(result.id);setDone(true);}
+   if(result){checkout.current.completedId=result.id;checkout.current.completedStatus=result.status;setNextPayment(result.id);setDone(true);}
    else setMessage('Заказ не найден. Нажмите «К оплате», чтобы повторить попытку с тем же заказом.');return;
   }
   if(submission.current){const saved=attempt.current!.completed!;
