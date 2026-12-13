@@ -29,7 +29,9 @@ async function createRuntime(config: ProductionAuthConfig): Promise<Runtime> {
     cipher = new MailPayloadCipher(key);
   } finally { key.fill(0); }
   const db = createPostgresDatabase();
-  const account: Runtime["account"] = { store: new RegistrationStore(db, cipher, { confirmationNotice }),
+  const account: Runtime["account"] = {
+    withdrawalsDisabled: process.env.BLIZHNIY_PUBLICATION_LOCATION_WITHDRAWALS !== "required",
+    store: new RegistrationStore(db, cipher, { confirmationNotice }),
     async canBuyResponse(owner,token){
       if(process.env.BLIZHNIY_APPLICATION_PAYMENT!=='account-response-test')return false;
       const {canShowApplicationTest}=await import('./application-test-config');

@@ -1,4 +1,4 @@
-export type LocalAccountUser = { id: string; email: string; role: "user" | "admin"; isBlocked: false; applicationTest?:true; specialistTest?:true; workPublicationTest?:true; listingVerificationTest?:true; marqueeTest?:true };
+export type LocalAccountUser = { id: string; email: string; role: "user" | "admin"; isBlocked: false; applicationTest?:true; specialistTest?:true; workPublicationTest?:true; listingVerificationTest?:true; marqueeTest?:true; withdrawalsDisabled?:true };
 
 const errorStatuses: Record<string, number> = { UNAUTHENTICATED: 401, INVALID_CREDENTIALS: 401, RATE_LIMITED: 429,
   HTTPS_REQUIRED: 503, INVALID_INPUT: 422, AUTH_UNAVAILABLE: 503, SYNTHETIC_EMAIL_REQUIRED: 422, CAPTCHA_REQUIRED: 403 };
@@ -94,9 +94,10 @@ function accountClient(production: boolean) { return {
   },
   async session(retryRead?: () => boolean): Promise<LocalAccountUser | null> {
     try {
-      const capabilities: Pick<LocalAccountUser,"applicationTest"|"specialistTest"|"workPublicationTest"|"listingVerificationTest"|"marqueeTest"> = {};
+      const capabilities: Pick<LocalAccountUser,"applicationTest"|"specialistTest"|"workPublicationTest"|"listingVerificationTest"|"marqueeTest"|"withdrawalsDisabled"> = {};
       const payload = await request("session", {}, production, response=>{
         if (!production) return;
+        if (response.headers?.get("X-Blizhniy-Publication-Withdrawals")==="disabled") capabilities.withdrawalsDisabled=true;
         if (response.headers?.get("X-Blizhniy-Application-Test")==="1") capabilities.applicationTest=true;
         if (response.headers?.get("X-Blizhniy-Specialist-Test")==="1") capabilities.specialistTest=true;
         if (response.headers?.get("X-Blizhniy-Marquee-Test")==="1") capabilities.marqueeTest=true;

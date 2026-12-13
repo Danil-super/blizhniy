@@ -50,14 +50,17 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
     <TextAreaField name="requirements" label="Требования" defaultValue={vacancy?.requirements??''} maxLength={3000}/>
     <TextAreaField name="conditions" label="Условия" defaultValue={vacancy?.conditions??''} maxLength={3000}/></>}
    {initial?<PublicationPhotoEditor owner={owner} photos={initial.photos} maxPhotos={kind==='vacancy'?12:6}/>:<PhotoField label="Фотографии" description="Первое фото будет обложкой." autoOpenCropper={false} maxPhotos={kind==='vacancy'?12:6}/>}
-   <label className="flex items-start gap-3 text-sm text-slate-700"><input name="placementRightConfirmed" type="checkbox" value="1" defaultChecked={form?.placementRightConfirmed??false} className="mt-1 h-4 w-4 shrink-0"/>
+   <label className="flex items-start gap-3 text-sm text-slate-700"><input name="placementRightConfirmed" type="checkbox" required={!paidEdit} value="1" defaultChecked={form?.placementRightConfirmed??false} className="mt-1 h-4 w-4 shrink-0"/>
     <span>Подтверждаю право размещать эту публикацию, фотографии и контактные данные.</span></label>
    <LegalConsentCheckbox name="workLegalAccepted"><span>Соглашаюсь с <LegalLink href="/legal/agreement">пользовательским соглашением</LegalLink> и <LegalLink href="/legal/privacy">политикой обработки персональных данных</LegalLink>.</span></LegalConsentCheckbox>
+   {localPayment&&!paidEdit&&<LegalConsentCheckbox name="publicOfferAccepted" paymentConsent requiredConsent={false}>
+    Принимаю условия <LegalLink href="/legal/offer">публичной оферты</LegalLink> и соглашаюсь оплатить размещение.
+   </LegalConsentCheckbox>}
  </>;
  const actions=<>
   <div className="flex flex-wrap gap-3">
    {paidEdit&&<button type="button" className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'Сохранить'}</button>}
-   {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||save.lockedAction==='complimentary'||localPayment&&!canPay}>{save.busy?'Сохраняем…':localPayment?'К оплате':'На модерацию'}</button>}
+   {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||save.lockedAction==='complimentary'||localPayment&&(!canPay||!save.active&&!save.checkoutReady)}>{save.busy?'Сохраняем…':localPayment?'К оплате':'На модерацию'}</button>}
   </div>
   {localPayment&&(!initial||initial.status==='draft')&&<ComplimentaryPlacement owner={owner} locked={save.active}
    disabled={save.busy||save.uncertain||save.active&&save.lockedAction!=='complimentary'} onPublish={day=>void save.start(false,day)}/>}

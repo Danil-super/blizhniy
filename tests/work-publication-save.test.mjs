@@ -67,3 +67,29 @@ test('an offline edit retries only its original revision after reading the uncha
  await assert.rejects(save.save());await save.readback();
  assert.equal(save.uncertain,true);await assert.rejects(save.save());assert.deepEqual(revisions,['4','4']);
 });
+
+test('only an explicit validation rejection of the first write releases the form for corrections',async()=>{
+ const {WorkPublicationClientError}=await import('../src/lib/client-work-publications.ts');
+ for(const operation of ['create','update']){
+  const f=fixture();
+  const initial=operation==='update'?{id,revision:'1',kind:'workRequest',form:input}:undefined;
+  const rejected=new WorkPublicationClientError('INVALID_INPUT');
+  f.dependencies[operation]=async()=>{throw rejected;};
+  const save=createWorkPublicationSave(owner,'workRequest',input,[],f.dependencies,initial);
+  await assert.rejects(save.save(),rejected);
+  assert.equal(save.uncertain,false);
+  assert.equal(save.completed,null);
+ }
+ const f=fixture();
+ let first=true;
+ f.dependencies.create=async()=>{
+  if(first){first=false;throw new WorkPublicationClientError('UNKNOWN');}
+  throw new WorkPublicationClientError('INVALID_INPUT');
+ };
+ const retry=createWorkPublicationSave(owner,'workRequest',input,[],f.dependencies);
+ await assert.rejects(retry.save());
+ assert.equal(retry.uncertain,true);
+ assert.equal(await retry.readback(),null);
+ await assert.rejects(retry.save());
+ assert.equal(retry.uncertain,true,'a late first write still needs reconciliation');
+});

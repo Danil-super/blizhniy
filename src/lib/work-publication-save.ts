@@ -4,6 +4,7 @@ import {mediaUploadTypes,type UploadedImage} from './media-upload-contract.ts';
 import {maxListingImageFileSize,maxListingMediaTotalSize} from './media-limits.ts';
 import type {WorkPublicationSnapshot} from './postgres-work-publications';
 import {parsePhotoOrder,resolvePhotoOrder} from './photo-order.ts';
+import {WorkPublicationClientError} from './client-work-publications.ts';
 import {sameProfessionForm} from './profession-catalog-contract.ts';
 type Options={signal?:AbortSignal};
 type Dependencies={upload:(owner:string,intent:string,file:Blob,options?:Options)=>Promise<UploadedImage>;
@@ -19,7 +20,7 @@ export function createWorkPublicationSave(owner:string,kind:WorkPublicationKind,
  if(form.photoIds.length+files.length>(kind==='vacancy'?20:6)||files.reduce((sum,file)=>sum+file.size,0)>maxListingMediaTotalSize||files.some(file=>file.size<1||file.size>maxListingImageFileSize||!mediaUploadTypes.some(type=>type===file.type)))throw Error('Выберите допустимые изображения до 10 МБ каждое.');
  const creationKey=crypto.randomUUID(),uploads=files.map(file=>({file,intent:crypto.randomUUID(),ready:null as UploadedImage|null}));
  const order=parsePhotoOrder(photoOrder,form.photoIds,files.length);
- let base=initial?{id:initial.id,revision:initial.revision}:null,remote:WorkPublicationSnapshot|null=null,unknown=false,busy=false,complete:WorkPublicationSnapshot|null=null;
+ let base=initial?{id:initial.id,revision:initial.revision}:null,remote:WorkPublicationSnapshot|null=null,unknown=false,writeStarted=false,busy=false,complete:WorkPublicationSnapshot|null=null;
  const payload=()=>parseWorkPublicationForm(kind,{...form,photoIds:resolvePhotoOrder(order,uploads.map(item=>{if(!item.ready)throw Error('Загрузка не подтверждена.');return item.ready.id;}))});
  const matches=(value:WorkPublicationSnapshot)=>uploads.every(item=>item.ready)&&sameProfessionForm(parseWorkPublicationForm(kind,value.form),payload());
  return{
@@ -28,7 +29,16 @@ export function createWorkPublicationSave(owner:string,kind:WorkPublicationKind,
    if(busy||unknown)throw Error('Сначала проверьте сохранённую версию.');if(complete)return complete;busy=true;
    try{
     for(const item of uploads)item.ready??=await dependencies.upload(owner,item.intent,item.file,options);
-    unknown=true;const result=base?await dependencies.update(owner,kind,base.id,base.revision,payload(),options):await dependencies.create(owner,kind,creationKey,payload(),options);
+    const body=payload(),firstWrite=!writeStarted;
+    writeStarted=true;unknown=true;
+    let result:WorkPublicationSnapshot;
+    try{
+     result=base?await dependencies.update(owner,kind,base.id,base.revision,body,options):await dependencies.create(owner,kind,creationKey,body,options);
+    }catch(error){
+     // A rejected retry says nothing about an earlier write with a lost response.
+     if(firstWrite&&error instanceof WorkPublicationClientError&&error.code==='INVALID_INPUT')unknown=false;
+     throw error;
+    }
     if(!matches(result))throw Error('Сохранена другая версия. Проверьте результат.');complete=result;unknown=false;return complete;
    }finally{busy=false;}
   },

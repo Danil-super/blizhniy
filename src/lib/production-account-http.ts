@@ -18,6 +18,7 @@ import type { ProductionAuthConfig } from "./production-auth-config";
 import { normalizeRegistrationName } from "./account-validation.ts";
 
 export type ProductionAccountRuntime = {
+  withdrawalsDisabled?: boolean;
   canBuyResponse?: (owner:string,token:string)=>Promise<boolean>;
   store: Pick<RegistrationStore, "register" | "resendConfirmation" | "confirmEmail">;
   recovery: Pick<PasswordRecoveryStore, "requestRecovery" | "resetPassword">;
@@ -145,6 +146,7 @@ export function createProductionAccountHandler(config: ProductionAuthConfig, get
           throw new AuthRequestError(401, "UNAUTHENTICATED");
         }
         const headers: Record<string,string> = {};
+        if (state.withdrawalsDisabled) headers["X-Blizhniy-Publication-Withdrawals"] = "disabled";
         if (await state.canBuyResponse?.(user.id,presented!)) headers["X-Blizhniy-Application-Test"] = "1";
         if (canShowMarqueeTest?.(user.id)) headers["X-Blizhniy-Marquee-Test"] = "1";
         if (canShowSpecialistTest?.(user.id)) headers["X-Blizhniy-Specialist-Test"] = "1";

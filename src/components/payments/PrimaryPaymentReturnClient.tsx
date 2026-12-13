@@ -54,6 +54,8 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  const showCompletion=confirmed&&visible&&!busy&&!error&&!cancellationPending;
  const terminal=confirmed||snapshot?.order.status==='failed'||snapshot?.order.status==='refunded';
  const waitingForProvider=!resume&&providerReturn==='waiting'&&automaticChecks<statusCheckDelaysMs.length;
+ // An old link may be opened without the cabinet query or the provider's tab marker.
+ const resuming=resume||(!waitingForProvider&&snapshot?.testPublication===true&&snapshot.order.status==='pending');
  const retryingConnection=waitingForProvider&&error instanceof ListingPaymentClientError&&error.code==='STATUS_NETWORK_UNAVAILABLE';
  useEffect(()=>{
   if(!showCompletion||providerReturn!=='confirmed')return;
@@ -73,8 +75,8 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  return <div hidden={!visible} inert={!visible} aria-busy={cancellationFocus===null&&busy} className="min-w-0">
   {busy&&!loaded&&!error&&<p role="status" className="mb-4 text-sm text-slate-700">Получаем статус заказа…</p>}
   {error&&<p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-800">{retryingConnection?'Связь прервалась. Продолжим проверять статус автоматически.':error.message}</p>}
-  {snapshot&&<>{error&&<p className="mb-3 text-sm text-slate-700">Последний полученный статус. Актуальность пока не подтверждена.</p>}<ListingPaymentStatus resuming={resume&&(testCheckout||hostedSpecialist)} returningFromProvider={providerReturn==='waiting'} checkingAutomatically={visible&&(!error||retryingConnection)&&!cancellationPending&&automaticChecks<statusCheckDelaysMs.length} focusCompletion={showCompletion} snapshot={snapshot} testMode={verificationOnly} target={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'}/></>}
-  {(testCheckout||hostedSpecialist)&&!waitingForProvider&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist} resuming={resume||providerReturn==='waiting'}/>}
+  {snapshot&&<>{error&&<p className="mb-3 text-sm text-slate-700">Последний полученный статус. Актуальность пока не подтверждена.</p>}<ListingPaymentStatus resuming={resuming&&(testCheckout||hostedSpecialist)} returningFromProvider={providerReturn==='waiting'} checkingAutomatically={visible&&(!error||retryingConnection)&&!cancellationPending&&automaticChecks<statusCheckDelaysMs.length} focusCompletion={showCompletion} snapshot={snapshot} testMode={verificationOnly} target={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'}/></>}
+  {(testCheckout||hostedSpecialist)&&!waitingForProvider&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist} resuming={resuming||providerReturn==='waiting'}/>}
   {/* Keep the cancellation readback while the session temporarily has no admission flags. */}
   {cancellationEnabled&&!waitingForProvider&&(localOrEnrolled||!visible)&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'} visible={visible} checkingOrder={busy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRetry(value=>value+1);}}/>}
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
@@ -97,10 +99,12 @@ export function PrimaryPaymentReturnClient({resume=false,paymentId,testCheckout=
  const [scope,setScope]=useState(owner);
  if(owner&&owner!==scope)setScope(owner);if(auth?.state==='signed-out'&&scope)setScope(null);
  const visible=!!owner&&scope===owner;
+ const type=specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':null;
+ const returnTo='/oplata/'+paymentId+(type?'?type='+type:'')+(resume?(type?'&':'?')+'resume=1':'');
  return <main className="page-container flex min-h-[70vh] items-center justify-center py-8">
   <section aria-label="Статус оплаты" className="w-full min-w-0 max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">
    <h1 className="mb-4 text-2xl font-bold text-slate-950">Оплата размещения</h1>
-   {!visible&&<div role="status" className="text-sm leading-6 text-slate-700">{auth?.state==='signed-out'?<><p>Войдите в аккаунт, из которого оформляли заказ.</p><Link className={`${button} mt-4`} href={`/auth?returnTo=${encodeURIComponent(`/oplata/${paymentId}${specialist?'?type=specialist':workRequest?'?type=workRequest':vacancy?'?type=vacancy':''}`)}`}>Войти и проверить оплату</Link></>:<><p>Проверяем доступ. Данные заказа временно скрыты.</p>{(!auth||auth.state==='unavailable')&&<button type="button" className={`${button} mt-4`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>}</>}</div>}
+   {!visible&&<div role="status" className="text-sm leading-6 text-slate-700">{auth?.state==='signed-out'?<><p>Войдите в аккаунт, из которого оформляли заказ.</p><Link className={`${button} mt-4`} href={`/auth?returnTo=${encodeURIComponent(returnTo)}`}>Войти и проверить оплату</Link></>:<><p>Проверяем доступ. Данные заказа временно скрыты.</p>{(!auth||auth.state==='unavailable')&&<button type="button" className={`${button} mt-4`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>}</>}</div>}
    {scope&&<StatusReader resume={resume} key={`${scope}:${paymentId}:${vacancy}:${workRequest}:${specialist}`} owner={scope} paymentId={paymentId} visible={visible} cancellationEnabled={cancellationEnabled} testCheckout={testCheckout} vacancy={vacancy} workRequest={workRequest} specialist={specialist}/>}
   </section>
  </main>;

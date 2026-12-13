@@ -10,7 +10,7 @@ test('resuming a pending work checkout from its card never creates another order
   const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listening');const port=probe.address().port;await new Promise(resolve=>probe.close(resolve));
   const origin=`http://127.0.0.1:${port}`,owner='12345678-1234-4321-8765-123456789abc',other='32345678-1234-4321-8765-123456789abc',id='22345678-1234-4321-8765-123456789abc';
   const env={PATH:process.env.PATH,LANG:'C.UTF-8',NODE_ENV:'production',__NEXT_PROCESSED_ENV:'true',NEXT_TELEMETRY_DISABLED:'1',BLIZHNIY_AUTH_MODE:'postgres',
-   BLIZHNIY_LISTING_CHECKOUT:'prepare-only',BLIZHNIY_PAYMENT_MODE:'test',BLIZHNIY_PAYMENT_SHOP_ID:'fixture',BLIZHNIY_PAYMENT_RECEIPT_VAT:'none',
+   BLIZHNIY_APPLICATION_PAYMENT:'account-response-test',BLIZHNIY_LISTING_CHECKOUT:'prepare-only',BLIZHNIY_PAYMENT_MODE:'test',BLIZHNIY_PAYMENT_SHOP_ID:'fixture',BLIZHNIY_PAYMENT_RECEIPT_VAT:'none',
    BLIZHNIY_AUTH_ORIGIN:'https://xn----9sbphbgks4a4a.xn--p1ai',BLIZHNIY_LISTING_WORKFLOW:'postmoderation',BLIZHNIY_LISTING_PAYMENT:'account-publication-test',BLIZHNIY_DB_HOST:'17e86f80f26733d39ef4b84d.twc1.net',BLIZHNIY_DB_PORT:'5432',BLIZHNIY_DB_NAME:'blizhniy_prod',BLIZHNIY_DB_USER:'blizhniy_runtime',
    BLIZHNIY_DB_PASSWORD:'synthetic-ui-db-password',BLIZHNIY_DB_SSL_MODE:'verify-full',BLIZHNIY_DB_CA_FILE:ca,BLIZHNIY_AUTH_MAIL_KEY_FILE:key,BLIZHNIY_AUTH_RATE_SECRET:'synthetic-ui-only-rate-secret-not-used-by-api',
    BLIZHNIY_MAIL_MODE:'timeweb',BLIZHNIY_SMTP_USER:'notifications@ближний-ру.рф',BLIZHNIY_SMTP_PASSWORD:'synthetic-ui-smtp-password',TURNSTILE_SECRET_KEY:'synthetic-ui-captcha-secret',NEXT_PUBLIC_TURNSTILE_SITE_KEY:''};
@@ -24,13 +24,17 @@ test('resuming a pending work checkout from its card never creates another order
   const item={id:owner,kind:'workRequest',revision:'1',status:'pending_payment',paid:false,title:'Нужен сварщик',updatedAt:stamp,
    amount:'3600.00',organization:null,city:'Крымск',district:null,profession:'Сварщик',schedule:null,workFormat:null,coverPhotoId:null,paymentId:id,paymentStatus:'pending'};
   const failed={...item,id:other,title:'Ремонт ворот',paymentId:null,paymentStatus:'failed'};
+  let signedIn=false,privacyRequests=0;
   const provider='https://yoomoney.ru/checkout';
   await context.route('**/*',async route=>{
    const request=route.request(),url=new URL(request.url());
    if(url.href===provider)return route.fulfill({contentType:'text/html',body:'<p>TEST</p>'});
    if(url.origin!==origin){foreign.push(url.host);return route.abort();}
    if(!url.pathname.startsWith('/api/'))return route.continue();
-   if(url.pathname==='/api/account/session')return route.fulfill({headers:{'X-Blizhniy-Work-Publication-Test':'1'},json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+   if(url.pathname==='/api/account/publication-location')privacyRequests++;
+   if(url.pathname==='/api/account/session'&&!signedIn)return route.fulfill({json:{user:null}});
+   if(url.pathname==='/api/account/session')return route.fulfill({headers:{'X-Blizhniy-Application-Test':'1','X-Blizhniy-Work-Publication-Test':'1','X-Blizhniy-Publication-Withdrawals':'disabled'},json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+   if(url.pathname==='/api/reference/professions')return route.fulfill({json:{items:[{id:other,slug:'svarshik',name:'Сварщик',parent:'Строительство',active:true}]}});
    if(url.pathname==='/api/account/work-cabinet')return route.fulfill({json:{items:[item,failed],nextCursor:null}});
    if(url.pathname==='/api/account/work-publications'){
     assert.equal(request.postDataJSON().action,'read');
@@ -49,12 +53,50 @@ test('resuming a pending work checkout from its card never creates another order
    return route.fulfill({json:{order,fulfillment:null,testPublication:true}});
   });
   await page.setViewportSize({width:375,height:820});
+  const destination='/oplata/'+id+'?type=workRequest&resume=1';
+  await page.goto(origin+destination);
+  const login=await page.getByRole('link',{name:'Войти и проверить оплату'}).getAttribute('href');
+  assert.equal(new URL(login,origin).searchParams.get('returnTo'),destination);
+  signedIn=true;
+  for(const path of ['/rabota/zakazy/sozdat','/rabota/vakansii/sozdat']){
+   await page.goto(origin+path);
+   const form=page.locator('form.placement-form');
+   const field=name=>form.locator('[name="'+name+'"]:visible');
+   if(path.includes('vakansii')){
+    await form.getByRole('button',{name:/Частное лицо/}).click();
+    await field('organization').fill('Иван');
+    await field('phone').fill('+79990000000');
+    await form.getByRole('button',{name:'Продолжить к вакансии'}).click();
+   }else await field('phone').fill('+79990000000');
+   const pay=form.locator('button[type="submit"]');
+   await pay.waitFor();
+   assert.equal(await pay.isDisabled(),true,'Incomplete form must not offer checkout');
+   await field('title').fill('Нужен сварщик');
+   await field('profession').fill('Свар');
+   await form.getByRole('option',{name:/Сварщик/}).click();
+   await field('description').fill('Требуется сварщик для ремонта ворот.');
+   await field('placementRightConfirmed').check();
+   await field('workLegalAccepted').check();
+   assert.equal(await form.locator('a[href="/legal/offer"]').count(),1);
+   assert.equal(await pay.isDisabled(),true,'Separate offer consent is required');
+   await field('publicOfferAccepted').check();
+   await form.locator('button[type="submit"]:enabled').waitFor();
+   await field('description').fill('   ');
+   await form.locator('button[type="submit"]:disabled').waitFor();
+   await field('description').fill('Требуется сварщик для ремонта ворот.');
+   await form.locator('button[type="submit"]:enabled').waitFor();
+   await field('publicOfferAccepted').uncheck();
+   await form.locator('button[type="submit"]:disabled').waitFor();
+   assert.deepEqual(calls,[]);
+  }
   await page.goto(origin+'/cabinet/zakazy');
   const recoverable=page.getByRole('article').filter({hasText:failed.title});
   await recoverable.getByText('Действия',{exact:true}).click();
   await recoverable.getByRole('button',{name:'Изменить и оплатить'}).click();
   await page.waitForFunction(title=>Array.from(document.querySelectorAll('input')).some(input=>input.value===title),failed.title,{timeout:8000});
   assert.equal(page.url(),origin+'/cabinet/zakazy');
+  assert.equal(await page.getByText('Видимость фотографий',{exact:true}).count(),0);
+  assert.equal(privacyRequests,0);
   await page.getByRole('button',{name:/К списку/}).click();
   await recoverable.waitFor();
   assert.deepEqual(calls,[]);
@@ -70,6 +112,38 @@ test('resuming a pending work checkout from its card never creates another order
   await launch.click();
   await page.waitForURL(provider);
   assert.equal(calls.filter(action=>action==='dispatch').length,1);
+  const responsePage=await context.newPage();
+  await responsePage.setViewportSize({width:320,height:680});
+  let releaseRead,readGate;
+  await responsePage.route('**/api/account/application-checkout',async route=>{
+   assert.equal(route.request().postDataJSON().action,'order');
+   if(readGate)await readGate;
+   return route.fulfill({json:{order:{...order,tariffId:'job-response',durationDays:null},targetClosed:false,deliveredAt:null}});
+  });
+  await responsePage.goto(origin+'/oplata/'+id+'?type=application');
+  const panel=responsePage.getByRole('region',{name:'Оплата отклика',exact:true});
+  const refresh=panel.getByRole('button',{name:'Проверить статус'});
+  await panel.getByRole('heading',{name:'Платёж обрабатывается'}).waitFor();
+  await refresh.focus();
+  const bounds=await panel.boundingBox();
+  readGate=new Promise(resolve=>{releaseRead=resolve;});
+  try{
+   await responsePage.keyboard.press('Space');
+   await panel.locator('[aria-busy="true"]').waitFor();
+   assert.deepEqual(await panel.boundingBox(),bounds,'status checks must not shift the payment panel');
+   assert.equal(await panel.getByRole('button',{name:'Восстановить переход'}).isDisabled(),true);
+  }finally{releaseRead();}
+  await panel.locator('[aria-busy="true"]').waitFor({state:'hidden'});
+  assert.equal(await panel.getByRole('button',{name:'Восстановить переход'}).isEnabled(),true);
+  await responsePage.close();
+  // A bookmark opened in a fresh tab has neither the cabinet flag nor the provider marker.
+  const reopened=await context.newPage();
+  await reopened.goto(origin+'/oplata/'+id+'?type=workRequest');
+  await reopened.getByRole('heading',{name:/Оплата начата|Платёж обрабатывается/}).waitFor();
+  assert.equal(await reopened.getByRole('heading',{name:'Оплата начата'}).count(),1);
+  assert.equal(await reopened.getByRole('button',{name:'Восстановить переход к оплате'}).count(),1);
+  assert.equal(calls.filter(action=>action==='dispatch').length,1,'reopening must not dispatch');
+  await reopened.close();
   assert.deepEqual(errors,[]);
   assert.deepEqual(foreign,[]);
  }finally{await browser?.close();if(app&&app.exitCode===null){process.kill(-app.pid,'SIGTERM');await once(app,'exit');}await rm(directory,{recursive:true});}

@@ -39,7 +39,7 @@ function fixture(entry, { config = {}, email = payerEmail, authenticated = true,
     '@/lib/mock-store': { listMockPayments: () => [], markPaymentTargetSucceeded: () => { throw new Error('Unexpected demo publication'); } },
     '@/lib/payment-store': {
       canStorePayment: value => Boolean(value.targetId),
-      createStoredPayment: async input => { payments.push(input); return { ...input, tariffId: input.tariff.id, createdAt: '2026-10-07T12:00:00.000Z' }; },
+      createStoredPayment: async input => { assert.equal(input.targetType, targetType); payments.push(input); return { ...input, tariffId: input.tariff.id, createdAt: '2026-10-07T12:00:00.000Z' }; },
       prepareStoredYooKassaCheckoutIntent: async (_payment, body) => { checkoutBody = body; return { decision: 'post', requestBody: body, remainingMs: 3_600_000 }; },
       authorizeStoredYooKassaCheckoutAttempt: async () => ({ decision: 'post', requestBody: checkoutBody, remainingMs: 3_600_000 }),
       findActiveStoredPaymentForTarget: async () => undefined,

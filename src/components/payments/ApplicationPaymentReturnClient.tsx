@@ -72,15 +72,15 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   return()=>clearTimeout(timer);
  },[owner,visible,delivered,busy,cancellationPending,rememberReceipt,router]);
  return <div hidden={!visible} inert={!visible} aria-busy={cancellationFocus===null&&(busy||launchBusy)} className="min-w-0">
-  {busy&&<p role="status" className="mb-3 text-sm text-slate-700">Получаем статус заказа…</p>}
+  {busy&&!loaded&&!error&&<p role="status" className="mb-3 text-sm text-slate-700">Получаем статус заказа…</p>}
   {error&&<p role="alert" className="mb-3 break-words rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
   {snapshot&&<>
-   {(busy||error)&&<p className="mb-3 text-sm text-slate-600">Последний полученный статус. Актуальность пока не подтверждена.</p>}
+   {error&&<p className="mb-3 text-sm text-slate-600">Последний полученный статус. Актуальность пока не подтверждена.</p>}
    <h2 className="text-xl font-bold text-slate-950">{headline(snapshot)}</h2>
    <dl className="mt-4 border-y border-slate-200 py-4 text-sm"><dt className="text-slate-600">Стоимость отклика</dt><dd className="mt-1 font-bold text-slate-950">{new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(snapshot.order.amount))} ₽</dd></dl>
    <p className="mt-3 text-sm text-slate-700">{snapshot.order.status==='refunded'?'Оплата возвращена. Учитывайте актуальный статус отклика в кабинете.':snapshot.order.status==='failed'?'Отклик не отправлен по этому платежу.':snapshot.order.status==='succeeded'?snapshot.deliveredAt?'Отклик доступен получателю. Возвращаемся в «Мои отклики».':snapshot.targetClosed?'Оплата подтверждена, но заказчик уже выбрал исполнителя. Отклик не доставлен; возврат не выполнен. История платежа сохранена. Реальных списаний на локальном стенде нет.':'Повторно платить не нужно. Ожидаем подтверждения доставки.':snapshot.targetClosed?'Новая оплата недоступна: заказ закрыт. История этого платежа сохранена.':'После подтверждения оплаты отклик получит автор публикации.'}</p>
-   {!busy&&!error&&!snapshot.targetClosed&&['created','pending'].includes(snapshot.order.status)&&<section aria-label="Переход к оплате" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4"><p className="text-sm text-slate-800">Без списания денег</p>
-    <button type="button" className={`${button} mt-3`} disabled={launchBusy||cancellationPending} onClick={()=>void launch()}>{launchBusy?'Получаем переход…':hosted?(uncertain?'Восстановить переход':'Перейти в ЮKassa'):uncertain?'Восстановить переход':'Открыть симулятор'}</button>
+   {!error&&!snapshot.targetClosed&&['created','pending'].includes(snapshot.order.status)&&<section aria-label="Переход к оплате" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4"><p className="text-sm text-slate-800">Без списания денег</p>
+    <button type="button" className={`${button} mt-3`} disabled={busy||launchBusy||cancellationPending} onClick={()=>void launch()}>{launchBusy?'Получаем переход…':uncertain||hosted&&snapshot.order.status==='pending'?'Восстановить переход':hosted?'Перейти в ЮKassa':'Открыть симулятор'}</button>
     {launchError&&<p role="alert" className="mt-3 break-words text-sm text-slate-800">{launchError}</p>}
    </section>}
   </>}

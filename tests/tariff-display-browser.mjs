@@ -1,21 +1,22 @@
 // Real production Next/Chromium, controlled loopback legacy read transport only.
 // No Auth mutations, remote DB/provider, production env, user profile or payment.
-// Build with NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:3119 and a synthetic public key.
-// NEXT_PUBLIC values are compiled in; a runtime override is not a test transport.
+// Production CSP requires HTTPS for the legacy origin. Trust only the temporary
+// loopback certificate in the child process using the runtime URL.
+import { startReportTestTls } from "../scripts/local-csp-https-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { createServer as probeServer } from "node:net";
 import { createRequire } from "node:module";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
 import { chromium } from "playwright";
 
 test("public tariff states render fresh stored prices, unavailable statuses and responsive copy", { timeout: 90000 }, async () => {
-  let rows = [], app, browser;
+  let rows = [], app, browser, tls;
   const rest = createServer((request, response) => {
     const url = new URL(request.url, "http://127.0.0.1");
     if (request.method !== "GET" || !url.pathname.startsWith("/rest/v1/")) {
@@ -25,15 +26,18 @@ test("public tariff states render fresh stored prices, unavailable statuses and 
     response.end(JSON.stringify(url.pathname === "/rest/v1/tariffs" ? rows : []));
   });
   const screenshots = await mkdtemp(join(tmpdir(), "blizhniy-tariff-ui-"));
+  const ca = join(screenshots,"ca.pem");
   try {
-    rest.listen(3119, "127.0.0.1"); await once(rest, "listening");
+    rest.listen(0, "127.0.0.1"); await once(rest, "listening");
+    tls = await startReportTestTls(rest.address().port);
+    await writeFile(ca,tls.certificate,{mode:0o600});
     const probe = probeServer(); probe.listen(0, "127.0.0.1"); await once(probe, "listening");
     const port = probe.address().port; await new Promise(resolve => probe.close(resolve));
     const origin = `http://127.0.0.1:${port}`;
     app = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "--hostname", "127.0.0.1", "--port", String(port)], {
       cwd: new URL("..", import.meta.url), detached: true, stdio: ["ignore", "pipe", "pipe"],
       env: { PATH: process.env.PATH, LANG: "C.UTF-8", NODE_ENV: "production", __NEXT_PROCESSED_ENV: "true", NEXT_TELEMETRY_DISABLED: "1",
-        NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${rest.address().port}`, SUPABASE_SERVICE_ROLE_KEY: "synthetic-read-fixture-only",
+        NEXT_PUBLIC_SUPABASE_URL: tls.origin, NODE_EXTRA_CA_CERTS: ca, SUPABASE_SERVICE_ROLE_KEY: "synthetic-read-fixture-only",
         NEXT_PUBLIC_SITE_URL: origin },
     });
     let output = "";
@@ -78,6 +82,7 @@ test("public tariff states render fresh stored prices, unavailable statuses and 
     assert.match(await page.locator("main").innerText(), /Тариф участия: временно недоступен/);
     assert.doesNotMatch(await page.locator("main").innerText(), /1000 ₽/);
     await page.goto(`${origin}/yarmarka-masterov/zayavka`);
+    await page.locator("main").getByText(/Войдите, чтобы подать заявку/).first().waitFor();
     assert.match(await page.locator("main").innerText(), /Войдите, чтобы подать заявку/);
     assert.doesNotMatch(await page.locator("main").innerText(), /1000 ₽/);
     assert.deepEqual(errors, []);
@@ -85,6 +90,8 @@ test("public tariff states render fresh stored prices, unavailable statuses and 
   } finally {
     await browser?.close();
     if (app?.exitCode === null) { process.kill(-app.pid, "SIGTERM"); await once(app, "exit"); }
+    tls?.close();
+    await rm(ca,{force:true});
     rest.closeAllConnections(); await new Promise(resolve => rest.close(resolve));
   }
 });

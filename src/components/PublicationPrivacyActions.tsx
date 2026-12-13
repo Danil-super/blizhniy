@@ -1,6 +1,7 @@
 "use client";
 
 import {useCallback,useEffect,useRef,useState} from 'react';
+import {usePrimaryAccountAuth} from './auth/AccountAuthProvider';
 import {draftButton} from '@/components/listings/PrivateDraftEditor';
 import {parseListingDraftCursor} from '@/lib/listing-draft-contract';
 import {notifyAccountSessionChange} from '@/lib/local-account';
@@ -12,6 +13,7 @@ import {PublicationConsent} from './PublicationConsent';
 type Props=PublicationPrivacyTarget&{onPublicationWithdrawn?:()=>void};
 
 export function PublicationPrivacyActions(props:Props){
+ if(usePrimaryAccountAuth()?.withdrawalsDisabled)return null;
  return <>
   {props.kind!=='marquee'&&<Withdrawal {...props} whole={false}/>}
   {props.kind!=='marquee'&&<PublicationPhotoWithdrawal {...props}/>}

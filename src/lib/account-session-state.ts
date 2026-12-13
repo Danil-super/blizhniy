@@ -8,6 +8,7 @@ export type AccountAuthSnapshot = {
   workPublicationTest?: true;
   listingVerificationTest?: true;
   marqueeTest?: true;
+  withdrawalsDisabled?: true;
 };
 
 export function canStartListingTest(account: AccountAuthSnapshot | null, owner: string | null): boolean {
@@ -23,8 +24,9 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
   function publish(state: AccountAuthSnapshot["state"], user?: LocalAccountUser | null) {
     const userId=user?.id??null, specialistTest=user?.specialistTest, workPublicationTest=user?.workPublicationTest;
     const listingVerificationTest=user?.listingVerificationTest, applicationTest=user?.applicationTest, marqueeTest=user?.marqueeTest;
-    if (snapshot.marqueeTest===marqueeTest && snapshot.applicationTest===applicationTest && snapshot.state === state && snapshot.userId === userId && snapshot.specialistTest===specialistTest && snapshot.workPublicationTest===workPublicationTest && snapshot.listingVerificationTest===listingVerificationTest) return;
-    snapshot = { state, userId, ...(marqueeTest?{marqueeTest}:{}), ...(applicationTest?{applicationTest}:{}), ...(specialistTest?{specialistTest}:{}), ...(workPublicationTest?{workPublicationTest}:{}), ...(listingVerificationTest?{listingVerificationTest}:{}) };
+    const withdrawalsDisabled=user?.withdrawalsDisabled;
+    if (snapshot.withdrawalsDisabled===withdrawalsDisabled && snapshot.marqueeTest===marqueeTest && snapshot.applicationTest===applicationTest && snapshot.state === state && snapshot.userId === userId && snapshot.specialistTest===specialistTest && snapshot.workPublicationTest===workPublicationTest && snapshot.listingVerificationTest===listingVerificationTest) return;
+    snapshot = { state, userId, ...(withdrawalsDisabled?{withdrawalsDisabled}:{}), ...(marqueeTest?{marqueeTest}:{}), ...(applicationTest?{applicationTest}:{}), ...(specialistTest?{specialistTest}:{}), ...(workPublicationTest?{workPublicationTest}:{}), ...(listingVerificationTest?{listingVerificationTest}:{}) };
     listeners.forEach(listener => listener(snapshot));
   }
   async function refresh(background = false, retainView?: "editor" | "recent-editor" | "admin") {
