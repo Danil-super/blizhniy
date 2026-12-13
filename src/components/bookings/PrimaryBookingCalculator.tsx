@@ -4,7 +4,7 @@ import type {AccountAuthSnapshot} from '@/lib/account-session-state';import {not
 import {productionBookings,BookingClientError} from '@/lib/client-bookings';import {validateBookingSelection,bookingMatchesSelection,type BookingSelectionIssues} from '@/lib/booking-selection';
 import {addBookingDays,bookingNightsCount,type BookingAvailability} from '@/lib/booking-availability';
 import type {BookingRequestInput,BookingQuote} from '@/lib/booking-request-contract';import type {BookingInventory,BookingSnapshot} from '@/lib/postgres-bookings';import type {BookingDetails} from '@/lib/types';
-import {bookingButton} from './BookingDetail';
+import {bookingButton,bookingLabels} from './BookingDetail';
 import {BookingTerms} from './BookingTerms';
 export type PrimaryBookingCalendarProps={booking:BookingDetails;today?:string;startDate:string;endDate:string;listingId:string;requests:BookingAvailability[];selectedDates:Set<string>;onDateClick:(day:string)=>void};
 type Calendar=(props:PrimaryBookingCalendarProps)=>ReactNode;
@@ -38,19 +38,27 @@ function Workspace({owner,listingId,visible,renderCalendar}:{owner:string;listin
   void run(async signal=>{try{const result=await productionBookings.preview(owner,input,{signal});if(!signal.aborted)setConfirmation({input,quote:result.quote,phase:'quoted'});}
    catch(error){if(!signal.aborted&&error instanceof BookingClientError&&['BOOKING_CHANGED','BOOKING_NOT_FOUND','BOOKING_UNAVAILABLE'].includes(error.code))setFresh(false);throw error;}});
  }
+ function confirmSaved(value:BookingSnapshot,original:Confirmation){
+  if(!bookingMatchesSelection(value,original.input)||value.total!==original.quote.total)throw new BookingClientError('UNKNOWN');
+  setSaved(value);setConfirmation(null);
+ }
  function submit(){if(!visible||!confirmation||confirmation.phase==='unknown'||saved)return;const original=confirmation;
-  void run(async signal=>{setConfirmation({...original,phase:'unknown'});try{const value=await productionBookings.create(owner,original.input,{signal});if(!signal.aborted){setSaved(value);setConfirmation(null);}}
+  void run(async signal=>{setConfirmation({...original,phase:'unknown'});try{const value=await productionBookings.create(owner,original.input,{signal});if(!signal.aborted)confirmSaved(value,original);}
    catch(error){if(!signal.aborted&&original.phase==='quoted'&&error instanceof BookingClientError&&error.code!=='UNKNOWN'){setConfirmation(null);setFresh(false);}throw error;}});
  }
  function recover(){if(!visible||confirmation?.phase!=='unknown')return;const original=confirmation;
   void run(async signal=>{const value=await productionBookings.intent(owner,original.input.creationKey,{signal});if(signal.aborted)return;
-   if(value){if(!bookingMatchesSelection(value,original.input))throw new BookingClientError('UNKNOWN');setSaved(value);setConfirmation(null);}
+   if(value)confirmSaved(value,original);
    else{setConfirmation({...original,phase:'retry'});setMessage('Заявка пока не найдена. Можно повторить только ту же отправку; даты и ключ сохранены.');}});
  }
  const dates=new Set<string>(),nights=bookingNightsCount(startDate,endDate);if(nights&&nights>0&&nights<=30)for(let offset=0;offset<nights;offset++)dates.add(addBookingDays(startDate,offset)!);
  const requests:BookingAvailability[]=inventory?.occupiedDates.map(day=>({listingId,startDate:day,endDate:addBookingDays(day,1),guests:1,status:'accepted'}))??[];
  return <div hidden={!visible} inert={!visible} className="mt-4 min-w-0" aria-busy={busy}>
-  {saved?<div className="rounded-xl border border-green-200 bg-green-50 p-4"><h3 ref={success} tabIndex={-1} className="font-semibold text-green-900">Заявка отправлена владельцу.</h3><p className="mt-2 text-sm text-slate-800">Ожидайте ответа в личном кабинете. Это заявка, деньги не списаны.</p><Link href="/cabinet/bronirovaniya" className={`${bookingButton} mt-4`}>Открыть бронирования</Link></div>:<>
+  {saved?<div className="rounded-xl border border-green-200 bg-green-50 p-4">
+   <h3 ref={success} tabIndex={-1} className="font-semibold text-green-900">{saved.status==='pending'?'Заявка отправлена владельцу.':bookingLabels[saved.status]}</h3>
+   <p className="mt-2 text-sm text-slate-800">{saved.status==='pending'?'Ожидайте ответа в личном кабинете. Это заявка, деньги не списаны.':'Подробности доступны в разделе «Бронирования».'}</p>
+   <Link href="/cabinet/bronirovaniya" className={`${bookingButton} mt-4`}>Открыть бронирования</Link>
+  </div>:<>
    {busy&&<p role="status" className="mb-3 text-sm text-slate-700">Проверяем данные…</p>}
    {message&&<p ref={alert} tabIndex={-1} role="alert" className="mb-3 break-words rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{message}</p>}
    {!busy&&!fresh&&<button type="button" className={`${bookingButton} mb-4`} disabled={locked} onClick={()=>{if(visible&&!locked)void run(load);}}>Обновить доступность</button>}
