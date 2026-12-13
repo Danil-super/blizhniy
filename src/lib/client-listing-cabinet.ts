@@ -1,13 +1,13 @@
 "use client";
 import {parseListingDraftCursor,parseListingDraftId,parseListingDraftRevision} from './listing-draft-contract.ts';
 import {listingCabinetPlacementHeader,listingCabinetRenewalHeader,parseListingCabinetPage,type ListingCabinetPage} from './listing-cabinet-contract.ts';
-import {cabinetPublicationFolderHeader,type CabinetPublicationFolder} from './cabinet-publication-folder.ts';
+import {cabinetPublicationFolderHeader,scheduleCabinetRead,type CabinetReadOptions} from './cabinet-publication-folder.ts';
 const codes={PHONE_REQUIRED:403,UNAUTHENTICATED:401,SESSION_CHANGED:409,INVALID_INPUT:422,RATE_LIMITED:429,DRAFT_NOT_FOUND:404,DRAFT_CHANGED:409} as const;
 export class ListingCabinetClientError extends Error{
  constructor(readonly code:keyof typeof codes|'UNKNOWN'){super(code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':'Не удалось загрузить объявления. Попробуйте ещё раз.');this.name='ListingCabinetClientError';}
 }
 export function createListingCabinetClient(transport:typeof fetch,{includePlacement=false}:{includePlacement?:boolean}={}){
- async function call(path:string,body:Record<string,unknown>,options:{signal?:AbortSignal;folder?:CabinetPublicationFolder}={},placement=false):Promise<unknown>{
+ async function call(path:string,body:Record<string,unknown>,options:CabinetReadOptions={},placement=false){
   try{
    const timeout=AbortSignal.timeout(10000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
    signal.throwIfAborted();
@@ -19,16 +19,21 @@ export function createListingCabinetClient(transport:typeof fetch,{includePlacem
    finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
    const payload=JSON.parse(text);
    if(response.status!==200){const code=payload?.error?.code;if(Object.hasOwn(codes,code)&&codes[code as keyof typeof codes]===response.status)throw new ListingCabinetClientError(code);throw Error();}
-   return payload;
+   return {payload:payload as unknown,headers:response.headers};
   }catch(error){if(error instanceof ListingCabinetClientError)throw error;throw new ListingCabinetClientError('UNKNOWN');}
  }
  return{
-  async list(owner:string,cursor:unknown=null,options:{signal?:AbortSignal;folder?:CabinetPublicationFolder}={}):Promise<ListingCabinetPage>{
-   try{return parseListingCabinetPage(await call('/api/account/listings',{expectedOwnerId:parseListingDraftId(owner),cursor:parseListingDraftCursor(cursor)},options,includePlacement));}
+  async list(owner:string,cursor:unknown=null,options:CabinetReadOptions={}):Promise<ListingCabinetPage>{
+   try{
+    const {payload,headers}=await call('/api/account/listings',{expectedOwnerId:parseListingDraftId(owner),cursor:parseListingDraftCursor(cursor)},options,includePlacement);
+    const page=parseListingCabinetPage(payload);
+    if(includePlacement)scheduleCabinetRead(headers,options);
+    return page;
+   }
    catch(error){if(error instanceof ListingCabinetClientError)throw error;throw new ListingCabinetClientError('UNKNOWN');}
   },
   async change(owner:string,id:string,revision:string,action:'withdraw'|'restore',options:{signal?:AbortSignal}={}){
-   const value=await call('/api/account/listing-actions',{expectedOwnerId:parseListingDraftId(owner),listingId:parseListingDraftId(id),expectedRevision:parseListingDraftRevision(revision),action},options);
+   const {payload:value}=await call('/api/account/listing-actions',{expectedOwnerId:parseListingDraftId(owner),listingId:parseListingDraftId(id),expectedRevision:parseListingDraftRevision(revision),action},options);
    if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join()!=='id,revision,status')throw new ListingCabinetClientError('UNKNOWN');
    const row=value as Record<string,unknown>;
    if(row.id!==id||row.status!==(action==='withdraw'?'archived':'published'))throw new ListingCabinetClientError('UNKNOWN');

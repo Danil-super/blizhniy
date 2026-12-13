@@ -65,3 +65,14 @@ test('work cabinet storage enforces current owner before the bounded projection 
  assert.match(calls[0].sql,/m\.owner_id=w\.author_id and m\.state='ready'/);assert.doesNotMatch(calls[0].sql,/\b(?:insert|update|delete)\b/i);
  actor.id='22222222-2222-4222-8222-222222222222';await assert.rejects(()=>store.list(token,owner,'vacancy',null),storage.WorkPublicationAccessError);assert.equal(calls.length,1);
 });
+
+test('work cabinet sends only the delay for the nearest expiry, keeping the JSON contract intact',async()=>{
+ const handle=createWorkCabinetHandler({origin},()=>({
+  store:{list:async()=>({items:[],nextCursor:null,nextExpiryMs:Date.now()+60000})},
+  limiter:{allowProduction:async()=>true}
+ }),()=>{});
+ const reply=await handle(fixture().request());
+ const ms=Number(reply.headers.get('x-blizhniy-cabinet-refresh-ms'));
+ assert.ok(ms>55000&&ms<=60000);
+ assert.deepEqual(await reply.json(),{items:[],nextCursor:null});
+});

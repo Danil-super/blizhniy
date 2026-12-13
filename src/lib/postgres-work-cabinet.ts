@@ -31,12 +31,13 @@ export class PostgresWorkCabinetStore{
    const folderFilter=this.retireExpired?(folder==='archive'?'and false':
     `and w.status<>'expired' and (w.status<>'archived' or w.is_paid) and not coalesce(w.is_paid and w.expires_at<=statement_timestamp(),false)
     ${orderStage?`and coalesce(${orderStage},'in_progress') not in ('completed','cancelled','not_completed')`:''}`):folder===undefined?'':folder==='archive'?`and ${archived}`:`and not ${archived}`;
-   const rows=(await tx.query<WorkCabinetItem>(`select w.id,w.kind,w.revision::text as revision,${status} as status,w.is_paid as paid,w.title,
+   const expiry=this.retireExpired?',case when w.is_paid then floor(extract(epoch from w.expires_at)*1000)::float8 end as "nextExpiryMs"':'';
+   const rows=(await tx.query<WorkCabinetItem&{nextExpiryMs?:number|null}>(`select w.id,w.kind,w.revision::text as revision,${status} as status,w.is_paid as paid,w.title,
     to_char(w.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt",
     w.form->>(case when w.kind='vacancy' then 'salary' else 'budget' end) as amount,
     w.form->>'organization' as organization,w.form->>'cityName' as city,w.form->>'district' as district,
     coalesce((select name from app.specialist_categories p where p.id=w.profession_id),w.form->>'professionName') as profession,w.form->>'schedule' as schedule,w.form->>'workFormat' as "workFormat",
-    photo.id as "coverPhotoId"${postmoderation?`,case when checkout.status in ('created','pending','succeeded')
+    photo.id as "coverPhotoId"${expiry}${postmoderation?`,case when checkout.status in ('created','pending','succeeded')
      then checkout.id end as "paymentId",checkout.status as "paymentStatus"`:''}${renewal}${orderStage?`,${orderStage} as "orderStage"`:''} from app.work_publications w
     left join lateral(select m.id from app.work_publication_photos p join app.media_objects m on m.id=p.media_id
      where p.publication_id=w.id and m.owner_id=w.author_id and m.state='ready' order by p.position limit 1) photo on true
@@ -44,8 +45,14 @@ export class PostgresWorkCabinetStore{
     where w.author_id=$1 and w.kind=$2 and w.deleted_at is null
     ${postmoderation?"and (w.status<>'draft' or w.is_paid or checkout.status is not null)":''} ${folderFilter} ${cursor?'and (w.updated_at,w.id)<($3::timestamptz,$4::uuid)':''}
     order by w.updated_at desc,w.id desc limit 21`,cursor?[owner,kind,cursor.updatedAt,cursor.id]:[owner,kind])).rows;
-   const items=rows.slice(0,20),last=items.at(-1);
-   return parseWorkCabinetPage({items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null},kind);
+   const visible=rows.slice(0,20),last=visible.at(-1);
+   const deadlines:number[]=[];
+   const items=visible.map(({nextExpiryMs,...item})=>{
+    if(nextExpiryMs)deadlines.push(nextExpiryMs);
+    return item;
+   });
+   const page=parseWorkCabinetPage({items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null},kind);
+   return {...page,...(deadlines.length?{nextExpiryMs:Math.min(...deadlines)}:{})};
   });
  }
 }

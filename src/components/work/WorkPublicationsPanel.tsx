@@ -45,7 +45,7 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
   }catch(error){
    if(signal.aborted)return;
    retry.current=work;setMessage(error instanceof Error?error.message:'Не удалось загрузить публикации.');
-   if(error&&typeof error==='object'&&'code'in error&&error.code==='UNAUTHENTICATED'){
+   if(error&&typeof error==='object'&&'code'in error&&(error.code==='UNAUTHENTICATED'||error.code==='PUBLICATION_NOT_FOUND')){
     setPage(null);setEditor(null);pages.current=1;retry.current=null;
     if(!rechecked.current){rechecked.current=true;notifyAccountSessionChange(true);notifyAccountSessionChange(false);}
    }
@@ -56,9 +56,10 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
   const controller=new AbortController();scope.current=controller;
   setEditor(null);retry.current=null;
   void run(async signal=>{
-   let result=await workCabinet.list(owner,kind,null,{signal}),count=1;
+   const options={signal,onExpiry:()=>setRevision(n=>n+1)};
+   let result=await workCabinet.list(owner,kind,null,options),count=1;
    while(result.nextCursor&&count<pages.current&&!signal.aborted){
-    const more=await workCabinet.list(owner,kind,result.nextCursor,{signal});
+    const more=await workCabinet.list(owner,kind,result.nextCursor,options);
     result={items:[...result.items,...more.items.filter(item=>!result.items.some(prev=>prev.id===item.id))],nextCursor:more.nextCursor};
     count++;
    }
@@ -70,7 +71,7 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
  },[owner,kind,revision,visible,editing]);
  async function next(){if(!visible||!page?.nextCursor)return;const cursor=page.nextCursor;
   await run(async signal=>{
-   const result=await workCabinet.list(owner,kind,cursor,{signal});
+   const result=await workCabinet.list(owner,kind,cursor,{signal,onExpiry:()=>setRevision(n=>n+1)});
    if(signal.aborted)return;
    pages.current++;
    setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor}:result);

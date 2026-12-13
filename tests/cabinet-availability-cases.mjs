@@ -11,6 +11,7 @@ export async function checkCabinetAvailability(browser, origin, kind) {
   const page = await context.newPage();
   page.setDefaultTimeout(3500);
   let status = 'published', denials = 0, revision = 2;
+  let autoExpiry = false, expiryReads = 0, ownerMismatch = false, mismatchedReads = 0;
   const actions = [];
   try {
     await context.route('**/*', route => {
@@ -49,6 +50,18 @@ export async function checkCabinetAvailability(browser, origin, kind) {
       const item = listing ? {...common,kind:'prodam',price:'100.00',card:{...card,blockReason:null}}
         : {...common,...card,kind,paid:true,updatedAt:'2026-10-19T12:00:00.123456Z',
           amount:'100.00',organization:null,profession:'Сварщик',schedule:null,workFormat:null};
+      if (autoExpiry) {
+        expiryReads++;
+        if (expiryReads===1) return route.fulfill({
+          headers:{'X-Blizhniy-Cabinet-Refresh-Ms':'1000'},
+          json:{items:[item], nextCursor:null, ...(listing?{workflow:'postmoderation'}:{})}
+        });
+        status='expired';
+      }
+      if (ownerMismatch) {
+        if (++mismatchedReads>2) return route.fulfill({status:503,json:{}});
+        return route.fulfill({status:404,json:{error:{code:'PUBLICATION_NOT_FOUND'}}});
+      }
       return route.fulfill({json:{items:status==='expired'?[]:[item], nextCursor:null,
         ...(listing?{workflow:'postmoderation'}:{})}});
     });
@@ -110,5 +123,24 @@ export async function checkCabinetAvailability(browser, origin, kind) {
     await signal('online');
     await visible({listing:'Нет активных объявлений.', vacancy:'Нет активных вакансий.',workRequest:'Нет активных заказов.'}[kind]);
     assert.equal(await page.getByText(currentTitle,{exact:true}).count(),0);
+    status = 'published';
+    autoExpiry = true;
+    await signal('online');
+    await visible(currentTitle);
+    await visible({listing:'Нет активных объявлений.', vacancy:'Нет активных вакансий.',workRequest:'Нет активных заказов.'}[kind]);
+    assert.equal(expiryReads,2);
+    assert.equal(await page.getByText(currentTitle,{exact:true}).count(),0);
+    if (!listing) {
+      autoExpiry = false;
+      status = 'published';
+      await signal('online');
+      await visible(currentTitle);
+      ownerMismatch = true;
+      await signal('online');
+      await retry.waitFor();
+      await page.waitForLoadState('networkidle');
+      assert.equal(mismatchedReads,2);
+      assert.equal(await page.getByText(currentTitle,{exact:true}).count(),0);
+    }
   } finally {await context.close();}
 }

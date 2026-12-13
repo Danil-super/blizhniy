@@ -7,7 +7,7 @@ import {WorkPublicationAccessError} from './postgres-work-publications';
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftCursor} from './listing-draft-contract.ts';
 import type {PostgresWorkCabinetStore} from './postgres-work-cabinet';
 import {workCabinetRenewalHeader} from './work-cabinet-contract.ts';
-import {cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
+import {cabinetExpiryHeaders,cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
 type Runtime={store:Pick<PostgresWorkCabinetStore,'list'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
 type Event={event:'work_cabinet_read';requestId:string;status:number;durationMs:number;code?:string};
 
@@ -29,7 +29,8 @@ export function createWorkCabinetHandler(config:{origin:string},runtime:()=>Prom
    const renewals=request.headers.get(workCabinetRenewalHeader)==='1';
    const page=folder?await store.list(token,owner,row.kind,cursor,renewals,folder):renewals
     ?await store.list(token,owner,row.kind,cursor,true):await store.list(token,owner,row.kind,cursor);
-   return reply(page,200);
+   const {nextExpiryMs,...cards}=page;
+   return reply(cards,200,cabinetExpiryHeaders(nextExpiryMs));
   }catch(error){
    if(error instanceof AppSessionAccessError)error=new AuthRequestError(401,'UNAUTHENTICATED');
    if(error instanceof WorkPublicationAccessError)error=new AuthRequestError(404,'PUBLICATION_NOT_FOUND');
