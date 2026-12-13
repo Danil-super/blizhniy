@@ -1,3 +1,5 @@
+import { ListingCitySync } from "@/components/listings/useListingCity";
+import { readListingCity } from "@/lib/listing-city";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
@@ -33,12 +35,13 @@ function newestWorkRequests(requests: WorkRequest[]) {
 }
 
 export default async function Page({ searchParams }: PageProps) {
+  const city = await readListingCity();
   const page = parseListingPage((await searchParams)?.page);
   const pageSize = 24;
-  const storedWorkRequests = await listStoredWorkRequests(pageSize + 1, (page - 1) * pageSize);
+  const storedWorkRequests = await listStoredWorkRequests(pageSize + 1, (page - 1) * pageSize, city);
   if (page > 1 && !storedWorkRequests.length) notFound();
   const requests = newestWorkRequests(
-    listWorkRequestsWithStored(storedWorkRequests.length ? storedWorkRequests : page === 1 && shouldShowFallbackContent() ? listWorkRequests() : []).filter((request) => request.status === "published"),
+    listWorkRequestsWithStored(storedWorkRequests.length ? storedWorkRequests : page === 1 && shouldShowFallbackContent() ? listWorkRequests() : []).filter((request) => request.status === "published" && (!city || request.city === city)),
   ).slice(0, pageSize);
 
   return (
@@ -51,6 +54,7 @@ export default async function Page({ searchParams }: PageProps) {
         <WorkRequestsIndexClient initialRequests={requests} />
         <ListingPagination baseHref="/rabota/zakazy" hasMore={storedWorkRequests.length > pageSize} page={page} label="Страницы заказов" />
       </main>
+      <ListingCitySync city={city} />
     </>
   );
 }

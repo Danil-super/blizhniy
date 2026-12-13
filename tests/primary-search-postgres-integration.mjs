@@ -107,6 +107,26 @@ async function runSearchFixture(suite,benchmark=false){
    assert.ok(find(await query('Городская метка',{cityName:'Армавир'}),local));assert.equal(find(await query('Городская метка',{cityName:'Краснодар'}),local),undefined);
    const refs=await query('Синтетическ',{cityName:'Крымск'});assert.deepEqual(refs.items.map(item=>item.type),['Категория','Профессия']);
   });
+  await suite.test('public work and specialist city filters run before pagination without affecting the sitemap',async()=>{
+   const local={form:{cityName:'Армавир'}};
+   const other=[await work('vacancy',local),await work('workRequest',local),await service('specialist',local)];
+   for(const [index,row] of other.entries()){
+    const store=row.kind==='specialist'?normalService:normalWork;
+    const original=baseline[index+1].id;
+    assert.deepEqual((await store.list(row.kind,1,0,'Краснодар')).map(item=>item.id),[original]);
+    assert.deepEqual((await store.list(row.kind,1,0,'Армавир')).map(item=>item.id),[row.id]);
+    assert.deepEqual(await store.list(row.kind,1,1,'Армавир'),[]);
+    assert.deepEqual(await store.list(row.kind,1,0,'Крымск'),[]);
+    for(const city of [42,'',' Краснодар','a'.repeat(121)])await assert.rejects(store.list(row.kind,1,0,city));
+    const {entries}=row.kind==='specialist'?await store.sitemapPage():await store.sitemapPage(row.kind);
+    for(const id of [original,row.id])assert.ok(entries.some(item=>item.id===id));
+   }
+   const result=await normalService.professionPage(profession,1,0,'Краснодар');
+   assert.equal(result.hasMore,false);
+   assert.deepEqual(result.items.map(item=>item.id),[baseline[3].id]);
+   assert.deepEqual(await normalService.professionPage(profession,1,0,'Крымск'),{items:[],hasMore:false});
+   await assert.rejects(normalService.professionPage(profession,1,0,'   '));
+  });
   await suite.test('private contact/profile fields and unpublished user input are not search predicates',async()=>{
    for(const needle of ['private-search-needle','private_search_needle','PRIVATE_SEARCH_ADDRESS','Прежние навыки мастера'])assert.deepEqual(await query(needle),{items:[],hasMore:false});
    for(const factory of [()=>listing({title:'Приватный черновик',published:false}),()=>work('workRequest',{form:{title:'Приватный черновик'},published:false}),()=>service('fair',{form:{title:'Приватный черновик'},published:false})])await factory();

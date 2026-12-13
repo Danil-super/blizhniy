@@ -1,3 +1,5 @@
+import { ListingCitySync } from "@/components/listings/useListingCity";
+import { readListingCity } from "@/lib/listing-city";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
@@ -21,12 +23,13 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 export const dynamic = "force-dynamic";
 
 export default async function Page({ searchParams }: PageProps) {
+  const city = await readListingCity();
   const page = parseListingPage((await searchParams)?.page);
   const pageSize = 24;
-  const storedVacancies = await listStoredVacancies(pageSize + 1, (page - 1) * pageSize);
+  const storedVacancies = await listStoredVacancies(pageSize + 1, (page - 1) * pageSize, city);
   if (page > 1 && !storedVacancies.length) notFound();
   const vacancies = (page === 1 ? listVacanciesWithStored(storedVacancies) : storedVacancies)
-    .filter((vacancy) => vacancy.status === "published").slice(0, pageSize);
+    .filter((vacancy) => vacancy.status === "published" && (!city || vacancy.city === city)).slice(0, pageSize);
 
   return (
     <>
@@ -43,6 +46,7 @@ export default async function Page({ searchParams }: PageProps) {
         </div>
         <ListingPagination baseHref="/rabota/vakansii" hasMore={storedVacancies.length > pageSize} page={page} label="Страницы вакансий" />
       </main>
+      <ListingCitySync city={city} />
     </>
   );
 }

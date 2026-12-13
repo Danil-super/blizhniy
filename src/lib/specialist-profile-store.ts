@@ -365,10 +365,11 @@ export async function getActiveStoredSpecialistProfileForUser(userId: string) {
   return profile;
 }
 
-export async function listStoredSpecialistProfiles(limit = 24, offset = 0) {
+export async function listStoredSpecialistProfiles(limit = 24, offset = 0, city?: string) {
   if(process.env.BLIZHNIY_AUTH_MODE==='postgres'){
     const {getProductionPublicServiceStore}=await import('./production-public-service-runtime');
-    return (await getProductionPublicServiceStore()).list('specialist',limit,offset);
+    const store = await getProductionPublicServiceStore();
+    return city === undefined ? store.list('specialist', limit, offset) : store.list('specialist', limit, offset, city);
   }
   if (!isSupabaseRestConfigured()) {
     return [];
@@ -376,8 +377,11 @@ export async function listStoredSpecialistProfiles(limit = 24, offset = 0) {
 
   const pageSize = Math.max(1, Math.min(1000, Math.floor(limit)));
   const pageOffset = Math.max(0, Math.floor(offset));
+  const cityRow = city ? await findCity(city) : undefined;
+  if (city && cityRow?.name !== city) return [];
+  const cityFilter = cityRow ? `&city_id=eq.${encodeURIComponent(cityRow.id)}` : "";
   const rows = await supabaseRest<SpecialistProfileRow[]>(
-    `/rest/v1/specialist_profiles?select=${specialistProfileSelect}&status=eq.published&order=updated_at.desc,id.desc&limit=${pageSize}&offset=${pageOffset}`,
+    `/rest/v1/specialist_profiles?select=${specialistProfileSelect}${cityFilter}&status=eq.published&order=updated_at.desc,id.desc&limit=${pageSize}&offset=${pageOffset}`,
   ).catch(() => []);
 
   return rows.map(mapSpecialistProfile).map(publicSpecialistProfile);

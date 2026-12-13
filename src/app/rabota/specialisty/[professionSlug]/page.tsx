@@ -1,3 +1,5 @@
+import { ListingCitySync } from "@/components/listings/useListingCity";
+import { readListingCity } from "@/lib/listing-city";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/BackLink";
@@ -26,14 +28,14 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
   };
 }
 
-async function legacyProfessionPage(name:string,skip:number,pageSize:number){
+async function legacyProfessionPage(name:string,skip:number,pageSize:number,city?:string){
   const profession={name};
   const matched = [] as Awaited<ReturnType<typeof listStoredSpecialistProfiles>>;
   const batchSize = 100;
 
   // Legacy records have names only: filter all batches before slicing.
   for (let offset = 0; matched.length <= skip + pageSize; offset += batchSize) {
-    const batch = await listStoredSpecialistProfiles(batchSize, offset);
+    const batch = await listStoredSpecialistProfiles(batchSize, offset, city);
     matched.push(...batch.filter((specialist) => specialist.profession === profession.name));
     if (batch.length < batchSize) break;
   }
@@ -43,6 +45,7 @@ async function legacyProfessionPage(name:string,skip:number,pageSize:number){
 }
 
 export default async function Page({ params, searchParams }: PageProps) {
+  const city = await readListingCity();
   const { professionSlug } = await params;
   const profession = (await getPublicProfessions()).find((item) => item.slug === professionSlug);
 
@@ -55,12 +58,14 @@ export default async function Page({ params, searchParams }: PageProps) {
   if(primary){
     const {getProductionPublicServiceStore}=await import('@/lib/production-public-service-runtime');
     const store=await getProductionPublicServiceStore();
-    result=await store.professionPage(profession.id,pageSize,skip);
-  }else result=await legacyProfessionPage(profession.name,skip,pageSize);
+    result = city === undefined
+      ? await store.professionPage(profession.id, pageSize, skip)
+      : await store.professionPage(profession.id, pageSize, skip, city);
+  }else result=await legacyProfessionPage(profession.name,skip,pageSize,city);
   const storedSpecialists=result.items,hasMore=result.hasMore;
   if (page > 1 && !storedSpecialists.length) notFound();
   const specialists = (primary?storedSpecialists:listSpecialistsWithStored(storedSpecialists, page === 1 && shouldShowFallbackContent() ? listSpecialists() : []))
-    .filter((specialist) => specialist.status === "published" && (primary?specialist.professionId===profession.id:specialist.profession === profession.name)).slice(0, pageSize);
+    .filter((specialist) => specialist.status === "published" && (!city || specialist.city === city) && (primary?specialist.professionId===profession.id:specialist.profession === profession.name)).slice(0, pageSize);
 
   return (
     <>
@@ -77,6 +82,7 @@ export default async function Page({ params, searchParams }: PageProps) {
         </div>
         <ListingPagination baseHref={`/rabota/specialisty/${professionSlug}`} hasMore={hasMore} page={page} label="Страницы специалистов" />
       </main>
+      <ListingCitySync city={city} />
     </>
   );
 }

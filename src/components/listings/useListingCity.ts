@@ -24,3 +24,8 @@ export function useListingCity(city: string | undefined, enabled = true) {
     };
   }, [city, enabled]);
 }
+
+export function ListingCitySync({ city }: { city?: string }) {
+  useListingCity(city);
+  return null;
+}

@@ -76,6 +76,43 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
     await page.getByText('Опубликованных анкет пока нет.').waitFor();
    }finally{await writeFile(fixture,JSON.stringify(rows));}
   });
+  await suite.test('work landing and both catalogs follow city switches before paging and preserve direct links',async()=>{
+   const data=rows.flatMap(row=>Array.from({length:26},(_,i)=>({...row,id:crypto.randomUUID(),
+    form:{...row.form,cityName:i===25?'Сочи':'Краснодар',title:row.form.title+' '+(i+1)}})));
+   const select=async name=>{
+    await page.getByRole('button',{name:/^Регион/}).click();
+    await page.getByRole('group',{name:'Выбор региона'}).getByRole('button',{name,exact:true}).click();
+   };
+   try{
+    await writeFile(fixture,JSON.stringify(data));
+    await page.setViewportSize({width:375,height:812});
+    await page.goto(origin+'/rabota/zakazy?page=2');
+    await page.getByText('Страница 2',{exact:true}).waitFor();
+    await select('Сочи');
+    await page.waitForURL(origin+'/rabota/zakazy',{timeout:4500});
+    for(const [index,path] of ['/rabota/vakansii','/rabota/zakazy'].entries()){
+     const response=await page.goto(origin+path);
+     await page.getByText(rows[index].form.title+' 26',{exact:true}).waitFor();
+     assert.equal((await response.text()).includes(rows[index].form.title+' 1'),false);
+     assert.equal(await page.getByText('Страница 1',{exact:true}).count(),0);
+    }
+    await page.goto(origin+'/rabota');
+    await page.getByText(rows[0].form.title+' 26',{exact:true}).waitFor();
+    await page.getByRole('button',{name:'Заказчики',exact:true}).click();
+    await page.getByText(rows[1].form.title+' 26',{exact:true}).waitFor();
+    await select('Во всех регионах');
+    await page.getByText(data[0].form.title,{exact:true}).waitFor();
+    await select('Сочи');
+    await page.getByText(rows[0].form.title+' 26',{exact:true}).waitFor();
+    await page.goto(origin+'/vakansiya/'+data[0].id);
+    await page.getByRole('heading',{name:data[0].form.title,exact:true}).waitFor();
+   }finally{
+    await page.setViewportSize({width:1280,height:720});
+    await page.evaluate(()=>localStorage.removeItem('blizhniy-city'));
+    await context.clearCookies();
+    await writeFile(fixture,JSON.stringify(rows));
+   }
+  });
   for(const row of rows)await suite.test(row.kind+' catalog and public detail use safe current Russian projection',async()=>{
    const catalog=row.kind==='vacancy'?'/rabota/vakansii':'/rabota/zakazy',detail=row.kind==='vacancy'?`/vakansiya/${row.id}`:`/rabota/zakazy/${row.id}`;
    for(const path of [catalog,detail]){

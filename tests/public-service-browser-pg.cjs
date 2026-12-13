@@ -15,7 +15,8 @@ pg.Pool=class extends Base{
    assert.ok(sql.includes("review.state='approved'"));assert.ok(sql.includes("s.status='published' and s.is_paid"));assert.ok(sql.includes('s.expires_at>statement_timestamp()'));
    assert.ok(sql.includes('not exists(select 1 from app_publication_restriction.restrictions hold'));
    const rows=JSON.parse(readFileSync(process.env.BLIZHNIY_PUBLIC_SERVICE_FIXTURE,'utf8'));assert.ok(Array.isArray(rows));
-   const visibleRows=rows.filter(row=>!row.restricted);
+   if(values[3]!=null)assert.ok(sql.includes('city.name=$4'));
+   const visibleRows=rows.filter(row=>!row.restricted&&(values[3]==null||row.form.cityName===values[3]));
    if(sql.includes("s.kind='specialist' and s.profession_id=$1")){
     const [professionId,limit,offset]=values;
     return{rows:visibleRows.filter(row=>row.kind==='specialist'&&row.professionId===professionId).slice(offset,offset+limit)};

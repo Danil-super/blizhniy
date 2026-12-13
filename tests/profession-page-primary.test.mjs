@@ -8,10 +8,12 @@ const professionId='11111111-1111-4111-8111-111111111111',otherProfessionId='222
 const profession={id:professionId,slug:'synthetic-master',name:'Синтетический мастер',parent:'Синтетические услуги',active:true};
 const nodes=node=>!node||typeof node!=='object'?[]:[node,...[node.props?.children].flat(Infinity).flatMap(nodes)];
 const text=node=>!node||typeof node!=='object'?String(node??''):[node.props?.children].flat(Infinity).map(text).join('');
-function fixture({catalog=[profession],items=[],hasMore=false,error}={}){
+function fixture({city,catalog=[profession],items=[],hasMore=false,error}={}){
  const calls={catalog:0,runtime:0,sql:[],legacy:0,mock:0,merge:0,fallback:0},notFoundError=Error('synthetic not-found');
  const jsx=(type,props)=>({type,props}),out={};
  const deps={
+  '@/lib/listing-city':{readListingCity:async()=>city},
+  '@/components/listings/useListingCity':{ListingCitySync:'city-sync'},
   'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'fragment'},
   'next/navigation':{notFound(){throw notFoundError;}},
   '@/components/BackLink':{BackLink:'back-link'},'@/components/SiteHeader':{SiteHeader:'site-header'},
@@ -84,4 +86,12 @@ test('actual metadata uses the current canonical profession name and slug withou
  assert.deepEqual(first.alternates,{canonical:'/rabota/specialisty/synthetic-renamed'});
  const later=await f.generateMetadata(f.props(current.slug,'2'));assert.deepEqual(later.alternates,{canonical:'/rabota/specialisty/synthetic-renamed?page=2'});
  assert.equal(f.calls.catalog,2);assert.equal(f.calls.runtime,0);assert.deepEqual(f.calls.sql,[]);noLegacy(f.calls);
+});
+
+test('profession page passes the active city to the paged store and synchronizes the same city on the client',async()=>{
+ const city='Сочи';
+ const f=fixture({city}),tree=await f.default(f.props());
+ assert.deepEqual(f.calls.sql,[[professionId,24,0,city]]);
+ assert.equal(nodes(tree).find(node=>node.type==='city-sync').props.city,city);
+ noLegacy(f.calls);
 });

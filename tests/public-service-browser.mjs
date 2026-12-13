@@ -38,6 +38,30 @@ test('public Russian service pages render eligible safe DTOs and local photos wi
     assert.equal(await page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
    }
   });
+  await suite.test('specialist preview, catalog and profession page use the city before pagination',async()=>{
+   const data=Array.from({length:26},(_,i)=>({...rows[0],id:crypto.randomUUID(),
+    form:{...rows[0].form,cityName:i===25?'Сочи':'Краснодар',title:i===25?'Мастер Сочи':'Мастер Краснодара'}}));
+   try{
+    await writeFile(fixture,JSON.stringify([...data,...rows.slice(1)]));
+    await context.addCookies([{name:'blizhniy-city',value:'sochi',url:origin}]);
+    for(const path of ['/rabota','/rabota/specialisty','/rabota/specialisty/santehnik']){
+     const response=await page.goto(origin+path);
+     assert.equal(response.status(),200);
+     assert.equal((await response.text()).includes(data[0].id),false,path);
+     await page.locator('main a[href="/specialist/'+data[25].id+'"]').first().waitFor();
+     assert.equal(await page.getByText('Страница 1',{exact:true}).count(),0);
+    }
+    await page.getByRole('button',{name:/^Регион/}).click();
+    await page.getByRole('group',{name:'Выбор региона'}).getByRole('button',{name:'Во всех регионах',exact:true}).click();
+    await page.getByText('Страница 1',{exact:true}).waitFor({timeout:4500});
+    await page.getByRole('link',{name:'Далее',exact:true}).click();
+    await page.getByText('Страница 2',{exact:true}).waitFor();
+   }finally{
+    await page.evaluate(()=>localStorage.removeItem('blizhniy-city'));
+    await context.clearCookies();
+    await writeFile(fixture,JSON.stringify(rows));
+   }
+  });
   await suite.test('specialist catalog, profession and detail preserve safe fields through HTML/RSC and hydration',async()=>{
    for(const path of ['/rabota/specialisty','/rabota/specialisty/santehnik',`/specialist/${rows[0].id}`]){
     const response=await page.goto(origin+path);assert.equal(response.status(),200);const html=await response.text();for(const value of secrets)assert.equal(html.includes(value),false);
