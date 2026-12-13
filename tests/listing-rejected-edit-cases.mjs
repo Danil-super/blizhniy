@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {parseListingFormDraft} from '../src/lib/listing-form-contract.ts';
 import {createDefaultCabinetProfile} from '../src/lib/cabinet-profile.ts';
 
-export async function checkListingRejectedEdit({browser,origin,owner,id,other}){
+export async function checkListingRejectedEdit({browser,origin,owner,id,other,rejectReview=false}){
  const page=await browser.newPage();
  page.setDefaultTimeout(6500);
  let creates=0,submissions=0,saved;
@@ -28,6 +28,12 @@ export async function checkListingRejectedEdit({browser,origin,owner,id,other}){
     assert.equal(body.listingId,id);
     if(request.method()==='POST')return route.fulfill({json:saved});
     assert.equal(request.method(),'PUT');
+    if(saved){
+     assert.equal(body.expectedRevision,saved.revision);
+     assert.equal(body.form.title,'Дубовый стол');
+     saved={...saved,revision:'3',form:parseListingFormDraft(body.form)};
+     return route.fulfill({json:saved});
+    }
     assert.equal(body.expectedRevision,'1');
     writes.push(body.form.title);
     if(writes.length===1)return route.fulfill({status:422,json:{error:{code:'INVALID_INPUT'}}});
@@ -36,7 +42,8 @@ export async function checkListingRejectedEdit({browser,origin,owner,id,other}){
    }
    if(path==='/api/account/listing-moderation'&&request.method()==='PUT'){
     submissions++;
-    return route.fulfill({json:{id:other,revision:'2',state:'pending',note:null}});
+    if(rejectReview&&submissions===1)return route.fulfill({json:{id:other,revision:'2',state:'rejected',note:'Уточните материал.'}});
+    return route.fulfill({json:{id:other,revision:saved.revision,state:'pending',note:null}});
    }
    return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});
   });
@@ -61,10 +68,16 @@ export async function checkListingRejectedEdit({browser,origin,owner,id,other}){
   await form.getByText(/Форма сохранена/).waitFor();
   assert.equal(submissions,0);
   await submit.click();
+  if(rejectReview){
+   await form.getByRole('alert').filter({hasText:'Уточните материал'}).waitFor();
+   await title.fill('Дубовый стол');
+   await submit.click();
+  }
   await page.waitForURL(origin+'/cabinet/obyavleniya');
   assert.equal(creates,1);
   assert.deepEqual(writes,['Продам стол','Продам деревянный стол']);
-  assert.equal(submissions,1);
+  assert.equal(submissions,rejectReview?2:1);
+  assert.equal(saved.revision,rejectReview?'3':'2');
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }

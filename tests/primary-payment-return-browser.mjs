@@ -1,3 +1,4 @@
+import {checkRejectedWork} from './work-payment-recovery-cases.mjs';
 import {checkListingRejectedEdit} from './listing-rejected-edit-cases.mjs';
 // Real built page, isolated Chromium, synthetic same-origin transports only. Never merchant I/O.
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';
@@ -19,6 +20,8 @@ test('primary payment return reads only its owner order, survives loss of respon
   const deadline=Date.now()+20000;for(;;){assert.equal(app.exitCode,null,output);try{if((await fetch(origin+'/api/health',{signal:AbortSignal.timeout(1000)})).ok)break;}catch(error){assert.ok(error.cause?.code==='ECONNREFUSED'||error.name==='TimeoutError');}assert.ok(Date.now()<deadline,'owned app starts');await new Promise(resolve=>setTimeout(resolve,100));}
   browser=await chromium.launch({headless:true});const context=await browser.newContext(),page=await context.newPage(),errors=[],foreign=[],calls=[];
   await checkListingRejectedEdit({browser,origin,owner,id,other});
+  await checkListingRejectedEdit({browser,origin,owner,id,other,rejectReview:true});
+  await checkRejectedWork({browser,origin,owner,id,other});
   page.setDefaultTimeout(10000);page.on('pageerror',()=>errors.push('pageerror'));
   let active=owner,sessionGate=null,orderGate=null,fail=false,disabled=false;
   const order={id,creationKey:other,targetId:owner,targetRevision:'9007199254740993',tariffId:'listing-publication',amount:'199.99',durationDays:30,status:'created',createdAt:'2026-10-19T12:00:00.123456Z'};

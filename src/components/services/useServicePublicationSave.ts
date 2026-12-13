@@ -12,6 +12,7 @@ import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-pay
 export function useServicePublicationSave(owner:string,kind:ServicePublicationKind,formRef:RefObject<HTMLFormElement|null>,dirty:boolean,initial:ServicePublicationSnapshot|undefined,onSaved:(value:ServicePublicationSnapshot)=>void,directCheckout=false){
  const attempt=useRef<ReturnType<typeof createServicePublicationSave>|null>(null),scope=useRef<AbortController|null>(null),pending=useRef(false),submission=useRef(false),draft=useRef(true);
  const checkout=useRef<ListingCheckoutAttempt>({input:null,uncertain:false});
+ const rejected=useRef<ServicePublicationSnapshot|null>(null);
  const readyFiles=useRef(new WeakMap<Blob,UploadedImage>());
  const reviewed=useRef<ServicePublicationSnapshot|null>(null);
  const [nextPayment,setNextPayment]=useState<string|null>(null);
@@ -24,6 +25,15 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
   if(!scope.current?.signal.aborted){setDone(true);setNextPayment(id);}
  }
  function finish(value:ServicePublicationSnapshot){if(!scope.current?.signal.aborted){setDone(true);onSaved(value);}}
+ // Only an explicit rejection unlocks the submitted version for an update.
+ function correctRejected(saved:ServicePublicationSnapshot,note:string|null){
+  // Marquee and fair already expose rejection details and editing in their cabinet.
+  if(!directCheckout)return finish(saved);
+  if(scope.current?.signal.aborted)return;
+  rejected.current=saved;attempt.current=null;
+  setRemote(null);setActive(false);
+  setMessage(note?'Модератор просит исправления. '+note:'Исправьте замечания к публикации.');
+ }
  async function submitOrFinish(value:ServicePublicationSnapshot){
   // A retry for this exact saved snapshot needs a fresh quote, not another submission.
   if(directCheckout&&reviewed.current===value)return openCheckout(value);
@@ -32,6 +42,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
    submission.current=true;setUncertain(true);
    const review=await serviceModeration.submit(owner,kind,value.id,value.revision,{signal:scope.current?.signal});
    submission.current=false;setUncertain(false);
+   if(review.state==='rejected')return correctRejected(value,review.note);
    if(directCheckout){
     if(review.state!=='pending'&&review.state!=='approved')throw Error('Исправьте замечания к анкете перед оплатой.');
     await openCheckout(value);return;
@@ -56,7 +67,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
      const cached=readyFiles.current.get(file);if(cached)return cached;
      const uploaded=await productionListingMedia.upload(user,intent,file,options);
      readyFiles.current.set(file,uploaded);return uploaded;
-    }},initial,data.get('photoOrder'),kind==='specialist'?'profile':undefined);setActive(true);}
+    }},rejected.current??initial,data.get('photoOrder'),kind==='specialist'?'profile':undefined);setActive(true);}
    await submitOrFinish(await attempt.current.save({signal:scope.current?.signal}));
   },!attempt.current);
  }
@@ -72,6 +83,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
   if(submission.current){
    const saved=attempt.current!.completed!,review=await serviceModeration.read(owner,kind,saved.id,saved.revision,{signal:scope.current?.signal});
    submission.current=false;
+   if(review.state==='rejected')return correctRejected(saved,review.note);
    if(review.state==='pending'||review.state==='approved'){
     if(directCheckout)await openCheckout(saved);else finish(saved);
     return;

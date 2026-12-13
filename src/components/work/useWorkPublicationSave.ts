@@ -26,6 +26,7 @@ function checkoutReady(form:HTMLFormElement,kind:WorkPublicationKind){
 
 export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,formRef:RefObject<HTMLFormElement|null>,dirty:boolean,initial?:WorkPublicationSnapshot,onSaved?:(value:WorkPublicationSnapshot)=>void){
  const attempt=useRef<ReturnType<typeof createWorkPublicationSave>|null>(null),pending=useRef(false),scope=useRef<AbortController|null>(null);
+ const rejected=useRef<WorkPublicationSnapshot|null>(null);
  const readyFiles=useRef(new Map<Blob,UploadedImage>());
  const submission=useRef(false),draft=useRef(true),complimentaryDay=useRef<string|null>(null);
  const localPayment=useListingPostmoderation(),payment=kind==='vacancy'?vacancyPayment:workRequestPayment,checkout=useRef<ListingCheckoutAttempt>({input:null,uncertain:false});
@@ -56,6 +57,13 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
  function finish(value:WorkPublicationSnapshot){
   setDone(true);onSaved?.(value);
  }
+ // Only an explicit rejection unlocks the submitted version for an update.
+ function correctRejected(saved:WorkPublicationSnapshot,note:string|null){
+  if(scope.current?.signal.aborted)return;
+  rejected.current=saved;attempt.current=null;
+  setRemote(null);setActive(false);
+  setMessage(note?'Модератор просит исправления. '+note:'Исправьте замечания к публикации.');
+ }
  async function submitOrFinish(value:WorkPublicationSnapshot){
   if(complimentaryDay.current){
    await publishComplimentaryPlacement(owner,kind,value,complimentaryDay.current,scope.current?.signal);
@@ -67,7 +75,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
    if(!scope.current?.signal.aborted){setNextPayment(id);setDone(true);}return;
   }
   if(!draft.current){submission.current=true;setUncertain(true);const result=await workModeration.submit(owner,kind,value.id,value.revision,{signal:scope.current?.signal});
-   submission.current=false;setUncertain(false);if(result.state==='rejected'){setMessage(`Модератор просит исправления: ${result.note}`);return;}
+   submission.current=false;setUncertain(false);if(result.state==='rejected')return correctRejected(value,result.note);
    if(!['pending','approved'].includes(result.state))throw Error('Проверьте статус модерации в кабинете.');}
   if(!scope.current?.signal.aborted)finish(value);
  }
@@ -96,7 +104,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
     draft.current=asDraft;complimentaryDay.current=day;attempt.current=createWorkPublicationSave(owner,kind,input,files,{...productionWorkPublications,upload:async(user,intent,file,options)=>{
      const cached=readyFiles.current.get(file);if(cached)return cached;
      const uploaded=await productionListingMedia.upload(user,intent,file,options);readyFiles.current.set(file,uploaded);return uploaded;
-    }},initial,data.get('photoOrder'));setActive(true);
+    }},rejected.current??initial,data.get('photoOrder'));setActive(true);
    }
    const saved=await attempt.current.save({signal:scope.current?.signal});await submitOrFinish(saved);
   },!attempt.current);
@@ -112,7 +120,8 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
   if(submission.current){const saved=attempt.current!.completed!;
    const value=await workModeration.read(owner,kind,saved.id,saved.revision,{signal:scope.current?.signal});
    submission.current=false;if(['pending','approved'].includes(value.state)){finish(saved);return;}
-   setMessage(value.state==='rejected'?`Модератор просит исправления: ${value.note}`:'Отправка не подтверждена. Нажмите «На модерацию» для сохранённой версии.');return;
+   if(value.state==='rejected')return correctRejected(saved,value.note);
+   setMessage('Отправка не подтверждена. Нажмите «На модерацию» для сохранённой версии.');return;
   }
   const value=await attempt.current!.readback({signal:scope.current?.signal});
   if(attempt.current!.completed)await submitOrFinish(attempt.current!.completed);

@@ -2,10 +2,14 @@ import {ListingModerationClientError} from './client-listing-moderation.ts';
 import type {ListingModerationState} from './postgres-listing-moderation';
 type Options={signal?:AbortSignal};
 type Request=(owner:string,id:string,revision:string,options?:Options)=>Promise<ListingModerationState>;
+export class ListingReviewRejected extends Error {}
 /** Bound to the confirmed save, with read-only recovery after an unknown PUT. */
 export function createListingFormModeration(owner:string,saved:{id:string;revision:string},dependencies:{submit:Request;read:Request}){
  let uncertain=false,completed=false,busy=false;
- const accept=(state:ListingModerationState)=>{completed=state.state==='pending'||state.state==='approved';uncertain=false;};
+ const accept=(state:ListingModerationState)=>{
+  completed=state.state==='pending'||state.state==='approved';uncertain=false;
+  if(state.state==='rejected')throw new ListingReviewRejected(state.note?'Модератор просит исправления. '+state.note:'Исправьте замечания к объявлению.');
+ };
  return{
   get uncertain(){return uncertain;},get completed(){return completed;},
   async submit(options?:Options){

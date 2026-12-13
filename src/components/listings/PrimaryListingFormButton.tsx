@@ -5,7 +5,7 @@ import {productionDrafts} from '@/lib/client-listing-drafts';
 import {productionListingMedia,ListingMediaClientError} from '@/lib/client-listing-media';
 import {productionListingForm,ListingFormClientError} from '@/lib/client-listing-form';
 import {createListingFormSave,getListingEditor} from '@/lib/listing-form-save';
-import {createListingFormModeration} from '@/lib/listing-form-moderation';
+import {createListingFormModeration,ListingReviewRejected} from '@/lib/listing-form-moderation';
 import {listingModeration} from '@/lib/client-listing-moderation';
 import {checkListingFormContent} from '@/lib/listing-publication-check';
 import {bookingTodayKey} from '@/lib/booking-availability';
@@ -129,13 +129,13 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
     if(error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
     if(error.code==='CHECKOUT_ACTIVE')setCheckoutBlocked(true);
    }
-   if(error instanceof ListingPaymentClientError){
-    if(error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
+   if(error instanceof ListingPaymentClientError||error instanceof ListingReviewRejected){
+    if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
     const saved=attempt.current?.completed;
     if(saved&&formRef.current&&owner&&!checkout.current.uncertain){
      const editor=getListingEditor(formRef.current,owner,existing);
      editor.baseline=saved;editor.retryTarget=undefined;
-     checkout.current={input:null,uncertain:false};
+     moderation.current=null;checkout.current={input:null,uncertain:false};
      attempt.current=null;setActive(false);setRemote(null);
      delete formRef.current.dataset.primaryIntent;
     }

@@ -121,15 +121,19 @@ export async function checkSpecialistRecovery({context,origin,owner,other,id,sta
    return route.fulfill({json:{id,creationKey:body.creationKey,targetId:other,targetRevision:revision,tariffId:tariff.id,amount:tariff.amount,durationDays:30,status:'created',createdAt:stamp}});
   });
   await page.route(origin+'/oplata/**',route=>route.fulfill({contentType:'text/html',body:'<p>Local checkout</p>'}));
-  await page.goto(origin+'/cabinet/specialist');
-  const form=page.getByRole('form',{name:'Анкета специалиста'});
-  await form.getByRole('combobox',{name:'Профессия / специализация'}).fill('Свар');
-  await form.getByRole('option',{name:/Сварщик/}).click();
-  await form.locator('[name=price]').fill('1200');
-  await form.locator('[name=description]').fill('Проверка сохранения анкеты специалиста.');
-  await form.locator('[name=email]').fill(email);
-  for(const field of await form.locator('input[type=checkbox]').all())await field.check();
-  const pay=form.getByRole('button',{name:'К оплате',exact:true});
+  async function fillSpecialist(){
+   await page.goto(origin+'/cabinet/specialist');
+   const form=page.getByRole('form',{name:'Анкета специалиста'});
+   await form.getByRole('combobox',{name:'Профессия / специализация'}).fill('Свар');
+   await form.getByRole('option',{name:/Сварщик/}).click();
+   await form.locator('[name=price]').fill('1200');
+   await form.locator('[name=description]').fill('Проверка сохранения анкеты специалиста.');
+   await form.locator('[name=email]').fill(email);
+   for(const field of await form.locator('input[type=checkbox]').all())await field.check();
+   const pay=form.getByRole('button',{name:'К оплате',exact:true});
+   return {form,pay};
+  }
+  const {form,pay}=await fillSpecialist();
   await pay.click();
   await form.getByRole('button',{name:'Проверить сохранённый заказ'}).click();
   await pay.click();
@@ -139,6 +143,39 @@ export async function checkSpecialistRecovery({context,origin,owner,other,id,sta
   assert.equal(keys.length,2);
   assert.equal(keys[0],keys[1]);
   assert.equal(submissions,1,'payment retry must not resubmit a confirmed specialist application');
+  const changes=[],reviews=[];
+  await page.route(account+'service-publications',route=>{
+   const body=route.request().postDataJSON();
+   if(body.action==='list')return route.fulfill({json:{items:[],nextCursor:null}});
+   assert.equal(body.expectedOwnerId,owner);
+   if(changes.length){
+    assert.equal(body.publicationId,other);
+    assert.equal(body.expectedRevision,String(changes.length));
+   }
+   changes.push(body.action);
+   return route.fulfill({json:{id:other,kind,form:parseServicePublicationForm(kind,body.form),photos:[],revision:String(changes.length),status:'draft',paid:false,createdAt:stamp,updatedAt:stamp,publishedAt:null,expiresAt:null}});
+  });
+  await page.route(account+'service-moderation',route=>{
+   const body=route.request().postDataJSON();
+   assert.equal(body.publicationId,other);
+   assert.equal(body.expectedRevision,String(changes.length));
+   reviews.push(route.request().method());
+   if(reviews.length===1)return route.abort();
+   return route.fulfill({json:{id,revision:String(changes.length),state:'rejected',note:'Уточните описание услуг.'}});
+  });
+  await page.route(account+'specialist-checkout',route=>{changes.push('checkout');return route.abort();});
+  const correction=await fillSpecialist();
+  await correction.pay.click();
+  await correction.form.getByRole('button',{name:'Проверить сохранённую форму'}).click();
+  const description=correction.form.locator('[name=description]');
+  await correction.form.getByRole('alert').filter({hasText:/Отправка пока не подтверждена|Уточните описание услуг/}).waitFor();
+  assert.equal(await description.isEditable(),true,'a rejected profile must allow corrections');
+  await description.fill('Ремонт ворот и калиток на выезде.');
+  await correction.pay.click();
+  await correction.form.getByRole('alert').filter({hasText:'Уточните описание услуг'}).waitFor();
+  assert.equal(await description.isEditable(),true);
+  assert.deepEqual(changes,['create','update']);
+  assert.deepEqual(reviews,['PUT','POST','PUT']);
  }finally{await page.close();}
 }
 
@@ -184,6 +221,65 @@ export async function checkPaidWorkEdit({context,origin,owner,other,id,stamp,kin
   await save.click();
   await page.waitForURL(origin+'/cabinet/'+section);
   assert.deepEqual(writes,[title]);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+}
+
+export async function checkRejectedWork({browser,origin,owner,id,other}){
+ const page=await browser.newPage();
+ page.setDefaultTimeout(6500);
+ const writes=[],reviews=[],errors=[],kind='workRequest',stamp='2026-10-19T12:00:00.123456Z';
+ page.on('pageerror',error=>errors.push(error.message));
+ try{
+  await page.route('**/*',route=>{
+   const request=route.request(),url=new URL(request.url()),path=url.pathname;
+   if(url.origin!==origin){errors.push('external request');return route.abort();}
+   if(!path.startsWith('/api/'))return route.continue();
+   if(path==='/api/account/session')return route.fulfill({json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+   if(path==='/api/reference/professions')return route.fulfill({json:{items:[{id:other,slug:'svarshik',name:'Сварщик',parent:'Строительство',active:true}]}});
+   if(path==='/api/account/work-publications'&&request.method()==='PUT'){
+    const body=request.postDataJSON();
+    assert.equal(body.expectedOwnerId,owner);
+    assert.equal(body.kind,kind);
+    if(writes.length){
+     assert.equal(body.publicationId,id);
+     assert.equal(body.expectedRevision,String(writes.length));
+    }
+    writes.push(body.action);
+    return route.fulfill({json:{id,kind,form:parseWorkPublicationForm(kind,body.form),professionId:other,photos:[],
+     revision:String(writes.length),status:'draft',paid:false,createdAt:stamp,updatedAt:stamp,publishedAt:null,expiresAt:null}});
+   }
+   if(path==='/api/account/work-moderation'){
+    const revision=String(writes.length);
+    assert.deepEqual(request.postDataJSON(),{expectedOwnerId:owner,kind,publicationId:id,expectedRevision:revision});
+    reviews.push(request.method());
+    if(reviews.length===1)return route.abort();
+    return route.fulfill({json:revision==='3'?{id:other,revision,state:'pending',note:null}
+     :{id:other,revision,state:'rejected',note:'Уточните описание работ.'}});
+   }
+   if(path.includes('checkout'))errors.push('checkout on rejection');
+   return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});
+  });
+  await page.goto(origin+'/rabota/zakazy/sozdat');
+  const form=page.getByRole('form',{name:'Создание заказа'}),description=form.locator('textarea[name=description]');
+  await form.locator('input[name=title]').fill('Нужен сварщик');
+  await form.locator('input[name=profession]').fill('Свар');
+  await form.getByRole('option',{name:/Сварщик/}).click();
+  await form.locator('input[name=phone]').fill('+79990000000');
+  await description.fill('Ремонт ворот и калитки.');
+  for(const name of ['placementRightConfirmed','workLegalAccepted'])await form.locator('[name='+name+']').check();
+  const submit=form.getByRole('button',{name:'На модерацию',exact:true});
+  await submit.click();
+  await form.getByRole('button',{name:'Проверить сохранённую форму'}).click();
+  for(const text of ['Ремонт металлических ворот.','Ремонт металлических ворот на участке.']){
+   await form.getByRole('alert').filter({hasText:'Уточните описание работ'}).waitFor();
+   assert.equal(await description.isEditable(),true,'a confirmed rejection must allow corrections');
+   await description.fill(text);
+   await submit.click();
+  }
+  await page.waitForURL(origin+'/cabinet/zakazy');
+  assert.deepEqual(writes,['create','update','update']);
+  assert.deepEqual(reviews,['PUT','POST','PUT','PUT']);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
 }
