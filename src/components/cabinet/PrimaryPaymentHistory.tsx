@@ -20,6 +20,10 @@ export function PrimaryPaymentHistory({receipt}:{receipt?:PaymentHistoryReceipt}
   const returnTo='/oplata/'+encodeURIComponent(receipt.id)+(receipt.targetType==='listing'?'':'?type='+receipt.targetType);
   return <Link href={'/auth?returnTo='+encodeURIComponent(returnTo)} className={button}>Войти и посмотреть платёж</Link>;
  }
+ if(auth?.state==='signed-out')return <p role="status"><Link className={button} href="/auth">Войти в аккаунт</Link></p>;
+ if(!auth||auth.state==='unavailable')return <p role="status">Не удалось проверить вход.{' '}
+  <button type="button" className={button} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>
+ </p>;
  return owner?<History key={receipt?`${owner}:${receipt.targetType}:${receipt.id}`:owner} owner={owner} receipt={receipt}/>:<p role="status">Проверяем доступ к платежам…</p>;
 }
 function History({owner,receipt}:{owner:string;receipt?:PaymentHistoryReceipt}){

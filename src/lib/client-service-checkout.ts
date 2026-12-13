@@ -5,7 +5,7 @@ import {parseServiceCheckout,type PaidServiceKind,type ServiceCheckoutInput} fro
 import type {ServicePaymentOrder,ServicePaymentSnapshot} from './postgres-service-checkout';
 import {validateConfirmationUrl} from './yookassa-payment-contract';
 import {notifyAccountSessionChange} from './local-account';
-type Options={signal?:AbortSignal};
+type Options={signal?:AbortSignal;onUnauthenticated?:()=>void};
 export type ServiceQuote={publicationId:string;revision:string;tariff:{id:string;name:string;amount:string;durationDays:number|null};fairEvent:{date:string;endsAt:string}|null;activePayment:ServicePaymentOrder|null};
 const fail=():never=>{throw Error('Не удалось проверить данные оплаты.');};
 function object(value:unknown,keys:string[]):Record<string,unknown>{if(!value||typeof value!=='object'||Array.isArray(value)||Reflect.ownKeys(value).length!==keys.length||keys.some(k=>!Object.hasOwn(value,k)))return fail();return value as Record<string,unknown>;}
@@ -26,7 +26,10 @@ export function parseServicePaymentSnapshot(kind:PaidServiceKind,value:unknown,i
 async function request(kind:PaidServiceKind,value:unknown,options:Options,method='POST'){
  const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;signal.throwIfAborted();
  const response=await fetch('/api/account/'+kind+'-checkout',{method,credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...paymentOfferHeaders(value)},body:JSON.stringify(value)});
- if(response.status===401)notifyAccountSessionChange(false);
+ if(response.status===401&&!signal.aborted){
+  if(options.onUnauthenticated)options.onUnauthenticated();
+  else notifyAccountSessionChange(false);
+ }
  if(!response.ok&&response.status!==409)throw Error('Не удалось выполнить запрос. Проверьте начатую оплату перед повтором.');
  if(!response.body)return fail();const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let text='',size=0,chunks=0,complete=false;
  try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;text+=decoder.decode();break;}size+=part.value.byteLength;if(size>16384||++chunks>1024)return fail();text+=decoder.decode(part.value,{stream:true});}}

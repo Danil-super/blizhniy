@@ -1,11 +1,13 @@
 'use client';
 import {PaymentOfferNotice} from './PaymentOfferNotice';
+import {CheckoutAccess} from './CheckoutAccess';
 import {offerChangedMessage,paymentOfferChanged} from '@/lib/payment-offer';
 import Link from 'next/link';
 import {PublicationPlacementPeriod} from '@/components/PublicationPlacementPeriod';
 import {CheckoutCancellation,CheckoutCancellationFeedback} from './CheckoutCancellation';
 import {useEffect,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
+import {notifyAccountSessionChange} from '@/lib/local-account';
 import {serviceCheckout,type ServiceQuote} from '@/lib/client-service-checkout';
 import type {PaidServiceKind,ServiceCheckoutInput} from '@/lib/service-checkout-contract';
 import type {ServicePaymentSnapshot} from '@/lib/postgres-service-checkout';
@@ -23,10 +25,24 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
  const key=useRef<string|null>(null),working=useRef(false),scope=useRef<AbortController|null>(null),live=useRef(visible);live.current=visible;
  useEffect(()=>{try{if(!paymentId&&window.location.hash){if(!/^#checkout=[a-f0-9-]{36}$/.test(window.location.hash))throw Error();key.current=parseListingDraftId(window.location.hash.slice(10));setPending(true);}setReady(true);}catch{setError('Сохранённая попытка повреждена. Проверьте историю оплат в кабинете.');}},[paymentId]);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;working.current=false;setBusy(false);return()=>controller.abort();},[visible]);
+ const rechecked=useRef<number|null>(null);
  useEffect(()=>{
   const controller=new AbortController();if(ready&&visible&&!pending){setBusy(true);setError('');
-   const work=paymentId?serviceCheckout.order(kind,owner,paymentId,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setSnapshot(value);}):serviceCheckout.preview(kind,owner,publicationId!,revision!,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setQuote(value);});
-   void work.catch(()=>{if(!controller.signal.aborted){setQuote(null);setSnapshot(null);setError('Не удалось проверить размещение. Проверьте телефон, одобрение и сохранённую оплату.');}}).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
+   const options={signal:controller.signal,onUnauthenticated:()=>{
+    // Rechecking the cookie can remount the read effect. Stop after one
+    // recheck until a successful read or an explicit retry.
+    if(rechecked.current===retry)return;
+    rechecked.current=retry;
+    notifyAccountSessionChange(false);
+   }};
+   const work=paymentId
+    ?serviceCheckout.order(kind,owner,paymentId,options).then(value=>{if(!controller.signal.aborted)setSnapshot(value);})
+    :serviceCheckout.preview(kind,owner,publicationId!,revision!,options).then(value=>{if(!controller.signal.aborted)setQuote(value);});
+   void work.then(()=>{if(!controller.signal.aborted)rechecked.current=null;}).catch(()=>{
+    if(controller.signal.aborted)return;
+    setQuote(null);setSnapshot(null);
+    setError(rechecked.current===retry?'Не удалось подтвердить вход. Повторите проверку.':'Не удалось проверить размещение. Проверьте телефон, одобрение и сохранённую оплату.');
+   }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   }return()=>controller.abort();
  },[kind,owner,publicationId,revision,paymentId,ready,visible,pending,retry]);
  function open(id:string,signal:AbortSignal){if(live.current&&!signal.aborted)window.location.assign(`/oplata/uslugi/${id}?type=${kind}`);}
@@ -83,7 +99,7 @@ export function ServiceCheckoutClient(props:Props){
  if((auth?.state==='signed-out'||denied)&&actor)setActor(null);
  const visible=!!owner&&owner===actor;
  return <main className="page-container flex min-h-[70vh] items-center justify-center py-8"><section className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6"><h1 className="mb-4 text-2xl font-bold text-slate-950">{props.kind==='fair'?'Участие в ярмарке':'Реклама в бегущей строке'}</h1>
-  {!visible&&<p role="status" className="text-sm text-slate-700">{auth?.state==='signed-out'?'Войдите в аккаунт владельца публикации.':denied?'Оплата недоступна для этого аккаунта.':'Проверяем вход. Данные оплаты временно скрыты.'}</p>}
+  {!visible&&<CheckoutAccess signIn="Войдите в аккаунт владельца публикации." denied={denied?'Оплата недоступна для этого аккаунта.':undefined}/>}
   {actor&&<Workspace key={`${actor}:${props.kind}:${props.publicationId??props.paymentId}:${props.revision??''}`} {...props} owner={actor} visible={visible}/>}
  </section></main>;
 }

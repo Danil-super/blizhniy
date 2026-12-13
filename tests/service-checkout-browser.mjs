@@ -1,4 +1,5 @@
 import {checkQuoteRecovery} from './checkout-quote-recovery.mjs';
+import {checkCheckoutSessionRecovery} from './checkout-session-recovery.mjs';
 // Real compiled Next/Chromium; local isolated transport only, no DB/provider.
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';import {once} from 'node:events';import {createServer} from 'node:net';
 import {request as requestHttp} from 'node:http';
@@ -53,6 +54,7 @@ for(const hosted of [false,true])test((hosted?'hosted TEST marquee':'local servi
    }
    return route.continue();
   });
+  if(!hosted)await checkCheckoutSessionRecovery(context,origin);
   if(hosted){
    const anonymousBody=JSON.stringify({action:'order',expectedOwnerId:actor,paymentId:randomUUID()});
    const anonymous=await new Promise((resolve,reject)=>{

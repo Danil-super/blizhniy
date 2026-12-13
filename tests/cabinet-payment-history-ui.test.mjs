@@ -25,6 +25,18 @@ function harness(){
 }
 const item=(id='payment',type='listing')=>({id,targetType:type,amount:'199.50',status:'succeeded',isTest:true,createdAt:'2026-11-13T12:00:00.123456Z'});
 
+test('payment history can retry an unavailable session without reading any orders',()=>{
+ const h=harness();
+ h.setAuth({state:'unavailable',userId:null});
+ const retry=nodes(h.entry()).find(node=>node.type==='button'&&text(node)==='Повторить проверку входа');
+ assert.ok(retry);
+ retry.props.onClick();
+ assert.equal(h.changes(),1);
+ assert.equal(h.requests.length,0);
+ h.setAuth({state:'signed-out',userId:null});
+ assert.equal(nodes(h.entry()).find(node=>node.type==='link')?.props.href,'/auth');
+});
+
 test('payment history hides unresolved users and uses a fresh owner key on account changes',()=>{
  const h=harness();assert.equal(h.entry().key,'owner-a');h.setAuth({state:'signed-in',userId:'owner-b'});assert.equal(h.entry().key,'owner-b');
  for(const state of ['loading','unavailable','signed-out']){h.setAuth({state,userId:'owner-a'});assert.equal(h.entry().type,'p');assert.equal(h.entry().props.role,'status');}

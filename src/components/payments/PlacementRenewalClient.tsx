@@ -1,7 +1,9 @@
 'use client';
 import Link from 'next/link';
+import {CheckoutAccess} from './CheckoutAccess';
 import {useEffect,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
+import {notifyAccountSessionChange} from '@/lib/local-account';
 import type {ListingCheckoutInput} from '@/lib/listing-checkout-contract';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {ListingPaymentClientError} from '@/lib/client-listing-payment';
@@ -17,6 +19,7 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
  const client=kind==='listing'?accountTestPayment:kind==='vacancy'?vacancyPayment:workRequestPayment;
  const [quote,setQuote]=useState<Awaited<ReturnType<typeof client.preview>>|null>(null),[ready,setReady]=useState(false),[pending,setPending]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState(0);
  const expected=useRef<ListingCheckoutInput|undefined>(undefined);
+ const sessionRechecked=useRef<number|null>(null);
  const key=useRef<string|null>(null),working=useRef(false),scope=useRef<AbortController|null>(null),live=useRef(visible);live.current=visible;
  useEffect(()=>{
   try{if(window.location.hash){if(!/^#checkout=[a-f0-9-]{36}$/.test(window.location.hash))throw Error();key.current=parseListingDraftId(window.location.hash.slice(10));setPending(true);}setReady(true);}
@@ -24,8 +27,19 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
  },[]);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;working.current=false;setBusy(false);return()=>controller.abort();},[visible]);
  useEffect(()=>{const controller=new AbortController();
-  if(ready&&visible&&!pending){setBusy(true);setError('');void client.preview(owner,id,revision,{signal:controller.signal}).then(value=>{if(!controller.signal.aborted)setQuote(value);})
-   .catch(()=>{if(!controller.signal.aborted){setQuote(null);setError('Размещение сейчас нельзя продлить. Проверьте статус, телефон и обязательные поля.');}})
+  if(ready&&visible&&!pending){setBusy(true);setError('');void client.preview(owner,id,revision,{signal:controller.signal}).then(value=>{
+    if(controller.signal.aborted)return;
+    sessionRechecked.current=null;setQuote(value);
+   })
+   .catch(error=>{
+    if(controller.signal.aborted)return;
+    setQuote(null);
+    if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED'){
+     setError('Не удалось подтвердить вход. Проверьте тариф ещё раз.');
+     // A refreshed session can re-run this effect. Avoid an automatic retry loop.
+     if(sessionRechecked.current!==retry){sessionRechecked.current=retry;notifyAccountSessionChange(false);}
+    }else setError('Размещение сейчас нельзя продлить. Проверьте статус, телефон и обязательные поля.');
+   })
    .finally(()=>{if(!controller.signal.aborted)setBusy(false);});}
   return()=>controller.abort();
  },[client,owner,id,revision,ready,visible,pending,retry]);
@@ -53,6 +67,11 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
    }
   }catch(error){
    if(live.current&&!controller.signal.aborted){
+    if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED'){
+     setError('Не удалось подтвердить вход. Проверьте начатую оплату перед повтором.');
+     notifyAccountSessionChange(false);
+     return;
+    }
     const changed=!read&&error instanceof ListingPaymentClientError&&error.code==='CHECKOUT_CHANGED';
     setError(getCheckoutPhoneError(error)??(changed?'Условия продления изменились. Проверьте начатую оплату перед повтором.':'Результат не подтверждён. Проверьте начатую оплату перед повтором.'));
    }
@@ -74,7 +93,7 @@ export function PlacementRenewalClient(props:{id:string;revision:string;kind:Ren
  if(owner&&owner!==actor)setActor(owner);if(auth?.state==='signed-out'&&actor)setActor(null);
  const allowed=!props.hosted||auth?.workPublicationTest===true,visible=allowed&&!!owner&&owner===actor;
  return <main className="page-container flex min-h-[70vh] items-center justify-center py-8"><section className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6"><h1 className="mb-4 text-2xl font-bold text-slate-950">Продлить размещение</h1>
-  {!visible&&<p role="status" className="text-sm text-slate-700">{auth?.state==='signed-out'?'Войдите в аккаунт, которому принадлежит публикация.':owner&&!allowed?'Продление недоступно этому аккаунту.':'Проверяем вход. Данные оплаты временно скрыты.'}</p>}
+  {!visible&&<CheckoutAccess signIn="Войдите в аккаунт, которому принадлежит публикация." denied={owner&&!allowed?'Продление недоступно этому аккаунту.':undefined}/>}
   {actor&&<Renewal key={`${actor}:${props.kind}:${props.id}:${props.revision}`} {...props} owner={actor} visible={visible}/>}
  </section></main>;
 }
