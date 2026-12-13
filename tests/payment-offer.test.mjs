@@ -46,3 +46,27 @@ for(const [kind,factory] of Object.entries({
   assert.equal(calls,1);
  });
 }
+
+test('all checkout clients send the displayed version once and surface a stale offer without retrying',async t=>{
+ const {accountTestPayment}=load('client-account-test-payment');
+ const {applicationPayment}=load('client-application-payment');
+ const {serviceCheckout}=load('client-service-checkout');
+ const {vacancyPayment,workRequestPayment}=load('client-vacancy-payment');
+ const {specialistPayment}=load('client-specialist-payment');
+ const {paymentOfferChanged}=load('payment-offer');
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(path,init)=>{
+  calls.push({path,version:new Headers(init.headers).get(header),action:JSON.parse(init.body).action});
+  return Response.json({error:{code:'OFFER_CHANGED'}},{status:409});
+ });
+ for(const client of [accountTestPayment,vacancyPayment,workRequestPayment,specialistPayment,applicationPayment]){
+  await assert.rejects(client.dispatch(owner,paymentId),paymentOfferChanged);
+ }
+ for(const kind of ['fair','marquee'])await assert.rejects(serviceCheckout.dispatch(kind,owner,paymentId),paymentOfferChanged);
+ assert.equal(calls.length,7);
+ assert.equal(new Set(calls.map(call=>call.path)).size,7);
+ for(const call of calls){
+  assert.equal(call.version,digest);
+  assert.equal(call.action,'dispatch');
+ }
+});

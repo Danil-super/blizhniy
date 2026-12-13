@@ -144,6 +144,7 @@ export async function testPaymentIntents(suite,admin,config,credentials){
     assert.equal((await admin.query('select 1 from app.payment_dispatch_anchors where intent_id=$1',[fresh.id])).rowCount,0);
     await admin.query(`grant usage on schema app_payment_terms to ${worker};
      grant insert(intent_id,offer_sha256) on app_payment_terms.dispatch_offers to ${worker}`);
+    await assert.rejects(admin.query('insert into app_payment_terms.dispatch_offers values ($1,$2)',[fresh.id,'0'.repeat(64)]),{code:'23503'});
     await store.authorize(old);
     await store.authorize(binding);
     await Promise.all([store.authorize(fresh),store.authorize(fresh)]);
@@ -154,7 +155,7 @@ export async function testPaymentIntents(suite,admin,config,credentials){
     await assert.rejects(restricted.query('delete from app_payment_terms.dispatch_offers'),{code:'42501'});
     await assert.rejects(admin.query('update app_payment_terms.dispatch_offers set offer_sha256=offer_sha256'),{code:'23514'});
     await assert.rejects(admin.query('delete from app_payment_terms.dispatch_offers'),{code:'23514'});
-   }finally{await admin.query('drop table app_payment_terms.dispatch_offers; drop schema app_payment_terms');}
+   }finally{await admin.query('drop table app_payment_terms.dispatch_offers; drop function app_payment_terms.require_anchor(); drop schema app_payment_terms');}
   });
  }finally{await restricted.end();await db.close();}
 }

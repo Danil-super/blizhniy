@@ -346,6 +346,16 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
          }
          await verify();
         }
+        await stage.test('packaged access, tariff, restriction and finance checks remain compatible with complimentary publication and offer records',async()=>{
+         for(const file of ['0105-cabinet-placement-lifecycle','0108-complimentary-placements','0109-order-outcomes','0110-editorial-marquee','0111-payment-offer']){
+          await installer.query(await readFile(new URL('../database/candidates/'+file+'.sql',import.meta.url),'utf8'));
+         }
+         for(const {profile,verify:admit} of validators){
+          const connection=connect(restore,{user:profile.role,password:profile.password});
+          try{await admit(connection);}finally{await connection.close();}
+         }
+         await verify();
+        });
        });
       }finally{await Promise.all([installer.end(),reconciler.close()]);}
      });
