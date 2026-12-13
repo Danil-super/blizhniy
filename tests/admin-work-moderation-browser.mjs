@@ -43,6 +43,10 @@ test('Russian cookie moderation reviews work publications, resolves lost decisio
    assert.ok(Date.now()<deadline,'owned moderator production process starts');await new Promise(resolve=>setTimeout(resolve,100));
   }
   browser=await chromium.launch({headless:true});
+  for(const status of [401,403]){
+   await suite.test('user directory does not loop after '+status+' and follows administrator changes',()=>
+    checkDirectoryAccess({browser,origin,actor:firstAdmin,other:secondAdmin,signIn:useSyntheticAdmin},status));
+  }
   const pixels=await sharp({create:{width:80,height:40,channels:3,background:'red'}}).webp().toBuffer();
   for(const [path,kind] of [['/admin/vakansii','vacancy'],['/admin/zakazy','workRequest']]){
    await suite.test(path+' reviews private work data without old APIs, automatic retries or cross-account note leaks',{timeout:40000},async()=>{
@@ -154,3 +158,44 @@ test('Russian cookie moderation reviews work publications, resolves lost decisio
   await browser?.close();if(app&&app.exitCode===null){process.kill(-app.pid,'SIGTERM');await once(app,'exit');}await rm(directory,{recursive:true});
  }
 });
+
+async function checkDirectoryAccess({browser,origin,actor,other,signIn},status){
+ const context=await browser.newContext(),page=await context.newPage();
+ page.setDefaultTimeout(5000);
+ try{
+  await signIn(context,origin);
+  let current=actor,role='admin',reads=0,denied=true;
+  const unexpected=[];
+  page.on('pageerror',error=>unexpected.push(error.message));
+  await context.route('**/*',route=>{
+   const request=route.request(),url=new URL(request.url());
+   if(url.origin!==origin){unexpected.push(url.origin);return route.abort();}
+   if(!url.pathname.startsWith('/api/'))return route.continue();
+   if(url.pathname==='/api/account/session')return route.fulfill({json:{user:{id:current,role,email:'synthetic@example.invalid',isBlocked:false}}});
+   if(url.pathname!=='/api/admin/user-directory'){unexpected.push(url.pathname);return route.abort();}
+   assert.equal(request.method(),'POST');
+   assert.deepEqual(request.postDataJSON(),{expectedAdminId:current,query:'',role:'all',status:'active',cursor:null});
+   reads++;
+   if(denied&&reads>2)return route.fulfill({status:429,json:{error:{code:'RATE_LIMITED'}}});
+   if(denied)return route.fulfill({status,json:{error:{code:status===403?'ADMIN_REQUIRED':'UNAUTHENTICATED'}}});
+   return route.fulfill({json:{items:current===actor?[{id:other,name:'Синтетический пользователь',email:'synthetic@example.invalid',phone:'',role:'user',isBlocked:false,emailVerified:true,createdAt:'2026-10-19T12:00:00.123456Z'}]:[],nextCursor:null}});
+  });
+  await page.goto(origin+'/admin/users');
+  const panel=page.getByRole('region',{name:'Список пользователей'});
+  await panel.getByRole('alert').waitFor();
+  await render(page);
+  assert.equal(reads,1,'no automatic directory reads after denial');
+  denied=false;
+  await panel.getByRole('button',{name:'Повторить загрузку'}).click();
+  const user=panel.getByText('Синтетический пользователь',{exact:true});
+  await user.waitFor();
+  current=other;
+  await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
+  await panel.getByText(/Пользователи не найдены/).waitFor();
+  assert.equal(await user.count(),0);
+  role='user';
+  await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
+  await panel.waitFor({state:'detached'});
+  assert.deepEqual(unexpected,[]);
+ }finally{await context.close();}
+}

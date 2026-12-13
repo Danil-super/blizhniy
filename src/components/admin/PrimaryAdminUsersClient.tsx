@@ -13,7 +13,7 @@ const field='h-12 w-full rounded-lg border border-slate-300 bg-white px-4 text-s
 const roleOptions=[{value:'all',label:'Все роли'},{value:'user',label:'Пользователь'},{value:'admin',label:'Администратор'}];
 const statusOptions=[{value:'all',label:'Все статусы'},{value:'active',label:'Активен'},{value:'blocked',label:'Заблокирован'},{value:'pending',label:'Ожидает email'}];
 
-function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUserQuery;onNext:(cursor:AdminUserPage['nextCursor'])=>void;onFirst:()=>void;onRefresh:()=>void;onManage?:(user:AdminDirectoryUser)=>void}) {
+function DirectoryPage({input,onNext,onFirst,onRefresh,onManage,onDenied}:{input:AdminUserQuery;onNext:(cursor:AdminUserPage['nextCursor'])=>void;onFirst:()=>void;onRefresh:()=>void;onManage?:(user:AdminDirectoryUser)=>void;onDenied?:(actor:string)=>void}) {
   const [page,setPage]=useState<AdminUserPage|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(true);
   useEffect(()=>{
     const controller=new AbortController();let active=true;
@@ -21,10 +21,13 @@ function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUse
     adminUserDirectory.list(input,{signal:controller.signal}).then(value=>{if(active)setPage(value);}).catch(error=>{
       if(!active)return;
       setError(error instanceof AdminUserDirectoryClientError?error.message:'Не удалось загрузить пользователей. Повторите запрос.');
-      if(error instanceof AdminUserDirectoryClientError&&['ADMIN_REQUIRED','UNAUTHENTICATED'].includes(error.code))notifyAccountSessionChange(false);
+      if(error instanceof AdminUserDirectoryClientError&&['ADMIN_REQUIRED','UNAUTHENTICATED'].includes(error.code)){
+        onDenied?.(input.expectedAdminId);
+        notifyAccountSessionChange(false);
+      }
     }).finally(()=>{if(active)setLoading(false);});
     return ()=>{active=false;controller.abort();};
-  },[input]);
+  },[input,onDenied]);
   return <section aria-label="Список пользователей" aria-busy={loading} className="mt-4">
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
       <p className="text-sm text-slate-600">{page?`Показано: ${page.items.length}${page.nextCursor?' · есть ещё':''}`:'Загрузка списка'}</p>
@@ -59,7 +62,7 @@ function DirectoryPage({input,onNext,onFirst,onRefresh,onManage}:{input:AdminUse
     </nav>
   </section>;
 }
-function UserDirectory({actor,accessManagement=false,passkeyEnrollment=false}:{actor:string;accessManagement?:boolean;passkeyEnrollment?:boolean}) {
+function UserDirectory({actor,accessManagement=false,passkeyEnrollment=false,onDenied}:{actor:string;accessManagement?:boolean;passkeyEnrollment?:boolean;onDenied:(actor:string)=>void}) {
   const [query,setQuery]=useState('');
   const [input,setInput]=useState<AdminUserQuery>({expectedAdminId:actor,query:'',role:'all',status:'active',cursor:null}),[revision,setRevision]=useState(0);
   const [selected,setSelected]=useState<{id:string;label:string;unblock:boolean}|null>(null);
@@ -94,7 +97,7 @@ function UserDirectory({actor,accessManagement=false,passkeyEnrollment=false}:{a
     {accessManagement&&selected&&<AdminUserAccessPanel actor={actor} targetId={selected.id} targetLabel={selected.label} unblock={selected.unblock} onChanged={()=>setRevision(value=>value+1)} onClose={()=>{
       setSelected(null);if(typeof document!=='undefined')(document.getElementById('user-access-'+selected.id)??document.getElementById('admin-user-search'))?.focus();
     }}/>}
-    <DirectoryPage key={JSON.stringify([input,revision])} input={input} onRefresh={()=>setRevision(value=>value+1)} onFirst={()=>setInput({...input,cursor:null})} onNext={cursor=>setInput({...input,cursor})}
+    <DirectoryPage key={JSON.stringify([input,revision])} input={input} onDenied={onDenied} onRefresh={()=>setRevision(value=>value+1)} onFirst={()=>setInput({...input,cursor:null})} onNext={cursor=>setInput({...input,cursor})}
       onManage={accessManagement?user=>setSelected({id:user.id,label:user.name||user.email,unblock:user.isBlocked}):undefined}/>
     {input.status==='blocked'&&<p className="mt-4 text-sm text-slate-600">Заявки на удаление через поддержку рассматриваются во вкладке «Удаление аккаунтов».</p>}
     {!accessManagement&&<p className="mt-4 text-xs text-slate-500">Служба управления доступом отключена. Для блокировки и разблокировки её нужно подключить на сервере.</p>}
@@ -102,6 +105,12 @@ function UserDirectory({actor,accessManagement=false,passkeyEnrollment=false}:{a
 }
 export function PrimaryAdminUsersClient({accessManagement=false,passkeyEnrollment=false}:{accessManagement?:boolean;passkeyEnrollment?:boolean}={}) {
   const auth=usePrimaryAccountAuth();
+  // Keep only the denied actor across a session recheck. Drop the directory and access panel.
+  const [denied,setDenied]=useState<string|null>(null);
   if(auth?.state!=='admin'||!auth.userId)return <p role="status" className="text-sm text-slate-600">{auth?.state==='loading'?'Проверяем права администратора…':'Доступ администратора не подтверждён.'}</p>;
-  return <UserDirectory key={auth.userId} actor={auth.userId} accessManagement={accessManagement} passkeyEnrollment={passkeyEnrollment}/>;
+  if(denied===auth.userId)return <section aria-label="Список пользователей">
+    <p role="alert" className="text-sm text-red-800">Не удалось подтвердить доступ к списку пользователей.</p>
+    <button className={`${button} mt-3`} type="button" onClick={()=>setDenied(null)}>Повторить загрузку</button>
+  </section>;
+  return <UserDirectory key={auth.userId} actor={auth.userId} onDenied={setDenied} accessManagement={accessManagement} passkeyEnrollment={passkeyEnrollment}/>;
 }
