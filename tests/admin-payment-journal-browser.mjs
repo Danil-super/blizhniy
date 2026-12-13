@@ -174,6 +174,8 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    const focused=locator=>locator.evaluate(node=>node===document.activeElement);
    const form=region.getByRole('form',{name:'Решение о полном возврате'});
    await approve.press('Enter');
+   await form.waitFor();
+   assert.ok((await form.innerText()).includes(first[1].id),'approval identifies the selected order');
    await form.getByRole('button',{name:'Отмена'}).press('Enter');
    await form.waitFor({state:'detached'});
    assert.equal(await focused(approve),true);
@@ -191,6 +193,7 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    await page.reload({waitUntil:'domcontentloaded'});
    const read=region.getByRole('button',{name:'Проверить сохранённое решение'});
    await read.waitFor();
+   assert.ok((await region.innerText()).includes('Заказ '+first[1].id),'saved approval identifies the original order');
    refreshGate=new Promise(resolve=>{releaseRefresh=resolve;});
    await read.press('Enter');
    const recorded=region.getByText('Решение о возврате сохранено.',{exact:false});
@@ -207,6 +210,8 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    const specialist=cards.filter({hasText:'Анкета'});
    await specialist.getByRole('button',{name:'Сверить по номеру ЮKassa'}).press('Enter');
    const recover=region.getByRole('form',{name:'Сверка возврата'});
+   await recover.waitFor();
+   assert.ok((await recover.innerText()).includes(first[2].id),'reconciliation identifies the selected order');
    const providerNumber=recover.getByLabel('Номер возврата в ЮKassa');
    assert.equal(await focused(providerNumber),true);
    await providerNumber.fill(id(102));
