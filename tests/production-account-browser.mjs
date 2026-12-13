@@ -599,6 +599,59 @@ test("primary account browser forms use the new cookie API without remote traffi
       await page.reload();
       assert.equal(await page.getByLabel("Название организации или ИП", { exact: true }).inputValue(), "Синтетическая организация");
     });
+    await run("an unfinished settings edit survives a same-tab organization save without resubmitting stale company details", async ({ page, state }) => {
+      await login(page); await page.goto(`${origin}/cabinet/organization`);
+      const settings = page.getByRole("button", { name: "Настройки", exact: true });
+      await settings.click();
+      const name = page.getByLabel("Имя", { exact: true });
+      await name.fill("Мария");
+      await page.getByLabel("Название организации или ИП", { exact: true }).fill("Новая организация");
+      await page.getByRole("button", { name: "Сохранить профиль организации", exact: true }).click();
+      await page.getByText("Профиль организации сохранен.", { exact: true }).waitFor();
+      const writes = () => state.profileRequests.filter(row => row.method === "PUT");
+      assert.equal(writes().length, 1);
+      assert.equal(writes()[0].body.profile.name, "Синтетический");
+      assert.equal(await name.inputValue(), "Мария");
+      assert.equal(await page.getByText(/Профиль изменён в другой вкладке/).count(), 0);
+      const revision = fixtureRevision(state.profiles.get(state.active.id));
+      await page.getByRole("button", { name: "Сохранить настройки", exact: true }).click();
+      await page.getByText("Настройки сохранены.", { exact: true }).waitFor();
+      assert.equal(writes().length, 2);
+      assert.equal(writes()[1].body.expectedRevision, revision);
+      assert.equal(writes()[1].body.profile.organizationName, "Новая организация");
+      assert.equal(state.profiles.get(state.active.id).name, "Мария");
+    });
+    await run("typing during a settings save keeps the later edit pending on the acknowledged revision", async ({ page, state }) => {
+      await login(page); await page.goto(`${origin}/cabinet`);
+      await page.getByRole("button", { name: "Настройки", exact: true }).click();
+      const name = page.getByLabel("Имя", { exact: true });
+      const save = page.getByRole("button", { name: "Сохранить настройки", exact: true });
+      await name.fill("Анна");
+      let release, started;
+      const gate = new Promise(resolve => { release = resolve; });
+      const pending = new Promise(resolve => { started = resolve; });
+      state.profileOverride = async (route, body) => {
+        assert.equal(route.request().method(), "PUT");
+        started(); await gate;
+        const profile = { ...body.profile, email: state.active.email, phoneVerified: false, verifiedPhone: "" };
+        state.profiles.set(body.expectedOwnerId, profile);
+        return route.fulfill({ json: { profile, revision: fixtureRevision(profile) } });
+      };
+      try {
+        await save.click(); await pending;
+        await name.fill("Анна Мария");
+      } finally { release(); }
+      await save.waitFor();
+      assert.equal(await name.inputValue(), "Анна Мария");
+      assert.equal(state.profiles.get(state.active.id).name, "Анна");
+      assert.equal(await page.getByText(/Профиль изменён в другой вкладке/).count(), 0);
+      await page.getByText("В форме остались несохранённые изменения.", { exact: true }).waitFor();
+      state.profileOverride = null;
+      await save.click();
+      await page.getByText("Настройки сохранены.", { exact: true }).waitFor();
+      assert.equal(state.profiles.get(state.active.id).name, "Анна Мария");
+      assert.equal(state.profileRequests.filter(row => row.method === "PUT").length, 2);
+    });
     await run("organization draft survives a settings save and a same-owner profile refresh", async ({ page, state }) => {
       await login(page);
       await page.goto(`${origin}/cabinet/organization`);

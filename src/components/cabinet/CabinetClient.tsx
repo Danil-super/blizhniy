@@ -2696,6 +2696,7 @@ export function SettingsPanel({ identity, profile, onClose, saveProfile }: { ide
   const [saving, setSaving] = useState(false);
   const [sendingReset, setSendingReset] = useState(false);
   const name = normalizeProfileName(form.name);
+  const savedMessage = "Настройки сохранены.";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -2715,7 +2716,7 @@ export function SettingsPanel({ identity, profile, onClose, saveProfile }: { ide
         const saved = await saveProfile(nextProfile);
         if (cookie) cookie.clearSavedSettings(form);
         else setForm(saved);
-        setMessage("Настройки сохранены.");
+        setMessage(savedMessage);
         return;
       }
       const origin = await captureClientUserOperation(identity.ownerKey);
@@ -2928,7 +2929,9 @@ export function SettingsPanel({ identity, profile, onClose, saveProfile }: { ide
           <button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center rounded-lg bg-[#0875d1] px-5 text-sm font-bold text-white disabled:bg-slate-300">
             {saving ? "Сохраняем..." : "Сохранить настройки"}
           </button>
-          {message ? <p role="status" className="text-sm font-semibold text-slate-600">{message}</p> : null}
+          {message ? <p role="status" className="text-sm font-semibold text-slate-600">
+            {message === savedMessage && cookie?.settingsDraft ? "В форме остались несохранённые изменения." : message}
+          </p> : null}
         </div>
       </form>
     </section>

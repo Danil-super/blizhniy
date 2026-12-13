@@ -9,7 +9,7 @@ import { notifyAccountSessionChange } from "@/lib/local-account";
 type Snapshot = { ownerId: string | null; profile: CabinetProfile | null; revision?: string | null; conflict?: boolean; error?: string; loading: boolean };
 export type AvatarCropSelection = {draft:{src:string;zoom:number;offsetX:number;offsetY:number};imageSize:{width:number;height:number}};
 type AvatarPreparation = {loading:boolean;message:string};
-type Value = Snapshot & { saveProfile: (profile: CabinetProfile) => Promise<CabinetProfile>; reload: () => void;
+type Value = Snapshot & { saveProfile: (profile: CabinetProfile, source?: "settings" | "organization") => Promise<CabinetProfile>; reload: () => void;
   refreshVerifiedPhone: () => Promise<void>;
   settingsDraft: CabinetProfile | null; setSettingsDraft: (profile: CabinetProfile) => void; clearSettingsDraft: () => void; clearSavedSettings: (submitted: CabinetProfile) => void;
   organizationDraft: OrganizationDraft | null;
@@ -59,18 +59,34 @@ function ProfileScope({ auth, children }: { auth: AccountAuthSnapshot; children:
   const staleSettings = !!owner && settings?.owner === owner && snapshot.ownerId === owner &&
     snapshot.revision !== undefined && settings.revision !== snapshot.revision;
   const conflict = snapshot.conflict || staleSettings;
-  async function saveProfile(profile: CabinetProfile): Promise<CabinetProfile> {
+  async function saveProfile(profile: CabinetProfile, source: "settings" | "organization" = "settings"): Promise<CabinetProfile> {
     if (!owner || latestOwner.current !== owner || snapshot.ownerId !== owner || !snapshot.profile || snapshot.loading || snapshot.error) {
       throw new CookieProfileError("SESSION_CHANGED");
     }
     if (conflict) throw new CookieProfileError("PROFILE_CHANGED");
     if (snapshot.revision === undefined) throw new CookieProfileError("UNKNOWN");
     if (pendingWrite.current) throw new Error("Сохранение профиля уже выполняется.");
+    // Organization writes start from persisted data, never from unsaved personal settings.
+    const submitted = source === "settings" && settings?.owner === owner ? settings.profile : snapshot.profile;
     const generation = ++version.current, attempt = {};
     pendingWrite.current = attempt;
     try {
       const saved = await productionProfile.write(owner, profile, snapshot.revision, { signal: scope.current?.signal });
       if (generation !== version.current || latestOwner.current !== owner) throw new CookieProfileError("SESSION_CHANGED");
+      setSettings(current => {
+        if (!current || current.owner !== owner || current.revision !== snapshot.revision || current.profile === submitted) return current;
+        // Carry only edits outside this write. Avatar and verification come from the server.
+        const next = { ...saved.profile };
+        for (const field of ["name", "city", "phone"] as const) {
+          if (current.profile[field] !== submitted[field]) next[field] = current.profile[field];
+        }
+        for (const field of ["notifyBookings", "notifyMessages", "notifyPayments", "notifyPublicationStatus",
+          "notifySystem", "emailNotifications", "pushNotifications"] as const) {
+          if (current.profile[field] !== submitted[field]) next[field] = current.profile[field];
+        }
+        if (next.phone !== saved.profile.phone) next.phoneVerified = saved.profile.phoneVerified && next.phone === saved.profile.verifiedPhone;
+        return { owner, revision: saved.revision, profile: next };
+      });
       setSnapshot({ ownerId: owner, ...saved, loading: false });
       return saved.profile;
     } catch (error) {
