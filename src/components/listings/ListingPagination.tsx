@@ -1,11 +1,16 @@
+import { listingFilterParams, type ListingFilterCriteria } from "@/lib/listing-filters";
 import Link from "next/link";
 
-export function ListingPagination({ baseHref, hasMore, page, label = "Страницы объявлений" }: { baseHref: string; hasMore: boolean; page: number; label?: string }) {
+export function ListingPagination({ filters, baseHref, hasMore, page, label = "Страницы объявлений" }: { filters?: ListingFilterCriteria; baseHref: string; hasMore: boolean; page: number; label?: string }) {
   if (page === 1 && !hasMore) {
     return null;
   }
 
-  const pageHref = (number: number) => (number === 1 ? baseHref : `${baseHref}?page=${number}`);
+  const pageHref = (number: number) => {
+    const params = filters ? listingFilterParams(filters) : new URLSearchParams();
+    if (number > 1) params.set("page", String(number));
+    return baseHref + (params.size ? "?" + params.toString() : "") + (filters ? "#listings" : "");
+  };
 
   return (
     <nav aria-label={label} className="mt-6 flex items-center justify-center gap-3">

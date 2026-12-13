@@ -109,6 +109,43 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     assert.equal(await card.getByText('Бесплатно',{exact:true}).count(),1,path);
    }
   });
+  await suite.test('category filters find a later page, reset paging and preserve inclusive bounds between pages',async()=>{
+   const data=Array.from({length:26},(_,i)=>({...rows[0],id:crypto.randomUUID(),
+    form:{...rows[0].form,title:'Чайник номер '+(i+1),price:i===25?'999.99':'1000.00'}}));
+   try{
+    await writeFile(fixture,JSON.stringify(data));
+    await page.goto(origin+'/katalog/posuda#listings');
+    const panel=page.locator('#listings'),summary=panel.locator('summary');
+    const apply=panel.getByRole('button',{name:'Применить',exact:true});
+    const last=panel.getByText('Чайник номер 26',{exact:true});
+    await summary.click();
+    await panel.getByLabel('Цена от').fill('1000');
+    await panel.getByLabel('Цена до').fill('999,99');
+    await apply.click();
+    await panel.getByRole('alert').waitFor({timeout:3000});
+    assert.equal(new URL(page.url()).search,'');
+    await panel.getByLabel('Цена от').fill('999,99');
+    await panel.getByPlaceholder('Название или описание').fill('чайник номер 26');
+    await apply.click();
+    await last.waitFor({timeout:5500});
+    assert.equal(await panel.locator('nav').count(),0);
+    await page.reload();
+    await last.waitFor({timeout:4000});
+    await summary.click();
+    await panel.getByPlaceholder('Название или описание').fill('Чайник');
+    await panel.getByLabel('Цена до').fill('1 000');
+    await apply.click();
+    await panel.getByRole('link',{name:'Далее',exact:true}).click();
+    await panel.getByText('Страница 2',{exact:true}).waitFor();
+    await last.waitFor();
+    await summary.click();
+    assert.equal(await panel.getByPlaceholder('Название или описание').inputValue(),'Чайник');
+    await panel.getByRole('button',{name:'Сбросить',exact:true}).click();
+    await page.waitForURL(origin+'/katalog/posuda#listings',{timeout:5000});
+    await panel.getByText('Чайник номер 1',{exact:true}).waitFor();
+    assert.equal(await last.count(),0);
+   }finally{await writeFile(fixture,JSON.stringify(rows));}
+  });
   await suite.test('changing the header city resets category paging and filters before the page limit across feeds',async()=>{
    const data=Array.from({length:26},(_,index)=>({...rows[0],id:crypto.randomUUID(),isSubcategory:true,
     form:{...rows[0].form,subcategoryName:'Кухонная',title:'Посуда номер '+(index+1),cityName:index===25?'Сочи':'Краснодар'}}));
@@ -135,6 +172,15 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     await page.getByText(other,{exact:true}).waitFor();
     await page.getByText('Страница 1',{exact:true}).waitFor();
     assert.equal(await page.getByText(local,{exact:true}).count(),0);
+    const results=page.locator('#listings');
+    await results.locator('summary').click();
+    await results.getByPlaceholder('Название или описание').fill(local);
+    await results.getByRole('button',{name:'Применить',exact:true}).click();
+    await results.getByText(local,{exact:true}).waitFor({timeout:5000});
+    assert.equal(await results.getByText(other,{exact:true}).count(),0);
+    assert.equal(await results.getByRole('navigation').count(),0);
+    assert.match(await page.locator('meta[name="robots"]').getAttribute('content'),/noindex/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
    }finally{
     await page.setViewportSize({width:1280,height:720});
     await page.evaluate(()=>localStorage.removeItem('blizhniy-city'));

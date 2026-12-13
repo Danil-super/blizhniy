@@ -1,3 +1,4 @@
+import { categoryFilters, type CategoryParams } from "@/lib/listing-filters";
 import { readListingCity } from "@/lib/listing-city";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,7 +18,7 @@ import { shouldShowFallbackContent } from "@/lib/runtime-mode";
 
 type PageProps = {
   params: Promise<{ subcategorySlug: string }>;
-  searchParams?: Promise<{ page?: string }>;
+  searchParams?: Promise<CategoryParams>;
 };
 
 function instrumentListing(subcategory: (typeof instrumentSubcategories)[number], index: number): DemoListing {
@@ -50,7 +51,8 @@ function instrumentListing(subcategory: (typeof instrumentSubcategories)[number]
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const page = parseListingPage((await searchParams)?.page);
+  const query = await searchParams;
+  const page = parseListingPage(query?.page);
   const { subcategorySlug } = await params;
   const subcategory = instrumentSubcategories.find((item) => item.slug === subcategorySlug);
 
@@ -60,7 +62,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
     alternates: {
       canonical: `/katalog/instrumenty/${subcategorySlug}`,
     },
-    robots: subcategory ? (page > 1 ? { index: false, follow: true } : undefined) : { index: false, follow: false },
+    robots: subcategory ? (categoryFilters(query).filtered || page > 1 ? { index: false, follow: true } : undefined) : { index: false, follow: false },
   };
 }
 
@@ -73,10 +75,13 @@ export default async function InstrumentSubcategoryPage({ params, searchParams }
     notFound();
   }
 
-  const page = parseListingPage((await searchParams)?.page);
+  const query = await searchParams;
+  const page = parseListingPage(query?.page);
   const pageSize = 24;
   const city = await readListingCity();
-  const storedListings = await listStoredListingsForCategory("instrumenty", { city, subcategoryName: subcategory.name, page, pageSize });
+  const { filters, criteria } = categoryFilters(query);
+  const serverFilters = process.env.BLIZHNIY_AUTH_MODE === "postgres" ? filters : undefined;
+  const storedListings = await listStoredListingsForCategory("instrumenty", { filters: criteria, city, subcategoryName: subcategory.name, page, pageSize });
   const listings = [
     ...storedListings.slice(0, pageSize).map(toDemoListing),
     ...(page === 1 && shouldShowFallbackContent() ? [instrumentListing(subcategory, subcategoryIndex)] : []),
@@ -111,8 +116,8 @@ export default async function InstrumentSubcategoryPage({ params, searchParams }
               title={subcategory.name}
             />
             <section id="listings" aria-label="Объявления подкатегории">
-              <ListingResultsPanel city={city} categorySlug="instrumenty" listings={listings} subcategorySlug={subcategory.slug} />
-              <ListingPagination baseHref={`/katalog/instrumenty/${subcategory.slug}`} hasMore={storedListings.length > pageSize} page={page} />
+              <ListingResultsPanel key={JSON.stringify([serverFilters, page])} serverFilters={serverFilters} city={city} categorySlug="instrumenty" listings={listings} subcategorySlug={subcategory.slug} />
+              <ListingPagination filters={serverFilters} baseHref={`/katalog/instrumenty/${subcategory.slug}`} hasMore={storedListings.length > pageSize} page={page} />
             </section>
             <CatalogSeoContent categoryName="Инструменты" categoryPath="/katalog/instrumenty" description={subcategory.description} sectionName={subcategory.name} sectionPath={`/katalog/instrumenty/${subcategory.slug}`} relatedSections={instrumentSubcategories.filter((item) => item.slug !== subcategory.slug).map((item) => ({ href: `/katalog/instrumenty/${item.slug}`, label: item.name }))} />
           </div>

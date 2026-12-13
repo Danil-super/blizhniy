@@ -1,8 +1,9 @@
 import {mapPublicListing,type PublicListingRow} from './public-listings';import {listingVisibility,type ListingVisibilityPolicy} from './listing-public-eligibility';
 import {parseListingDraftId,ListingDraftInputError} from './listing-draft-contract.ts';import {maxListingMediaTotalSize} from './media-limits.ts';
 import type {Listing,ListingKind} from './types';import type {ListingFormDraft} from './listing-form-contract';import type {PostgresQueries} from './postgres';import type {MediaFileRecord} from './media-files';
-import {listingContactVisibility,locationWithdrawalColumn,profileConsentRequired,publicPhotoEligibility,publicProfileNameSql,publicTermsColumn,publicTextColumn} from './publication-location-withdrawal';
-export type PublicListingQuery={kind?:ListingKind;city?:string;ownerId?:string;categorySlug?:string;subcategoryName?:string;limit?:number;offset?:number};
+import {publicTextSql,listingSummaryMessengerVisible,listingContactVisibility,locationWithdrawalColumn,profileConsentRequired,publicPhotoEligibility,publicProfileNameSql,publicTermsColumn,publicTextColumn} from './publication-location-withdrawal';
+export type CategoryFilters={text?:string;min?:number;max?:number;messengerOnly?:boolean};
+export type PublicListingQuery={filters?:CategoryFilters;kind?:ListingKind;city?:string;ownerId?:string;categorySlug?:string;subcategoryName?:string;limit?:number;offset?:number};
 export type PublicListingPhoto={record:MediaFileRecord;revision:string;expiresAt:string};
 type Row=Omit<PublicListingRow,'form'>&{form:Omit<ListingFormDraft,'photoIds'>};
 const dbKinds={prodam:'sell',kuplyu:'buy','otdam-darom':'free',arenda:'rent'} as const;
@@ -18,9 +19,40 @@ const columns=(summary=false,postmoderation=false,withdrawals=false)=>`l.id,l.au
  'subcategoryName',case when c.parent_id is not null then c.name end,'cityName',city.name,'district',l.district,'address',l.address,
  'latitude',l.latitude::float8,'longitude',l.longitude::float8,'showExactAddress',l.show_exact_address,'contactPhone',l.contact_phone,'messengerUrl',l.messenger_url,'booking',l.booking) as form,
  array(select p.media_id::text from app.listing_photos p where p.listing_id=l.id${publicPhotoEligibility('l','p.media_id',withdrawals)} order by p.position ${summary?'limit 1':''}) as "mediaIds"`;
+function categoryPredicate(filters:CategoryFilters|undefined,withdrawals:boolean){
+ if(filters===undefined)return {sql:'',params:[]};
+ if(!filters||typeof filters!=='object'||![Object.prototype,null].includes(Object.getPrototypeOf(filters))||
+   Reflect.ownKeys(filters).some(key=>typeof key!=='string'||!['text','min','max','messengerOnly'].includes(key)))throw new ListingDraftInputError();
+ const {text,min,max,messengerOnly}=filters;
+ const amount=(n:number)=>Number.isFinite(n)&&n>=0&&n<1e10&&Number(n.toFixed(2))===n;
+ if(text!==undefined&&(typeof text!=='string'||!text.trim()||text.length>200||/[\x00-\x1f\x7f]/.test(text))||
+   min!==undefined&&!amount(min)||max!==undefined&&!amount(max)||min!==undefined&&max!==undefined&&min>max||
+   messengerOnly!==undefined&&typeof messengerOnly!=='boolean')throw new ListingDraftInputError();
+
+ const clauses:string[]=[];
+ const params:(number|string)[]=[];
+ function bind(value:number|string){params.push(value);return '$'+(8+params.length);}
+
+ if(text){
+  const needle=bind(text.toLowerCase());
+  const fields=[publicTextSql('l','title',withdrawals),publicTextSql('l','description',withdrawals),'city.name','l.district','c.name','parent.name'];
+  clauses.push('('+fields.map(field=>`strpos(lower(${field} collate pg_catalog.pg_unicode_fast),${needle}::text)>0`).join(' or ')+')');
+ }
+ if(min!==undefined||max!==undefined){
+  const rate=(key:string)=>`case when jsonb_typeof(l.booking->'${key}')='number' then nullif(greatest(0,(l.booking->>'${key}')::numeric),0) end`;
+  const price=`case when l.listing_type='free' then 0 when l.booking is null then l.price
+    when l.booking->>'mode'='tour' then ${rate('pricePerPerson')}
+    else least(${rate('priceWeekday')},${rate('priceWeekend')}) end`;
+  if(min!==undefined)clauses.push(`(${price})>=${bind(min)}::numeric`);
+  if(max!==undefined)clauses.push(`(${price})<=${bind(max)}::numeric`);
+ }
+ if(messengerOnly)clauses.push(listingSummaryMessengerVisible(withdrawals));
+ const sql=clauses.length?' and '+clauses.join(' and '):'';
+ return {sql,params};
+}
 function queryOptions(value:PublicListingQuery){
  if(!value||typeof value!=='object'||Array.isArray(value)||![Object.prototype,null].includes(Object.getPrototypeOf(value))||
-  Reflect.ownKeys(value).some(key=>typeof key!=='string'||!['kind','city','ownerId','categorySlug','subcategoryName','limit','offset'].includes(key)))throw new ListingDraftInputError();
+  Reflect.ownKeys(value).some(key=>typeof key!=='string'||!['filters','kind','city','ownerId','categorySlug','subcategoryName','limit','offset'].includes(key)))throw new ListingDraftInputError();
  const {kind,city,ownerId,categorySlug,subcategoryName,limit=24,offset=0}=value;
  if(kind!==undefined&&!Object.hasOwn(dbKinds,kind)||!Number.isSafeInteger(limit)||limit<1||limit>1000||!Number.isSafeInteger(offset)||offset<0||offset>1000000||
   city!==undefined&&(typeof city!=='string'||!city||city.length>120||city.trim()!==city)||
@@ -61,12 +93,13 @@ export class PostgresPublicListingStore{
    select id,published_at,created_at from app.listings where status='published' and is_paid
    order by published_at desc,created_at desc,id desc offset 0
   ) ordered join app.listings l on l.id=ordered.id`);
-  const query=queryOptions(options),rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.summaryPrivacyColumn} ${source} where ${this.eligible}
+  const query=queryOptions(options),filter=categoryPredicate(options.filters,this.withdrawals);
+  const rows=(await this.db.query<Row>(`select ${columns(true,this.postmoderation,this.withdrawals)}${this.summaryPrivacyColumn} ${source} where ${this.eligible}
    and ($1::text is null or l.listing_type=$1) and ($3::uuid is null or l.author_id=$3)
    and ($4::text is null or coalesce(parent.slug,c.slug)=$4)
    and ($5::text is null or c.parent_id is not null and c.name=$5)
-   and ($8::text is null or city.name=$8)
-   order by ordered.published_at desc,ordered.created_at desc,ordered.id desc limit $6 offset $7`,[query.kind,maxListingMediaTotalSize,query.ownerId,query.categorySlug,query.subcategoryName,query.limit,query.offset,query.city], "bounded-read")).rows;
+   and ($8::text is null or city.name=$8)${filter.sql}
+   order by ordered.published_at desc,ordered.created_at desc,ordered.id desc limit $6 offset $7`,[query.kind,maxListingMediaTotalSize,query.ownerId,query.categorySlug,query.subcategoryName,query.limit,query.offset,query.city,...filter.params], "bounded-read")).rows;
   return rows;
  }
  async list(options:PublicListingQuery={}):Promise<Listing[]>{

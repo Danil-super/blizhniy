@@ -1,10 +1,11 @@
+import { categoryFilters, listingFilterParams, type CategoryParams } from "@/lib/listing-filters";
 import type { Metadata } from "next";
 import { CategoryListingsPage, parseListingPage, slugifySubcategory } from "@/components/listings/ListingPages";
 import { getPublicCategories } from "@/lib/category-store";
 import { permanentRedirect } from "next/navigation";
 
 type PageProps = {
-  searchParams?: Promise<{ page?: string }>;
+  searchParams?: Promise<CategoryParams>;
   params: Promise<{ categorySlug: string; subcategorySlug: string }>;
 };
 
@@ -33,7 +34,8 @@ function resolveSubcategory(category: { children: string[] } | undefined, subcat
 }
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const page = parseListingPage((await searchParams)?.page);
+  const query = await searchParams;
+  const page = parseListingPage(query?.page);
   const { categorySlug, subcategorySlug } = await params;
   const decodedSubcategorySlug = decodeSubcategorySlug(subcategorySlug);
   const categories = await getPublicCategories();
@@ -48,7 +50,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
     alternates: {
       canonical: `/katalog/${categorySlug}/${canonicalSlug}`,
     },
-    robots: subcategory ? (page > 1 ? { index: false, follow: true } : undefined) : { index: false, follow: false },
+    robots: subcategory ? (categoryFilters(query).filtered || page > 1 ? { index: false, follow: true } : undefined) : { index: false, follow: false },
   };
 }
 
@@ -62,9 +64,11 @@ export default async function Page({ params, searchParams }: PageProps) {
   const { subcategory, canonicalSlug } = resolveSubcategory(category, decodedSubcategorySlug);
 
   if (subcategory && canonicalSlug !== decodedSubcategorySlug) {
-    const pageQuery = query?.page ? `?page=${encodeURIComponent(query.page)}` : "";
+    const params = listingFilterParams(categoryFilters(query).filters);
+    if (page > 1) params.set("page", String(page));
+    const pageQuery = params.size ? "?" + params.toString() : "";
     permanentRedirect(`/katalog/${categorySlug}/${canonicalSlug}${pageQuery}`);
   }
 
-  return <CategoryListingsPage categorySlug={categorySlug} subcategorySlug={subcategorySlug} page={page} />;
+  return <CategoryListingsPage query={query} categorySlug={categorySlug} subcategorySlug={subcategorySlug} page={page} />;
 }

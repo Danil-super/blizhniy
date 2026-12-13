@@ -39,6 +39,17 @@ export async function testPublicListingStore(suite,admin,config,credentials){
    assert.deepEqual((await store.list({ownerId:owner})).map(item=>item.kind).sort(),['arenda','kuplyu','otdam-darom','prodam']);assert.equal((await store.read(ids[0])).isSubcategory,false);assert.equal((await store.read(ids[1])).isSubcategory,true);
    assert.equal((await store.read(ids[0])).price,'1 234,50 ₽');assert.equal((await store.read(ids[3])).price,'от 100 ₽/сутки');
   });
+  await suite.test('filter public fields and displayed sale, gift and rental prices before offset and limit',async()=>{
+   const list=async(filters,offset=0)=> (await store.list({ownerId:owner,categorySlug:'sad-i-rasteniya',filters,offset,limit:1})).map(row=>row.id);
+   assert.deepEqual(await list({max:0}),[ids[2]]);
+   assert.deepEqual(await list({min:100,max:100}),[ids[3]]);
+   assert.deepEqual(await list({min:1234.50,max:1234.50,text:'СИНТЕТИЧЕСКОЕ'}),[ids[1]]);
+   assert.deepEqual(await list({min:1234.50,text:'описание'},1),[ids[0]]);
+   assert.deepEqual(await list({text:'PRIVATE_HIDDEN_ADDRESS'}),[]);
+   assert.deepEqual(await list({text:'%'}),[]);
+   assert.deepEqual(await list({messengerOnly:true}),[]);
+   for(const filters of [{min:-1},{max:Infinity},{min:2,max:1},{text:'a'.repeat(201)},{messengerOnly:'true'}])await assert.rejects(list(filters));
+  });
   await suite.test('city filtering applies to both the category and its children before pagination',async()=>{
    const category={ownerId:owner,categorySlug:'sad-i-rasteniya'};
    const krasnodar=await store.list({...category,city:'Краснодар'});

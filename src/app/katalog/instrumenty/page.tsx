@@ -1,3 +1,4 @@
+import { categoryFilters, type CategoryParams } from "@/lib/listing-filters";
 import { readListingCity } from "@/lib/listing-city";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -22,13 +23,14 @@ const categoryMetadata: Metadata = {
   },
 };
 
-export async function generateMetadata({ searchParams }: { searchParams?: Promise<{ page?: string }> }): Promise<Metadata> {
-  const page = parseListingPage((await searchParams)?.page);
+export async function generateMetadata({ searchParams }: { searchParams?: Promise<CategoryParams> }): Promise<Metadata> {
+  const query = await searchParams;
+  const page = parseListingPage(query?.page);
 
   return {
     ...categoryMetadata,
     alternates: { canonical: "/katalog/instrumenty" },
-    robots: page > 1 ? { index: false, follow: true } : undefined,
+    robots: categoryFilters(query).filtered || page > 1 ? { index: false, follow: true } : undefined,
   };
 }
 
@@ -63,11 +65,14 @@ const demoListings = instrumentSubcategories.map(instrumentListing);
 
 export const dynamic = "force-dynamic";
 
-export default async function InstrumentsCategoryPage({ searchParams }: { searchParams?: Promise<{ page?: string }> }) {
-  const page = parseListingPage((await searchParams)?.page);
+export default async function InstrumentsCategoryPage({ searchParams }: { searchParams?: Promise<CategoryParams> }) {
+  const query = await searchParams;
+  const page = parseListingPage(query?.page);
   const pageSize = 24;
   const city = await readListingCity();
-  const storedListings = await listStoredListingsForCategory("instrumenty", { city, page, pageSize });
+  const { filters, criteria } = categoryFilters(query);
+  const serverFilters = process.env.BLIZHNIY_AUTH_MODE === "postgres" ? filters : undefined;
+  const storedListings = await listStoredListingsForCategory("instrumenty", { filters: criteria, city, page, pageSize });
   const listings = [
     ...storedListings.slice(0, pageSize).map(toDemoListing),
     ...(page === 1 && shouldShowFallbackContent() ? demoListings : []),
@@ -118,8 +123,8 @@ export default async function InstrumentsCategoryPage({ searchParams }: { search
             </section>
 
             <section id="listings" aria-label="Объявления категории">
-              <ListingResultsPanel city={city} categorySlug="instrumenty" listings={listings} />
-              <ListingPagination baseHref="/katalog/instrumenty" hasMore={storedListings.length > pageSize} page={page} />
+              <ListingResultsPanel key={JSON.stringify([serverFilters, page])} serverFilters={serverFilters} city={city} categorySlug="instrumenty" listings={listings} />
+              <ListingPagination filters={serverFilters} baseHref="/katalog/instrumenty" hasMore={storedListings.length > pageSize} page={page} />
             </section>
             <CatalogSeoContent categoryName="Инструменты" categoryPath="/katalog/instrumenty" description="Раздел с ручным, электрическим, измерительным, строительным и садовым инструментом для ремонта, стройки и участка." relatedSections={instrumentSubcategories.map((subcategory) => ({ href: `/katalog/instrumenty/${subcategory.slug}`, label: subcategory.name }))} />
           </div>

@@ -731,12 +731,12 @@ export async function listStoredListingsForSeller(ownerKey: string) {
 
 export async function listStoredListingsForCategory(
   categorySlug: string,
-  options: { city?: string; resolvedCategory?: ResolvedListingCategory; subcategoryName?: string; page?: number; pageSize?: number } = {},
+  options: { filters?: import("./postgres-public-listings").CategoryFilters; city?: string; resolvedCategory?: ResolvedListingCategory; subcategoryName?: string; page?: number; pageSize?: number } = {},
 ) {
   if (process.env.BLIZHNIY_AUTH_MODE === 'postgres') {
     const {getProductionPublicListingStore} = await import('./production-public-listing-runtime');
     const page = Math.max(1, Math.min(1000, Math.floor(options.page ?? 1))), pageSize = Math.max(1, Math.min(96, Math.floor(options.pageSize ?? 24)));
-    return (await getProductionPublicListingStore()).list({categorySlug, city: options.city, subcategoryName: options.subcategoryName, limit: pageSize + 1, offset: (page - 1) * pageSize});
+    return (await getProductionPublicListingStore()).list({categorySlug, filters: options.filters, city: options.city, subcategoryName: options.subcategoryName, limit: pageSize + 1, offset: (page - 1) * pageSize});
   }
   if (!isSupabaseRestConfigured()) {
     return [];

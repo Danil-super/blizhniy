@@ -52,6 +52,7 @@ import { ListingKindAndCategoryFields, ListingLocationFields, ListingPhotoUpload
 import { DemoListing, ListingKind, ListingKindBadge, StatusBadge } from "./ListingCard";
 import { CategoryHeaderBand, SubcategoryCard, subcategoryGridClassName } from "./CategoryPageDesign";
 import { ListingMediaGallery, type ListingGalleryMedia } from "./ListingMediaGallery";
+import { categoryFilters, type CategoryParams } from "@/lib/listing-filters";
 import { ListingResultsPanel } from "./ListingResultsPanel";
 import { ListingPagination } from "./ListingPagination";
 import { ListingSellerCard } from "./ListingSellerCard";
@@ -1288,7 +1289,7 @@ export function ExchangeAndFreePage() {
   );
 }
 
-export async function CategoryListingsPage({ categorySlug, subcategorySlug, page = 1 }: { categorySlug: string; subcategorySlug?: string; page?: number }) {
+export async function CategoryListingsPage({ categorySlug, subcategorySlug, page = 1, query }: { categorySlug: string; subcategorySlug?: string; page?: number; query?: CategoryParams }) {
   const categories = await getPublicCategoriesWithListingScope();
   const category = categories.find((item) => item.slug === categorySlug);
   const categoryChildren = category ? getCategoryChildren(category.children) : [];
@@ -1300,7 +1301,10 @@ export async function CategoryListingsPage({ categorySlug, subcategorySlug, page
 
   const pageSize = 24;
   const city = await readListingCity();
+  const { filters, criteria } = categoryFilters(query);
+  const serverFilters = process.env.BLIZHNIY_AUTH_MODE === "postgres" ? filters : undefined;
   const storedListings = await listStoredListingsForCategory(categorySlug, {
+    filters: criteria,
     city,
     page,
     pageSize,
@@ -1391,8 +1395,9 @@ export async function CategoryListingsPage({ categorySlug, subcategorySlug, page
               </section>
             ) : null}
             <section id="listings" aria-label="Объявления категории">
-              <ListingResultsPanel city={city} categorySlug={categorySlug} listings={listings} subcategorySlug={subcategorySlug} />
+              <ListingResultsPanel key={JSON.stringify([serverFilters, page])} serverFilters={serverFilters} city={city} categorySlug={categorySlug} listings={listings} subcategorySlug={subcategorySlug} />
               <ListingPagination
+                filters={serverFilters}
                 baseHref={subcategorySlug ? `/katalog/${categorySlug}/${subcategorySlug}` : `/katalog/${categorySlug}`}
                 hasMore={storedListings.length > pageSize}
                 page={page}
