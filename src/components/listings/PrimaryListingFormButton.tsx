@@ -59,17 +59,19 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   return()=>{epoch.current=generation+1;scope.abort();};
  },[]);
  useEffect(()=>{
-  if(draft||!postmoderation||active)return;
+  if(draft||active)return;
   const form=controlsRef.current?.form;if(!form)return;
   let frame=0;
   const update=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>setValidation(paymentIssue(form)));};
-  const edited=()=>{setRejectedInput(false);update();};
+  const edited=()=>{setRejectedInput(false);if(postmoderation)update();};
   form.addEventListener('input',edited);form.addEventListener('change',edited);
   const observer=new MutationObserver(records=>{
    if(records.some(record=>record.target instanceof Element&&!controlsRef.current?.contains(record.target)))update();
   });
-  observer.observe(form,{childList:true,subtree:true,attributes:true,attributeFilter:['value','data-photo-preparing']});
-  update();
+  if(postmoderation){
+   observer.observe(form,{childList:true,subtree:true,attributes:true,attributeFilter:['value','data-photo-preparing']});
+   update();
+  }
   return()=>{cancelAnimationFrame(frame);observer.disconnect();form.removeEventListener('input',edited);form.removeEventListener('change',edited);};
  },[draft,postmoderation,active]);
  useEffect(()=>{

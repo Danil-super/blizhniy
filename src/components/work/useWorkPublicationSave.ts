@@ -84,7 +84,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
   if(pending.current||uncertain||!formRef.current||attempt.current&&day!==complimentaryDay.current)return;
   const form=formRef.current;
   if(form.querySelector('[data-photo-preparing="true"]')){setMessage('Дождитесь подготовки фотографий.');return;}
-  if(!attempt.current&&!asDraft&&!form.reportValidity())return;
+  if(!attempt.current&&(!asDraft||initial?.paid)&&!form.reportValidity())return;
   if(!attempt.current&&!asDraft&&!day&&localPayment&&!checkoutReady(form,kind)){
    setMessage('Проверьте поля и подтвердите условия публичной оферты.');return;
   }

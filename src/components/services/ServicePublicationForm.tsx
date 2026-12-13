@@ -54,8 +54,8 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
   </fieldset>
   <CabinetFormValidation/>
   <div className="flex flex-wrap gap-3">
-   {kind!=='specialist'&&<button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'В черновики'}</button>}
-   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||kind==='specialist'&&!profile}>{save.busy?'Сохраняем…':kind==='specialist'?(directCheckout?'К оплате':'Сохранить'):'На модерацию'}</button>}
+   {kind!=='specialist'&&<button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain||save.lockedAction==='submit'} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'В черновики'}</button>}
+   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||kind==='specialist'&&!profile}>{save.busy?'Сохраняем…':kind==='specialist'?(directCheckout?'К оплате':'Сохранить'):'На модерацию'}</button>}
   </div>
   {save.message&&<p role="alert" className="break-words text-sm font-semibold text-rose-700">{save.message}</p>}
   {save.uncertain&&<button type="button" className={draftButton} disabled={save.busy} onClick={()=>void save.readback()}>{save.paymentUncertain?'Проверить сохранённый заказ':'Проверить сохранённую форму'}</button>}

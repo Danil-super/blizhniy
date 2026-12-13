@@ -103,6 +103,27 @@ test('service production pages use Russian cookie forms, preserve unknown result
     }
     for(const checkbox of await form.locator('input[type="checkbox"]').all())await checkbox.check();
     const saveLabel=kind==='specialist'?'Сохранить':'В черновики';
+    if(kind==='fair'){
+     const intents=[];
+     await page.route(origin+'/api/account/media',async route=>{
+      intents.push(route.request().headers()['x-blizhniy-intent']);
+      if(intents.length===1)return route.abort('connectionreset');
+      assert.equal(intents.at(-1),intents[0],'retry must reuse the same upload');
+      if(intents.length===2)return route.fulfill({status:503,json:{error:{code:'MEDIA_BUSY'}}});
+      return route.fallback();
+     });
+     await form.getByRole('button',{name:saveLabel,exact:true}).click();
+     await form.getByRole('alert').waitFor();
+     assert.equal(state.writes,0);
+     assert.equal(intents.length,1);
+     assert.ok(intents[0]);
+     await form.getByRole('button',{name:saveLabel,exact:true}).click();
+     await form.getByRole('alert').filter({hasText:'Обработчик фото занят'}).waitFor();
+     assert.equal(intents.length,2);
+     assert.equal(state.writes,0);
+     assert.equal(await form.locator('input[name=title]').isDisabled(),true);
+     assert.equal(await form.getByRole('button',{name:'На модерацию',exact:true}).isDisabled(),true);
+    }
     await form.getByRole('button',{name:saveLabel,exact:true}).click();
     await form.getByRole('button',{name:'Проверить сохранённую форму',exact:true}).waitFor();
     assert.equal(state.writes,1);

@@ -141,3 +141,49 @@ export async function checkSpecialistRecovery({context,origin,owner,other,id,sta
   assert.equal(submissions,1,'payment retry must not resubmit a confirmed specialist application');
  }finally{await page.close();}
 }
+
+export async function checkPaidWorkEdit({context,origin,owner,other,id,stamp,kind}){
+ const page=await context.newPage();
+ page.setDefaultTimeout(7500);
+ const vacancy=kind==='vacancy',section=vacancy?'vakansii':'zakazy';
+ const initial={id,kind,revision:'1',status:'published',paid:true,photos:[],professionId:other,
+  createdAt:stamp,updatedAt:stamp,publishedAt:stamp,expiresAt:'2028-01-19T12:00:00.123456Z',
+  form:parseWorkPublicationForm(kind,{title:'Нужен сварщик',description:'Требуется сварщик для ремонта ворот.',
+   cityName:'Краснодар',professionName:'Сварщик',professionId:other,placementRightConfirmed:true,contactPhone:'+79990000000',
+   ...(vacancy?{employerType:'person',organization:'Иван'}:{budget:'1500'})})};
+ const writes=[],errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ try{
+  await page.route(origin+'/api/account/*-checkout',route=>{errors.push('checkout on paid edit');return route.abort();});
+  await page.route(origin+'/api/account/work-publications',async route=>{
+   const body=route.request().postDataJSON();
+   assert.equal(body.expectedOwnerId,owner);
+   assert.equal(body.kind,kind);
+   assert.equal(body.publicationId,id);
+   if(body.action==='read')return route.fulfill({json:initial});
+   assert.equal(body.action,'update');
+   assert.equal(body.expectedRevision,'1');
+   writes.push(body.form.title);
+   return route.fulfill({json:{...initial,revision:'2',form:parseWorkPublicationForm(kind,body.form)}});
+  });
+  await page.goto(origin+'/rabota/'+section+'/'+id+'/edit');
+  const form=page.getByRole('form',{name:'Редактирование публикации'});
+  await form.waitFor();
+  const next=form.getByRole('button',{name:'Продолжить к вакансии'});
+  if(vacancy&&await next.isVisible())await next.click();
+  const title='Нужен сварщик для ворот';
+  await form.locator('input[name=title]').fill(title);
+  assert.equal(await form.locator('[name=publicOfferAccepted]').count(),0);
+  const consent=form.locator('[name=workLegalAccepted]'),save=form.getByRole('button',{name:'Сохранить',exact:true});
+  await consent.uncheck();
+  await consent.evaluate(input=>input.addEventListener('invalid',()=>{input.dataset.invalid='yes';}));
+  await save.click();
+  assert.deepEqual(writes,[],'paid edit requires confirmation');
+  assert.equal(await consent.getAttribute('data-invalid'),'yes');
+  await consent.check();
+  await save.click();
+  await page.waitForURL(origin+'/cabinet/'+section);
+  assert.deepEqual(writes,[title]);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+}
