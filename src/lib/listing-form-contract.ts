@@ -40,22 +40,24 @@ function booking(value:unknown):BookingDetails|null{
  return out as BookingDetails;
 }
 /** Full private draft only. References resolve against PostgreSQL inside the owner transaction. */
-export function parseListingFormDraft(value:unknown,validateLabels=false):ListingFormDraft{
+export function parseListingFormDraft(value:unknown,forWrite=false):ListingFormDraft{
  const row=plain(value),allowed=['kind','title','description','price','categorySlug','subcategoryName','cityName','district','address','latitude','longitude','showExactAddress','contactPhone','messengerUrl','contactMethod','booking','photoIds'];
  if(Reflect.ownKeys(row).some(key=>typeof key!=='string'||!allowed.includes(key)))return invalid();
- const core=parseListingDraft({kind:row.kind,...(Object.hasOwn(row,'title')?{title:row.title}:{}),...(Object.hasOwn(row,'description')?{description:row.description}:{}),...(Object.hasOwn(row,'price')?{price:row.price}:{})},validateLabels);
+ const core=parseListingDraft({kind:row.kind,...(Object.hasOwn(row,'title')?{title:row.title}:{}),...(Object.hasOwn(row,'description')?{description:row.description}:{}),...(Object.hasOwn(row,'price')?{price:row.price}:{})},forWrite);
  const categorySlug=text(row.categorySlug,150),subcategoryName=text(row.subcategoryName,160);
  if((categorySlug&&!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(categorySlug))||(!categorySlug&&subcategoryName))return invalid();
  const coordinate=(field:string,max:number)=>{const v=row[field];if(v===undefined||v===null)return null;
   if(typeof v!=='number'||!Number.isFinite(v)||Math.abs(v)>max)return invalid();return v;};
  const latitude=coordinate('latitude',90),longitude=coordinate('longitude',180),showExactAddress=row.showExactAddress??false;
  const address=text(row.address,300);
- if(validateLabels&&address&&!validPublicationLabel('address',address))return invalid();
+ if(forWrite&&address&&!validPublicationLabel('address',address))return invalid();
  if(typeof showExactAddress!=='boolean'||(latitude===null)!==(longitude===null)||(showExactAddress&&latitude===null&&!address))return invalid();
  const messenger=text(row.messengerUrl,500),messengerUrl=messenger?normalizeMessengerHref(messenger):null;if(messenger&&!messengerUrl)return invalid();
  if(row.contactMethod!==undefined&&row.contactMethod!=='phone'&&row.contactMethod!=='messenger')return invalid();
  const contactPhone=text(row.contactPhone,40);if(contactPhone&&!validPhone(contactPhone))return invalid();
- return{kind:core.kind,title:core.title,description:core.description,price:core.price,categorySlug,subcategoryName,cityName:text(row.cityName,160),
+ // Keep stored snapshots intact for revision checks. A gift has no sale amount on write.
+ const price=forWrite&&core.kind==='otdam-darom'?null:core.price;
+ return{kind:core.kind,title:core.title,description:core.description,price,categorySlug,subcategoryName,cityName:text(row.cityName,160),
   district:text(row.district,160),address,latitude,longitude,showExactAddress,contactPhone,messengerUrl:messengerUrl??null,
   ...(row.contactMethod==='messenger'?{contactMethod:'messenger' as const}:{}),booking:booking(row.booking),photoIds:parseListingPhotoIds(row.photoIds??[])};
 }

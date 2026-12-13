@@ -99,6 +99,16 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     await page.goto(origin+'/o-proekte');await page.waitForTimeout(1600);assert.equal(imageAttempts.get(path),1);
    }finally{imageMode='normal';}
   });
+  await suite.test('gift prices agree across the public list, seller and detail even for an old saved sale amount',async()=>{
+   const gift=rows.find(row=>row.form.kind==='otdam-darom');
+   await page.goto(origin+'/obyavlenie/'+gift.id);
+   assert.equal(await page.getByText('Бесплатно',{exact:true}).count(),1);
+   for(const path of ['/obyavleniya?kind=otdam-darom','/prodavets/'+owner,'/katalog/posuda']){
+    await page.goto(origin+path);
+    const card=page.getByRole('link').filter({hasText:gift.form.title});
+    assert.equal(await card.getByText('Бесплатно',{exact:true}).count(),1,path);
+   }
+  });
   await suite.test('changing the header city resets category paging and filters before the page limit across feeds',async()=>{
    const data=Array.from({length:26},(_,index)=>({...rows[0],id:crypto.randomUUID(),isSubcategory:true,
     form:{...rows[0].form,subcategoryName:'Кухонная',title:'Посуда номер '+(index+1),cityName:index===25?'Сочи':'Краснодар'}}));

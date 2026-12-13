@@ -1799,7 +1799,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
       subcategory,
       city,
       address: hasMapPoint ? String(formData.get("address") ?? "").trim() || undefined : undefined,
-      price: booking ? formatBookingPrice(booking) : normalizeListingPrice(String(formData.get("price") ?? ""), "по договоренности"),
+      price: kind === "otdam-darom" ? "Бесплатно" : booking ? formatBookingPrice(booking) : normalizeListingPrice(String(formData.get("price") ?? ""), "по договоренности"),
       booking,
       delivery: parseDeliveryOptions(formData, city),
       description: String(formData.get("description") ?? "").trim() || undefined,

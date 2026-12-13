@@ -2,6 +2,12 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {parseListingFormDraft} from '../src/lib/listing-form-contract.ts';
 const id='11111111-1111-4111-8111-111111111111';
+test('gift writes discard a former sale amount without changing old snapshots or other listing kinds',()=>{
+ const legacy={kind:'otdam-darom',price:'12.30'};
+ assert.equal(parseListingFormDraft(legacy,true).price,null);
+ assert.equal(parseListingFormDraft(legacy).price,'12.30');
+ for(const kind of ['prodam','kuplyu','arenda'])assert.equal(parseListingFormDraft({...legacy,kind},true).price,'12.30');
+});
 test('full listing draft keeps existing form fields and exact money; empty drafts remain valid',()=>{
  const form=parseListingFormDraft({kind:'prodam',title:'  Стол  ',description:'Описание\n',price:'12.3',categorySlug:'dlya-doma-i-dachi',subcategoryName:'Мебель',cityName:'Краснодар',
   address:'  Улица 1  ',district:'Центр',latitude:45,longitude:39,showExactAddress:true,contactPhone:'+79990000000',messengerUrl:'@example_user',photoIds:[id]});

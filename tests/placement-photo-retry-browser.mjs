@@ -100,6 +100,17 @@ test('photo correction before checkout',{timeout:90000},async t=>{
     await page.locator('input[name=title]').fill(title);
     if(listing){
      await page.locator('input[name=price]').fill('1200');
+     const form=page.locator('form.listing-create-form'),price=form.locator('input[name="price"]');
+     const chooseKind=async name=>{
+      await form.locator('.listing-kind-field').getByRole('button').click();
+      await page.getByRole('option',{name,exact:true}).click();
+     };
+     await chooseKind('Отдам даром');
+     assert.equal(await price.isVisible(),false);
+     assert.equal(await form.evaluate(node=>new FormData(node).get('price')),null);
+     await chooseKind('Продам');
+     assert.equal(await price.inputValue(),'1200');
+     assert.equal(creates,0);
      await page.locator('form.placement-form [data-city-selection]').fill('Краснодар');
      await page.getByRole('option',{name:'Краснодар, Краснодарский край',exact:true}).click();
     }else{

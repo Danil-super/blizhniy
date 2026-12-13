@@ -410,7 +410,7 @@ export function DemoListingEditClient({ slug }: { slug: string }) {
         lat: hasMapPoint ? readCoordinate(formData, "lat") : undefined,
         lng: hasMapPoint ? readCoordinate(formData, "lng") : undefined,
         hasMapPoint,
-        price: booking ? formatBookingPrice(booking) : normalizeListingPrice(String(formData.get("price") ?? ""), "по договоренности"),
+        price: nextKind === "otdam-darom" ? "Бесплатно" : booking ? formatBookingPrice(booking) : normalizeListingPrice(String(formData.get("price") ?? ""), "по договоренности"),
         booking,
         description: String(formData.get("description") ?? listing.description ?? "").trim() || "Описание будет дополнено.",
         phone,

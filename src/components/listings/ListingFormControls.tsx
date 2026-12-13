@@ -343,14 +343,18 @@ function todayInputValue() {
   return `${year}-${month}-${day}`;
 }
 
-function ListingPriceField({ defaultValue }: { defaultValue?: string }) {
+function ListingPriceField({ defaultValue, gift }: { defaultValue?: string; gift: boolean }) {
+  const [amount, setAmount] = useState(() => defaultValue && /^\d+(?:[.,]\d{1,2})?$/.test(defaultValue)
+    ? defaultValue : extractListingPriceDigits(defaultValue));
+  if (gift) return null;
   return (
     <label className="listing-price-field form-field block min-w-0" data-field-size="sm">
       <span className="text-xs font-bold text-slate-700 sm:text-sm">Цена</span>
       <span className="relative mt-1 block sm:mt-2">
         <input
           name="price"
-          defaultValue={defaultValue&&/^\d+(?:[.,]\d{1,2})?$/.test(defaultValue)?defaultValue:extractListingPriceDigits(defaultValue)}
+          value={amount}
+          onChange={event => setAmount(event.target.value)}
           inputMode="decimal"
           maxLength={13}
           pattern="[0-9]+([.,][0-9]{1,2})?"
@@ -611,7 +615,8 @@ export function ListingKindAndCategoryFields({
         </span>
       </label>
 
-      {isRental ? <input type="hidden" name="price" value={defaultPrice??''}/> : <ListingPriceField defaultValue={defaultPrice} />}
+      {isRental ? <input type="hidden" name="price" value={defaultPrice??''}/> :
+        <ListingPriceField gift={kind === "otdam-darom"} defaultValue={defaultKind === "otdam-darom" ? undefined : defaultPrice} />}
 
       {isRental ? (
         <div className="listing-booking-fields order-last col-span-full">
