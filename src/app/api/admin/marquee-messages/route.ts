@@ -24,6 +24,7 @@ async function handle(request:Request){
   const result=await withAppSessionTransaction(db,token,async(tx,actor)=>{
    if(actor.id!==expectedAdminId)throw new AppSessionAccessError();
    const current=await readEditorialVersion(tx);
+   if(!write&&!current)return {viewOnly:true};
    if(!current)throw new AuthRequestError(503,'EDITOR_UNAVAILABLE');
    if(!write)return current;
    let input;

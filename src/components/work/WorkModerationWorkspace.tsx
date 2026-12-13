@@ -38,14 +38,21 @@ export function WorkModerationWorkspace({actor,visible}:{actor:string;visible:bo
  },[actor,visible,run]);
  function open(item:WorkReviewItem,readback=false){
   if(!readback&&(uncertain||note.trim()&&detail?.request.state==='pending')&&!window.confirm('Закрыть текущую проверку? Несохранённая причина отказа будет потеряна; отправленное решение не отменяется.'))return;
-  void run(signal=>workModeration.adminInspect(actor,item,{signal}),value=>{setDetail(value);setPhoto(0);setUncertain(false);if(!readback||value.request.state!=='pending')setNote(value.request.note??'');});
+  void run(signal=>workModeration.adminInspect(actor,item,{signal}),value=>{
+   setDetail(value);setPhoto(0);setUncertain(false);
+   if(value.request.state!=='pending')removeFromQueue(item.id);
+   if(!readback||value.request.state!=='pending')setNote(value.request.note??'');
+  });
+ }
+ function removeFromQueue(id:string){
+  setQueue(current=>current?{...current,items:current.items.filter(row=>row.id!==id)}:null);
  }
  function decide(state:'approved'|'rejected'){
   if(!detail?.request.id||detail.request.state!=='pending'||uncertain)return;
   const reason=state==='rejected'?note.trim():null;if(state==='rejected'&&!reason){setMessage('Укажите причину отказа.');return;}
   const item={id:detail.request.id,publicationId:detail.snapshot.id,kind:detail.snapshot.kind,revision:detail.snapshot.revision,title:detail.snapshot.form.title,updatedAt:detail.snapshot.updatedAt};
   void run(signal=>workModeration.adminDecide(actor,item,state,reason,{signal}),value=>{setDetail(current=>current?{...current,request:value}:null);setUncertain(false);setNote(value.note??'');
-   setQueue(current=>current?{...current,items:current.items.filter(row=>row.id!==item.id)}:null);},true);
+   removeFromQueue(item.id);},true);
  }
  if(!visible)return null;
  const form=detail?.snapshot.form,photos=detail?.snapshot.photos??[];

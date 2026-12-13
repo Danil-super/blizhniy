@@ -16,36 +16,52 @@ async function request(actor:string,signal:AbortSignal,version?:EditorialVersion
  if(response.status===401||response.status===403)notifyAccountSessionChange(false);
  if(response.status===409)return null;
  if(!response.ok)throw Error();
- return parseEditorialVersion(await response.json());
+ const body=await response.json();
+ if(!version&&body?.viewOnly===true&&Object.keys(body).length===1)return 'viewOnly' as const;
+ return parseEditorialVersion(body);
 }
 
-export function EditorialMarquee({actor,visible,paid}:{actor:string;visible:boolean;paid?:string[]|null}){
- const [saved,setSaved]=useState<EditorialVersion|null>(null),[rows,setRows]=useState<EditorialMessage[]>([]);
+export function EditorialMarquee({actor,visible,paid,refresh}:{actor:string;visible:boolean;paid?:string[]|null;refresh:number}){
+ const [saved,setSaved]=useState<EditorialVersion|null>(null),[draft,setDraft]=useState<EditorialVersion|null>(null);
+ const rows=draft?.messages??saved?.messages??[];
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
- const [reload,setReload]=useState(0),[stale,setStale]=useState(false);
+ const [reload,setReload]=useState(0),[unconfirmed,setUnconfirmed]=useState(false);
+ const [viewOnly,setViewOnly]=useState(false);
  const flight=useRef<AbortController|null>(null);
- const dirty=!!saved&&JSON.stringify(saved.messages)!==JSON.stringify(rows);
- const revision=useRef<number|null>(null);
+ const discardNext=useRef(false),writing=useRef(false);
+ const dirty=!!draft,stale=unconfirmed||!!draft&&draft.revision!==saved?.revision;
  useDraftLeaveGuard(dirty);
+ useEffect(()=>{
+  if(refresh&&!writing.current)setReload(v=>v+1);
+ },[refresh]);
  useEffect(()=>{
   if(!visible)return;
   const controller=new AbortController();
   flight.current=controller;
-  setBusy(true);
+  const discard=discardNext.current;
+  discardNext.current=false;
+  setBusy(true);setNotice('');
   void request(actor,controller.signal).then(result=>{
-   if(controller.signal.aborted||!result)return;
-   if(revision.current===null){
-    revision.current=result.revision;
-    setSaved(result);setRows(result.messages);
+   if(controller.signal.aborted)return;
+   if(!result)throw Error();
+   setViewOnly(result==='viewOnly');
+   if(result==='viewOnly'){
+    setSaved(initialMarquee);setUnconfirmed(false);setError('');
+    if(discard)setDraft(null);
+    return;
    }
-   setStale(revision.current!==result.revision);
-   setError('');
-  }).catch(()=>{if(!controller.signal.aborted)setError('Не удалось загрузить сообщения сайта.');})
+   // The live preview follows the server. Keep local edits bound to their original revision.
+   setSaved(result);
+   setDraft(current=>discard||JSON.stringify(current?.messages)===JSON.stringify(result.messages)?null:current);
+   setUnconfirmed(false);setError('');
+  }).catch(()=>{if(!controller.signal.aborted){setUnconfirmed(true);setError('Не удалось загрузить сообщения сайта.');}})
    .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   return()=>controller.abort();
  },[visible,actor,reload]);
  function change(next:EditorialMessage[]){
-  setRows(next);setNotice('');setError('');
+  if(!saved)return;
+  setDraft(JSON.stringify(next)===JSON.stringify(saved.messages)?null:{revision:draft?.revision??saved.revision,messages:next});
+  setNotice('');if(!unconfirmed)setError('');
  }
  function move(index:number,to:number){
   const next=rows.slice();
@@ -54,28 +70,29 @@ export function EditorialMarquee({actor,visible,paid}:{actor:string;visible:bool
  }
  async function save(){
   const signal=flight.current?.signal;
-  if(!saved||!signal||signal.aborted||busy||stale||!dirty)return;
+  if(!draft||viewOnly||!signal||signal.aborted||busy||writing.current||stale)return;
   let input;
-  try{input=parseEditorialVersion({revision:saved.revision,messages:rows});}
+  try{input=parseEditorialVersion(draft);}
   catch{setError('Проверьте строки. Нужны разные непустые сообщения без разметки, до 160 символов каждое.');return;}
-  setBusy(true);setError('');setNotice('');
+  writing.current=true;setDraft(input);setBusy(true);setError('');setNotice('');
   try{
    const result=await request(actor,signal,input);
    if(signal.aborted)return;
-   if(!result){setStale(true);return;}
-   revision.current=result.revision;
-   setSaved(result);setRows(result.messages);setNotice('Изменения сохранены.');
-  }catch{if(!signal.aborted){setStale(true);setError('Результат сохранения не подтверждён.');}}
-  finally{if(!signal.aborted)setBusy(false);}
+   if(!result||result==='viewOnly'){setUnconfirmed(true);return;}
+   setSaved(result);setDraft(null);setNotice('Изменения сохранены.');
+  }catch{if(!signal.aborted){setUnconfirmed(true);setError('Результат сохранения не подтверждён.');}}
+  finally{writing.current=false;if(!signal.aborted)setBusy(false);}
  }
+ if(!visible)return null;
  const enabled=rows.filter(row=>row.enabled).length;
  const messages=paid?.length?paid:editorialSlots(saved??initialMarquee,0);
  return <section aria-label="Сообщения сайта" className="mb-6 min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-5">
   <h2 className="text-lg font-bold">Сейчас в бегущей строке</h2>
-  {!Array.isArray(paid)||(!paid.length&&!saved)?<p role="status">{paid===null||error?'Показ не подтверждён.':'Загрузка…'}</p>:
+  {!Array.isArray(paid)||(!paid.length&&(!saved||unconfirmed))?<p role="status">{paid===null||unconfirmed?'Показ не подтверждён.':'Загрузка…'}</p>:
    messages.length?<ul className="my-3 grid gap-2 text-sm sm:grid-cols-2">{messages.map((text,i)=><li className="rounded-lg bg-slate-50 p-3 [overflow-wrap:anywhere]" key={i}>{text}</li>)}</ul>:<p>Строка выключена.</p>}
   {paid?.length?<p className="my-2 text-sm">Сейчас показывается оплаченная реклама. Сообщения сайта появятся, когда очередь освободится.</p>:null}
-  {saved&&<fieldset disabled={busy} className="mt-4 min-w-0 border-t pt-3">
+  {viewOnly&&<p role="status" className="mt-3 text-sm text-slate-600">Сообщения сайта доступны только для просмотра.</p>}
+  {saved&&(!viewOnly||dirty)&&<fieldset disabled={busy||viewOnly} className="mt-4 min-w-0 border-t pt-3">
    <legend className="pr-3 font-semibold">Сообщения сайта · выбрано {enabled} из {maxActiveAdMarqueePlacements}</legend>
    {rows.map((row,index)=>{
     const update=(patch:Partial<EditorialMessage>)=>change(rows.map((item,i)=>i===index?{...item,...patch}:item));
@@ -99,11 +116,10 @@ export function EditorialMarquee({actor,visible,paid}:{actor:string;visible:bool
   </fieldset>}
   {notice&&<p role="status" className="mt-3 text-sm text-green-800">{notice}</p>}
   {error&&<p role="alert" className="mt-3 text-sm text-rose-800">{error}</p>}
-  {stale&&<p role="alert" className="mt-3 text-sm text-amber-900">Сверьте версию с сервером. Скопируйте нужные правки перед обновлением.</p>}
+  {stale&&dirty&&<p role="alert" className="mt-3 text-sm text-amber-900">Сверьте версию с сервером. Скопируйте нужные правки перед обновлением.</p>}
   {(stale||!!error)&&<button type="button" disabled={busy} className={button} onClick={()=>{
    if(dirty&&!window.confirm('Загрузить сохранённую версию и сбросить местные изменения?'))return;
-   revision.current=null;
-   setSaved(null);setRows([]);setStale(false);setNotice('');setReload(v=>v+1);
+   discardNext.current=true;setReload(v=>v+1);
   }}>Загрузить с сервера</button>}
  </section>;
 }

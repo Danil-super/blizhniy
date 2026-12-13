@@ -112,6 +112,7 @@ test('Russian cookie moderation reviews work publications, resolves lost decisio
      const inspections=state.reads.filter(body=>body.action==='inspect').length;
      await page.getByRole('button',{name:'Сверить решение',exact:true}).click();
      await page.getByText(/Отклонено/).first().waitFor();
+     assert.equal(await page.getByRole('button',{name:form.title,exact:true}).count(),0,'The reviewed item leaves the queue on confirmed readback');
      assert.equal(state.reads.filter(body=>body.action==='inspect').length,inspections+1);assert.equal(state.writes.length,1,'readback of an unknown decision never repeats PUT');
      assert.deepEqual(state.writes[0],{expectedAdminId:firstAdmin,requestId,state:'rejected',note:'Уточните синтетическое описание'});
      await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});
