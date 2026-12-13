@@ -157,6 +157,39 @@ test('resuming a pending work checkout from its card never creates another order
   assert.equal(await reopened.getByRole('button',{name:'Восстановить переход к оплате'}).count(),1);
   assert.equal(calls.filter(action=>action==='dispatch').length,1,'reopening must not dispatch');
   await reopened.close();
+  // A changed tariff before dispatch must not suggest repeating the same rejected request.
+  const changed=await context.newPage();
+  changed.setDefaultTimeout(5000);
+  let current='created',dispatchCount=0,readCount=0;
+  await changed.route('**/api/account/work-request-checkout',route=>{
+   const body=route.request().postDataJSON();
+   assert.equal(body.paymentId,id);
+   if(body.action==='dispatch'){
+    dispatchCount++;
+    return route.fulfill({status:409,json:{error:{code:'CHECKOUT_CHANGED'}}});
+   }
+   assert.equal(body.action,'order');
+   readCount++;
+   return route.fulfill({json:{order:{...order,status:current},fulfillment:null,testPublication:true}});
+  });
+  await changed.goto(origin+'/oplata/'+id+'?type=workRequest');
+  const launchPanel=changed.getByRole('region',{name:'Переход к оплате'});
+  const cancel=changed.getByRole('button',{name:'Отменить подготовку оплаты',exact:true});
+  await cancel.waitFor();
+  const before=readCount;
+  await launchPanel.getByRole('button').click();
+  await launchPanel.getByRole('alert').waitFor();
+  assert.match(await launchPanel.innerText(),/Тариф изменился/);
+  assert.equal(await launchPanel.getByRole('button').count(),0);
+  await cancel.and(changed.locator(':enabled')).waitFor();
+  assert.ok(readCount>before);
+  current='pending';
+  await changed.getByRole('button',{name:'Проверить статус',exact:true}).click();
+  await launchPanel.getByRole('button',{name:'Восстановить переход к оплате'}).waitFor();
+  assert.equal(await launchPanel.getByRole('alert').count(),0);
+  assert.equal(await cancel.count(),0);
+  assert.equal(dispatchCount,1);
+  await changed.close();
   for(const kind of ['workRequest','vacancy'])await checkWorkPaymentRecovery({context,origin,owner,other,id,stamp,kind});
   await checkSpecialistRecovery({context,origin,owner,other,id,stamp});
   for(const kind of ["workRequest","vacancy"])await checkPaidWorkEdit({context,origin,owner,other,id,stamp,kind});

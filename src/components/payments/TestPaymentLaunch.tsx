@@ -9,9 +9,10 @@ import {specialistPayment} from '@/lib/client-specialist-payment';
 import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import {vacancyPayment,workRequestPayment} from '@/lib/client-vacancy-payment';
 export const placementProviderReturnKey='blizhniy:placement-provider-return';
-export function TestPaymentLaunch({owner,paymentId,visible,busy,setBusy,onCheckStatus,vacancy=false,workRequest=false,specialist=false,disabled=false,resuming=false}:{owner:string;paymentId:string;visible:boolean;busy:boolean;setBusy:(busy:boolean)=>void;onCheckStatus:()=>void;vacancy?:boolean;workRequest?:boolean;specialist?:boolean;disabled?:boolean;resuming?:boolean}){
+export function TestPaymentLaunch({owner,paymentId,prepared,visible,busy,setBusy,onCheckStatus,vacancy=false,workRequest=false,specialist=false,disabled=false,resuming=false}:{owner:string;paymentId:string;prepared:boolean;visible:boolean;busy:boolean;setBusy:(busy:boolean)=>void;onCheckStatus:()=>void;vacancy?:boolean;workRequest?:boolean;specialist?:boolean;disabled?:boolean;resuming?:boolean}){
  const localPreview=useLocalPaymentSimulation();
  const [uncertain,setUncertain]=useState(false),[message,setMessage]=useState<string|null>(null);
+ const [tariffChanged,setTariffChanged]=useState(false);
  const allowed=useRef(visible),locked=useRef(false),scope=useRef<AbortController|null>(null);allowed.current=visible;
  useEffect(()=>{const controller=new AbortController();scope.current=controller;locked.current=false;return()=>{controller.abort();setBusy(false);};},[visible,setBusy]);
  async function launch(){
@@ -32,13 +33,22 @@ export function TestPaymentLaunch({owner,paymentId,visible,busy,setBusy,onCheckS
     notifyAccountSessionChange(false);
     return;
    }
+   if(error instanceof ListingPaymentClientError&&error.code==='CHECKOUT_CHANGED'){
+    setTariffChanged(true);
+    onCheckStatus();
+    return;
+   }
    setMessage(paymentOfferChanged(error)?offerChangedMessage:'Переход не подтверждён. Восстановите оплату этого же заказа — новый заказ не создаётся.');
   }
   finally{if(!controller?.signal.aborted){locked.current=false;setBusy(false);}}
  }
  return <section hidden={!visible} inert={!visible} aria-label="Переход к оплате" aria-busy={busy} className="mt-5 rounded-lg border border-amber-300 bg-amber-50 p-4">
+  {tariffChanged&&prepared?<p role="alert" className="text-sm leading-6 text-slate-800">
+   Тариф изменился. Отмените подготовку оплаты и проверьте новые условия в кабинете. Если отмена недоступна, обратитесь в поддержку.
+  </p>:<>
   <PaymentOfferNotice/>
   <button type="button" disabled={busy||disabled} onClick={()=>void launch()} className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60">{busy?'Получаем ссылку…':uncertain||resuming?'Восстановить переход к оплате':localPreview?'Открыть локальный симулятор':'Перейти в ЮKassa'}</button>
   {message&&<p role="alert" className="mt-3 text-sm leading-6 text-slate-800">{message}</p>}
+  </>}
  </section>;
 }
