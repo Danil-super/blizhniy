@@ -45,3 +45,13 @@ test('inbox client requires exact successful mutation acknowledgement and classi
   await assert.rejects(createNotificationInboxClient(async()=>Response.json({error:{code}},{status})).list(owner,null),error=>error.code===expected);
  }
 });
+
+test('a watched inbox carries Retry-After to the scheduler without retrying writes',async()=>{
+ let reads=0;
+ const client=createNotificationInboxClient(async()=>{
+  reads++;
+  return Response.json({error:{code:'RATE_LIMITED'}},{status:429,headers:{'Retry-After':'6'}});
+ });
+ await assert.rejects(client.list(owner,null,{waitForChange:'none'}),e=>e.code==='RATE_LIMITED'&&e.retryAfter==='6');
+ assert.equal(reads,1);
+});

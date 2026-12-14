@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';import {readAccountSessionToken} from './account-cookie';import {getTrustedProxyIp} from './trusted-proxy-ip';
+import {authJson,inboxRetryAfter,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';import {readAccountSessionToken} from './account-cookie';import {getTrustedProxyIp} from './trusted-proxy-ip';
 import {AppSessionAccessError} from './app-session-transaction';
 import {ApplicationAccessError,ApplicationConflictError,ApplicationEligibilityError,ApplicationBusyError,type PostgresApplicationStore} from './postgres-applications';
 import {ApplicationInputError,parseApplicationKind,parseApplicationCreate,parseApplicationEdit} from './application-contract.ts';
@@ -10,6 +10,7 @@ const envelopes={preview:['kind','targetId'],read:['applicationId'],intent:['cre
 export function createProductionApplicationHandler(config:{origin:string},runtime:()=>Runtime|Promise<Runtime>,audit:(event:Event)=>void=event=>console.info(JSON.stringify(event))){
  return async(request:Request)=>{
   const requestId=randomUUID(),started=Date.now();let operation='invalid',status=503,code:string|undefined;
+  let retryAfter='900';
   const reply=(value:unknown,next:number,headers?:Record<string,string>)=>{status=next;return authJson(value,next,{'X-Request-ID':requestId,...headers});};
   try{
    if(!['POST','PUT'].includes(request.method))throw new AuthRequestError(405,'METHOD_NOT_ALLOWED');const writing=request.method==='PUT';
@@ -26,7 +27,10 @@ export function createProductionApplicationHandler(config:{origin:string},runtim
    operation=chosen;const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const passive=chosen==='list'&&request.headers.get('X-Blizhniy-Refresh')==='1';
-   const {store,limiter}=await runtime();if(!await (passive?limiter.allowInboxRefresh(ip):limiter.allowProduction('session',ip)))throw new AuthRequestError(429,'RATE_LIMITED');
+   const {store,limiter}=await runtime();if(!await (passive?limiter.allowInboxRefresh(ip):limiter.allowProduction('session',ip))){
+    if(passive)retryAfter=inboxRetryAfter();
+    throw new AuthRequestError(429,'RATE_LIMITED');
+   }
    switch(chosen){
     case'preview':return reply(await store.preview(token,owner,target!.kind,target!.id),200);
     case'read':return reply(await store.read(token,owner,id,...(request.headers.get('X-Blizhniy-Refresh')==='1'?[true]:[])),200);
@@ -47,7 +51,7 @@ export function createProductionApplicationHandler(config:{origin:string},runtim
    if(error instanceof ApplicationBusyError)error=new AuthRequestError(409,'APPLICATION_BUSY');
    if(error instanceof ApplicationInputError||error instanceof ListingDraftInputError)error=new AuthRequestError(422,'INVALID_INPUT');
    code=error instanceof AuthRequestError?error.code:'APPLICATIONS_UNAVAILABLE';const next=error instanceof AuthRequestError?error.status:503;
-   return reply({error:{code}},next,next===429?{'Retry-After':'900'}:next===405?{Allow:'POST, PUT'}:undefined);
+   return reply({error:{code}},next,next===429?{'Retry-After':retryAfter}:next===405?{Allow:'POST, PUT'}:undefined);
   }finally{audit({event:'application_request',requestId,operation,status,durationMs:Date.now()-started,code});}
  };
 }

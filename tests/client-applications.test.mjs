@@ -63,3 +63,8 @@ test('selected responses receive the current order outcome in both list and deta
   await assert.rejects(createApplicationsClient(async()=>Response.json({...snapshot,status:'viewed'})).read(owner,id),ApplicationClientError);
  }
 });
+
+test('a passive list passes the server cooldown to the refresh scheduler',async()=>{
+ const client=createApplicationsClient(async()=>Response.json({error:{code:'RATE_LIMITED'}},{status:429,headers:{'Retry-After':'17'}}));
+ await assert.rejects(client.list(owner,'applicant',null,{passive:true}),e=>e.code==='RATE_LIMITED'&&e.retryAfter==='17');
+});

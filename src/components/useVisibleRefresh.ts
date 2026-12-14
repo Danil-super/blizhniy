@@ -1,8 +1,9 @@
 "use client";
-import {useEffect} from "react";
+import {useEffect,useRef} from "react";
 
 // A foreground action or an account change cancels the outstanding read.
 export function useVisibleRefresh(enabled:boolean,read:(signal:AbortSignal)=>Promise<void>,delay:number,initial=delay,inboxChanges=false) {
+ const retryAt=useRef(0);
  useEffect(()=>{
   if(!enabled||typeof document==='undefined')return;
   let timer:ReturnType<typeof setTimeout>,active:AbortController|undefined,failures=0;
@@ -13,16 +14,30 @@ export function useVisibleRefresh(enabled:boolean,read:(signal:AbortSignal)=>Pro
   }
   async function check(){
    if(active||document.hidden||!navigator.onLine)return;
+   const remaining=retryAt.current-Date.now();
+   if(remaining>0){
+    timer=setTimeout(check,remaining);
+    return;
+   }
    const controller=new AbortController();
    active=controller;
    try{await read(controller.signal);failures=0;}
    catch(error){
-    const code=(error as {code?:string})?.code;
-    failures=code==='RATE_LIMITED'?10:Math.min(failures+1,5);
+    if(controller.signal.aborted)return;
+    const failure=error as {code?:string;retryAfter?:string|null};
+    if(failure?.code==='RATE_LIMITED'){
+     const header=failure.retryAfter;
+     const seconds=header&&/^[1-9][0-9]{0,2}$/.test(header)?Number(header):900;
+     retryAt.current=Date.now()+seconds*1000;
+     active=undefined;
+     timer=setTimeout(check,seconds*1000);
+     return;
+    }
+    failures=Math.min(failures+1,5);
    }
    if(controller.signal.aborted)return;
    active=undefined;
-   timer=setTimeout(check,failures===10?900000:failures?Math.min(60000,2000*2**failures):delay);
+   timer=setTimeout(check,failures?Math.min(60000,2000*2**failures):delay);
   }
   function resume(){
    stop();

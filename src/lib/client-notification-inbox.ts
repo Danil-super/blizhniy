@@ -4,7 +4,8 @@ import type {InboxItem,InboxPage} from './postgres-notification-inbox';
 type Options={signal?:AbortSignal;waitForChange?:string};
 export class InboxClientError extends Error{
  readonly code:string;
- constructor(code:string){super(code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':code==='RATE_LIMITED'?'Слишком много запросов. Попробуйте позже.':'Не удалось подтвердить результат. Обновите уведомления перед повторным действием.');this.code=code;}
+ readonly retryAfter:string|null;
+ constructor(code:string,retryAfter:string|null=null){super(code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':code==='RATE_LIMITED'?'Слишком много запросов. Попробуйте позже.':'Не удалось подтвердить результат. Обновите уведомления перед повторным действием.');this.code=code;this.retryAfter=retryAfter;}
 }
 function exact(value:unknown,keys:string[]):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join()!==[...keys].sort().join())throw Error();return value as Record<string,unknown>;
@@ -36,7 +37,7 @@ export function createNotificationInboxClient(transport:typeof fetch){
    finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
    const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}
    const value=JSON.parse(decoder.decode(bytes));if(response.status!==200){const codes:Record<string,number>={UNAUTHENTICATED:401,INVALID_INPUT:422,RATE_LIMITED:429},code=value?.error?.code;
-    throw new InboxClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN');}return value;
+    throw new InboxClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN',response.status===429?response.headers.get('Retry-After'):null);}return value;
   }catch(error){if(error instanceof InboxClientError)throw error;throw new InboxClientError('UNKNOWN');}
  }
  return{

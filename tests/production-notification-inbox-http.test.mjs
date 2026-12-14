@@ -63,3 +63,16 @@ test('waiting for the next notification requires a valid session before waiting 
  assert.deepEqual(calls,[[token,owner,null,true,true],[owner,'none'],[token,owner,null,true,true]]);
  assert.deepEqual(await result.json(),{error:{code:'UNAUTHENTICATED'}});
 });
+
+test('background inbox waits only for the remaining fixed rate window, including its boundary',async t=>{
+ const {request}=fixture();
+ const handler=createProductionNotificationInboxHandler({origin},()=>({limiter:{allowInboxRefresh:async()=>false}}),()=>{});
+ let now=0;
+ t.mock.method(Date,'now',()=>now);
+ for(const [ms,seconds] of [[0,'900'],[892001,'8'],[899999,'1'],[900000,'900']]){
+  now=ms;
+  const response=await handler(request(body,{'x-blizhniy-inbox-wait':'none'}));
+  assert.equal(response.status,429);
+  assert.equal(response.headers.get('retry-after'),seconds);
+ }
+});

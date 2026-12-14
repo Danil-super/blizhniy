@@ -49,6 +49,33 @@ export async function testProductionRateSchema(suite, db, applyMigration) {
       assert.equal(await f.second.allowProductionAttempt('recover', '192.0.2.90'), true);
     } finally { await f.clear(); }
   });
+  await suite.test("inbox polling crosses 2001 reads across instances and keeps shared-IP and session budgets separate", async () => {
+    const f = await owned();
+    try {
+      const reads = await Promise.all(Array.from({ length: 2100 }, (_, i) =>
+        (i % 2 ? f.first : f.second).allowInboxRefresh("192.0.2." + (1 + i % 7))));
+      assert.equal(reads.filter(Boolean).length, 2100);
+      assert.equal(await f.second.allowInboxRefresh("192.0.2.1"), false);
+      assert.equal(await f.first.allowProduction("session", "192.0.2.1"), true);
+      assert.equal(await f.first.allowInboxRefresh("192.0.2.8"), true);
+    } finally { await f.clear(); }
+  });
+  await suite.test("the final shared inbox slot is consumed exactly once, then other IPs receive a normal denial", async () => {
+    const f = await owned();
+    try {
+      // Pre-fill 19,999 of the 20,000 permitted reads in this fixed window.
+      const keys = Array.from({length:10}, (_, i) => f.digest(i ? 'production:inbox:all:'+i : 'production:inbox:all'));
+      await db.query(`insert into app.auth_rate_limits(key_hash,window_start,attempts)
+        select key,to_timestamp(floor(extract(epoch from statement_timestamp())/900)*900),
+          case when key=$2 then 1999 else 2000 end from unnest($1::text[]) as key`, [keys,keys[3]]);
+      for (const key of keys) f.keys.add(key);
+      const results = await Promise.all(Array.from({length:8},(_,i)=>
+        (i%2 ? f.first : f.second).allowInboxRefresh('192.0.2.'+(i+1))));
+      assert.equal(results.filter(Boolean).length,1);
+      assert.equal(await f.second.allowInboxRefresh('192.0.2.9'),false);
+      assert.equal(await f.first.allowProduction('session','192.0.2.9'),true);
+    } finally { await f.clear(); }
+  });
   await suite.test("a full credential counter in the previous window leaves the current window available", async () => {
     const f = await owned();
     const attempt = async () => await f.first.allowProductionAttempt("reset", "192.0.2.93") &&

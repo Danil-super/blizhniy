@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomInt } from "node:crypto";
 import { isIP } from "node:net";
 import type { PostgresQueries } from "./postgres";
 
@@ -89,6 +89,11 @@ export async function readAuthJson(request: Request, config: Pick<LocalAuthConfi
   }
 }
 
+// The inbox shares the fixed quarter-hour windows used by consume() in PostgreSQL.
+export function inboxRetryAfter() {
+  return String(900 - Math.floor(Date.now() / 1000) % 900);
+}
+
 export class AuthRateLimiter {
   private readonly db: PostgresQueries;
   private readonly secret: string;
@@ -103,6 +108,7 @@ export class AuthRateLimiter {
       insert into app.auth_rate_limits (key_hash, window_start, attempts)
       values ($1, to_timestamp(floor(extract(epoch from clock_timestamp())/900)*900), 1)
       on conflict (key_hash, window_start) do update set attempts=least(app.auth_rate_limits.attempts+1, $2+1)
+      where app.auth_rate_limits.attempts <= $2
       returning attempts <= $2 as allowed
     `, [digest, limit]);
     return row?.allowed === true;
@@ -136,7 +142,16 @@ export class AuthRateLimiter {
     if (!isIP(ip)) throw new Error("Invalid inbox rate key");
     // A visible responses tab uses ~145 reads per 15 min (20s wait + 9s fallback).
     // Reserve room for 100 active tabs without consuming sign-in or write quotas.
-    return await this.consume('production:inbox:ip:'+ip,300) && await this.consume('production:inbox:all',20000);
+    if (!await this.consume('production:inbox:ip:'+ip,300)) return false;
+    // Migration 0010 caps a row at 2001 including the denial sentinel.
+    // Spread contention, then try the remaining slots before denying the shared 20k budget.
+    const start = randomInt(10);
+    for (let offset = 0; offset < 10; offset++) {
+      const slot = (start + offset) % 10;
+      const key = slot === 0 ? 'production:inbox:all' : 'production:inbox:all:' + slot;
+      if (await this.consume(key, 2000)) return true;
+    }
+    return false;
   }
 
   async allowPushSubscription(ip: string): Promise<boolean> {

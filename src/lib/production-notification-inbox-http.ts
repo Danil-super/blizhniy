@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
+import {authJson,inboxRetryAfter,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
 import {readAccountSessionToken} from './account-cookie';
 import {getTrustedProxyIp} from './trusted-proxy-ip';
 import {AppSessionAccessError} from './app-session-transaction';
@@ -11,6 +11,7 @@ type Event={event:'notification_inbox_request';requestId:string;operation:string
 export function createProductionNotificationInboxHandler(config:{origin:string},runtime:()=>Runtime|Promise<Runtime>,audit:(event:Event)=>void=event=>console.info(JSON.stringify(event))){
  return async(request:Request)=>{
   const requestId=randomUUID(),start=Date.now();let status=503,code:string|undefined,operation='invalid';
+  let retryAfter='900';
   const reply=(value:unknown,next:number,headers?:Record<string,string>)=>{status=next;return authJson(value,next,{'X-Request-ID':requestId,...headers});};
   try{
    if(!['POST','PUT'].includes(request.method))throw new AuthRequestError(405,'METHOD_NOT_ALLOWED');
@@ -35,7 +36,10 @@ export function createProductionNotificationInboxHandler(config:{origin:string},
     if(writing||cursor)throw new AuthRequestError(422,'INVALID_INPUT');
     if(last!=='initial'&&last!=='none')parseListingDraftId(last);
    }
-   if(!await (last!==null?limiter.allowInboxRefresh(ip):limiter.allowProduction('session',ip)))throw new AuthRequestError(429,'RATE_LIMITED');
+   if(!await (last!==null?limiter.allowInboxRefresh(ip):limiter.allowProduction('session',ip))){
+    if(last!==null)retryAfter=inboxRetryAfter();
+    throw new AuthRequestError(429,'RATE_LIMITED');
+   }
    if(!writing){
     // Older clients reject the entire page if any link contains a query.
     const tabs=request.headers.get('X-Blizhniy-Inbox-Tabs')==='1';
@@ -54,7 +58,7 @@ export function createProductionNotificationInboxHandler(config:{origin:string},
    if(error instanceof AppSessionAccessError)error=new AuthRequestError(401,'UNAUTHENTICATED');
    if(error instanceof ListingDraftInputError)error=new AuthRequestError(422,'INVALID_INPUT');
    code=error instanceof AuthRequestError?error.code:'NOTIFICATIONS_UNAVAILABLE';const next=error instanceof AuthRequestError?error.status:503;
-   return reply({error:{code}},next,next===429?{'Retry-After':'900'}:next===405?{Allow:'POST, PUT'}:undefined);
+   return reply({error:{code}},next,next===429?{'Retry-After':retryAfter}:next===405?{Allow:'POST, PUT'}:undefined);
   }finally{audit({event:'notification_inbox_request',requestId,operation,status,durationMs:Date.now()-start,code});}
  };
 }

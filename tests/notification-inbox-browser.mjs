@@ -42,6 +42,37 @@ test('primary notification inbox renders real production components with isolate
    await page.goto(origin+'/tarify');await page.getByRole('button',{name:'Уведомления',exact:true}).click();
    const panel=page.getByRole('region',{name:'Личные уведомления',exact:true});await panel.getByText('Синтетическое событие',{exact:true}).waitFor();return{context,page,state,panel};
   }
+  await suite.test('a closed bell honors a short 429 cooldown even across reconnect events and then recovers',async()=>{
+   const context=await browser.newContext(),page=await context.newPage();
+   try{
+    page.setDefaultTimeout(7500);
+    const reads=[];
+    await context.route('**/*',async route=>{
+     const request=route.request(),url=new URL(request.url());
+     if(url.origin!==origin)return route.abort();
+     if(!url.pathname.startsWith('/api/'))return route.continue();
+     if(url.pathname==='/api/account/session')return route.fulfill({headers:{'X-Blizhniy-Inbox-Watch':'1'},json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+     if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,profile:createDefaultCabinetProfile({name:'Технический',email:'fixture@example.invalid'})}});
+     if(url.pathname!=='/api/account/notifications')return route.abort();
+     assert.equal(request.postDataJSON().action,'list');
+     reads.push(performance.now());
+     if(reads.length===1)return route.fulfill({status:429,headers:{'Retry-After':'2'},json:{error:{code:'RATE_LIMITED'}}});
+     return route.fulfill({json:{items:[item(id)],nextCursor:null}});
+    });
+    const first=page.waitForResponse(response=>response.url().endsWith('/api/account/notifications')&&response.status()===429);
+    await page.goto(origin+'/tarify');
+    await (await first).finished();
+    await page.evaluate(async()=>{
+     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     window.dispatchEvent(new Event('offline'));
+     window.dispatchEvent(new Event('online'));
+    });
+    const bell=page.getByRole('button',{name:'Уведомления',exact:true});
+    await bell.locator('[aria-label="На странице есть непрочитанные уведомления"]').waitFor();
+    assert.equal(await bell.getAttribute('aria-expanded'),'false');
+    assert.ok(reads[1]-reads[0]>=1950);
+   }finally{await context.close();}
+  });
   await suite.test('the bell recovers after a disconnect while reading older events without replacing the open page',async()=>{
    const context=await browser.newContext(),page=await context.newPage();
    try{
