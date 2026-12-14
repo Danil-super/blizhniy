@@ -91,7 +91,13 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   await page.goto(url);
   const warning=page.getByRole('alert').filter({hasText:'Слишком много запросов. Повторите проверку позже.'});
   await warning.waitFor();
+  // Let the reconnect session request finish before advancing its timeout.
+  const rechecked=page.waitForResponse(response=>
+   new URL(response.url()).pathname==='/api/account/session'&&response.request().method()==='POST');
   await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  const session=await rechecked;
+  assert.equal(session.status(),200);
+  assert.equal((await session.json()).user.id,owner);
   await page.clock.fastForward(30000);
   assert.equal(await warning.isVisible(),true);
   assert.equal(reads.length,priorReads);
