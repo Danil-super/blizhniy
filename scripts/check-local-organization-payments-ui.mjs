@@ -29,18 +29,25 @@ try{
  await page.goto(state.origin+'/auth');await page.getByLabel('Email',{exact:true}).fill(account.email);await page.getByLabel('Пароль',{exact:true}).fill(account.password);await page.getByRole('button',{name:'Войти',exact:true}).click();await page.waitForURL(url=>url.pathname!=='/auth');
  assert.equal((await context.request.post(state.origin+'/api/account/session',{headers,data:{}})).status(),200);
  const original=await api('/api/account/profile',{expectedOwnerId:account.id});
- await page.goto(state.origin+'/cabinet/organization',{waitUntil:'networkidle'});
+ await page.goto(state.origin+'/cabinet/organization');
  const organization=page.locator('form').filter({has:page.locator('input[name=organizationName]')});await organization.waitFor();
  await organization.locator('[name=organizationName]').fill('Локальная проверка организации');await organization.locator('[name=organizationInn]').fill('123');
  assert.equal(await organization.locator('[name=organizationInn]').evaluate(input=>input.checkValidity()),false);
  await organization.locator('[name=organizationInn]').fill('123456789012');await organization.locator('[name=organizationOgrn]').fill('123456789012345');
+ for(const field of ['organizationInn','organizationOgrn']) {
+  await organization.locator('[name='+field+'][aria-invalid=true]').waitFor();
+ }
+ const inn='100000000074',ogrn='100000000000000';
+ await organization.locator('[name=organizationInn]').fill(inn);await organization.locator('[name=organizationOgrn]').fill(ogrn);
  await organization.locator('[name=organizationAddress]').fill('Тестовая улица, 1');await organization.locator('[name=organizationDescription]').fill('Локальная проверка сохранения\nВторая строка описания.');
  const written=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/profile'&&response.request().method()==='PUT');
  await organization.getByRole('button',{name:'Сохранить профиль организации',exact:true}).click();assert.equal((await written).status(),200);await page.getByText('Профиль организации сохранен.',{exact:true}).waitFor();
  const saved=await api('/api/account/profile',{expectedOwnerId:account.id});
- assert.equal(saved.profile.organizationName,'Локальная проверка организации');assert.equal(saved.profile.organizationInn,'123456789012');assert.equal(saved.profile.organizationOgrn,'123456789012345');assert.equal(saved.profile.organizationDescription,'Локальная проверка сохранения\nВторая строка описания.');
+ assert.equal(saved.profile.organizationName,'Локальная проверка организации');assert.equal(saved.profile.organizationInn,inn);assert.equal(saved.profile.organizationOgrn,ogrn);assert.equal(saved.profile.organizationDescription,'Локальная проверка сохранения\nВторая строка описания.');
  for(const key of Object.keys(original.profile).filter(key=>!['organizationName','organizationInn','organizationOgrn','organizationAddress','organizationDescription'].includes(key)))assert.deepEqual(saved.profile[key],original.profile[key],key);
- await page.reload({waitUntil:'networkidle'});assert.equal(await page.locator('[name=organizationInn]').inputValue(),'123456789012');
+ await page.reload();await organization.waitFor();
+ assert.equal(await organization.locator('[name=organizationInn]').inputValue(),inn);
+ assert.equal(await organization.locator('[name=organizationOgrn]').inputValue(),ogrn);
  const axePath=createRequire(import.meta.url).resolve('axe-core/axe.min.js');
  async function visual(path){
   for(const width of [320,768,1440]){
@@ -50,7 +57,7 @@ try{
   }
  }
  await visual('/cabinet/organization');
- await page.goto(state.origin+'/cabinet/oplata',{waitUntil:'networkidle'});const history=page.getByRole('region',{name:'История платежей'});
+ await page.goto(state.origin+'/cabinet/oplata');const history=page.getByRole('region',{name:'История платежей'});
  await history.getByRole('alert').waitFor();assert.equal(await history.getByText('Платежей пока нет',{exact:true}).count(),0);
  await history.getByRole('button',{name:'Повторить загрузку',exact:true}).click();await history.locator('li').first().waitFor();
  const body=await api('/api/account/payments',{expectedOwnerId:account.id,cursor:null});

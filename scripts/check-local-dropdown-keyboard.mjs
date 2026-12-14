@@ -33,10 +33,13 @@ try{
   await page.keyboard.press('Home');list=root.getByRole('listbox');await list.waitFor();await focused(list.getByRole('option').first());await page.keyboard.press('Tab');await list.waitFor({state:'detached'});assert.equal(await formValue('kind'),chosen);await focused(page.locator('.listing-category-field button[aria-haspopup="listbox"]'));
   await trigger.focus();await page.keyboard.press('Space');await root.getByRole('listbox').waitFor();await page.keyboard.press('Shift+Tab');await root.getByRole('listbox').waitFor({state:'detached'});await focused(trigger);
   await trigger.focus();const keyboardSession=await context.newCDPSession(page);await keyboardSession.send('Input.dispatchKeyEvent',{type:'keyDown',key:'П',code:'KeyG'});await keyboardSession.send('Input.dispatchKeyEvent',{type:'keyUp',key:'П',code:'KeyG'});await keyboardSession.detach();list=root.getByRole('listbox');await list.waitFor();assert.match(await list.evaluate(node=>node.contains(document.activeElement)?document.activeElement.textContent:''),/^П/i);await page.keyboard.press('Escape');await focused(trigger);
-  phase='city-'+width;const city=page.locator('input[type=hidden][name="location"]').locator('..'),cityButton=city.locator(':scope > button'),proxy=city.locator('input[required]');
+  phase='city-'+width;const city=page.locator('.form-field').filter({has:page.locator('input[type=hidden][name="location"]')});
+  const cityButton=city.getByRole('button'),proxy=city.getByRole('combobox',{name:'Город и регион'});
   assert.equal(await formValue('location'),'');assert.equal(await proxy.evaluate(node=>node.willValidate),true);assert.equal(await proxy.evaluate(node=>node.checkValidity()),false);
-  await city.getByRole('alert').waitFor();list=city.getByRole('listbox');await list.waitFor();assert.equal(await cityButton.getAttribute('aria-describedby'),await city.getByRole('alert').getAttribute('id'));
-  await page.keyboard.press('Home');await page.keyboard.press('Enter');await list.waitFor({state:'detached'});const cityValue=await formValue('location');assert.ok(cityValue);assert.equal(await proxy.evaluate(node=>node.checkValidity()),true);assert.equal(await city.getByRole('alert').count(),0);
+  await city.getByRole('alert').waitFor();await proxy.focus();list=city.getByRole('listbox');await list.waitFor();assert.equal(await proxy.getAttribute('aria-describedby'),await city.getByRole('alert').getAttribute('id'));
+  await proxy.fill('Краснод');await page.keyboard.press('ArrowDown');await focused(proxy);
+  assert.equal(await proxy.getAttribute('aria-activedescendant'),await list.getByRole('option').first().getAttribute('id'));
+  await page.keyboard.press('Enter');await list.waitFor({state:'detached'});const cityValue=await formValue('location');assert.match(cityValue,/^Краснодар/);assert.equal(await proxy.evaluate(node=>node.checkValidity()),true);assert.equal(await city.getByRole('alert').count(),0);
   await cityButton.click();list=city.getByRole('listbox');await list.waitFor();await audit(city);
   await list.evaluate(node=>{node.scrollIntoView({block:'center',behavior:'instant'});node.scrollTop=0;});
   const box=await list.boundingBox();assert.ok(box&&box.height>160);assert.equal(await list.evaluate((node,point)=>node.contains(document.elementFromPoint(point.x,point.y)),{x:box.x+box.width/2,y:box.y+box.height-25}),true,'gesture must start inside the visible options');const cdp=await context.newCDPSession(page);
@@ -44,7 +47,7 @@ try{
   for(let step=1;step<=6;step++){await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:point.x,y:point.y-step*20}]});await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));}
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(resolve)));
   assert.equal(await list.isVisible(),true,'touch scrolling must not select an option');assert.equal(await formValue('location'),cityValue);assert.ok(await list.evaluate(node=>node.scrollTop)>0,'gesture scrolls the options');
-  await page.keyboard.press('Escape');await list.waitFor({state:'detached'});await focused(cityButton);
+  await page.keyboard.press('Escape');await list.waitFor({state:'detached'});await focused(proxy);
   assert.equal(await page.locator('body').evaluate(node=>node.scrollWidth>innerWidth),false);results.push({width,keyboard:true,required:true,touchScroll:true});
  }
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);assert.deepEqual(writes,[]);console.log(JSON.stringify({status:'passed',results,pageErrors:0,external:0,savedPublication:false}));
