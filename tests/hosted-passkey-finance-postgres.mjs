@@ -356,6 +356,28 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
          }
          await verify();
         });
+        await stage.test('self-service erasure preserves packaged operator and finance checks on the restored release',async()=>{
+         await installer.query(await readFile(new URL('../database/candidates/0112-account-erasure.sql',import.meta.url),'utf8'));
+         const subject=randomUUID(),key=randomBytes(32).toString('hex');
+         await installer.query('insert into app.users(id,email,password_hash,email_verified_at) values($1,$2,$3,clock_timestamp())',
+          [subject,subject+'@test.invalid',passwordHash]);
+         await installer.query("insert into app.sessions(token_hash,user_id,scope,auth_version) values($1,$2,'app',0)",[key,subject]);
+         const client=await installer.connect();
+         try{
+          await client.query('begin');
+          await client.query('set local role blizhniy_runtime');
+          assert.equal((await client.query("select has_table_privilege(current_user,'app.users','DELETE') as allowed")).rows[0].allowed,false);
+          assert.equal((await client.query('select app_erasure.erase_self($1,$2,0,$3) as outcome',[key,subject,passwordHash])).rows[0].outcome,'deleted');
+          await client.query('commit');
+         }finally{client.release(true);}
+         assert.equal((await installer.query('select 1 from app.users where id=$1',[subject])).rowCount,0);
+         assert.equal((await installer.query('select 1 from app.sessions where user_id=$1',[subject])).rowCount,0);
+         for(const {profile,verify:admit} of validators){
+          const connection=connect(restore,{user:profile.role,password:profile.password});
+          try{await admit(connection);}finally{await connection.close();}
+         }
+         await verify();
+        });
        });
       }finally{await Promise.all([installer.end(),reconciler.close()]);}
      });
