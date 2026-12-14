@@ -178,6 +178,18 @@ try {
     assert.deepEqual(Object.keys(window).sort(), ['request', 'remainingMs'].sort()); assert.deepEqual(window.request, prepared);
     assert.ok(window.remainingMs > WINDOW_MS - 5000 && window.remainingMs <= WINDOW_MS);
     const first = await anchorRows(item.operationId); assert.equal(first.length, 1);
+    // Each call deducts its own transaction latency. A faster immediate retry can
+    // have a larger estimate, but must never exceed the original database deadline.
+    const {rows:[{remaining}]} = await admin.query(`select $2::integer -
+      ceil(extract(epoch from (clock_timestamp() - authorized_at))*1000)::integer as remaining
+      from app.payment_refund_dispatch_anchors where operation_id=$1`, [item.operationId, WINDOW_MS]);
+    assert.ok(remaining > 0 && remaining <= WINDOW_MS);
+    const immediate = await store.openWindow(item.operationId);
+    assert.deepEqual(immediate.request, prepared);
+    assert.ok(immediate.remainingMs > 0 && immediate.remainingMs <= remaining);
+    assert.deepEqual(await anchorRows(item.operationId), first);
+    // Compare the estimates only after the first call's conservative deduction has elapsed.
+    if (remaining > window.remainingMs) await admin.query('select pg_sleep($1)', [(remaining - window.remainingMs) / 1000]);
     const retry = await store.openWindow(item.operationId); assert.deepEqual(retry.request, prepared); assert.ok(retry.remainingMs <= window.remainingMs);
     assert.deepEqual(await anchorRows(item.operationId), first); assert.equal((await requestRows(item.operationId)).length, 1);
     assert.deepEqual(await history(item.id), before);
