@@ -72,7 +72,7 @@ export function createApplicationsClient(transport:typeof fetch){
   try{
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
    const response=await transport('/api/account/applications',{method:['decide','create','update','withdraw','remove'].includes(action)?'PUT':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(options.passive&&action==='list'?{'X-Blizhniy-Refresh':'1'}:{})},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
+    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(options.passive&&(action==='list'||action==='read')?{'X-Blizhniy-Refresh':'1'}:{})},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
    if(!response.body)throw Error();const reader=response.body.getReader(),chunks:Uint8Array[]=[],decoder=new TextDecoder('utf-8',{fatal:true});let length=0,complete=false;
    try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;break;}length+=part.value.byteLength;
     if(length>524288||chunks.length>=2048)throw Error();chunks.push(part.value);}}

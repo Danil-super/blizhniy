@@ -30,6 +30,34 @@ export async function testNotificationInbox(suite,admin,config,credentials){
    await assert.rejects(db.transaction(async tx=>{await enqueueNotificationInTransaction(tx,owner.id,event('synthetic:rollback'));throw Error('Synthetic domain failure');}));
    assert.equal((await admin.query("select count(*)::int as n from app.notifications where user_id=$1 and event_key='synthetic:rollback'",[owner.id])).rows[0].n,0);
   });
+  await suite.test('one batched query watches 100 inboxes, drops disconnected tabs and wakes only matching readers',async()=>{
+   const {InboxWatch}=await import('../src/lib/inbox-watch.ts');
+   const groups=[];
+   const watch=new InboxWatch({query:async(sql,params)=>{
+    groups.push(params[0].length);
+    return db.query(sql,params);
+   }});
+   const page=await store.list(owner.token,owner.id,null,true,true);
+   const controllers=Array.from({length:102},()=>new AbortController());
+   const woken=[];
+   const reads=controllers.map((controller,index)=>watch.wait(index<2?owner.id:randomUUID(),
+    index<2?page.items[0].id:'none',controller.signal).then(()=>{if(!controller.signal.aborted)woken.push(index);}));
+   controllers.at(-1).abort();
+   let timeout;
+   try{
+    const inserted=await enqueue(owner.id,event('synthetic:watch_batch'));
+    await Promise.race([Promise.all(reads.slice(0,2)),new Promise((_,reject)=>{
+     timeout=setTimeout(()=>reject(Error('inbox group did not wake')),4000);
+    })]);
+    assert.deepEqual(groups,[100]);
+    assert.deepEqual(woken,[0,1]);
+    await store.mark(owner.token,owner.id,'dismiss',[inserted]);
+   }finally{
+    clearTimeout(timeout);
+    controllers.forEach(controller=>controller.abort());
+    await Promise.all(reads);
+   }
+  });
   await suite.test('a committed event wakes only the right inbox and background reads preserve inactivity',async()=>{
    const {inboxWatch}=await import('../src/lib/inbox-watch.ts');
    const key=hashSessionToken(owner.token);

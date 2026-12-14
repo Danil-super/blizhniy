@@ -53,7 +53,7 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
     if(!row)setSelected(null);
     else if(row.revision!==selected.revision||row.status!==selected.status||row.paid!==selected.paid||
      row.withdrawn!==selected.withdrawn||row.targetClosed!==selected.targetClosed||row.orderStage!==selected.orderStage){
-     const current=await productionApplications.read(owner,row.id,{signal});
+     const current=await productionApplications.read(owner,row.id,{signal,passive:true});
      if(signal.aborted||pending.current)return;
      applySaved(current);
      setSuccess(null);

@@ -69,14 +69,36 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
    await panel.getByRole('heading',{name:'Детали отклика',exact:true}).waitFor();return{context,page,state,panel};
   }
   if(workflow==='postmoderation'){
+   await suite.test('removing a response in another tab clears its open detail on refresh without writing again',async()=>{
+    const {context,page,panel}=await fixture();
+    try{
+     await panel.getByText('Просмотрен',{exact:true}).first().waitFor();
+     let writes=0;
+     await page.route('**/api/account/applications',async route=>{
+      const req=route.request();
+      if(req.method()==='PUT')writes++;
+      if(req.postDataJSON().action==='list'){
+       assert.equal(req.headers()['x-blizhniy-refresh'],'1');
+       return route.fulfill({json:{items:[],nextCursor:null}});
+      }
+      return route.fallback();
+     });
+     await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy:inbox-change')));
+     await panel.getByText('Входящих откликов пока нет.').waitFor();
+     assert.equal(await panel.getByRole('heading',{name:'Детали отклика'}).count(),0);
+     assert.equal(writes,0);
+    }finally{await context.close();}
+   });
    await suite.test('an open response refreshes in place, cancelling removal is safe and deleting removes just its row',async()=>{
     const {context,page,state,panel}=await fixture();
     try{
      await panel.getByText('Просмотрен',{exact:true}).first().waitFor();
      assert.equal(await panel.locator('li').filter({has:page.getByRole('heading',{name:'Детали отклика'})}).count(),1);
+     const passiveRead=page.waitForRequest(request=>request.url().endsWith('/api/account/applications')&&request.postDataJSON()?.action==='read');
      state.record.status='rejected';state.record.revision='9007199254740996';
      await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy:inbox-change')));
      await panel.getByRole('region',{name:'Детали отклика'}).getByText('Отклонён',{exact:true}).waitFor();
+     assert.equal((await passiveRead).headers()['x-blizhniy-refresh'],'1');
      let removes=0;
      await page.route('**/api/account/applications',async route=>{
       const req=route.request(),body=req.postDataJSON();

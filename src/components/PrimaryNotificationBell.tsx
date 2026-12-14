@@ -18,9 +18,12 @@ function InboxLink({href,close}:{href:string;close:()=>void}){
 }
 
 function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boolean;onOpenChange:(open:boolean)=>void}){
- const [open,setOpen]=useState(false),[page,setPage]=useState<InboxPage|null>(null),[busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[message,setMessage]=useState<string|null>(null);
+ const [open,setOpen]=useState(false),[recent,setRecent]=useState<InboxPage|null>(null),[busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[message,setMessage]=useState<string|null>(null);
  const watch=usePrimaryAccountAuth()?.inboxWatch;
- const latest=useRef<string>("initial"),older=useRef(false);
+ const latest=useRef<string>("initial");
+ const [historyPage,setHistoryPage]=useState<InboxPage|null>(null);
+ const page=historyPage??recent;
+ const unread=recent?.items.some(item=>!item.read);
  const scope=useRef<AbortController|null>(null),pending=useRef(false),root=useRef<HTMLDivElement>(null),toggle=useRef<HTMLButtonElement>(null);
  useEffect(()=>onOpenChange(open),[open,onOpenChange]);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[owner]);
@@ -37,13 +40,13 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
    const id=result.items[0]?.id??'none';
    if(latest.current!=='initial'&&latest.current!==id)window.dispatchEvent(new Event('blizhniy:inbox-change'));
    latest.current=id;
-   setPage(result);
+   setRecent(result);
   }catch(error){
    if(!signal.aborted&&error instanceof InboxClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
    throw error;
   }
  },[owner]);
- useVisibleRefresh(!!watch&&visible&&!busy&&!unknown&&!(open&&older.current),observe,300,0);
+ useVisibleRefresh(!!watch&&visible&&!busy&&!unknown,observe,300,0);
  async function run(work:()=>Promise<void>){
   if(pending.current)return;pending.current=true;setBusy(true);setMessage(null);
   try{await work();}catch(error){if(!scope.current?.signal.aborted){setMessage(error instanceof Error?error.message:'Не удалось загрузить уведомления.');
@@ -52,8 +55,13 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
  }
  async function read(after:ListingDraftCursor|null){
   const result=await notificationInbox.list(owner,after,{signal:scope.current?.signal});if(scope.current?.signal.aborted)return;
-  older.current=!!after;latest.current=after?"initial":result.items[0]?.id??"none";
-  setPage(result);setUnknown(false);
+  if(after)setHistoryPage(result);
+  else{
+   latest.current=result.items[0]?.id??"none";
+   setRecent(result);
+   setHistoryPage(null);
+  }
+  setUnknown(false);
  }
  function refresh(after:ListingDraftCursor|null=null){void run(()=>read(after));}
  function mark(action:'read'|'dismiss'){
@@ -61,14 +69,15 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
   void run(async()=>{setUnknown(true);await notificationInbox.mark(owner,action,ids,{signal:scope.current?.signal});await read(null);});
  }
  return <div className="relative" ref={root} hidden={!visible} inert={!visible}>
-  <button type="button" ref={toggle} className={trigger} aria-label="Уведомления" aria-expanded={open} onClick={()=>{setOpen(!open);if(!open&&(!watch||!page||older.current||unknown||message))refresh();}}>
+  <button type="button" ref={toggle} className={trigger} aria-label="Уведомления" aria-expanded={open} onClick={()=>{setOpen(!open);if(!open){setHistoryPage(null);if(!watch||!recent||unknown||message)refresh();}}}>
    <Bell className="h-[18px] w-[18px]" aria-hidden="true"/>
-   {page?.items.some(item=>!item.read)&&<span className="absolute right-0 top-0 h-3 w-3 rounded-full bg-rose-600 ring-2 ring-white" aria-label="На странице есть непрочитанные уведомления"/>}
+   {(unread||historyPage?.items.some(item=>!item.read))&&<span className="absolute right-0 top-0 h-3 w-3 rounded-full bg-rose-600 ring-2 ring-white" aria-label="На странице есть непрочитанные уведомления"/>}
   </button>
   {open&&<section className={panelClass} aria-label="Личные уведомления" aria-busy={busy}>
    <div className="flex items-start justify-between gap-3 border-b border-slate-200 p-4"><div><p className="font-bold text-slate-950">Уведомления</p><p className="mt-1 text-sm text-slate-600">События вашего аккаунта</p></div>
     <button type="button" className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-700 hover:bg-slate-100" aria-label="Закрыть уведомления" onClick={()=>{setOpen(false);toggle.current?.focus();}}><X aria-hidden="true" className="h-5 w-5"/></button></div>
    <div className="flex flex-wrap gap-2 border-b border-slate-200 p-3">
+    {historyPage&&unread&&!unknown&&<button type="button" className={button} disabled={busy} onClick={()=>setHistoryPage(null)}>К новым уведомлениям</button>}
     <button type="button" className={button} disabled={busy} onClick={()=>refresh()}>{unknown?'Проверить уведомления':'Обновить'}</button>
     {!!page?.items.length&&<><button type="button" className={button} disabled={busy||unknown||!page.items.some(item=>!item.read)} onClick={()=>mark('read')}>Прочитать показанные</button>
      <button type="button" className={button} disabled={busy||unknown} onClick={()=>mark('dismiss')}>Убрать показанные</button></>}

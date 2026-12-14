@@ -407,6 +407,83 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
          }
          await verify();
         });
+        await stage.test('a registered order goes from pending through a real webhook handler to one verified publication',async()=>{
+         await installer.query(await readFile(new URL('../database/candidates/0114-application-removal.sql',import.meta.url),'utf8'));
+         for(const {profile,verify:admit} of validators){
+          const connection=connect(restore,{user:profile.role,password:profile.password});
+          try{await admit(connection);}finally{await connection.close();}
+         }
+         await verify();
+         const actor=actors[1],target=randomUUID(),payment=randomUUID(),provider=randomUUID();
+         const flags={BLIZHNIY_PAYMENT_WEBHOOK:'queued-test',BLIZHNIY_TEST_ACCESS:'registered',BLIZHNIY_PAYMENT_MODE:'test',BLIZHNIY_PAYMENT_SHOP_ID:shop};
+         const prior=Object.fromEntries(Object.keys(flags).map(key=>[key,process.env[key]]));
+         const client=await installer.connect();
+         try{
+          Object.assign(process.env,flags);
+          const city=(await client.query("select id from app.cities where slug='hosted-refund-city'")).rows[0].id;
+          const profession=(await client.query("select id from app.specialist_categories where slug='hosted-refund-work'")).rows[0].id;
+          const form=load('work-publication-contract').parseWorkPublicationForm('workRequest',{
+           title:'Проверка уведомления об оплате',description:'Синтетическое размещение для проверки финансовой службы.',
+           cityName:'Стендовый город',professionName:'Стендовая профессия',professionId:profession,budget:'3500',
+           contactPhone:'+79995551961',placementRightConfirmed:true});
+          await client.query("insert into app.work_publications(id,author_id,kind,creation_key,form,city_id,profession_id) values($1,$2,'workRequest',$3,$4,$5,$6)",
+           [target,actor,randomUUID(),form,city,profession]);
+          const amount={value:'199.00',currency:'RUB'};
+          const metadata={localPaymentId:payment,targetId:target,targetType:'workRequest',tariffId:'work-request-publication',publicationMode:'account-test-v1'};
+          const body=JSON.stringify({amount,capture:true,confirmation:{type:'redirect',return_url:'https://example.invalid/'},metadata});
+          await client.query("insert into app.registered_test_payment_policy values(true,$1,1)",[shop]);
+          await client.query("insert into app.payment_checkout_intents(id,owner_id,target_type,target_id,target_revision,tariff_id,amount,duration_days,merchant_shop_id,is_test,request_body) values($1,$2,'workRequest',$3,1,$4,199,30,$5,true,$6)",[payment,actor,target,metadata.tariffId,shop,body]);
+          await client.query("insert into app.payment_orders(id,owner_id,creation_key,target_type,target_id,target_revision) values($1,$2,$3,'workRequest',$4,1)",[payment,actor,randomUUID(),target]);
+          await client.query("insert into app.payment_dispatch_anchors(intent_id) values($1)",[payment]);
+          await client.query("insert into app.payment_provider_links(intent_id,provider_payment_id) values($1,$2)",[payment,provider]);
+
+          let paid=false;
+          const calls=[];
+          const fetcher=async(url,init)=>{
+           calls.push([String(url),init.method]);
+           return Response.json({id:provider,amount,metadata,recipient:{account_id:shop},test:true,paid,
+            status:paid?'succeeded':'pending',...(paid?{captured_at:new Date().toISOString()}:{})});
+          };
+          const merchant={shopId:shop,isTest:true,secretKey:'test_synthetic_only'};
+          const worker=load('payment-reconciliation-worker').createPaymentReconciliationWorker(reconciler,merchant,fetcher,actors[0],true,true,undefined,true);
+          assert.deepEqual(await worker.tick(),{state:'deferred',code:'provider_pending'});
+          const read=async()=>(await client.query("select o.status,q.state,q.attempts,extract(epoch from q.next_attempt_at-clock_timestamp())::float as delay,(select count(*)::int from app.payment_fulfillments where intent_id=o.id) as receipts from app.payment_orders o join app.payment_reconciliation_jobs q on q.intent_id=o.id where o.id=$1",[payment])).rows[0];
+          const pending=await read();
+          assert.ok(pending.delay>0&&pending.delay<=5);
+          const {formModule}=await import('./listing-form-module.mjs');
+          const origin='https://callback.example.invalid';
+          const {handlePrimaryPaymentWebhook}=formModule('primary-payment-webhook-runtime',{
+           './auth-http':load('auth-http'),'./production-auth-config':{readProductionAuthConfig:()=>({origin})},
+           './production-auth-runtime':{getProductionAccountDatabase:async()=>({db:client})},
+           './postgres-payment-reconciliation.ts':load('postgres-payment-reconciliation'),
+           './primary-payment-webhook.ts':load('primary-payment-webhook')
+          });
+          const notify=async()=>{
+           await client.query('set role blizhniy_runtime');
+           try{
+            const response=await handlePrimaryPaymentWebhook(new Request(origin+'/api/payments/yookassa/primary-webhook',{
+             method:'POST',headers:{host:new URL(origin).host,'x-real-ip':'185.71.76.1','content-type':'application/json'},
+             body:JSON.stringify({type:'notification',event:'payment.succeeded',object:{id:provider}})}));
+            assert.equal(response.status,200);
+           }finally{await client.query('reset role');}
+          };
+          await notify();
+          const queued=await read();
+          assert.equal(queued.status,'pending');assert.equal(queued.receipts,0);assert.ok(queued.delay<=0);
+          paid=true;
+          assert.deepEqual(await worker.tick(),{state:'completed'});
+          await notify();
+          assert.deepEqual(await worker.tick(),{state:'idle'});
+          const completed=await read();
+          assert.equal(completed.state,'completed');assert.equal(completed.status,'succeeded');
+          assert.equal(completed.attempts,2);assert.equal(completed.receipts,1);
+          assert.equal((await client.query("select status from app.work_publications where id=$1",[target])).rows[0].status,'published');
+          assert.deepEqual(calls,Array(2).fill(['https://api.yookassa.ru/v3/payments/'+provider,'GET']));
+         }finally{
+          client.release(true);
+          for(const [key,value] of Object.entries(prior)){if(value===undefined)delete process.env[key];else process.env[key]=value;}
+         }
+        });
        });
       }finally{await Promise.all([installer.end(),reconciler.close()]);}
      });

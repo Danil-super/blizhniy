@@ -143,6 +143,9 @@ export async function testApplications(suite,admin,config,credentials){
    const before=await status();
    await store.list(employer.token,employer.id,'recipient',null,true);
    assert.equal(await status(),before);
+   await store.read(employer.token,employer.id,item.id,true);
+   assert.equal(await status(),before);
+   await assert.rejects(db.query("insert into application_inbox.removed(application_id,participant) values($1,'recipient')",[randomUUID()]),{code:'23503'});
    await assert.rejects(store.remove(foreign.token,foreign.id,item.id,item.revision),{name:'ApplicationAccessError'});
    await assert.rejects(store.remove(applicant.token,employer.id,item.id,item.revision),{name:'AppSessionAccessError'});
    await assert.rejects(store.remove(employer.token,employer.id,item.id,'99999'),{name:'ApplicationConflictError'});

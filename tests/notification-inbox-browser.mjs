@@ -42,6 +42,45 @@ test('primary notification inbox renders real production components with isolate
    await page.goto(origin+'/tarify');await page.getByRole('button',{name:'Уведомления',exact:true}).click();
    const panel=page.getByRole('region',{name:'Личные уведомления',exact:true});await panel.getByText('Синтетическое событие',{exact:true}).waitFor();return{context,page,state,panel};
   }
+  await suite.test('the bell recovers after a disconnect while reading older events without replacing the open page',async()=>{
+   const context=await browser.newContext(),page=await context.newPage();
+   try{
+    page.setDefaultTimeout(5000);
+    const first=Array.from({length:20},(_,i)=>({...item(id.slice(0,-2)+String(40-i)),read:true}));
+    const cursor={id:first.at(-1).id,updatedAt:stamp};
+    let arrived=false;
+    await context.route('**/*',async route=>{
+     const request=route.request(),url=new URL(request.url());
+     if(url.origin!==origin)return route.abort();
+     if(!url.pathname.startsWith('/api/'))return route.continue();
+     if(url.pathname==='/api/account/session')return route.fulfill({headers:{'X-Blizhniy-Inbox-Watch':'1'},json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+     if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,profile:createDefaultCabinetProfile({name:'Технический',email:'fixture@example.invalid'})}});
+     if(url.pathname!=='/api/account/notifications')return route.abort();
+     const {after}=request.postDataJSON();
+     if(after){
+      assert.deepEqual(after,cursor);
+      return route.fulfill({json:{items:[{...item(id,'Ранее прочитано'),read:true}],nextCursor:null}});
+     }
+     return route.fulfill({json:arrived?{items:[item(id.slice(0,-2)+'41','Новый отклик')],nextCursor:null}:{items:first,nextCursor:cursor}});
+    });
+    await page.goto(origin+'/tarify');
+    const bell=page.getByRole('button',{name:'Уведомления',exact:true});
+    await bell.click();
+    await page.getByRole('button',{name:'Более ранние'}).click();
+    const previous=page.getByText('Ранее прочитано',{exact:true});
+    await previous.waitFor();
+    const dot=bell.locator('[aria-label="На странице есть непрочитанные уведомления"]');
+    assert.equal(await dot.count(),0);
+    await page.evaluate(()=>window.dispatchEvent(new Event('offline')));
+    arrived=true;
+    await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+    await dot.waitFor();
+    assert.ok(await previous.isVisible());
+    await page.getByRole('button',{name:'К новым уведомлениям'}).click();
+    await page.getByText('Новый отклик',{exact:true}).waitFor();
+    assert.equal(await previous.count(),0);
+   }finally{await context.close();}
+  });
   await suite.test('a closed bell requests notifications on sign-in and displays a committed event before the first click',async()=>{
    const context=await browser.newContext(),page=await context.newPage();
    try{

@@ -162,7 +162,10 @@ export class PostgresApplicationStore{
    values($1,$2,$3,$4,$5::bigint,$6::bigint,$7::jsonb,$8) returning id`,[actor,input.targetId,input.specialistId,input.creationKey,input.expectedTargetRevision,input.expectedSpecialistRevision,JSON.stringify(current.specialist.snapshot),input.message])).rows[0];
   const saved=display(await this.row(tx,actor,id),actor);await this.window(tx,input.targetId,input.specialistId);return saved;
  });}
- read(token:string,owner:string,value:unknown){const id=parseListingDraftId(value);return this.owner(token,owner,async(tx,actor)=>this.disclosed(tx,actor,await this.locate(tx,actor,id)));}
+ read(token:string,owner:string,value:unknown,passive=false){
+  const id=parseListingDraftId(value);
+  return this.owner(token,owner,async(tx,actor)=>this.disclosed(tx,actor,await this.locate(tx,actor,id)),passive);
+ }
  readIntent(token:string,owner:string,value:unknown){const key=parseListingDraftId(value);return this.owner(token,owner,async(tx,actor)=>{
   const row=(await tx.query<{id:string}>('select id from app.applications where applicant_id=$1 and creation_key=$2',[actor,key])).rows[0];return row?display(await this.locate(tx,actor,row.id),actor):null;
  });}
@@ -241,7 +244,7 @@ export class PostgresApplicationStore{
     await tx.query("select set_config('blizhniy.application_session',$1,true)",[hashSessionToken(token)]);
     await tx.query('insert into app.application_withdrawals(application_id,owner_id,withdrawn_revision) values($1,$2,$3::bigint)',[id,actor,revision]);
    }
-   await tx.query('insert into application_inbox.removed(user_id,application_id) values($1,$2) on conflict do nothing',[actor,id]);
+   await tx.query('insert into application_inbox.removed(application_id,participant) values($1,$2) on conflict do nothing',[id,row.applicant===actor?'applicant':'recipient']);
    return {removed:id};
   });
  }
@@ -252,7 +255,7 @@ export class PostgresApplicationStore{
    const rows=(await tx.query<Omit<ApplicationSummary,'view'>>(`select a.id,a.revision::text as revision,w.id as "targetId",w.kind,w.title as "targetTitle",a.snapshot->>'name' as "specialistName",a.status,a.is_paid as paid,${stamp('a.created_at')} as "createdAt"${this.stageColumn}
     ${this.policy.localActions?`, exists(select 1 from app.application_withdrawals x where x.application_id=a.id) as withdrawn, (${closure}) as "targetClosed"`:''}
     ${source} where ${mode==='applicant'?'a.applicant_id=$1':`w.author_id=$1 and a.applicant_id<>$1 and ${delivered}`}
-    ${removal?`and (not exists(select from application_inbox.removed r where r.user_id=$1 and r.application_id=a.id)
+    ${removal?`and (not exists(select from application_inbox.removed r where r.application_id=a.id and r.participant='${mode}')
       ${this.policy.orderLifecycle?"or (w.kind='workRequest' and a.status='selected' and coalesce(app_owner_lifecycle.order_state(w.id),'in_progress') not in ('completed','cancelled','not_completed'))":''})`:''}
     ${cursor?'and (a.created_at,a.id)<($2::timestamptz,$3::uuid)':''} order by a.created_at desc,a.id desc limit 21`,cursor?[actor,cursor.updatedAt,cursor.id]:[actor])).rows;
    const items=rows.slice(0,20).map<ApplicationSummary>(row=>({...row,view:mode,...(mode==='recipient'&&row.kind==='workRequest'&&row.status!=='selected'?{specialistName:withoutOrderContacts(row.specialistName)}:{})})),last=items.at(-1);return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.createdAt}:null};
