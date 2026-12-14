@@ -27,12 +27,12 @@ test('cabinet opens listings, keeps settings links and places create/logout arou
   assert.equal(await nav.getByRole('link',{name:'Обзор',exact:true}).count(),0);
   assert.equal(await nav.getByRole('link',{name:'Мои объявления',exact:true}).getAttribute('aria-current'),'page');
   const order=await nav.locator(':scope > a,:scope > button').allTextContents();
-  assert.deepEqual(order.map(text=>text.trim()),['Создать','Мои объявления','Вакансии','Заказы','Анкета','Отклики','Бронирования','Ярмарка','Выйти']);
+  assert.deepEqual(order.map(text=>text.trim()),['Создать','Мои объявления','Вакансии','Заказы','Анкета','Отклики','Бронирования','Платежи','Ярмарка','Выйти']);
   assert.equal(await main.getByRole('link',{name:'Мои объявления',exact:true}).count(),1);
   assert.equal(await main.getByRole('link',{name:'Создать',exact:true}).count(),1);assert.equal(await main.getByRole('button',{name:'Выйти',exact:true}).count(),1);
   assert.equal(await nav.getByRole('link',{name:'Создать',exact:true}).getAttribute('href'),'/razmestit');
   assert.equal(await nav.getByRole('link',{name:'Создать',exact:true}).evaluate(node=>getComputedStyle(node).backgroundColor),'rgb(10, 123, 43)');
-  await main.getByRole('link',{name:'Запросить удаление аккаунта',exact:true}).waitFor();
+  assert.equal(await main.getByRole('link',{name:'Запросить удаление аккаунта',exact:true}).count(),0);
   for(const width of[320,768,1024,1440]){
    await page.setViewportSize({width,height:1000});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    assert.equal(await nav.locator('a,button').evaluateAll(nodes=>nodes.every(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth;})),true);
@@ -41,6 +41,15 @@ test('cabinet opens listings, keeps settings links and places create/logout arou
   await nav.getByRole('link',{name:'Создать',exact:true}).focus();await page.keyboard.press('Enter');await page.waitForURL(state.origin+'/razmestit');
   await page.getByRole('heading',{name:'Что разместить?',exact:true}).waitFor();assert.deepEqual(writes,[]);
   await page.goto(state.origin+'/cabinet?settings=1');await page.getByRole('region',{name:'Настройки аккаунта',exact:true}).waitFor();assert.equal(new URL(page.url()).search,'?settings=1');
+  const settings=page.getByRole('region',{name:'Настройки аккаунта',exact:true});
+  const deletion=settings.getByRole('button',{name:'Удалить аккаунт',exact:true});
+  await deletion.click();
+  const confirmation=settings.getByRole('form',{name:'Подтверждение удаления аккаунта',exact:true});
+  assert.equal(await confirmation.getByLabel('Текущий пароль').getAttribute('type'),'password');
+  assert.equal(await confirmation.getByRole('checkbox').isChecked(),false);
+  assert.equal(await confirmation.getByRole('link',{name:'Связаться с поддержкой'}).getAttribute('href'),'/legal/privacy#obrashcheniya');
+  await confirmation.getByRole('button',{name:'Отмена',exact:true}).click();
+  assert.equal(await confirmation.count(),0);assert.deepEqual(writes,[]);
   await nav.getByRole('link',{name:'Вакансии',exact:true}).click();await page.waitForURL(state.origin+'/cabinet/vakansii');
   assert.equal(await nav.getByRole('link',{name:'Вакансии',exact:true}).getAttribute('aria-current'),'page');
   await nav.getByRole('link',{name:'Мои объявления',exact:true}).click();await page.waitForURL(state.origin+'/cabinet/obyavleniya');

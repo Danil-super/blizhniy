@@ -172,9 +172,9 @@ for(const scenario of [
    state.unexpected.push(url.pathname);return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});
   });
   await page.goto(origin+scenario.path);
-  const editUrl=scenario.kind==='fair'?origin+'/yarmarka-masterov/zayavka?draft='+id:origin+'/rabota/'+(scenario.kind==='vacancy'?'vakansii':'zakazy')+'/'+id+'/edit';
+  const editUrl=scenario.kind==='fair'?origin+'/yarmarka-masterov/zayavka?draft='+id:origin+scenario.path;
   if(scenario.kind==='workRequest')await page.getByRole('article').filter({hasText:scenario.title}).locator('summary').click();
-  const edit=page.getByRole('article').filter({hasText:scenario.title}).getByRole('link',{name:'Редактировать',exact:true});
+  const edit=page.getByRole('article').filter({hasText:scenario.title}).getByRole(scenario.family==='work'?'button':'link',{name:'Редактировать',exact:true});
   await edit.click();await page.waitForURL(editUrl);
   const form=page.getByRole('form',{name:scenario.label,exact:true});await form.waitFor();
   const title='Несохранённые правки '+scenario.kind;await form.locator('input[name="title"]').fill(title);

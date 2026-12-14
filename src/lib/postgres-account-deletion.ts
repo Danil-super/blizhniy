@@ -1,4 +1,5 @@
 import type {PostgresDatabase,PostgresQueries} from './postgres';
+import {hashSessionToken,verifyPassword} from './identity';
 import {withDataSubjectTransaction} from './data-subject-transaction';
 import {withAppSessionTransaction} from './app-session-transaction';
 import {DeletionAccessError,DeletionConflictError,DeletionInputError,deletionId,deletionRevision,deletionDecision} from './account-deletion-contract';
@@ -13,10 +14,27 @@ function adminView(row:Row):AdminDeletionCase{return {...ownerView(row),ownerId:
 function expected(actual:string,id:string){if(actual!==deletionId(id))throw new DeletionAccessError();}
 async function actor(tx:PostgresQueries,id:string){await tx.query("select set_config('blizhniy.deletion_actor',$1,true)",[id]);}
 
-/** Request handling only. A manual decision records an executed protected case, not an erasure job. */
+/** Self-service erasure and separate, operator-reviewed requests. */
 export class PostgresAccountDeletionStore{
  constructor(private readonly db:Pick<PostgresDatabase,'transaction'>){if(typeof window!=='undefined')throw new DeletionAccessError();}
  session(token:string):Promise<DeletionPrincipal>{return withDataSubjectTransaction(this.db,token,async(_tx,user)=>({id:user.id,email:user.email,isBlocked:user.isBlocked}));}
+ async erase(token:string,expectedOwnerId:string,password:string){
+  const credential=await withAppSessionTransaction(this.db,token,async(tx,user)=>{
+   expected(user.id,expectedOwnerId);
+   if(user.role!=='user')return null;
+   const {rows:[row]}=await tx.query<{password_hash:string}>('select password_hash from app.users where id=$1',[user.id]);
+   return {hash:row.password_hash,version:user.authVersion};
+  });
+  if(!credential)return 'review';
+  // Release the row locks during scrypt. The function checks both values again under lock.
+  if(!await verifyPassword(password,credential.hash))return 'password';
+  return this.db.transaction(async tx=>{
+   const {rows:[row]}=await tx.query<{result:string}>(
+    'select app_erasure.erase_self($1,$2,$3,$4) as result',
+    [hashSessionToken(token),expectedOwnerId,credential.version,credential.hash]);
+   return row.result;
+  });
+ }
  read(token:string,expectedOwnerId:string){
   deletionId(expectedOwnerId);
   return withDataSubjectTransaction(this.db,token,async(tx,user)=>{

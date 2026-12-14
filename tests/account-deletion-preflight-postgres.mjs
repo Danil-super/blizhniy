@@ -521,6 +521,85 @@ test('deletion advisory plans bind one request and observe real domain blockers 
    assert.equal(advisory.executionAuthorized,false);
    assert.equal((await inspect(peer,options)).counts.listingViews,'1');
   });
+  await suite.test('self-service removes only the verified ordinary account and its dependent data atomically',async()=>{
+   const {hashPassword,hashSessionToken}=load('identity');
+   const secret=randomBytes(16).toString('hex')+'Aa1!',digest=await hashPassword(secret);
+   async function member(role='user'){
+    const id=randomUUID(),token=randomBytes(32).toString('hex'),phone='+7999'+randomInt(1000000,9999999);
+    await owner.query('insert into app.users(id,email,password_hash,role,email_verified_at) values($1,$2,$3,$4,clock_timestamp())',[id,id+'@deletion.invalid',digest,role]);
+    await owner.query('insert into app.cabinet_profiles(user_id,profile) values($1,$2)',[id,{name:'Синтетический профиль',phone,organization:{name:'Организация'}}]);
+    await owner.query('insert into app.telegram_phone_bindings(user_id,phone,telegram_subject) values($1,$2,$3)',[id,phone,'synthetic-'+id]);
+    await owner.query("insert into app.sessions(token_hash,user_id,scope,auth_version) values($1,$2,'app',0),($3,$2,'app',0)",[hashSessionToken(token),id,randomBytes(32).toString('hex')]);
+    await owner.query("insert into app.registration_legal(user_id,document,version) values($1,'agreement','2026-01-01')",[id]);
+    for(const table of ['email_confirmations','password_recoveries'])
+     await owner.query('insert into app.'+table+'(token_hash,user_id,email,auth_version) values($1,$2,$3,0)',[randomBytes(32).toString('hex'),id,id+'@deletion.invalid']);
+    await owner.query("insert into app.notifications(user_id,event_key,category,tone,title,body) values($1,$2,'booking','info','Уведомление','Синтетическая запись')",[id,'synthetic-'+id]);
+    await owner.query("insert into app.mail_outbox(id,user_id,purpose,key_id,payload,created_at,expires_at) values($1,$2,'confirm',$3,$4,date_trunc('milliseconds',clock_timestamp()),date_trunc('milliseconds',clock_timestamp())+interval '30 minutes')",[randomUUID(),id,'a'.repeat(32),Buffer.concat([Buffer.from([1]),Buffer.alloc(29)])]);
+    return {id,token,phone};
+   }
+   await owner.query('create role blizhniy_runtime; grant usage on schema app to blizhniy_runtime; grant select on app.users,app.sessions to blizhniy_runtime; grant update(auth_version) on app.users to blizhniy_runtime; grant update(last_seen_at) on app.sessions to blizhniy_runtime');
+   await owner.query(await readFile(new URL('../database/candidates/0112-account-erasure.sql',import.meta.url),'utf8'));
+   const asWeb={transaction:work=>db.transaction(async tx=>{await tx.query('set local role blizhniy_runtime');return work(tx);})};
+   const store=new(load('postgres-account-deletion').PostgresAccountDeletionStore)(asWeb);
+   const actor=await member(),peer=await member(),admin=await member('admin');
+   const erase=subject=>store.erase(subject.token,subject.id,secret);
+   const count=async(table,id,column='user_id')=>(await owner.query('select count(*)::int as n from app.'+table+' where '+column+'=$1',[id])).rows[0].n;
+   assert.equal((await owner.query("select has_table_privilege('blizhniy_runtime','app.users','DELETE') as allowed")).rows[0].allowed,false);
+   await assert.rejects(store.erase(actor.token,peer.id,secret),{name:'DeletionAccessError'});
+   assert.equal(await store.erase(actor.token,actor.id,secret+'x'),'password');
+   assert.equal(await erase(admin),'review');
+   await owner.query("insert into app.listings(author_id,listing_type,category_id,city_id,title,description,contact_phone) values($1,'sell',$2,$3,'Проверка','Синтетическое описание для проверки удаления.',$4)",[actor.id,category,city,actor.phone]);
+   assert.equal(await count('sessions',actor.id),2);
+   assert.equal(await erase(actor),'deleted');
+   await assert.rejects(erase(actor),{name:'AppSessionAccessError'});
+   assert.equal(await count('users',actor.id,'id'),0);
+   assert.equal(await count('listings',actor.id,'author_id'),0);
+   for(const table of ['sessions','cabinet_profiles','telegram_phone_bindings','registration_legal','email_confirmations','password_recoveries','notifications','mail_outbox']){
+    assert.equal(await count(table,actor.id),0,table);
+    assert.ok(await count(table,peer.id)>0,table);
+   }
+   const paid=await member();await purchase(paid);
+   assert.equal(await erase(paid),'requested');
+   assert.equal(await count('payment_orders',paid.id,'owner_id'),1);
+   assert.equal(await count('sessions',paid.id),2);
+   const media=await member();
+   await owner.query("insert into app.media_objects(owner_id,intent_id,mime_type,width,height,size,sha256) values($1,$2,'image/webp',2,2,12,$3)",[media.id,randomUUID(),'a'.repeat(64)]);
+   assert.equal(await erase(media),'requested');
+   assert.equal(await count('cabinet_profiles',media.id),1);
+   await owner.query("update app.mail_outbox set state='unknown' where user_id=$1",[peer.id]);
+   assert.equal(await erase(peer),'requested');
+   assert.equal(await count('sessions',peer.id),2);
+   assert.equal(await erase(paid),'requested');
+   for(const subject of [paid,peer,media])assert.equal(await count('account_deletion_requests',subject.id),1);
+   assert.equal(await count('account_deletion_requests',admin.id),0);
+   const host=await member(),guest=await member();
+   const listing=(await owner.query("insert into app.listings(author_id,listing_type,category_id,city_id,title,description) values($1,'rent',$2,$3,'Синтетическая аренда','Проверка связанной брони.') returning id",[host.id,category,city])).rows[0].id;
+   const booking=await db.transaction(async tx=>{
+    await tx.query("select set_config('blizhniy.booking_actor',$1,true)",[guest.id]);
+    return(await tx.query("insert into app.booking_requests(listing_id,guest_id,creation_key,mode,start_date,end_date,guests,total,details_snapshot) values($1,$2,$3,'stay',current_date+2,current_date+3,1,100,'{}') returning id",[listing,guest.id,randomUUID()])).rows[0].id;
+   });
+   for(const party of [host,guest])assert.equal(await erase(party),'requested');
+   assert.equal(await count('booking_requests',booking,'id'),1);
+   const recipient=await member(),payer=await member();
+   const work=(await owner.query("insert into app.work_publications(author_id,kind,creation_key,form) values($1,'workRequest',$2,$3) returning id",[recipient.id,randomUUID(),load('work-publication-contract').parseWorkPublicationForm('workRequest',{title:'Синтетический заказ',description:'Синтетическая проверка входящих откликов.'})])).rows[0].id;
+   const application=(await owner.query("insert into app.applications(applicant_id,work_publication_id,creation_key,target_revision,specialist_revision,snapshot) values($1,$2,$3,1,1,'{}') returning id",[payer.id,work,randomUUID()])).rows[0].id;
+   for(const party of [recipient,payer])assert.equal(await erase(party),'requested');
+   assert.equal(await count('applications',application,'id'),1);
+   const stale=await member();
+   const invoke=(token,subject,version,hash)=>asWeb.transaction(async tx=>(await tx.query(
+    'select app_erasure.erase_self($1,$2,$3,$4) as outcome',[hashSessionToken(token),subject,version,hash])).rows[0].outcome);
+   assert.equal(await invoke(admin.token,admin.id,0,digest),'denied');
+   assert.equal(await invoke(peer.token,stale.id,0,digest),'denied');
+   assert.equal(await invoke(stale.token,stale.id,1,digest),'denied');
+   assert.equal(await invoke(stale.token,stale.id,0,'changed'),'denied');
+   await owner.query("update app.sessions set scope='data-subject' where user_id=$1",[stale.id]);
+   assert.equal(await invoke(stale.token,stale.id,0,digest),'denied');
+   assert.equal(await count('sessions',stale.id),2);
+   const concurrent=await member();
+   const outcomes=await Promise.allSettled([erase(concurrent),erase(concurrent)]);
+   assert.equal(outcomes.filter(x=>x.status==='fulfilled'&&x.value==='deleted').length,1);
+   assert.equal(await count('users',concurrent.id,'id'),0);
+  });
  }finally{
   await db?.close();await owner?.end();if(container){const meta=JSON.parse(await docker(['inspect',container]))[0];assert.equal(meta.Config.Labels[label],name);await docker(['rm','--force',container]);}
   for(const[key,value]of Object.entries(saved)){if(value===undefined)delete process.env[key];else process.env[key]=value;}

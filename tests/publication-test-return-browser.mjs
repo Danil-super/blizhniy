@@ -74,7 +74,7 @@ test('TEST return waits for publication, keeps its saved TEST label and returns 
    assert.doesNotMatch(await page.locator('main').innerText(),/тестов|\bTEST\b/i);
    await page.getByText('199,99 ₽',{exact:true}).waitFor();
    await page.getByText('30 дн.',{exact:true}).waitFor();
-   await page.getByText('Размещение ещё не подтверждено. Не оплачивайте повторно; проверьте статус позже.',{exact:true}).waitFor();
+   await page.getByText('Размещение ещё не подтверждено. После проверки публикация появится в кабинете. Повторять оплату не нужно.',{exact:true}).waitFor();
    assert.equal(await page.getByRole('link',{name:'Перейти в личный кабинет',exact:true}).count(),0);
    await page.waitForTimeout(2300);assert.equal(page.url(),url,'a provider success cannot masquerade as publication');
    snapshot={...snapshot,fulfillment:{publishedAt:order.createdAt,expiresAt:'2026-11-18T12:00:00.123456Z'}};

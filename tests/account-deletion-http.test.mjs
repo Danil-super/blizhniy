@@ -305,3 +305,37 @@ test('deletion audit contains correlation metadata and never credentials, contac
     assert.ok(Object.keys(event).every(key => ['event', 'requestId', 'operation', 'status', 'code', 'durationMs'].includes(key)));
   }
 });
+
+test('automatic erasure requires the active account, explicit confirmation and a password check within login budgets', async () => {
+  const body = {access:'account',expectedOwnerId:owner,confirm:true,password};
+  const headers = {cookie:appCookie};
+  const attempt = (f, data=body, h=headers) => f.handler(request(data,{headers:h}),'erase');
+  let erasures=0;
+  const storePatch = {
+    session: async () => ({...principal,isBlocked:false}),
+    erase: async (...args) => {assert.deepEqual(args,[appToken,owner,password]);erasures++;return 'deleted';},
+  };
+  const f=fixture({storePatch});
+  for(const invalid of [{confirm:false},{password:''},{access:'data-subject'},{other:true}])
+    assert.equal((await attempt(f,{...body,...invalid})).status,422);
+  assert.equal((await attempt(f,body,{cookie:limitedCookie})).status,401);
+  assert.equal((await attempt(f,{...body,expectedOwnerId:caseId})).status,401);
+  assert.equal((await attempt(f,body,{...headers,origin:'https://foreign.invalid'})).status,403);
+  for(const limit of ['allowProductionAttempt','allowProductionVerifiedCredential'])
+    assert.equal((await attempt(fixture({storePatch,limiterPatch:{[limit]:async()=>false}}))).status,429);
+  assert.equal(erasures,0);
+  for(const [result,status] of [['password',403],['review',409],['denied',401],['unexpected',503]]){
+    const failure=await attempt(fixture({storePatch:{...storePatch,erase:async()=>result}}));
+    assert.equal(failure.status,status);
+    assert.equal(failure.headers.has('set-cookie'),false);
+  }
+  const pending=await attempt(fixture({storePatch:{...storePatch,erase:async()=>'requested'}}));
+  assert.deepEqual(await pending.json(),{status:'requested'});
+  assert.equal(pending.headers.has('set-cookie'),false);
+  const done=await attempt(f);
+  assert.deepEqual(await done.json(),{status:'deleted'});
+  assert.equal(erasures,1);
+  assert.equal(done.headers.getSetCookie().length,2);
+  for(const cookie of done.headers.getSetCookie())assert.match(cookie,/Max-Age=0/);
+  for(const value of [password,owner,email,appToken])assert.equal(JSON.stringify(f.events).includes(value),false);
+});

@@ -68,7 +68,7 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
   });
   if(hosted){
    await page.goto(origin+`/cabinet/prodlit?type=listing&id=${randomUUID()}&revision=2`,{waitUntil:'domcontentloaded'});
-   await page.getByText('TEST-продление недоступно этому аккаунту.',{exact:true}).waitFor();
+   await page.getByText('Продление недоступно этому аккаунту.',{exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:'Оплатить продление',exact:true}).count(),0);
    enrolled=true;
   }

@@ -1,4 +1,5 @@
 "use client";
+import {AccountErasure} from "./AccountErasure";
 import {CabinetOrganizationView} from "./CabinetOrganization";
 import {CabinetProfileView} from "./CabinetProfileBar";
 import {WorkPublicationsPanel} from '@/components/work/WorkPublicationsPanel';
@@ -2934,6 +2935,9 @@ export function SettingsPanel({ identity, profile, onClose, saveProfile }: { ide
           </p> : null}
         </div>
       </form>
+      {cookie?.ownerId === identity.ownerKey && (
+        <AccountErasure key={identity.ownerKey} ownerId={identity.ownerKey} />
+      )}
     </section>
   );
 }

@@ -347,7 +347,7 @@ test("primary account browser forms use the new cookie API without remote traffi
       await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
       await page.getByText('Черновик сохранён.',{exact:true}).waitFor();
       await page.getByLabel('Описание',{exact:true}).fill('Текст после загрузки фото');
-      await page.getByLabel('Добавить фотографию',{exact:true}).setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:Buffer.from('synthetic-upload')});
+      await page.getByLabel('Добавить фотографию',{exact:true}).setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:await sharp({create:{width:480,height:360,channels:3,background:'red'}}).png().toBuffer()});
       await page.getByRole('button',{name:'Загрузить и сохранить фото',exact:true}).click();
       await page.getByText('Фотографии сохранены.',{exact:true}).waitFor();
       await page.getByRole('img',{name:'Фотография черновика'}).waitFor();

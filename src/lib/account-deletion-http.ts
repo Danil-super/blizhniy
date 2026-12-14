@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {AuthRequestError,authJson,readAuthJson} from './auth-http';
 import type {AuthRateLimiter} from './auth-http';
-import {readAccountSessionToken} from './account-cookie';
+import {createAccountSessionCookie,readAccountSessionToken} from './account-cookie';
 import {createDataSubjectCookie,readDataSubjectToken} from './data-subject-cookie';
 import {readBrowserProof,issueBrowserProof,clearBrowserProofCookie} from './account-browser-proof';
 import {getTrustedProxyIp} from './trusted-proxy-ip';
@@ -12,12 +12,12 @@ import type {ProductionAuthConfig} from './production-auth-config';
 import type {IdentityStore} from './identity';
 import type {PostgresAccountDeletionStore} from './postgres-account-deletion';
 
-type Runtime={store:Pick<PostgresAccountDeletionStore,'session'|'read'|'request'|'list'|'begin'|'resolve'>;
+type Runtime={store:Pick<PostgresAccountDeletionStore,'session'|'erase'|'read'|'request'|'list'|'begin'|'resolve'>;
  identity:Pick<IdentityStore,'loginForDataSubject'|'revokeSession'>;
  limiter:Pick<AuthRateLimiter,'allowProduction'|'allowProductionAttempt'|'allowProductionCaptchaCheck'|'allowProductionVerifiedCredential'>;
  verifyCaptcha:(token:unknown,ip:string)=>Promise<boolean>};
 type Event={event:'deletion_request';requestId:string;operation:string;status:number;code?:string};
-const ownerKeys={login:['email','password','captchaToken'],logout:[],session:['access'],read:['access','expectedOwnerId'],request:['access','expectedOwnerId']};
+const ownerKeys={erase:['access','expectedOwnerId','confirm','password'],login:['email','password','captchaToken'],logout:[],session:['access'],read:['access','expectedOwnerId'],request:['access','expectedOwnerId']};
 const adminKeys={list:['expectedAdminId','page'],begin:['expectedAdminId','id','revision'],resolve:['expectedAdminId','id','revision','decision']};
 
 export function createAccountDeletionHandler(config:ProductionAuthConfig,getRuntime:()=>Runtime|Promise<Runtime>,
@@ -50,6 +50,8 @@ export function createAccountDeletionHandler(config:ProductionAuthConfig,getRunt
     if(operation==='list'){if(!Number.isInteger(body.page)||Number(body.page)<0||Number(body.page)>1000)throw new DeletionInputError();}
     else{deletionId(body.id);deletionRevision(body.revision);if(operation==='resolve')deletionDecision(body.decision);}
    }else if(operation!=='login'&&operation!=='logout'){
+    if(operation==='erase'&&(body.access!=='account'||body.confirm!==true||typeof body.password!=='string'||
+     !body.password||body.password.length>256||!body.password.isWellFormed()))throw new DeletionInputError();
     deletionAccess(body.access);if(operation!=='session')deletionId(body.expectedOwnerId);
    }
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
@@ -82,6 +84,21 @@ export function createAccountDeletionHandler(config:ProductionAuthConfig,getRunt
     await state.identity.revokeSession(token!);return respond({status:'logged_out'},200,{'Set-Cookie':createDataSubjectCookie('',0)});
    }
    if(!admin){
+    if(operation==='erase'){
+     const principal=await state.store.session(token!);
+     if(principal.id!==body.expectedOwnerId||principal.isBlocked)throw new DeletionAccessError();
+     if(!await state.limiter.allowProductionAttempt('login',ip)||
+        !await state.limiter.allowProductionVerifiedCredential('login',principal.email))throw new AuthRequestError(429,'RATE_LIMITED');
+     const result=await state.store.erase(token!,principal.id,body.password as string);
+     if(result==='requested')return respond({status:'requested'},200);
+     if(result==='denied')throw new DeletionAccessError();
+     if(result==='password')throw new AuthRequestError(403,'INVALID_CREDENTIALS');
+     if(result==='review')throw new AuthRequestError(409,'REVIEW_REQUIRED');
+     if(result!=='deleted')throw new Error('Unconfirmed erasure');
+     const response=respond({status:'deleted'},200,{'Set-Cookie':createAccountSessionCookie('',0)});
+     response.headers.append('Set-Cookie',createDataSubjectCookie('',0));
+     return response;
+    }
     if(operation==='session')return respond({user:await state.store.session(token!)},200);
     const result=operation==='request'?await state.store.request(token!,body.expectedOwnerId as string):await state.store.read(token!,body.expectedOwnerId as string);
     return respond(result,200);
