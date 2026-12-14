@@ -23,6 +23,8 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  const router=useRouter();
  const {rememberReceipt}=usePlacementReturnNotice();
  const [automaticChecks,setAutomaticChecks]=useState(0);
+ // A session refresh on reconnect must not retry a rate-limited read.
+ const limitedRead=useRef<number|null>(null);
  const sessionRechecked=useRef<number|null>(null);
  const [providerReturn,setProviderReturn]=useState<'waiting'|'confirmed'|null>(null);
  const [cancellationPending,setCancellationPending]=useState(false);
@@ -30,6 +32,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  const [cancellationFocus,setCancellationFocus]=useState<boolean|null>(null);
  const [snapshot,setSnapshot]=useState<ListingPaymentSnapshot|null>(null),[loaded,setLoaded]=useState(false),[error,setError]=useState<Error|null>(null),[busy,setBusy]=useState(false),[retry,setRetry]=useState(0);
  useEffect(()=>{
+  if(limitedRead.current===retry)return;
   if(!visible||cancellationPending)return;
   const controller=new AbortController();setBusy(true);
   let returningFromProvider=false;
@@ -43,6 +46,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
    if(returningFromProvider&&value?.order.status==='succeeded'&&value.fulfillment)setProviderReturn('confirmed');
   }).catch(error=>{
    if(controller.signal.aborted)return;setError(error instanceof Error?error:new Error('Не удалось проверить платёж.'));
+   if(error instanceof ListingPaymentClientError&&error.code==='RATE_LIMITED')limitedRead.current=retry;
    if(error instanceof ListingPaymentClientError&&error.code==='STATUS_NETWORK_UNAVAILABLE'){
     window.addEventListener('online',()=>setRetry(n=>n+1),{once:true,signal:controller.signal});
    }

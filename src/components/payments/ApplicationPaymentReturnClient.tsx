@@ -26,9 +26,12 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
  const [snapshot,setSnapshot]=useState<ApplicationPaymentSnapshot|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
  const [launchBusy,setLaunchBusy]=useState(false),[launchError,setLaunchError]=useState<string|null>(null),[uncertain,setUncertain]=useState(false);
  const live=useRef(visible),launchScope=useRef<AbortController|null>(null),pending=useRef(false);live.current=visible;
+ // A session refresh on reconnect must not retry a rate-limited read.
+ const limitedRead=useRef<number|null>(null);
  const sessionRechecked=useRef<number|null>(null);
  useEffect(()=>{const controller=new AbortController();launchScope.current=controller;return()=>controller.abort();},[owner,paymentId]);
  useEffect(()=>{
+  if(limitedRead.current===refresh)return;
   if(!visible||cancellationPending)return;
   const controller=new AbortController();
   let timer:ReturnType<typeof setTimeout>|undefined;
@@ -55,6 +58,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
    }catch(cause){
     if(controller.signal.aborted)return;
     if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}
+    if(cause instanceof ApplicationPaymentClientError&&cause.code==='RATE_LIMITED')limitedRead.current=refresh;
     const disconnected=cause instanceof ApplicationPaymentClientError&&cause.code==='STATUS_NETWORK_UNAVAILABLE';
     if(disconnected)globalThis.addEventListener?.('online',reconnect,{once:true,signal:controller.signal});
     const retrying=disconnected&&scheduleRead(true);

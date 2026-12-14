@@ -39,8 +39,11 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
  const key=useRef<string|null>(null),working=useRef(false),scope=useRef<AbortController|null>(null),live=useRef(visible);live.current=visible;
  useEffect(()=>{try{if(!paymentId&&window.location.hash){if(!/^#checkout=[a-f0-9-]{36}$/.test(window.location.hash))throw Error();key.current=parseListingDraftId(window.location.hash.slice(10));setPending(true);}setReady(true);}catch{setError('Сохранённая попытка повреждена. Проверьте историю оплат в кабинете.');}},[paymentId]);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;working.current=false;setBusy(false);return()=>controller.abort();},[visible]);
+ // A session refresh on reconnect must not retry a rate-limited read.
+ const limitedRead=useRef<number|null>(null);
  const rechecked=useRef<number|null>(null);
  useEffect(()=>{
+  if(limitedRead.current===retry)return;
   const controller=new AbortController();if(ready&&visible&&!pending&&!cancelPending){setBusy(true);setError('');setRetryStatus(false);
    const options={signal:controller.signal,onUnauthenticated:()=>{
     // Rechecking the cookie can remount the read effect. Stop after one
@@ -54,6 +57,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
     :serviceCheckout.preview(kind,owner,publicationId!,revision!,options).then(value=>{if(!controller.signal.aborted)setQuote(value);});
    void work.then(()=>{if(!controller.signal.aborted)rechecked.current=null;}).catch(cause=>{
     if(controller.signal.aborted)return;
+    if(cause instanceof ServiceRateLimitError)limitedRead.current=retry;
     if(paymentId&&(cause instanceof ServiceGatewayError||cause instanceof TypeError||cause instanceof DOMException&&cause.name==='TimeoutError')){
      setRetryStatus(checks.current<8);
      window.addEventListener('online',()=>setRetry(n=>n+1),{once:true,signal:controller.signal});
