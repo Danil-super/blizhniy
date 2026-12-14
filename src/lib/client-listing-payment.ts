@@ -40,6 +40,10 @@ export function createListingPaymentClient(transport:typeof fetch,action:'order'
    const networkUnavailable = (): never => { throw new ListingPaymentClientError('STATUS_NETWORK_UNAVAILABLE'); };
    const response=await transport('/api/account/listing-checkout',{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
     headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(options.returning?{'X-Blizhniy-Placement-Return':'1'}:{})},body:JSON.stringify({expectedOwnerId,action,paymentId:id})}).catch(networkUnavailable);
+   if(response.status===502||response.status===504){
+    await response.body?.cancel().catch(networkUnavailable);
+    networkUnavailable();
+   }
    if(!response.body)throw Error();const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let text='',size=0,chunks=0,complete=false;
    try{for(;;){signal.throwIfAborted();const part=await reader.read().catch(networkUnavailable);signal.throwIfAborted();if(part.done){complete=true;text+=decoder.decode();break;}size+=part.value.byteLength;if(size>16384||++chunks>1024)throw Error();text+=decoder.decode(part.value,{stream:true});}}
    finally{try{if(!complete)await reader.cancel().catch(()=>undefined);}finally{reader.releaseLock();}}

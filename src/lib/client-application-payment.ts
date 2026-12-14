@@ -19,12 +19,16 @@ function order(value:unknown):ApplicationPaymentOrder{
 export function applicationPaymentMatchesInput(saved:ApplicationPaymentOrder,input:ApplicationCheckoutInput){return saved.creationKey===input.creationKey&&saved.targetId===input.applicationId&&saved.targetRevision===input.expectedRevision&&saved.tariffId===input.expectedTariffId&&saved.amount===input.expectedAmount&&saved.durationDays===null;}
 export function createApplicationPaymentClient(transport:typeof fetch){
  async function call(owner:string,body:Record<string,unknown>,method='POST',options:Options={}):Promise<unknown>{
-  const expectedOwnerId=parseListingDraftId(owner),timeout=AbortSignal.timeout(50000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;signal.throwIfAborted();
+  const expectedOwnerId=parseListingDraftId(owner),timeout=AbortSignal.timeout(body.action==='order'?15000:50000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;signal.throwIfAborted();
   function transportFailure(cause:unknown):never{
    if(body.action==='order'&&!options.signal?.aborted)throw new ApplicationPaymentClientError('STATUS_NETWORK_UNAVAILABLE');
    throw cause;
   }
   const response=await transport('/api/account/application-checkout',{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...paymentOfferHeaders(body)},body:JSON.stringify({expectedOwnerId,...body})}).catch(transportFailure);
+  if(body.action==='order'&&(response.status===502||response.status===504)){
+   await response.body?.cancel().catch(transportFailure);
+   transportFailure(new Error('Payment status gateway unavailable'));
+  }
   if(!response.body)throw Error();const reader=response.body.getReader(),chunks:Uint8Array[]=[];let size=0,complete=false;
   try{for(;;){signal.throwIfAborted();const part=await reader.read().catch(transportFailure);signal.throwIfAborted();if(part.done){complete=true;break;}size+=part.value.byteLength;if(size>16384||chunks.length>=1024)throw Error();chunks.push(part.value);}}
   finally{try{if(!complete)await reader.cancel().catch(()=>undefined);}finally{reader.releaseLock();}}
