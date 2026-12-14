@@ -66,7 +66,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  const waitingForProvider=!resume&&providerReturn==='waiting'&&automaticChecks<statusCheckDelaysMs.length;
  // An old link may be opened without the cabinet query or the provider's tab marker.
  const resuming=resume||(!waitingForProvider&&snapshot?.testPublication===true&&snapshot.order.status==='pending');
- const retryingConnection=waitingForProvider&&error instanceof ListingPaymentClientError&&error.code==='STATUS_NETWORK_UNAVAILABLE';
+ const retryingConnection=!terminal&&automaticChecks<statusCheckDelaysMs.length&&error instanceof ListingPaymentClientError&&error.code==='STATUS_NETWORK_UNAVAILABLE';
  useEffect(()=>{
   if(!showCompletion||providerReturn!=='confirmed')return;
   try{sessionStorage.removeItem(placementProviderReturnKey);}
@@ -84,7 +84,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  },[visible,busy,launchBusy,error,cancellationPending,snapshot,terminal,automaticChecks,retryingConnection]);
  return <div hidden={!visible} inert={!visible} aria-busy={cancellationFocus===null&&busy} className="min-w-0">
   {busy&&!loaded&&!error&&<p role="status" className="mb-4 text-sm text-slate-700">Получаем статус заказа…</p>}
-  {error&&<p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-800">{retryingConnection?'Связь прервалась. Продолжим проверять статус автоматически.':error.message}</p>}
+  {error&&<p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-800">{retryingConnection?'Не удалось получить актуальный статус. Повторим проверку автоматически.':error.message}</p>}
   {snapshot&&<>{error&&<p className="mb-3 text-sm text-slate-700">Последний полученный статус. Актуальность пока не подтверждена.</p>}<ListingPaymentStatus resuming={resuming&&(testCheckout||hostedSpecialist)} returningFromProvider={providerReturn==='waiting'} checkingAutomatically={visible&&(!error||retryingConnection)&&!cancellationPending&&automaticChecks<statusCheckDelaysMs.length} focusCompletion={showCompletion} snapshot={snapshot} testMode={verificationOnly} target={specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing'}/></>}
   {(testCheckout||hostedSpecialist)&&!waitingForProvider&&snapshot&&(snapshot.order.status==='created'||snapshot.order.status==='pending')&&<TestPaymentLaunch prepared={snapshot.order.status==='created'} busy={launchBusy} setBusy={setLaunchBusy} onCheckStatus={()=>setRetry(n=>n+1)} disabled={cancellationPending||busy||!!error} owner={owner} paymentId={paymentId} visible={visible} vacancy={vacancy} workRequest={workRequest} specialist={specialist} resuming={resuming||providerReturn==='waiting'}/>}
   {/* Keep the cancellation readback while the session temporarily has no admission flags. */}

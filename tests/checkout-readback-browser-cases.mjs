@@ -48,6 +48,22 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   // trigger an authoritative read without waiting for the next timer.
   await page.clock.install({time:new Date('2026-11-14T01:00:00Z')});
   await page.clock.pauseAt(new Date('2026-11-14T01:01:00Z'));
+  // A gateway can fail while the browser is still online. A fresh tab has
+  // no provider marker and will never receive a network reconnection event.
+  const endpoint='**/api/account/'+kind+'-checkout';
+  await page.route(endpoint,route=>{
+   assert.equal(route.request().postDataJSON().action,'order');
+   return route.fulfill({status:504,contentType:'text/html',body:'Gateway timeout'});
+  },{times:1});
+  const initialReads=reads.length;
+  await page.goto(url);
+  await page.getByRole('alert').waitFor();
+  order.status='refunded';fulfillment=null;
+  await page.clock.runFor(2250);
+  await page.getByText(service?'Плата возвращена':application?'Платёж возвращён':'Средства возвращены',{exact:true}).waitFor();
+  assert.equal(launches,0);
+  assert.deepEqual(reads.slice(initialReads),['refunded']);
+  order.status='pending';
   offline=true;
   await page.goto(url);
   const failure=service?'Не удалось проверить размещение':application?'Связь прервалась':'Не удалось получить актуальный статус';

@@ -8,7 +8,7 @@ import {CheckoutCancellation,CheckoutCancellationFeedback} from './CheckoutCance
 import {useEffect,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {notifyAccountSessionChange} from '@/lib/local-account';
-import {serviceCheckout,type ServiceQuote} from '@/lib/client-service-checkout';
+import {serviceCheckout,ServiceGatewayError,type ServiceQuote} from '@/lib/client-service-checkout';
 import type {PaidServiceKind,ServiceCheckoutInput} from '@/lib/service-checkout-contract';
 import type {ServicePaymentSnapshot} from '@/lib/postgres-service-checkout';
 import {parseListingDraftId} from '@/lib/listing-draft-contract';
@@ -32,6 +32,8 @@ function paymentStatus(snapshot:ServicePaymentSnapshot,kind:PaidServiceKind){
 }
 function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}){
  const {kind,hosted,cancellationEnabled,publicationId,revision,paymentId}=props,[quote,setQuote]=useState<ServiceQuote|null>(null),[snapshot,setSnapshot]=useState<ServicePaymentSnapshot|null>(null),[busy,setBusy]=useState(false),[pending,setPending]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState(0),[ready,setReady]=useState(false),[cancelPending,setCancelPending]=useState(false);
+ const checks=useRef(0);
+ const [retryStatus,setRetryStatus]=useState(false);
  const [cancellationFocus,setCancellationFocus]=useState<boolean|null>(null);
  const expected=useRef<ServiceCheckoutInput|undefined>(undefined);
  const key=useRef<string|null>(null),working=useRef(false),scope=useRef<AbortController|null>(null),live=useRef(visible);live.current=visible;
@@ -39,7 +41,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
  useEffect(()=>{const controller=new AbortController();scope.current=controller;working.current=false;setBusy(false);return()=>controller.abort();},[visible]);
  const rechecked=useRef<number|null>(null);
  useEffect(()=>{
-  const controller=new AbortController();if(ready&&visible&&!pending&&!cancelPending){setBusy(true);setError('');
+  const controller=new AbortController();if(ready&&visible&&!pending&&!cancelPending){setBusy(true);setError('');setRetryStatus(false);
    const options={signal:controller.signal,onUnauthenticated:()=>{
     // Rechecking the cookie can remount the read effect. Stop after one
     // recheck until a successful read or an explicit retry.
@@ -52,7 +54,8 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
     :serviceCheckout.preview(kind,owner,publicationId!,revision!,options).then(value=>{if(!controller.signal.aborted)setQuote(value);});
    void work.then(()=>{if(!controller.signal.aborted)rechecked.current=null;}).catch(cause=>{
     if(controller.signal.aborted)return;
-    if(paymentId&&(cause instanceof TypeError||cause instanceof DOMException&&cause.name==='TimeoutError')){
+    if(paymentId&&(cause instanceof ServiceGatewayError||cause instanceof TypeError||cause instanceof DOMException&&cause.name==='TimeoutError')){
+     setRetryStatus(checks.current<8);
      window.addEventListener('online',()=>setRetry(n=>n+1),{once:true,signal:controller.signal});
     }
     setQuote(null);setSnapshot(null);
@@ -92,17 +95,17 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
  const terms=saved??quote?.tariff,event=saved?saved.fairEvent:quote?.fairEvent;
  // The provider can return before the payment is confirmed or a queue slot opens.
  // Recheck the existing order only. A long queue must not poll indefinitely.
- const checks=useRef(0);
  const awaitingResult=order?.status==='pending'||(order?.status==='succeeded'&&!snapshot?.fulfillment&&!snapshot?.eventEnded);
  useEffect(()=>{
-  if(!visible||!paymentId||!awaitingResult||busy||cancelPending||pending||error||checks.current>=8)return;
+  if(!visible||!paymentId||busy||cancelPending||pending||checks.current>=8)return;
+  if(!retryStatus&&(!awaitingResult||error))return;
   const timer=setTimeout(()=>{
    if(!live.current||working.current)return;
    checks.current++;
    setRetry(n=>n+1);
   },Math.min(2000*2**checks.current,30000));
   return()=>clearTimeout(timer);
- },[visible,paymentId,awaitingResult,busy,cancelPending,pending,error,retry]);
+ },[visible,paymentId,awaitingResult,busy,cancelPending,pending,error,retry,retryStatus]);
  const canDispatch=paymentId&&!pending&&order&&['created','pending'].includes(order.status)&&!(order.status==='created'&&snapshot?.eventEnded);
  return <div hidden={!visible} inert={!visible} aria-busy={busy&&cancellationFocus===null}>
   {terms&&<p className="text-2xl font-bold text-slate-950">{money(terms.amount)}</p>}
@@ -111,7 +114,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
   {kind==='marquee'&&order?.status==='succeeded'&&snapshot?.fulfillment&&<div className="mt-4"><PublicationPlacementPeriod {...snapshot.fulfillment} status={Date.parse(snapshot.fulfillment.expiresAt)<=Date.now()?'expired':'published'}/></div>}
   {order?.status==='created'&&snapshot?.eventEnded&&<p role="status" className="mt-3 text-sm text-slate-700">Эта ярмарка уже завершилась. Отмените подготовку оплаты и оформите заявку на новое событие.</p>}
   {pending&&<p role="status" className="mt-3 text-sm text-slate-700">Сначала проверим начатую оплату. Новый заказ не создаётся.</p>}
-  {error&&<p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>}
+  {error&&<p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{retryStatus?'Не удалось проверить размещение. Повторим проверку автоматически.':error}</p>}
   <div className="mt-4 text-sm text-slate-600">{canDispatch?<PaymentOfferNotice/>:<>Без списания денег</>}</div>
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   <div className="mt-5 flex flex-wrap gap-2">

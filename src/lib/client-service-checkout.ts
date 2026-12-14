@@ -5,6 +5,7 @@ import {parseServiceCheckout,type PaidServiceKind,type ServiceCheckoutInput} fro
 import type {ServicePaymentOrder,ServicePaymentSnapshot} from './postgres-service-checkout';
 import {validateConfirmationUrl} from './yookassa-payment-contract';
 import {notifyAccountSessionChange} from './local-account';
+export class ServiceGatewayError extends Error {}
 type Options={signal?:AbortSignal;onUnauthenticated?:()=>void};
 export type ServiceQuote={publicationId:string;revision:string;tariff:{id:string;name:string;amount:string;durationDays:number|null};fairEvent:{date:string;endsAt:string}|null;activePayment:ServicePaymentOrder|null};
 const fail=():never=>{throw Error('Не удалось проверить данные оплаты.');};
@@ -30,7 +31,10 @@ async function request(kind:PaidServiceKind,value:unknown,options:Options,method
   if(options.onUnauthenticated)options.onUnauthenticated();
   else notifyAccountSessionChange(false);
  }
- if(!response.ok&&response.status!==409)throw Error('Не удалось выполнить запрос. Проверьте начатую оплату перед повтором.');
+ if(!response.ok&&response.status!==409){
+  const RequestError=response.status===502||response.status===504?ServiceGatewayError:Error;
+  throw new RequestError('Не удалось выполнить запрос. Проверьте начатую оплату перед повтором.');
+ }
  if(!response.body)return fail();const reader=response.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let text='',size=0,chunks=0,complete=false;
  try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;text+=decoder.decode();break;}size+=part.value.byteLength;if(size>16384||++chunks>1024)return fail();text+=decoder.decode(part.value,{stream:true});}}
  finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
