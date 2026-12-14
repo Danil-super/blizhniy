@@ -58,7 +58,16 @@ try{
   item.completed=true;await writeFile(file,JSON.stringify(plan),{mode:0o600});
  }
  const cards=await new(load('postgres-listing-cabinet').PostgresListingCabinetStore)(runtimeDb,true).list(userSession.token,user.id,null);
- for(const item of plan.items)assert.equal(cards.items.find(card=>card.id===item.id)?.card.status,item.target);
+ for(const item of plan.items){
+  const card=cards.items.find(card=>card.id===item.id);
+  if(item.target==='draft'){
+   // An unpaid draft is private and is not a placement in the postmoderation cabinet.
+   const saved=await drafts.read(userSession.token,user.id,item.id);
+   assert.equal(saved.draft.title,item.title);
+   assert.equal(saved.revision,item.revision);
+   assert.equal(card,undefined);
+  }else assert.equal(card?.card.status,item.target);
+ }
  plan.phase='completed';await writeFile(file,JSON.stringify(plan),{mode:0o600});
  console.log(JSON.stringify({result:'passed',demoAds:3,statuses:['draft','published','blocked'],photos:'real_private_normalized',realCharges:false,productionTouched:false}));
 }finally{
