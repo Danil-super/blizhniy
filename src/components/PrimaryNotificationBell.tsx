@@ -33,20 +33,26 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
   document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
   return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
  },[open,visible]);
+ const updateRecent=useCallback((result:InboxPage)=>{
+  const id=result.items[0]?.id??'none';
+  if(latest.current!=='initial'&&latest.current!==id)window.dispatchEvent(new Event('blizhniy:inbox-change'));
+  latest.current=id;
+  setRecent(result);
+ },[]);
  const observe=useCallback(async(signal:AbortSignal)=>{
   try{
-   const result=await notificationInbox.list(owner,null,{signal,waitForChange:latest.current});
+   // A mark can succeed without changing the newest ID. Read immediately
+   // after a lost reply instead of waiting for a different notification.
+   const result=await notificationInbox.list(owner,null,{signal,waitForChange:unknown?'initial':latest.current});
    if(signal.aborted||pending.current)return;
-   const id=result.items[0]?.id??'none';
-   if(latest.current!=='initial'&&latest.current!==id)window.dispatchEvent(new Event('blizhniy:inbox-change'));
-   latest.current=id;
-   setRecent(result);
+   updateRecent(result);
+   if(unknown){setHistoryPage(null);setMessage(null);setUnknown(false);}
   }catch(error){
    if(!signal.aborted&&error instanceof InboxClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
    throw error;
   }
- },[owner]);
- useVisibleRefresh(!!watch&&visible&&!busy&&!unknown,observe,300,0);
+ },[owner,unknown,updateRecent]);
+ useVisibleRefresh(!!watch&&visible&&!busy,observe,300,unknown?1000:0);
  async function run(work:()=>Promise<void>){
   if(pending.current)return;pending.current=true;setBusy(true);setMessage(null);
   try{await work();}catch(error){if(!scope.current?.signal.aborted){setMessage(error instanceof Error?error.message:'Не удалось загрузить уведомления.');
@@ -57,8 +63,7 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
   const result=await notificationInbox.list(owner,after,{signal:scope.current?.signal});if(scope.current?.signal.aborted)return;
   if(after)setHistoryPage(result);
   else{
-   latest.current=result.items[0]?.id??"none";
-   setRecent(result);
+   updateRecent(result);
    setHistoryPage(null);
   }
   setUnknown(false);
