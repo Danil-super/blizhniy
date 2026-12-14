@@ -6,6 +6,7 @@ export type ReconciliationClaim={intentId:string;claimId:string;attempts:number;
 export type QueueAdmission = 'queued' | 'already_present';
 type Scope={shopId:string;isTest:boolean;publicationTestOwner?:string;specialistAccountTest?:true;applicationAccountTest?:true;marqueeAccountTest?:true;registeredAccounts?:true};
 type Code='provider_pending'|'capture_required'|'processing_unavailable'|'publication_blocked'|'attempts_exhausted'|'phone_required';
+const claimLease="interval '120 seconds'";
 /** Already-known payment IDs only. No payment data, provider POST or financial writes. */
 export class PostgresPaymentReconciliationQueue{
  private readonly merchant:Scope;
@@ -63,7 +64,7 @@ export class PostgresPaymentReconciliationQueue{
     order by case when q.state='processing' then q.lease_until else q.next_attempt_at end,q.intent_id limit 1 for update of q skip locked)
     update app.payment_reconciliation_jobs q set state=case when attempts>=12 then 'blocked' else 'processing' end,
      claim_id=case when attempts>=12 then null else $3::uuid end,
-     lease_until=case when attempts>=12 then null else clock_timestamp()+interval '120 seconds' end,
+     lease_until=case when attempts>=12 then null else clock_timestamp()+${claimLease} end,
      last_code=case when attempts>=12 then 'attempts_exhausted' else last_code end,attempts=least(12,attempts+1)
     from candidate c where q.intent_id=c.intent_id returning q.intent_id as "intentId",q.claim_id as "claimId",q.attempts${this.merchant.publicationTestOwner?',c.target_type as "targetType"':''}`,this.values(randomUUID()))).rows[0];
    if(row?.claimId&&this.merchant.publicationTestOwner&&!(row.targetType==='application'&&this.merchant.applicationAccountTest)&&!(row.targetType==='specialist'&&this.merchant.specialistAccountTest)&&!(row.targetType==='ad_marquee'&&this.merchant.marqueeAccountTest)&&!['listing','vacancy','workRequest'].includes(row.targetType??''))throw new Error('Invalid publication TEST target');
@@ -85,8 +86,12 @@ export class PostgresPaymentReconciliationQueue{
     (claim.targetType==='ad_marquee'&&this.merchant.marqueeAccountTest));
   const normalDelay='least(3600,30*power(2,attempts-1))::integer';
   // After consecutive pending responses, keep checking quickly while the customer returns.
+  // A queued job is always due before its lease starts. A newer due time means
+  // a callback arrived during the GET, so recheck once when releasing the lease.
   const retryDelay=registeredPlacementRetry?
-   `case when q.attempts=1 and $6='provider_pending' then 5
+   `case when q.next_attempt_at>q.lease_until-${claimLease}
+    and $6 in ('provider_pending','capture_required','processing_unavailable') then 0
+    when q.attempts=1 and $6='provider_pending' then 5
     when q.attempts<=3 and ($6='processing_unavailable' or
     ($6='provider_pending' and q.last_code='processing_unavailable')) then 10
     when $6 in ('provider_pending','capture_required')

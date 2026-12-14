@@ -112,7 +112,7 @@ test('production-shaped TEST admission: new marked payments publish each placeme
     return fetcher(url,request);
    },current.owner,undefined,undefined,undefined,true);
 
-   for(const [code,seconds] of [['provider_pending',30],['processing_unavailable',10],['provider_pending',10],['processing_unavailable',240]]){
+   for(const [code,seconds] of [['provider_pending',5],['processing_unavailable',10],['provider_pending',10],['processing_unavailable',240]]){
     assert.deepEqual(await recovering.tick(stage=>stages.push(stage)),{state:'deferred',code});
     const {remaining}=(await admin.query('select extract(epoch from (next_attempt_at-clock_timestamp()))::float as remaining from app.payment_reconciliation_jobs where intent_id=$1',[order.id])).rows[0];
     assert.ok(remaining>seconds-3&&remaining<=seconds,`expected about ${seconds}s, got ${remaining}s`);
@@ -145,7 +145,7 @@ test('production-shaped TEST admission: new marked payments publish each placeme
    const queue=new PostgresPaymentReconciliationQueue({
     transaction:work=>db.transaction(async tx=>{await tx.query('set local role fixture_reconciler');return work(tx);}),
    },{...merchant,publicationTestOwner:current.owner,registeredAccounts:true});
-   for(const [attempt,seconds] of [[1,30],[2,5],[5,20],[10,900],[11,3600],[12,3600]]){
+   for(const [attempt,seconds] of [[1,5],[2,5],[5,20],[10,900],[11,3600],[12,3600]]){
     await admin.query(`update app.payment_reconciliation_jobs set state='queued',claim_id=null,lease_until=null,
      next_attempt_at=clock_timestamp(),attempts=$2 where intent_id=$1`,[order.id,attempt-1]);
     const claim=await queue.claim();

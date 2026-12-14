@@ -376,6 +376,27 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
           };
           assert.equal(await wake('92038'),null);
           assert.equal(await wake('92037'),'queued');
+          // A notification can arrive after the provider read started, but before its pending reply is recorded.
+          await client.query('savepoint in_flight_callback');
+          const {PostgresPaymentReconciliationQueue}=load('postgres-payment-reconciliation');
+          const queue=new PostgresPaymentReconciliationQueue({transaction:async work=>{
+           await client.query("select set_config('role',$1,true)",[profiles[0].role]);
+           try{return await work(client);}finally{await client.query('reset role');}
+          }},{shopId:'92037',isTest:true,publicationTestOwner:actor,registeredAccounts:true});
+          const inFlight=await queue.claim();
+          assert.equal(inFlight.intentId,payment);
+          assert.equal(await wake('92037'),'already_present');
+          assert.equal(await queue.owns(inFlight),true);
+          assert.equal(await queue.claim(),null);
+          assert.equal(await queue.finish(inFlight,'retry','provider_pending'),true);
+          const next=await queue.claim();
+          assert.equal(next?.intentId,payment,'an in-flight callback must advance the pending retry');
+          assert.equal(next.attempts,2);
+          assert.equal(await wake('92037'),'already_present');
+          assert.equal(await queue.finish(next,'retry','provider_pending'),true);
+          assert.equal(await queue.claim(),null,'a duplicate callback cannot advance a second retry');
+          assert.equal((await client.query('select status from app.payment_orders where id=$1',[payment])).rows[0].status,'created');
+          await client.query('rollback to savepoint in_flight_callback');
           const defer=()=>client.query("update app.payment_reconciliation_jobs set attempts=1,last_code='provider_pending',next_attempt_at=clock_timestamp()+interval '60 seconds' where intent_id=$1",[payment]);
           const ready=async()=>(await client.query("select next_attempt_at<=clock_timestamp() as due from app.payment_reconciliation_jobs where intent_id=$1 and state='queued' and attempts=1",[payment])).rows[0].due;
           await defer();assert.equal(await ready(),false);

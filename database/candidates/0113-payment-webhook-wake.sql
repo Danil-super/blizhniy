@@ -32,9 +32,12 @@ begin
  insert into app.payment_reconciliation_jobs(intent_id) values(payment) on conflict do nothing;
  if found then return 'queued'; end if;
  -- Never steal a lease, reset attempts, or reopen a terminal job.
- perform 1 from app.payment_reconciliation_jobs where intent_id=payment and state='queued'
-  and attempts<12 and next_attempt_at>clock_timestamp()
-  and last_code in ('provider_pending','capture_required','processing_unavailable') for update;
+ -- A hint during a GET advances the next retry only if the worker releases
+ -- this lease without a final result. The current claim remains exclusive.
+ perform 1 from app.payment_reconciliation_jobs where intent_id=payment and attempts<12
+  and ((state='queued' and next_attempt_at>clock_timestamp()
+        and last_code in ('provider_pending','capture_required','processing_unavailable'))
+       or (state='processing' and lease_until>clock_timestamp())) for update;
  if found then
   insert into payment_wake.received(intent_id) values(payment) on conflict do nothing;
   if found then
