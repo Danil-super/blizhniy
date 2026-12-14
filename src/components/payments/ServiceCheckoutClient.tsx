@@ -1,4 +1,5 @@
 'use client';
+import {schedulePaymentRead} from '@/lib/schedule-payment-read';
 import {PaymentOfferNotice} from './PaymentOfferNotice';
 import {CheckoutAccess} from './CheckoutAccess';
 import {offerChangedMessage,paymentOfferChanged} from '@/lib/payment-offer';
@@ -103,12 +104,11 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
  useEffect(()=>{
   if(!visible||!paymentId||busy||cancelPending||pending||checks.current>=8)return;
   if(!retryStatus&&(!awaitingResult||error))return;
-  const timer=setTimeout(()=>{
+  return schedulePaymentRead(()=>{
    if(!live.current||working.current)return;
    checks.current++;
    setRetry(n=>n+1);
   },Math.min(2000*2**checks.current,30000));
-  return()=>clearTimeout(timer);
  },[visible,paymentId,awaitingResult,busy,cancelPending,pending,error,retry,retryStatus]);
  const canDispatch=paymentId&&!pending&&order&&['created','pending'].includes(order.status)&&!(order.status==='created'&&snapshot?.eventEnded);
  return <div hidden={!visible} inert={!visible} aria-busy={busy&&cancellationFocus===null}>

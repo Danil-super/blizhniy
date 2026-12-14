@@ -106,6 +106,26 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   await page.getByText(title,{exact:true}).waitFor();
   assert.deepEqual(reads.slice(priorReads),['refunded']);
   assert.equal(launches,1);
+  // The payer can switch to a banking app and return before the next poll.
+  // Advancing the scheduled read must not leave the original timer live.
+  allowLaunch=false;order.status='pending';
+  const beforeSwitch=reads.length;
+  if(kind==='listing')await page.evaluate(id=>sessionStorage.setItem('blizhniy:placement-provider-return',id),order.id);
+  await page.goto(url);
+  await page.getByText('Платёж обрабатывается',{exact:true}).waitFor();
+  const visibility=state=>page.evaluate(value=>{
+   Object.defineProperty(document,'visibilityState',{configurable:true,value});
+   document.dispatchEvent(new Event('visibilitychange'));
+  },state);
+  await visibility('hidden');
+  await page.clock.fastForward(1100);
+  assert.deepEqual(reads.slice(beforeSwitch),['pending']);
+  order.status='refunded';
+  await visibility('visible');
+  await page.getByText(title,{exact:true}).waitFor();
+  await page.clock.fastForward(30000);
+  assert.deepEqual(reads.slice(beforeSwitch),['pending','refunded']);
+  assert.equal(launches,1);
   assert.deepEqual(unexpected,[]);
  }finally{await context.close();}
 }

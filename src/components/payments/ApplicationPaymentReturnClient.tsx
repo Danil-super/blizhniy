@@ -1,4 +1,5 @@
 "use client";
+import {schedulePaymentRead} from '@/lib/schedule-payment-read';
 import {PaymentOfferNotice} from './PaymentOfferNotice';
 import {offerChangedMessage,paymentOfferChanged} from '@/lib/payment-offer';
 import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
@@ -34,18 +35,18 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   if(limitedRead.current===refresh)return;
   if(!visible||cancellationPending)return;
   const controller=new AbortController();
-  let timer:ReturnType<typeof setTimeout>|undefined;
+  let cancelRead:(()=>void)|undefined;
   let checks=0;
   function scheduleRead(disconnected=false){
    if(checks>=statusDelaysMs.length)return false;
    const delay=disconnected?Math.min(2000*2**checks,30000):statusDelaysMs[checks];
    checks++;
-   timer=setTimeout(()=>void read(),delay);
+   cancelRead=schedulePaymentRead(()=>void read(),delay);
    return true;
   }
   // Reconnection can bring the next read forward. Keep the timer as a fallback
   // when network events are unavailable, and never race it with a second read.
-  const reconnect=()=>{clearTimeout(timer);setRefresh(n=>n+1);};
+  const reconnect=()=>{cancelRead?.();setRefresh(n=>n+1);};
   async function read(){
    globalThis.removeEventListener?.('online',reconnect);
    try{
@@ -70,7 +71,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
    }finally{if(!controller.signal.aborted)setBusy(false);}
   }
   setBusy(true);setError(null);void read();
-  return()=>{controller.abort();clearTimeout(timer);};
+  return()=>{controller.abort();cancelRead?.();};
  },[owner,paymentId,visible,refresh,cancellationPending,hosted,onCheckoutClosed]);
  async function launch(){
   const controller=launchScope.current;if(cancellationPending||!live.current||pending.current||busy||error||!controller||controller.signal.aborted||!snapshot||snapshot.targetClosed||!['created','pending'].includes(snapshot.order.status))return;

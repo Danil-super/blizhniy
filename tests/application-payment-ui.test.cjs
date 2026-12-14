@@ -13,6 +13,7 @@ function mount(kind,api,props={}){const instances=new Map(),effects=[],calls=[],
  function load(file){if(cache.has(file))return cache.get(file);const out={};cache.set(file,out);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;new Function('require','exports','window','crypto',code)(name=>{
   if(name==='./PaymentOfferNotice')return load(path.join(root,'src/components/payments/PaymentOfferNotice.tsx'));
   if(name==='@/lib/payment-offer')return load(path.join(root,'src/lib/payment-offer.ts'));
+  if(name==='@/lib/schedule-payment-read')return require('../src/lib/schedule-payment-read.ts');
   if(name==='next/navigation')return{useRouter:()=>router};
   if(name==='./PlacementReturnNotice')return{usePlacementReturnNotice:()=>({rememberReceipt})};
   if(name==='./CheckoutCancellation')return{CheckoutCancellation:()=>null};

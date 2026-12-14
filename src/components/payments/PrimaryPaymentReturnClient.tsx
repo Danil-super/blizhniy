@@ -1,4 +1,5 @@
 "use client";
+import {schedulePaymentRead} from '@/lib/schedule-payment-read';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
 import {useEffect,useRef,useState} from 'react';
@@ -82,8 +83,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  useEffect(()=>{
   if(!visible||busy||launchBusy||cancellationPending||(!snapshot&&!retryingConnection)||(error&&!retryingConnection))return;
   if(!terminal&&automaticChecks<statusCheckDelaysMs.length){
-   const timer=setTimeout(()=>{setAutomaticChecks(value=>value+1);setRetry(value=>value+1);},statusCheckDelaysMs[automaticChecks]);
-   return()=>clearTimeout(timer);
+   return schedulePaymentRead(()=>{setAutomaticChecks(value=>value+1);setRetry(value=>value+1);},statusCheckDelaysMs[automaticChecks]);
   }
  },[visible,busy,launchBusy,error,cancellationPending,snapshot,terminal,automaticChecks,retryingConnection]);
  return <div hidden={!visible} inert={!visible} aria-busy={cancellationFocus===null&&busy} className="min-w-0">
