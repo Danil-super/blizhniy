@@ -49,6 +49,20 @@ export async function testProductionRateSchema(suite, db, applyMigration) {
       assert.equal(await f.second.allowProductionAttempt('recover', '192.0.2.90'), true);
     } finally { await f.clear(); }
   });
+  await suite.test("checkout polling and ordinary account requests retain independent shared limits across processes", async () => {
+    const f = await owned();
+    try {
+      const ip = "192.0.2.49";
+      for (let i = 0; i < 300; i++) assert.equal(await f.first.allowProduction("session", ip), true);
+      assert.equal(await f.second.allowProduction("session", ip), false);
+      const checks = await Promise.all(Array.from({length: 304}, (_, i) =>
+        (i % 2 ? f.second : f.first).allowProduction("session", ip, undefined, "payment-status")));
+      assert.equal(checks.filter(Boolean).length, 300);
+      assert.equal(await f.first.allowProduction("session", ip, undefined, "payment-status"), false);
+      assert.equal(await f.second.allowProduction("session", "192.0.2.50", undefined, "payment-status"), true);
+      assert.equal(await f.first.allowProduction("session", ip), false);
+    } finally { await f.clear(); }
+  });
   await suite.test("inbox polling crosses 2001 reads across instances and keeps shared-IP and session budgets separate", async () => {
     const f = await owned();
     try {

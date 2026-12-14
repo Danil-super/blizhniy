@@ -122,9 +122,15 @@ export class AuthRateLimiter {
   }
 
   /** Separate shared production budgets. IP is canonicalized by the trusted-ingress boundary, not XFF/CF headers. */
-  async allowProduction(scope: "credential" | "session", ip: string, email?: string): Promise<boolean> {
+  async allowProduction(scope: "credential" | "session", ip: string, email?: string, sessionOperation?: "payment-status"): Promise<boolean> {
     if (!["credential", "session"].includes(scope) || !isIP(ip) ||
         (email !== undefined && (typeof email !== "string" || email.length > 254))) throw new Error("Invalid production rate limit key");
+    // A status page can poll many times for one payment. All checkout types
+    // share one bounded allowance for reads, independent from account actions.
+    if (sessionOperation !== undefined) {
+      if (scope !== "session" || sessionOperation !== "payment-status" || email !== undefined) throw new Error("Invalid production rate limit key");
+      return await this.consume(`production:payment-status:ip:${ip}`, 300) && await this.consume("production:payment-status:all", 2000);
+    }
     // A request already denied by a narrower cap must not spend shared capacity.
     if (!await this.consume(`production:${scope}:ip:${ip}`, scope === "session" ? 300 : 20)) return false;
     if (email !== undefined && !await this.consume(`production:credential:email:${email}`, 5)) return false;

@@ -33,7 +33,7 @@ export function createServiceCheckoutHandler(config:{origin:string},kind:PaidSer
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const current=typeof runtime==='function'?await runtime():runtime;
-   if(!await current.limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
+   if(!await current.limiter.allowProduction('session',ip,undefined,request.method==='POST'&&row.action==='order'?'payment-status':undefined))throw new AuthRequestError(429,'RATE_LIMITED');
    return reply(await execute(current,token),200);
   }catch(error){
    if(error&&typeof error==='object'&&'code'in error&&(error.code==='PCA02'||error.code==='PSM01'))error=new AuthRequestError(409,'CHECKOUT_NOT_READY');

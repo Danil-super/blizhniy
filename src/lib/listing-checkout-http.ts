@@ -54,7 +54,7 @@ export function createListingCheckoutHandler(config:{origin:string},runtime:()=>
    if(row.action==='dispatch'&&paymentOfferRequired()&&request.headers.get(paymentOfferHeader)!==paymentOfferHash)throw new AuthRequestError(409,'OFFER_CHANGED');
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
-   const current=await runtime();if(!await current.limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
+   const current=await runtime();if(!await current.limiter.allowProduction('session',ip,undefined,request.method==='POST'&&row.action==='order'?'payment-status':undefined))throw new AuthRequestError(429,'RATE_LIMITED');
    return reply(await execute(current,token),200);
   }catch(error){
    if(error&&typeof error==='object'&&'code'in error&&(error.code==='PCA02'||error.code==='PSP01'))error=new AuthRequestError(409,'CHECKOUT_NOT_READY');

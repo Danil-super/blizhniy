@@ -36,6 +36,27 @@ export async function testApplications(suite,admin,config,credentials){
    assert.equal((await store.preview(applicant.token,applicant.id,targets[0].kind,targets[0].id)).existing.id,created.id);
    assert.equal((await admin.query('select count(*)::int as n from app.notifications where user_id=any($1::uuid[])',[users.map(user=>user.id)])).rows[0].n,0);
   });
+  await suite.test('a brief employer row lock releases applicant locks before preview retries in a fresh transaction',async()=>{
+   let attempts=0;
+   const contender=new PostgresApplicationStore({transaction:async work=>{
+    attempts++;
+    try{return await db.transaction(work);}
+    catch(error){
+     assert.ok(error instanceof storage.ApplicationBusyError);
+     // The failed transaction must have released its own participant as well.
+     await admin.query('select id from app.users where id=$1 for update nowait',[applicant.id]);
+     await admin.query('rollback');
+     throw error;
+    }
+   }});
+   await admin.query('begin');
+   try{
+    await admin.query('select id from app.users where id=$1 for update',[employer.id]);
+    const preview=await contender.preview(applicant.token,applicant.id,targets[0].kind,targets[0].id);
+    assert.equal(preview.existing.id,created.id);
+    assert.equal(attempts,2);
+   }finally{await admin.query('rollback');}
+  });
   await suite.test('unpaid applications are private to their applicant, expected-owner substitution and unrelated viewers cannot read or decide',async()=>{
    await assert.rejects(store.read(employer.token,employer.id,created.id),{name:'ApplicationAccessError'});await assert.rejects(store.read(foreign.token,foreign.id,created.id),{name:'ApplicationAccessError'});
    await assert.rejects(store.read(applicant.token,foreign.id,created.id),{name:'AppSessionAccessError'});

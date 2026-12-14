@@ -87,8 +87,23 @@ try{
  assert.equal((await edited.json()).message,'После уточнения готова приступить завтра.');
  await editor.waitFor({state:'hidden'});
  await details.getByText('После уточнения готова приступить завтра.',{exact:true}).waitFor();
- const checkout=applicant.page.waitForResponse(response=>response.url()===origin+'/api/account/application-checkout');
  const pay=applicant.page.getByRole('region',{name:'Оплата отклика'});
+ // Holding the peer beyond the retry window must show a recoverable conflict
+ // without creating an order or telling the applicant that the tariff changed.
+ await db.query('begin');
+ try{
+  await db.query("set local lock_timeout='2s'");
+  await db.query('select id from app.users where id=$1 for update',[employer.id]);
+  const [busy]=await Promise.all([
+   applicant.page.waitForResponse(response=>response.url()===origin+'/api/account/application-checkout'),
+   pay.getByRole('button',{name:'Оплатить отклик',exact:true}).click(),
+  ]);
+  assert.equal(busy.status(),409);
+  assert.deepEqual(await busy.json(),{error:{code:'APPLICATION_BUSY'}});
+  await pay.getByText('Данные отклика сейчас обновляются. Повторите попытку через несколько секунд.',{exact:true}).waitFor();
+  assert.equal((await db.query("select count(*)::int as n from app.payment_orders where target_type='application' and target_id=$1",[saved.id])).rows[0].n,0);
+ }finally{await db.query('rollback');}
+ const checkout=applicant.page.waitForResponse(response=>response.url()===origin+'/api/account/application-checkout');
  await pay.getByRole('button',{name:'Оплатить отклик',exact:true}).click();
  assert.equal((await checkout).status(),200);
  await applicant.page.waitForURL(/\/oplata\/[a-f0-9-]{36}\?type=application$/);
@@ -224,5 +239,5 @@ try{
  assert.equal(vacancySelected.status,'selected');
  assert.equal((await employer.context.request.get(origin+'/vakansiya/'+vacancy.id)).status(),200);
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log(JSON.stringify({status:'passed',accounts:3,edit:true,withdrawal:true,directPayment:true,messageLimit:500,phoneFullyEditable:true,noDistrict:true,noAuthorLabel:true,clickableContacts:true,hiddenUntilSelected:true,applicantSelectionLabel:true,realEmployerRowLock:true,verifiedCaptureRetry:true,openCheckoutBlocksSelection:true,cancellationUnblocksSelection:true,paidVacancyResponse:true,privateVacancyResponse:true,vacancyStaysPublic:true,decisionNotification:true,otherApplicantNotification:true,closedOrder404:true,responsive:[320,768,1024,1440],axeSeriousCritical:0,productionTouched:false,realProviderCalls:false}));
+ console.log(JSON.stringify({status:'passed',accounts:3,edit:true,withdrawal:true,directPayment:true,messageLimit:500,phoneFullyEditable:true,noDistrict:true,noAuthorLabel:true,clickableContacts:true,hiddenUntilSelected:true,applicantSelectionLabel:true,busyBeforePayment:true,realEmployerRowLock:true,verifiedCaptureRetry:true,openCheckoutBlocksSelection:true,cancellationUnblocksSelection:true,paidVacancyResponse:true,privateVacancyResponse:true,vacancyStaysPublic:true,decisionNotification:true,otherApplicantNotification:true,closedOrder404:true,responsive:[320,768,1024,1440],axeSeriousCritical:0,productionTouched:false,realProviderCalls:false}));
 }finally{await db.end();for(const context of contexts)await context.close();await browser.close();}

@@ -17,6 +17,17 @@ export class ApplicationAccessError extends Error{constructor(){super('Applicati
 export class ApplicationConflictError extends Error{constructor(){super('Application changed');this.name='ApplicationConflictError';}}
 export class ApplicationEligibilityError extends Error{constructor(){super('Active specialist required');this.name='ApplicationEligibilityError';}}
 export class ApplicationBusyError extends Error{constructor(){super('Application participant is busy');this.name='ApplicationBusyError';}}
+// Only for applicant setup. The peer NOWAIT check precedes all writes.
+// Wait outside the rolled-back transaction, then recheck session and terms.
+// Never wrap dispatch, provider calls, or an unknown commit outcome.
+export async function retryApplicationPeerLock<T>(transaction:()=>Promise<T>):Promise<T>{
+ for(const delay of [40,100]){
+  try{return await transaction();}
+  catch(error){if(!(error instanceof ApplicationBusyError))throw error;}
+  await new Promise(resolve=>setTimeout(resolve,delay));
+ }
+ return transaction();
+}
 type Status='pending_payment'|'paid'|'sent'|'viewed'|'selected'|'rejected';
 export type ApplicationProfileSnapshot={name:string;profession:string;price:string;skills:string;about?:string;phone:string|null;email:string|null;messengerUrl:string|null};
 type Target={id:string;kind:ApplicationKind;title:string;revision:string};
@@ -144,12 +155,12 @@ export class PostgresApplicationStore{
   await tx.query('select id from app.work_publications where id=$1 for update',[initial.targetId]);return this.row(tx,actor,id);
  }
  preview(token:string,owner:string,kindValue:unknown,targetId:unknown){const kind=parseApplicationKind(kindValue),id=parseListingDraftId(targetId);
-  return this.owner(token,owner,async(tx,actor)=>{
+  return retryApplicationPeerLock(()=>this.owner(token,owner,async(tx,actor)=>{
    const current=await this.current(tx,actor,kind,id),found=(await tx.query<{id:string}>('select id from app.applications where applicant_id=$1 and work_publication_id=$2',[actor,id])).rows[0];
    const existing=found?display(await this.row(tx,actor,found.id),actor):null;await this.window(tx,id,current.specialist.id);return{...current,existing};
-  });
+  }));
  }
- create(token:string,owner:string,value:unknown){const input=parseApplicationCreate(value);return this.owner(token,owner,async(tx,actor)=>{
+ create(token:string,owner:string,value:unknown){const input=parseApplicationCreate(value);return retryApplicationPeerLock(()=>this.owner(token,owner,async(tx,actor)=>{
   const existing=(await tx.query<{id:string}>('select id from app.applications where applicant_id=$1 and creation_key=$2',[actor,input.creationKey])).rows[0];
   if(existing){const row=await this.locate(tx,actor,existing.id);
    if(row.targetId!==input.targetId||row.kind!==input.kind||row.targetRevision!==input.expectedTargetRevision||row.specialistId!==input.specialistId||row.specialistRevision!==input.expectedSpecialistRevision||row.message!==input.message)throw new ApplicationConflictError();
@@ -161,7 +172,7 @@ export class PostgresApplicationStore{
   const {id}=(await tx.query<{id:string}>(`insert into app.applications(applicant_id,work_publication_id,specialist_publication_id,creation_key,target_revision,specialist_revision,snapshot,message)
    values($1,$2,$3,$4,$5::bigint,$6::bigint,$7::jsonb,$8) returning id`,[actor,input.targetId,input.specialistId,input.creationKey,input.expectedTargetRevision,input.expectedSpecialistRevision,JSON.stringify(current.specialist.snapshot),input.message])).rows[0];
   const saved=display(await this.row(tx,actor,id),actor);await this.window(tx,input.targetId,input.specialistId);return saved;
- });}
+ }));}
  read(token:string,owner:string,value:unknown,passive=false){
   const id=parseListingDraftId(value);
   return this.owner(token,owner,async(tx,actor)=>this.disclosed(tx,actor,await this.locate(tx,actor,id)),passive);
