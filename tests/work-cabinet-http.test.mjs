@@ -76,3 +76,8 @@ test('work cabinet sends only the delay for the nearest expiry, keeping the JSON
  assert.ok(ms>55000&&ms<=60000);
  assert.deepEqual(await reply.json(),{items:[],nextCursor:null});
 });
+test('work expiry is requested independently of renewals, without changing old responses',async()=>{
+ const f=fixture(),response=await f.handle(f.request(input,{[cardContract.workCabinetExpiryHeader]:'1'}));
+ assert.equal(response.status,200);
+ assert.deepEqual(f.calls,[[token,owner,'vacancy',null,false,undefined,true]]);
+});

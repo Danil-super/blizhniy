@@ -12,7 +12,7 @@ import type {CabinetPublicationFolder} from './cabinet-publication-folder';
 /** Separate bounded read model: no changed write contract, new privileges or per-card SQL round trips. */
 export class PostgresWorkCabinetStore{
  constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly renewals=false,private readonly ownerLifecycle=false,private readonly retireExpired=false){if(typeof window!=='undefined')throw Error('Work cabinet storage is server-only');}
- list(token:string,expectedOwner:string,kind:WorkPublicationKind,after:unknown,includeRenewal=false,folder?:CabinetPublicationFolder){
+ list(token:string,expectedOwner:string,kind:WorkPublicationKind,after:unknown,includeRenewal=false,folder?:CabinetPublicationFolder,includeExpiry=false){
   const owner=parseListingDraftId(expectedOwner),cursor=parseListingDraftCursor(after);
   if(kind!=='vacancy'&&kind!=='workRequest')throw new WorkPublicationAccessError();
   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
@@ -31,8 +31,8 @@ export class PostgresWorkCabinetStore{
    const folderFilter=this.retireExpired?(folder==='archive'?'and false':
     `and w.status<>'expired' and (w.status<>'archived' or w.is_paid) and not coalesce(w.is_paid and w.expires_at<=statement_timestamp(),false)
     ${orderStage?`and coalesce(${orderStage},'in_progress') not in ('completed','cancelled','not_completed')`:''}`):folder===undefined?'':folder==='archive'?`and ${archived}`:`and not ${archived}`;
-   const expiry=this.retireExpired?',case when w.is_paid then floor(extract(epoch from w.expires_at)*1000)::float8 end as "nextExpiryMs"':'';
-   const rows=(await tx.query<WorkCabinetItem&{nextExpiryMs?:number|null}>(`select w.id,w.kind,w.revision::text as revision,${status} as status,w.is_paid as paid,w.title,
+   const expiry=this.retireExpired||includeExpiry?`,case when w.is_paid then to_char(w.expires_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') end as "deadline"`:'';
+   const rows=(await tx.query<WorkCabinetItem&{deadline?:string|null}>(`select w.id,w.kind,w.revision::text as revision,${status} as status,w.is_paid as paid,w.title,
     to_char(w.updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt",
     w.form->>(case when w.kind='vacancy' then 'salary' else 'budget' end) as amount,
     w.form->>'organization' as organization,w.form->>'cityName' as city,w.form->>'district' as district,
@@ -47,9 +47,9 @@ export class PostgresWorkCabinetStore{
     order by w.updated_at desc,w.id desc limit 21`,cursor?[owner,kind,cursor.updatedAt,cursor.id]:[owner,kind])).rows;
    const visible=rows.slice(0,20),last=visible.at(-1);
    const deadlines:number[]=[];
-   const items=visible.map(({nextExpiryMs,...item})=>{
-    if(nextExpiryMs)deadlines.push(nextExpiryMs);
-    return item;
+   const items=visible.map(({deadline,...item})=>{
+    if(deadline&&this.retireExpired)deadlines.push(Date.parse(deadline));
+    return deadline&&includeExpiry?{...item,expiresAt:deadline}:item;
    });
    const page=parseWorkCabinetPage({items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null},kind);
    return {...page,...(deadlines.length?{nextExpiryMs:Math.min(...deadlines)}:{})};

@@ -28,6 +28,7 @@ function load(file,renewals=false){
   if(name.endsWith('/client-work-cabinet'))return {workCabinet:{}};
   if(name.endsWith('/client-work-owner-actions'))return {workOwnerActions:{}};
   if(name.endsWith('/work-completion-contract'))return require('../src/lib/work-completion-contract.ts');
+  if(name.endsWith('/publication-time'))return require('../src/lib/publication-time.ts');
   if(name.endsWith('/work-cabinet-contract'))return {parseWorkCabinetStatus:value=>value};
   if(name==='./WorkPublicationForm')return {WorkPublicationForm:()=>null};
   if(name==='./PrimaryWorkPublicationEditor')return {PrimaryWorkPublicationEditor:()=>null};
@@ -108,4 +109,19 @@ test('pending orders reopen only their own checkout, failed orders allow correct
  assert.match(failed,/Изменить и оплатить/);
  assert.match(failed,/Удалить/);
  assert.doesNotMatch(failed,/\/oplata\/|\/edit/);
+});
+test('work placement deadline survives withdrawal and renders in Moscow time without renewals',()=>{
+ const {WorkCabinetCard}=load('WorkCabinetCard');
+ const expiresAt='2027-01-03T22:17:00.000000Z';
+ for(const kind of ['workRequest','vacancy']){
+  const render=changes=>renderToStaticMarkup(React.createElement(WorkCabinetCard,{owner,item:{...item,kind,...changes},onDetails(){},disabled:false}));
+  for(const status of ['published','archived']){
+   const html=render({status,expiresAt});
+   assert.match(html,/Окончание размещения/);
+   assert.match(html,/4 января 2027.*01:17/);
+   assert.doesNotMatch(html,/Продлить/);
+  }
+  assert.doesNotMatch(render({status:'draft',paid:false}),/<time/);
+  if(kind==='workRequest')assert.doesNotMatch(render({status:'assigned',expiresAt}),/<time/);
+ }
 });

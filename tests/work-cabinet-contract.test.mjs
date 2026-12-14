@@ -41,3 +41,12 @@ test('a checkout can round-trip through the owner API and client without losing 
   }
  }
 });
+test('work deadlines are optional, canonical and scoped to paid placements',()=>{
+ for(const kind of ['workRequest','vacancy']){
+  const read=change=>parseWorkCabinetPage({items:[{...item,kind,...change}],nextCursor:null},kind).items[0];
+  assert.equal(read({}).expiresAt,undefined);
+  assert.equal(read({expiresAt:stamp,status:'archived'}).expiresAt,stamp);
+  for(const expiresAt of [null,123,'bad','2026-02-31T12:00:00.123456Z'])assert.throws(()=>read({expiresAt}));
+  assert.throws(()=>read({expiresAt:stamp,paid:false}));
+ }
+});

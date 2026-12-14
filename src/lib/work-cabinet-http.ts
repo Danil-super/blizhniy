@@ -6,7 +6,7 @@ import {AppSessionAccessError} from './app-session-transaction';
 import {WorkPublicationAccessError} from './postgres-work-publications';
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftCursor} from './listing-draft-contract.ts';
 import type {PostgresWorkCabinetStore} from './postgres-work-cabinet';
-import {workCabinetRenewalHeader} from './work-cabinet-contract.ts';
+import {workCabinetExpiryHeader,workCabinetRenewalHeader} from './work-cabinet-contract.ts';
 import {cabinetExpiryHeaders,cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
 type Runtime={store:Pick<PostgresWorkCabinetStore,'list'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
 type Event={event:'work_cabinet_read';requestId:string;status:number;durationMs:number;code?:string};
@@ -27,7 +27,8 @@ export function createWorkCabinetHandler(config:{origin:string},runtime:()=>Prom
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
    const renewals=request.headers.get(workCabinetRenewalHeader)==='1';
-   const page=folder?await store.list(token,owner,row.kind,cursor,renewals,folder):renewals
+   const expiry=request.headers.get(workCabinetExpiryHeader)==='1';
+   const page=expiry?await store.list(token,owner,row.kind,cursor,renewals,folder,true):folder?await store.list(token,owner,row.kind,cursor,renewals,folder):renewals
     ?await store.list(token,owner,row.kind,cursor,true):await store.list(token,owner,row.kind,cursor);
    const {nextExpiryMs,...cards}=page;
    return reply(cards,200,cabinetExpiryHeaders(nextExpiryMs));
