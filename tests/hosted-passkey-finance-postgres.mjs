@@ -346,8 +346,21 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
          }
          await verify();
         }
-        await stage.test('packaged access, tariff, restriction and finance checks remain compatible with complimentary publication and offer records',async()=>{
+        await stage.test('packaged access, tariff, restriction and finance checks remain compatible with complimentary publication and offer records',async upgrade=>{
          for(const file of ['0105-cabinet-placement-lifecycle','0108-complimentary-placements','0109-order-outcomes','0110-editorial-marquee','0111-payment-offer']){
+          if(file==='0110-editorial-marquee')await upgrade.test('ordered 0110–0114 upgrade, restore and fallback preserve existing payments and admit reconciliation and tariffs',async()=>{
+           const {testExtensionRestore}=await import('./hosted-extension-restore-postgres.mjs');
+           await testExtensionRestore({admin,source:restore,sourceDb:copy,docker,container,config,
+            roles:[...extended.map(item=>item.role),verifier,'blizhniy_reconciliation_operator','blizhniy_reconciliation_monitor'],
+            checks:async database=>{
+             const worker=connect(database,{user:profiles[0].role,password:profiles[0].password});
+             const operator=connect(database,{user:role,password:operatorPassword});
+             try{
+              await verifyPaymentReconciliationDatabase(worker,{...options,database});
+              await api.verifyUserAccessDatabase(operator,{database,hosted});
+             }finally{await worker.close();await operator.close();}
+            }});
+          });
           await installer.query(await readFile(new URL('../database/candidates/'+file+'.sql',import.meta.url),'utf8'));
          }
          for(const {profile,verify:admit} of validators){
