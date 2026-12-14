@@ -84,8 +84,8 @@ export class PostgresApplicationStore{
   if(!this.policy.localActions)return;
   if(row.withdrawn||row.paid||row.sentAt||row.status!=='pending_payment'||(await tx.query("select id from app.payment_orders where target_type='application' and target_id=$1 and status in ('created','pending','succeeded')",[row.id])).rowCount)throw new ApplicationConflictError();
  }
- private owner<T>(token:string,owner:string,work:(tx:PostgresQueries,actor:string)=>Promise<T>){
-  const expected=parseListingDraftId(owner);return withAppSessionTransaction(this.db,token,(tx,user)=>{if(user.id!==expected)throw new AppSessionAccessError();return work(tx,user.id);});
+ private owner<T>(token:string,owner:string,work:(tx:PostgresQueries,actor:string)=>Promise<T>,passive=false){
+  const expected=parseListingDraftId(owner);return withAppSessionTransaction(this.db,token,(tx,user)=>{if(user.id!==expected)throw new AppSessionAccessError();return work(tx,user.id);},{passive});
  }
  private async peer(tx:PostgresQueries,id:string,live=false){
   try{const row=await tx.query(`select id from app.users where id=$1 ${live?'and not is_blocked and email_verified_at is not null':''} for share nowait`,[id]);if(row.rowCount!==1)throw new ApplicationAccessError();}
@@ -229,14 +229,33 @@ export class PostgresApplicationStore{
    return this.disclosed(tx,actor,await this.row(tx,actor,id));
   });
  }
- list(token:string,owner:string,mode:unknown,after:unknown):Promise<ApplicationPage>{
+ remove(token:string,owner:string,value:unknown,expected:unknown){
+  const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected);
+  return this.owner(token,owner,async(tx,actor)=>{
+   const row=await this.locate(tx,actor,id);
+   if(row.revision!==revision)throw new ApplicationConflictError();
+   if(row.kind==='workRequest'&&row.status==='selected'&&!['completed','cancelled','not_completed'].includes(row.orderStage??''))throw new ApplicationConflictError();
+   if(!row.sentAt&&!row.withdrawn){
+    if(!this.policy.localActions||row.applicant!==actor)throw new ApplicationAccessError();
+    await this.editable(tx,row);
+    await tx.query("select set_config('blizhniy.application_session',$1,true)",[hashSessionToken(token)]);
+    await tx.query('insert into app.application_withdrawals(application_id,owner_id,withdrawn_revision) values($1,$2,$3::bigint)',[id,actor,revision]);
+   }
+   await tx.query('insert into application_inbox.removed(user_id,application_id) values($1,$2) on conflict do nothing',[actor,id]);
+   return {removed:id};
+  });
+ }
+ list(token:string,owner:string,mode:unknown,after:unknown,passive=false):Promise<ApplicationPage>{
   if(mode!=='applicant'&&mode!=='recipient')throw new ApplicationInputError();const cursor=parseListingDraftCursor(after);
   return this.owner(token,owner,async(tx,actor)=>{
+   const removal=(await tx.query("select to_regnamespace('application_inbox') is not null as enabled")).rows[0].enabled;
    const rows=(await tx.query<Omit<ApplicationSummary,'view'>>(`select a.id,a.revision::text as revision,w.id as "targetId",w.kind,w.title as "targetTitle",a.snapshot->>'name' as "specialistName",a.status,a.is_paid as paid,${stamp('a.created_at')} as "createdAt"${this.stageColumn}
     ${this.policy.localActions?`, exists(select 1 from app.application_withdrawals x where x.application_id=a.id) as withdrawn, (${closure}) as "targetClosed"`:''}
     ${source} where ${mode==='applicant'?'a.applicant_id=$1':`w.author_id=$1 and a.applicant_id<>$1 and ${delivered}`}
+    ${removal?`and (not exists(select from application_inbox.removed r where r.user_id=$1 and r.application_id=a.id)
+      ${this.policy.orderLifecycle?"or (w.kind='workRequest' and a.status='selected' and coalesce(app_owner_lifecycle.order_state(w.id),'in_progress') not in ('completed','cancelled','not_completed'))":''})`:''}
     ${cursor?'and (a.created_at,a.id)<($2::timestamptz,$3::uuid)':''} order by a.created_at desc,a.id desc limit 21`,cursor?[actor,cursor.updatedAt,cursor.id]:[actor])).rows;
    const items=rows.slice(0,20).map<ApplicationSummary>(row=>({...row,view:mode,...(mode==='recipient'&&row.kind==='workRequest'&&row.status!=='selected'?{specialistName:withoutOrderContacts(row.specialistName)}:{})})),last=items.at(-1);return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.createdAt}:null};
-  });
+  },passive);
  }
 }

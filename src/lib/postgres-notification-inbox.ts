@@ -32,13 +32,13 @@ export async function enqueueNotificationInTransaction(tx:PostgresQueries,recipi
 /** Owner-scoped display/read/dismiss only. No event creation, recipient override or hard delete. */
 export class PostgresNotificationInbox{
  constructor(private readonly db:Pick<PostgresDatabase,'transaction'>){}
- private owner<T>(token:string,expectedOwner:string,work:(tx:PostgresQueries,owner:string)=>Promise<T>){
+ private owner<T>(token:string,expectedOwner:string,work:(tx:PostgresQueries,owner:string)=>Promise<T>,passive=false){
   const expected=parseListingDraftId(expectedOwner);
   return withAppSessionTransaction(this.db,token,(tx,user)=>{
    if(user.id!==expected)throw new AppSessionAccessError();return work(tx,user.id);
-  });
+  },{passive});
  }
- list(token:string,owner:string,after:unknown,directionalLinks=false):Promise<InboxPage>{
+ list(token:string,owner:string,after:unknown,directionalLinks=false,passive=false):Promise<InboxPage>{
   const cursor=parseListingDraftCursor(after);
   return this.owner(token,owner,async(tx,id)=>{
    // Keep the original event intact for delivery retries. Only project the display text and destination.
@@ -63,7 +63,7 @@ export class PostgresNotificationInbox{
     order by created_at desc,id desc limit 21`,cursor?[id,directionalLinks,cursor.updatedAt,cursor.id]:[id,directionalLinks])).rows;
    const items=rows.slice(0,20),last=items.at(-1);
    return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.createdAt}:null};
-  });
+  },passive);
  }
  async mark(token:string,owner:string,action:unknown,identifiers:unknown):Promise<void>{
   if((action!=='read'&&action!=='dismiss')||!Array.isArray(identifiers)||identifiers.length<1||identifiers.length>20)throw new ListingDraftInputError();

@@ -152,3 +152,11 @@ test('only an approved processing stage from the current failed tick enters tele
  assert.deepEqual(ticks.map(e=>e.processingStage),['validate_response',undefined,undefined,'record_verification',undefined]);
  assert.ok(!JSON.stringify(f.events).includes('private-provider-detail'));
 });
+
+test('registered TEST worker wakes inside one second on idle and drains without parallel ticks',async()=>{
+ const f=fixture({registeredAccounts:true});
+ let ticks=0;
+ f.runtime.worker.tick=async()=>{if(++ticks===2)f.controller.abort();return{state:'idle'};};
+ assert.equal(await f.run({entryPoint:'service'}),0);
+ assert.deepEqual(f.pauses,[1000]);
+});

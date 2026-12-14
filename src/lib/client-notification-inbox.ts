@@ -1,7 +1,7 @@
 "use client";
 import {parseListingDraftId,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
 import type {InboxItem,InboxPage} from './postgres-notification-inbox';
-type Options={signal?:AbortSignal};
+type Options={signal?:AbortSignal;waitForChange?:string};
 export class InboxClientError extends Error{
  readonly code:string;
  constructor(code:string){super(code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':code==='RATE_LIMITED'?'Слишком много запросов. Попробуйте позже.':'Не удалось подтвердить результат. Обновите уведомления перед повторным действием.');this.code=code;}
@@ -27,9 +27,9 @@ const before=(left:ListingDraftCursor,right:ListingDraftCursor)=>left.updatedAt<
 export function createNotificationInboxClient(transport:typeof fetch){
  async function send(owner:string,action:'list'|'read'|'dismiss',input:Record<string,unknown>,options:Options={}):Promise<unknown>{
   try{
-   options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
+   options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(options.waitForChange?28000:15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
    const response=await transport('/api/account/notifications',{method:action==='list'?'POST':'PUT',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1','X-Blizhniy-Inbox-Tabs':'1'},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
+    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1','X-Blizhniy-Inbox-Tabs':'1',...(action==='list'&&options.waitForChange?{'X-Blizhniy-Inbox-Wait':options.waitForChange}:{})},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
    if(!response.body)throw Error();const reader=response.body.getReader(),chunks:Uint8Array[]=[],decoder=new TextDecoder('utf-8',{fatal:true});let length=0,complete=false;
    try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;break;}length+=part.value.byteLength;
     if(length>524288||chunks.length>=2048)throw Error();chunks.push(part.value);}}

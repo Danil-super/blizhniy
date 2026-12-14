@@ -1,5 +1,6 @@
 "use client";
-import {useEffect,useRef,useState} from 'react';import Link from 'next/link';import {Bell,X} from 'lucide-react';
+import {useVisibleRefresh} from "./useVisibleRefresh";
+import {useCallback,useEffect,useRef,useState} from 'react';import Link from 'next/link';import {Bell,X} from 'lucide-react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';import {notifyAccountSessionChange} from '@/lib/local-account';
 import {notificationInbox,InboxClientError} from '@/lib/client-notification-inbox';
 import type {InboxPage} from '@/lib/postgres-notification-inbox';import type {ListingDraftCursor} from '@/lib/listing-draft-contract';
@@ -18,6 +19,8 @@ function InboxLink({href,close}:{href:string;close:()=>void}){
 
 function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boolean;onOpenChange:(open:boolean)=>void}){
  const [open,setOpen]=useState(false),[page,setPage]=useState<InboxPage|null>(null),[busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[message,setMessage]=useState<string|null>(null);
+ const watch=usePrimaryAccountAuth()?.inboxWatch;
+ const latest=useRef<string>("initial"),older=useRef(false);
  const scope=useRef<AbortController|null>(null),pending=useRef(false),root=useRef<HTMLDivElement>(null),toggle=useRef<HTMLButtonElement>(null);
  useEffect(()=>onOpenChange(open),[open,onOpenChange]);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[owner]);
@@ -27,6 +30,20 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
   document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
   return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
  },[open,visible]);
+ const observe=useCallback(async(signal:AbortSignal)=>{
+  try{
+   const result=await notificationInbox.list(owner,null,{signal,waitForChange:latest.current});
+   if(signal.aborted||pending.current)return;
+   const id=result.items[0]?.id??'none';
+   if(latest.current!=='initial'&&latest.current!==id)window.dispatchEvent(new Event('blizhniy:inbox-change'));
+   latest.current=id;
+   setPage(result);
+  }catch(error){
+   if(!signal.aborted&&error instanceof InboxClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
+   throw error;
+  }
+ },[owner]);
+ useVisibleRefresh(!!watch&&visible&&!busy&&!unknown&&!(open&&older.current),observe,300,0);
  async function run(work:()=>Promise<void>){
   if(pending.current)return;pending.current=true;setBusy(true);setMessage(null);
   try{await work();}catch(error){if(!scope.current?.signal.aborted){setMessage(error instanceof Error?error.message:'Не удалось загрузить уведомления.');
@@ -35,6 +52,7 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
  }
  async function read(after:ListingDraftCursor|null){
   const result=await notificationInbox.list(owner,after,{signal:scope.current?.signal});if(scope.current?.signal.aborted)return;
+  older.current=!!after;latest.current=after?"initial":result.items[0]?.id??"none";
   setPage(result);setUnknown(false);
  }
  function refresh(after:ListingDraftCursor|null=null){void run(()=>read(after));}
@@ -43,7 +61,7 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
   void run(async()=>{setUnknown(true);await notificationInbox.mark(owner,action,ids,{signal:scope.current?.signal});await read(null);});
  }
  return <div className="relative" ref={root} hidden={!visible} inert={!visible}>
-  <button type="button" ref={toggle} className={trigger} aria-label="Уведомления" aria-expanded={open} onClick={()=>{setOpen(!open);if(!open)refresh();}}>
+  <button type="button" ref={toggle} className={trigger} aria-label="Уведомления" aria-expanded={open} onClick={()=>{setOpen(!open);if(!open&&(!watch||!page||older.current||unknown||message))refresh();}}>
    <Bell className="h-[18px] w-[18px]" aria-hidden="true"/>
    {page?.items.some(item=>!item.read)&&<span className="absolute right-0 top-0 h-3 w-3 rounded-full bg-rose-600 ring-2 ring-white" aria-label="На странице есть непрочитанные уведомления"/>}
   </button>

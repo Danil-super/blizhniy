@@ -43,7 +43,7 @@ export async function createPaymentWorkerRuntime(environment=process.env,{loadMo
   db=new PostgresDatabase(pool);
   const placementWorker=env.BLIZHNIY_PAYMENT_WORKER==='account-test'?createAccountTestPaymentVerifier(db,Object.freeze({...merchant,ownerId:env.BLIZHNIY_PAYMENT_TEST_USER_ID})):publicationTest?createPaymentReconciliationWorker(db,merchant,undefined,env.BLIZHNIY_PAYMENT_TEST_USER_ID,...(specialistAccountTest?[true]:[])):createPaymentReconciliationWorker(db,merchant);
   let worker=placementWorker,closing;
-  return{get worker(){return worker;},preflight:async()=>{
+  return{registeredAccounts,get worker(){return worker;},preflight:async()=>{
    worker=placementWorker;
    let marqueeQueue=false;
    const responses=await verifyPaymentReconciliationDatabase(db,{database:config.database,...(publicationTest?{publicationTest:true}:{}),...(specialistAccountTest?{specialistAccountTest:true}:{}),...(registeredAccounts?{registeredAccounts:true}:{})},()=>{marqueeQueue=true;});

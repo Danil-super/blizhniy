@@ -14,6 +14,8 @@ function host(filename,props,api){
   if(name==='@/components/auth/AccountAuthProvider')return{usePrimaryAccountAuth:()=>({state:'signed-in',userId:owner})};if(name==='@/lib/local-account')return{notifyAccountSessionChange(){}};
   if(name==='@/lib/client-applications')return{productionApplications:actualApi,ApplicationClientError:ClientError};
   if(name==='@/components/listings/ListingWorkflowProvider')return{useListingPostmoderation:()=>true,useLocalPaymentSimulation:()=>true};
+  if(name==='@/components/useVisibleRefresh')return load(path.join(root,'src/components/useVisibleRefresh.ts'));
+  if(name==='@/lib/work-completion-contract')return load(path.join(root,'src/lib/work-completion-contract.ts'));
   if(name==='./ApplicationCheckout')return{ApplicationCheckout:()=>null};
   if(name==='./OrderCompletion')return{OrderCompletion:()=>null};
   if(name==='./ApplicationDetail')return{applicationButton:'button',applicationStatus:(status,view)=>status==='selected'&&view==='applicant'?'Вас выбрали':status,applicationLabels:{pending_payment:'Ожидает оплаты',sent:'Отправлен',viewed:'Просмотрен'},applicationTargetHref:()=>'/target',ApplicationDetail:p=>jsx('detail',{...p,children:null})};

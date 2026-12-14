@@ -8,7 +8,7 @@ function orderStage(row:Record<string,unknown>,kind:unknown){
  if(kind!=='workRequest'||row.status!=='selected'||row.paid!==true||typeof row.orderStage!=='string'||!Object.hasOwn(workCompletionLabels,row.orderStage))throw Error();
  return {orderStage:row.orderStage as WorkCompletionState};
 }
-type Options={signal?:AbortSignal};type Mode='applicant'|'recipient';type Decision='viewed'|'selected'|'rejected';
+type Options={signal?:AbortSignal;passive?:boolean};type Mode='applicant'|'recipient';type Decision='viewed'|'selected'|'rejected';
 export type ApplicationPreview={target:{id:string;kind:ApplicationKind;title:string;revision:string};specialist:{id:string;revision:string;snapshot:ApplicationProfileSnapshot};existing:ApplicationSnapshot|null};
 export class ApplicationClientError extends Error{
  readonly code:string;
@@ -68,11 +68,11 @@ export function applicationMatchesInput(saved:ApplicationSnapshot,input:Applicat
  return saved.view==='applicant'&&saved.target.id===input.targetId&&saved.target.kind===input.kind&&saved.specialistId===input.specialistId&&saved.message===input.message;
 }
 export function createApplicationsClient(transport:typeof fetch){
- async function send(owner:string,action:'list'|'read'|'decide'|'preview'|'create'|'update'|'withdraw'|'intent',input:Record<string,unknown>,options:Options={}):Promise<unknown>{
+ async function send(owner:string,action:'list'|'read'|'decide'|'preview'|'create'|'update'|'withdraw'|'remove'|'intent',input:Record<string,unknown>,options:Options={}):Promise<unknown>{
   try{
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
-   const response=await transport('/api/account/applications',{method:['decide','create','update','withdraw'].includes(action)?'PUT':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1'},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
+   const response=await transport('/api/account/applications',{method:['decide','create','update','withdraw','remove'].includes(action)?'PUT':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
+    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(options.passive&&action==='list'?{'X-Blizhniy-Refresh':'1'}:{})},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
    if(!response.body)throw Error();const reader=response.body.getReader(),chunks:Uint8Array[]=[],decoder=new TextDecoder('utf-8',{fatal:true});let length=0,complete=false;
    try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;break;}length+=part.value.byteLength;
     if(length>524288||chunks.length>=2048)throw Error();chunks.push(part.value);}}
@@ -114,6 +114,11 @@ export function createApplicationsClient(transport:typeof fetch){
    if(next&&(items.length!==20||next.id!==previous?.id||next.updatedAt!==previous.updatedAt))throw Error();return{items,nextCursor:next};
   }),
   read:(owner:string,value:string,options?:Options):Promise<ApplicationSnapshot>=>checked(async()=>{const id=parseListingDraftId(value);return detail(await send(owner,'read',{applicationId:id},options),id);}),
+  remove:(owner:string,value:string,expected:string,options?:Options):Promise<void>=>checked(async()=>{
+   const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected);
+   const row=exact(await send(owner,'remove',{applicationId:id,expectedRevision:revision},options),['removed']);
+   if(row.removed!==id)throw Error();
+  }),
   withdraw:(owner:string,value:string,expected:string,options?:Options):Promise<ApplicationSnapshot>=>checked(async()=>{
    const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected),saved=detail(await send(owner,'withdraw',{applicationId:id,expectedRevision:revision},options),id);
    if(saved.view!=='applicant'||saved.withdrawn!==true||saved.revision!==revision)throw Error();return saved;

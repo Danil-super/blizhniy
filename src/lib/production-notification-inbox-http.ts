@@ -5,7 +5,7 @@ import {getTrustedProxyIp} from './trusted-proxy-ip';
 import {AppSessionAccessError} from './app-session-transaction';
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftCursor} from './listing-draft-contract.ts';
 import type {PostgresNotificationInbox} from './postgres-notification-inbox';
-type Runtime={store:Pick<PostgresNotificationInbox,'list'|'mark'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
+type Runtime={watch?:Pick<import('./inbox-watch').InboxWatch,'wait'>;store:Pick<PostgresNotificationInbox,'list'|'mark'>;limiter:Pick<AuthRateLimiter,'allowProduction'|'allowInboxRefresh'>};
 type Event={event:'notification_inbox_request';requestId:string;operation:string;status:number;durationMs:number;code?:string};
 
 export function createProductionNotificationInboxHandler(config:{origin:string},runtime:()=>Runtime|Promise<Runtime>,audit:(event:Event)=>void=event=>console.info(JSON.stringify(event))){
@@ -29,10 +29,24 @@ export function createProductionNotificationInboxHandler(config:{origin:string},
    operation=action as string;
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
-   const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
+   const {store,limiter,watch}=await runtime();
+   const last=request.headers.get('X-Blizhniy-Inbox-Wait');
+   if(last!==null){
+    if(writing||cursor)throw new AuthRequestError(422,'INVALID_INPUT');
+    if(last!=='initial'&&last!=='none')parseListingDraftId(last);
+   }
+   if(!await (last!==null?limiter.allowInboxRefresh(ip):limiter.allowProduction('session',ip)))throw new AuthRequestError(429,'RATE_LIMITED');
    if(!writing){
     // Older clients reject the entire page if any link contains a query.
     const tabs=request.headers.get('X-Blizhniy-Inbox-Tabs')==='1';
+    if(last!==null){
+     const current=await store.list(token,owner,null,true,true);
+     if(last!==(current.items[0]?.id??'none')||!watch)return reply(current,200);
+     // No transaction or database connection is held while waiting.
+     await watch.wait(owner,last,request.signal);
+     if(request.signal.aborted)throw new AuthRequestError(408,'REQUEST_TIMEOUT');
+     return reply(await store.list(token,owner,null,true,true),200);
+    }
     return reply(tabs?await store.list(token,owner,cursor,true):await store.list(token,owner,cursor),200);
    }
    await store.mark(token,owner,action,ids);return reply({ok:true},200);

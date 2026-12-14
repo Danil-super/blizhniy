@@ -30,6 +30,7 @@ async function createRuntime(config: ProductionAuthConfig): Promise<Runtime> {
   } finally { key.fill(0); }
   const db = createPostgresDatabase();
   const account: Runtime["account"] = {
+    inboxWatch: true,
     withdrawalsDisabled: process.env.BLIZHNIY_PUBLICATION_LOCATION_WITHDRAWALS !== "required",
     store: new RegistrationStore(db, cipher, { confirmationNotice }),
     async canBuyResponse(owner,token){

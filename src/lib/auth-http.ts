@@ -132,6 +132,13 @@ export class AuthRateLimiter {
   }
 
   /** Background display checks never spend the ordinary account session budget. */
+  async allowInboxRefresh(ip: string): Promise<boolean> {
+    if (!isIP(ip)) throw new Error("Invalid inbox rate key");
+    // A visible responses tab uses ~145 reads per 15 min (20s wait + 9s fallback).
+    // Reserve room for 100 active tabs without consuming sign-in or write quotas.
+    return await this.consume('production:inbox:ip:'+ip,300) && await this.consume('production:inbox:all',20000);
+  }
+
   async allowPushSubscription(ip: string): Promise<boolean> {
     if (!isIP(ip)) throw new Error("Invalid push rate key");
     return await this.consume('production:push:ip:'+ip,300) && await this.consume('production:push:all',2000);

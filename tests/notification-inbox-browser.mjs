@@ -42,6 +42,35 @@ test('primary notification inbox renders real production components with isolate
    await page.goto(origin+'/tarify');await page.getByRole('button',{name:'Уведомления',exact:true}).click();
    const panel=page.getByRole('region',{name:'Личные уведомления',exact:true});await panel.getByText('Синтетическое событие',{exact:true}).waitFor();return{context,page,state,panel};
   }
+  await suite.test('a closed bell requests notifications on sign-in and displays a committed event before the first click',async()=>{
+   const context=await browser.newContext(),page=await context.newPage();
+   try{
+    page.setDefaultTimeout(7500);
+    let initial=0,watched=0,manual=0;
+    await context.route('**/*',async route=>{
+     const request=route.request(),url=new URL(request.url());
+     if(url.origin!==origin)return route.abort();
+     if(!url.pathname.startsWith('/api/'))return route.continue();
+     if(url.pathname==='/api/account/session')return route.fulfill({headers:{'X-Blizhniy-Inbox-Watch':'1'},json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+     if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,profile:createDefaultCabinetProfile({name:'Технический',email:'fixture@example.invalid'})}});
+     if(url.pathname!=='/api/account/notifications')return route.abort();
+     assert.equal(request.method(),'POST');
+     assert.deepEqual(request.postDataJSON(),{action:'list',expectedOwnerId:owner,after:null});
+     const last=request.headers()['x-blizhniy-inbox-wait'];
+     if(!last)manual++;
+     if(last==='initial')initial++;
+     if(last==='none')watched++;
+     return route.fulfill({json:{items:watched?[item(id)]:[],nextCursor:null}});
+    });
+    await page.goto(origin+'/tarify');
+    const bell=page.getByRole('button',{name:'Уведомления',exact:true});
+    await bell.locator('[aria-label="На странице есть непрочитанные уведомления"]').waitFor();
+    assert.equal(await bell.getAttribute('aria-expanded'),'false');
+    assert.ok(initial>=1&&watched===1);
+    await bell.click();await page.getByText('Синтетическое событие',{exact:true}).waitFor();
+    assert.equal(manual,0);
+   }finally{await context.close();}
+  });
   for(const [category,title,actionHref,endpoint,mode,tab] of [
    ['message','Новый отклик','/cabinet/otkliki','applications','recipient','Входящие отклики'],
    ['message','Ваш отклик выбран','/cabinet/otkliki','applications','applicant','Свои отклики'],

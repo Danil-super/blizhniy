@@ -42,3 +42,24 @@ test('inbox HTTP denies exhausted budgets and maps session or infrastructure fai
   const f=fixture(error),result=await f.handler(f.request());assert.equal(result.status,status);assert.deepEqual(await result.json(),{error:{code}});assert.equal(f.calls.length,1);
  }
 });
+
+test('waiting for the next notification requires a valid session before waiting and after wakeup',async()=>{
+ const {request}=fixture();
+ const calls=[];
+ const handler=createProductionNotificationInboxHandler({origin},()=>({
+  store:{list:async(...args)=>{
+   calls.push(args);
+   if(calls.length>1)throw new (loadAdminModule('app-session-transaction').AppSessionAccessError)();
+   return {items:[],nextCursor:null};
+  }},
+  watch:{wait:async(user,last)=>calls.push([user,last])},
+  limiter:{allowInboxRefresh:async()=>true},
+ }),()=>{});
+ const wait=last=>handler(request(body,{'x-blizhniy-inbox-wait':last}));
+ assert.equal((await wait('invalid')).status,422);
+ assert.deepEqual(calls,[]);
+ const result=await wait('none');
+ assert.equal(result.status,401);
+ assert.deepEqual(calls,[[token,owner,null,true,true],[owner,'none'],[token,owner,null,true,true]]);
+ assert.deepEqual(await result.json(),{error:{code:'UNAUTHENTICATED'}});
+});

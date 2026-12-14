@@ -30,6 +30,28 @@ export async function testNotificationInbox(suite,admin,config,credentials){
    await assert.rejects(db.transaction(async tx=>{await enqueueNotificationInTransaction(tx,owner.id,event('synthetic:rollback'));throw Error('Synthetic domain failure');}));
    assert.equal((await admin.query("select count(*)::int as n from app.notifications where user_id=$1 and event_key='synthetic:rollback'",[owner.id])).rows[0].n,0);
   });
+  await suite.test('a committed event wakes only the right inbox and background reads preserve inactivity',async()=>{
+   const {inboxWatch}=await import('../src/lib/inbox-watch.ts');
+   const key=hashSessionToken(owner.token);
+   const seen=async()=> (await admin.query('select last_seen_at::text from app.sessions where token_hash=$1',[key])).rows[0].last_seen_at;
+   const before=await seen(),watch=inboxWatch(db),controller=new AbortController();
+   try{
+    const page=await store.list(owner.token,owner.id,null,true,true);
+    assert.equal(await seen(),before);
+    const pending=watch.wait(owner.id,page.items[0].id,controller.signal);
+    await enqueue(other.id,event('synthetic:watch_other'));
+    let woke=false;
+    pending.then(()=>{woke=true;});
+    await new Promise(resolve=>setTimeout(resolve,1150));
+    assert.equal(woke,false);
+    const inserted=await enqueue(owner.id,event('synthetic:watch_owner'));
+    await Promise.race([pending,new Promise(resolve=>setTimeout(resolve,2500))]);
+    assert.ok(woke);
+    assert.equal((await store.list(owner.token,owner.id,null,true,true)).items[0].id,inserted);
+    assert.equal(await seen(),before);
+    await store.mark(owner.token,owner.id,'dismiss',[inserted]);
+   }finally{controller.abort();}
+  });
   await suite.test('inbox list exposes only the current owner display fields, never recipient, event identity or session authority',async()=>{
    const page=await store.list(owner.token,owner.id,null);
    assert.equal(page.items.length,1);assert.equal(page.items[0].id,notice);assert.equal(page.items[0].read,false);

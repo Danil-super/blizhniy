@@ -166,3 +166,22 @@ test('authorization errors stop status checks without an automatic retry',async 
  assert.deepEqual(h.calls.map(call=>call.method),['read']);
  assert.deepEqual(h.redirects,[]);
 });
+
+test('response payment catches the first five-second retry and returns promptly after delivery',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let elapsed=0;
+ const h=mount('return',{read:async()=>elapsed<5000?
+  {order:{...order,status:'pending'},deliveredAt:null}:
+  {order:{...order,status:'succeeded'},deliveredAt:stamp}});
+ await h.settle();
+ for(const interval of [1250,1750,3500]){
+  elapsed+=interval;
+  t.mock.timers.tick(interval);
+  await h.settle();
+ }
+ assert.match(text(h.tree),/Отклик доставлен/);
+ assert.equal(h.calls.length,4);
+ assert.ok(h.calls.every(call=>call.method==='read'));
+ t.mock.timers.tick(500);await h.settle();
+ assert.deepEqual(h.redirects,['/cabinet/otkliki']);
+});

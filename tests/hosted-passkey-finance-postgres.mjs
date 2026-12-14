@@ -356,6 +356,35 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
          }
          await verify();
         });
+        await stage.test('registered TEST webhook wakes a delayed work order once without confirming a payment',async()=>{
+         await installer.query(await readFile(new URL('../database/candidates/0113-payment-webhook-wake.sql',import.meta.url),'utf8'));
+         const client=await installer.connect(),payment=randomUUID(),provider=randomUUID(),actor=randomUUID(),target=randomUUID();
+         const body=JSON.stringify({amount:{value:'199.00',currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:'https://example.invalid/'},
+          metadata:{localPaymentId:payment,targetId:target,targetType:'workRequest',tariffId:'fixture-publication',publicationMode:'account-test-v1'}});
+         try{
+          await client.query('begin');
+          await client.query("insert into app.registered_test_payment_policy values(true,'92037',1) on conflict do nothing");
+          await client.query(`insert into app.payment_checkout_intents(id,owner_id,target_type,target_id,target_revision,tariff_id,amount,duration_days,merchant_shop_id,is_test,request_body)
+           values($1,$2,'workRequest',$3,1,'fixture-publication',199,30,'92037',true,$4)`,[payment,actor,target,body]);
+          await client.query("insert into app.payment_orders(id,owner_id,creation_key,target_type,target_id,target_revision) values($1,$2,$3,'workRequest',$4,1)",[payment,actor,randomUUID(),target]);
+          await client.query("insert into app.payment_dispatch_anchors(intent_id) values($1)",[payment]);
+          await client.query("insert into app.payment_provider_links(intent_id,provider_payment_id) values($1,$2)",[payment,provider]);
+          const wake=async(shop)=>{
+           await client.query('set local role blizhniy_runtime');
+           const outcome=(await client.query('select payment_wake.schedule($1,$2) as result',[shop,provider])).rows[0].result;
+           await client.query('reset role');return outcome;
+          };
+          assert.equal(await wake('92038'),null);
+          assert.equal(await wake('92037'),'queued');
+          const defer=()=>client.query("update app.payment_reconciliation_jobs set attempts=1,last_code='provider_pending',next_attempt_at=clock_timestamp()+interval '60 seconds' where intent_id=$1",[payment]);
+          const ready=async()=>(await client.query("select next_attempt_at<=clock_timestamp() as due from app.payment_reconciliation_jobs where intent_id=$1 and state='queued' and attempts=1",[payment])).rows[0].due;
+          await defer();assert.equal(await ready(),false);
+          assert.equal(await wake('92037'),'already_present');assert.equal(await ready(),true);
+          await defer();assert.equal(await wake('92037'),'already_present');assert.equal(await ready(),false);
+          assert.equal((await client.query('select status from app.payment_orders where id=$1',[payment])).rows[0].status,'created');
+         }finally{await client.query('rollback');client.release();}
+         await verify();
+        });
         await stage.test('self-service erasure preserves packaged operator and finance checks on the restored release',async()=>{
          await installer.query(await readFile(new URL('../database/candidates/0112-account-erasure.sql',import.meta.url),'utf8'));
          const subject=randomUUID(),key=randomBytes(32).toString('hex');

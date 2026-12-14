@@ -44,3 +44,18 @@ test('only registered TEST placements get shorter consecutive pending retries',a
  }
  for(const sql of queries.slice(3))assert.doesNotMatch(sql,/q\.attempts between 2 and 10/);
 });
+
+test('enabled registered TEST products retry the first pending GET after five seconds',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const merchant={shopId:'92037',isTest:true,publicationTestOwner:id,registeredAccounts:true};
+ for(const [targetType,feature] of [['application','applicationAccountTest'],['specialist','specialistAccountTest'],['ad_marquee','marqueeAccountTest']]){
+  for(const enabled of [true,false]){
+   let query;
+   const db={transaction:async work=>work({query:async sql=>{query=sql;return {rowCount:1};}})};
+   const queue=new PostgresPaymentReconciliationQueue(db,enabled?{...merchant,[feature]:true}:merchant);
+   await queue.finish({intentId:id,claimId:id,attempts:1,targetType},'retry','provider_pending');
+   assert.equal(query.includes("q.attempts=1 and $6='provider_pending' then 5"),enabled);
+   assert.match(query,/attempts>=12 then 'blocked'/);
+  }
+ }
+});

@@ -12,6 +12,8 @@ import {notifyAccountSessionChange} from '@/lib/local-account';
 import type {ApplicationPaymentSnapshot} from '@/lib/application-checkout-contract';
 import {usePlacementReturnNotice} from './PlacementReturnNotice';
 const button='inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-blue-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-not-allowed disabled:text-slate-500';
+// Check soon after the worker wakes, including its first pending retry.
+const statusDelaysMs=[1250,1750,3500,6500,17000,30000,30000,30000];
 const responsesCabinet='/cabinet/otkliki';
 function headline(snapshot:ApplicationPaymentSnapshot){const {order,deliveredAt,targetClosed}=snapshot;
  return order.status==='refunded'?'Платёж возвращён':order.status==='failed'?'Оплата не завершена':order.status==='succeeded'?deliveredAt?'Отклик доставлен':targetClosed?'Заказ закрыт, отклик не доставлен':'Оплата подтверждена, доставка ожидается':targetClosed?'Заказчик уже выбрал исполнителя':order.status==='pending'?'Платёж обрабатывается':'Заказ ожидает оплаты';
@@ -31,9 +33,9 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   const controller=new AbortController();
   let timer:ReturnType<typeof setTimeout>|undefined;
   let checks=0;
-  function scheduleRead(){
-   if(checks>=8)return false;
-   const delay=Math.min(2000*2**checks,30000);
+  function scheduleRead(disconnected=false){
+   if(checks>=statusDelaysMs.length)return false;
+   const delay=disconnected?Math.min(2000*2**checks,30000):statusDelaysMs[checks];
    checks++;
    timer=setTimeout(()=>void read(),delay);
    return true;
@@ -55,7 +57,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
     if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}
     const disconnected=cause instanceof ApplicationPaymentClientError&&cause.code==='STATUS_NETWORK_UNAVAILABLE';
     if(disconnected)globalThis.addEventListener?.('online',reconnect,{once:true,signal:controller.signal});
-    const retrying=disconnected&&scheduleRead();
+    const retrying=disconnected&&scheduleRead(true);
     setError(retrying?'Связь прервалась. Продолжим проверять статус этого заказа.':cause instanceof Error?cause.message:'Не удалось проверить заказ.');
     if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED'){
      setSnapshot(null);setLoaded(false);
@@ -81,7 +83,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   const timer=setTimeout(()=>{
    rememberReceipt({owner,cabinet:responsesCabinet,result:'application-delivered'});
    router.replace(responsesCabinet);
-  },2000);
+  },500);
   return()=>clearTimeout(timer);
  },[owner,visible,delivered,busy,cancellationPending,rememberReceipt,router]);
  return <div hidden={!visible} inert={!visible} aria-busy={cancellationFocus===null&&(busy||launchBusy)} className="min-w-0">

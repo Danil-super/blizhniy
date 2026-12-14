@@ -79,11 +79,15 @@ export class PostgresPaymentReconciliationQueue{
   const id=parseListingDraftId(claim.intentId),token=parseListingDraftId(claim.claimId);
   if(!['completed','retry','blocked','waiting_phone'].includes(state)||(state==='completed'?code!==null:!['provider_pending','capture_required','processing_unavailable','publication_blocked','attempts_exhausted','phone_required'].includes(code??'')))throw new Error('Invalid reconciliation outcome');
   const registeredPlacementRetry=state==='retry'&&this.merchant.isTest&&this.merchant.registeredAccounts&&
-   (claim.targetType==='listing'||claim.targetType==='vacancy'||claim.targetType==='workRequest');
+   (claim.targetType==='listing'||claim.targetType==='vacancy'||claim.targetType==='workRequest'||
+    (claim.targetType==='application'&&this.merchant.applicationAccountTest)||
+    (claim.targetType==='specialist'&&this.merchant.specialistAccountTest)||
+    (claim.targetType==='ad_marquee'&&this.merchant.marqueeAccountTest));
   const normalDelay='least(3600,30*power(2,attempts-1))::integer';
   // After consecutive pending responses, keep checking quickly while the customer returns.
   const retryDelay=registeredPlacementRetry?
-   `case when q.attempts<=3 and ($6='processing_unavailable' or
+   `case when q.attempts=1 and $6='provider_pending' then 5
+    when q.attempts<=3 and ($6='processing_unavailable' or
     ($6='provider_pending' and q.last_code='processing_unavailable')) then 10
     when $6 in ('provider_pending','capture_required')
     and q.last_code in ('provider_pending','capture_required') and q.attempts between 2 and 10

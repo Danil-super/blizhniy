@@ -69,6 +69,32 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
    await panel.getByRole('heading',{name:'Детали отклика',exact:true}).waitFor();return{context,page,state,panel};
   }
   if(workflow==='postmoderation'){
+   await suite.test('an open response refreshes in place, cancelling removal is safe and deleting removes just its row',async()=>{
+    const {context,page,state,panel}=await fixture();
+    try{
+     await panel.getByText('Просмотрен',{exact:true}).first().waitFor();
+     assert.equal(await panel.locator('li').filter({has:page.getByRole('heading',{name:'Детали отклика'})}).count(),1);
+     state.record.status='rejected';state.record.revision='9007199254740996';
+     await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy:inbox-change')));
+     await panel.getByRole('region',{name:'Детали отклика'}).getByText('Отклонён',{exact:true}).waitFor();
+     let removes=0;
+     await page.route('**/api/account/applications',async route=>{
+      const req=route.request(),body=req.postDataJSON();
+      if(body.action==='remove'){
+       assert.equal(req.method(),'PUT');
+       assert.deepEqual(body,{expectedOwnerId:owner,action:'remove',applicationId:id,expectedRevision:state.record.revision});
+       removes++;return route.fulfill({json:{removed:id}});
+      }
+      if(removes&&body.action==='list')return route.fulfill({json:{items:[],nextCursor:null}});
+      return route.fallback();
+     });
+     const click=name=>panel.getByRole('button',{name,exact:true}).click();
+     await click('Удалить отклик');await click('Отмена');assert.equal(removes,0);
+     await click('Удалить отклик');await click('Подтвердить удаление');
+     await panel.getByText('Входящих откликов пока нет.').waitFor();
+     assert.equal(removes,1);assert.equal(await panel.getByRole('heading',{name:'Детали отклика'}).count(),0);
+    }finally{await context.close();}
+   });
    await suite.test('choosing a worker on page two keeps the current page and the selected contacts',async()=>{
     const {panel,state,context}=await fixture();
     try{
