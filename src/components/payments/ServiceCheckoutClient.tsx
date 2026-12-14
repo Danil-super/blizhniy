@@ -8,7 +8,7 @@ import {CheckoutCancellation,CheckoutCancellationFeedback} from './CheckoutCance
 import {useEffect,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {notifyAccountSessionChange} from '@/lib/local-account';
-import {serviceCheckout,ServiceGatewayError,type ServiceQuote} from '@/lib/client-service-checkout';
+import {serviceCheckout,ServiceGatewayError,ServiceRateLimitError,type ServiceQuote} from '@/lib/client-service-checkout';
 import type {PaidServiceKind,ServiceCheckoutInput} from '@/lib/service-checkout-contract';
 import type {ServicePaymentSnapshot} from '@/lib/postgres-service-checkout';
 import {parseListingDraftId} from '@/lib/listing-draft-contract';
@@ -59,7 +59,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
      window.addEventListener('online',()=>setRetry(n=>n+1),{once:true,signal:controller.signal});
     }
     setQuote(null);setSnapshot(null);
-    setError(rechecked.current===retry?'Не удалось подтвердить вход. Повторите проверку.':'Не удалось проверить размещение. Проверьте телефон, одобрение и сохранённую оплату.');
+    setError(cause instanceof ServiceRateLimitError?cause.message:rechecked.current===retry?'Не удалось подтвердить вход. Повторите проверку.':'Не удалось проверить размещение. Проверьте телефон, одобрение и сохранённую оплату.');
    }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   }return()=>controller.abort();
  },[kind,owner,publicationId,revision,paymentId,ready,visible,pending,cancelPending,retry]);
@@ -87,7 +87,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
     setPending(true);expected.current={publicationId,expectedRevision:revision,creationKey:key.current,expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays,expectedFairDate:quote.fairEvent?.date??null};
     const order=await serviceCheckout.prepare(kind,owner,expected.current,{signal:controller.signal});open(order.id,controller.signal);
    }
-  }catch(error){if(live.current&&!controller.signal.aborted)setError(paymentOfferChanged(error)?offerChangedMessage:getCheckoutPhoneError(error)??'Результат не подтверждён. Проверьте начатую оплату перед повтором.');}
+  }catch(error){if(live.current&&!controller.signal.aborted)setError(error instanceof ServiceRateLimitError?error.message:paymentOfferChanged(error)?offerChangedMessage:getCheckoutPhoneError(error)??'Результат не подтверждён. Проверьте начатую оплату перед повтором.');}
   finally{if(scope.current===controller){working.current=false;if(!controller.signal.aborted)setBusy(false);}}
  }
  const order=snapshot?.order;

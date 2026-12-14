@@ -69,3 +69,20 @@ test('service intent recovery checks the key even after reload and the original 
  assert.deepEqual(await serviceCheckout.recover('fair',target,key,{expected}),fair);
  assert.deepEqual(reads,Array(7).fill({expectedOwnerId:target,action:'intent',creationKey:key}));
 });
+
+test('service checkout reports throttling distinctly without repeating requests or exposing server text',async t=>{
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(_path,init)=>{
+  calls.push(JSON.parse(init.body).action);
+  return new Response('untrusted upstream text',{status:429,headers:{'Retry-After':'900'}});
+ });
+ for(const kind of ['marquee','fair']){
+  for(const request of [
+   ()=>serviceCheckout.preview(kind,target,id,'1'),
+   ()=>serviceCheckout.order(kind,target,id),
+   ()=>serviceCheckout.dispatch(kind,target,id),
+   ()=>serviceCheckout.recover(kind,target,key),
+  ])await assert.rejects(request,error=>error.message==='Слишком много запросов. Повторите проверку позже.');
+ }
+ assert.deepEqual(calls,['preview','order','dispatch','intent','preview','order','dispatch','intent']);
+});

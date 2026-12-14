@@ -14,7 +14,7 @@ function exact(row:Record<string,unknown>,keys:string[]){if(Reflect.ownKeys(row)
 export function createServiceCheckoutHandler(config:{origin:string},kind:PaidServiceKind,runtime:Runtime|(()=>Promise<Runtime>)){
  return async(request:Request)=>{
   const requestId=randomUUID();
-  const reply=(body:unknown,status:number)=>authJson(body,status,{'X-Request-ID':requestId});
+  const reply=(body:unknown,status:number)=>authJson(body,status,{'X-Request-ID':requestId,...(status===429?{'Retry-After':'900'}:{})});
   try{
    if(!['POST','PUT'].includes(request.method))throw new AuthRequestError(405,'METHOD_NOT_ALLOWED');
    const row=await readAuthJson(request,config,2000,request.method==='PUT'?'PUT':'POST',4096) as Record<string,unknown>;

@@ -81,6 +81,25 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   assert.equal(launches,1);
   assert.deepEqual(reads.slice(before+1),['created','refunded']);
   assert.equal(await page.getByRole('button',{name:'Отменить подготовку оплаты'}).count(),0);
+  // HTTP 429 is distinct from a network outage. Neither the usual polling
+  // interval nor a reconnection may replay the operation during the cooldown.
+  const priorReads=reads.length;
+  await page.route(endpoint,route=>{
+   assert.equal(route.request().postDataJSON().action,'order');
+   return route.fulfill({status:429,headers:{'Retry-After':'900'},json:{error:{code:'RATE_LIMITED'}}});
+  },{times:1});
+  await page.goto(url);
+  const warning=page.getByRole('alert').filter({hasText:'Слишком много запросов. Повторите проверку позже.'});
+  await warning.waitFor();
+  await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+  await page.clock.fastForward(30000);
+  assert.equal(await warning.isVisible(),true);
+  assert.equal(reads.length,priorReads);
+  assert.equal(await page.getByRole('button',{name:/ЮKassa|Восстановить переход/}).count(),0);
+  await page.getByRole('button',{name:'Проверить статус',exact:true}).click();
+  await page.getByText(title,{exact:true}).waitFor();
+  assert.deepEqual(reads.slice(priorReads),['refunded']);
+  assert.equal(launches,1);
   assert.deepEqual(unexpected,[]);
  }finally{await context.close();}
 }

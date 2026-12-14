@@ -46,3 +46,16 @@ test('one shared payment status allowance across routes retains the IP and globa
  assert.equal((await routes[1](request('order','192.0.2.51'))).status,429);
  assert.equal(await limiter.allowProduction('session','192.0.2.4'),true);
 });
+
+test('all three checkout handlers return the session window on status and action throttling',async()=>{
+ for(const make of handlers){
+  const handle=make({limiter:{allowProduction:async()=>false}});
+  for(const action of ['order','intent','dispatch']){
+   const response=await handle(request(action));
+   assert.equal(response.status,429);
+   assert.equal(response.headers.get('retry-after'),'900');
+   assert.equal(response.headers.get('cache-control'),'no-store');
+   assert.deepEqual(await response.json(),{error:{code:'RATE_LIMITED'}});
+  }
+ }
+});
