@@ -32,15 +32,34 @@ try{
  await page.locator('input[name="title"]').fill('Проверка живого справочника');
  await input.fill(label);assert.equal(await page.locator('input[name="professionId"]').inputValue(),'');
  const choices=page.getByRole('option').filter({hasText:label});await choices.last().waitFor();assert.equal(await choices.count(),2);
- await choices.filter({hasText:slugs[0]}).click();assert.equal(await page.locator('input[name="professionId"]').inputValue(),ids[0]);
+ await choices.filter({hasText:'Синтетический раздел 1'}).click();assert.equal(await page.locator('input[name="professionId"]').inputValue(),ids[0]);
  for(const width of [320,768,1024,1440]){await page.setViewportSize({width,height:900});assert.equal(await page.locator('body').evaluate(node=>node.scrollWidth>innerWidth),false,`form fits ${width}px`);}
  await db.query('update app.specialist_categories set name=$2 where id=$1',[ids[0],label+' новый']);
  // Headless pages do not emit OS window focus when switched. Exercise the same registered event on this synthetic page.
  const refreshed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/reference/professions');await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed;
  await page.waitForFunction(expected=>document.querySelector('input[name="profession"]')?.value===expected,label+' новый');
  assert.equal(await page.locator('input[name="title"]').inputValue(),'Проверка живого справочника');
- const write=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/work-publications'&&response.request().method()==='PUT');
- await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();assert.equal((await write).status(),200);await page.waitForURL('**/cabinet/zakazy');
+ // The form saves before checkout. Keep the actual PUT and stop at the payment boundary.
+ const pay=page.getByRole('button',{name:'К оплате',exact:true});
+ const checkoutPath='/api/account/work-request-checkout';
+ await page.route(state.origin+checkoutPath,route=>route.request().method()==='PUT'?route.fulfill({status:503,json:{error:{code:'UNAVAILABLE'}}}):route.continue());
+ async function saveBeforeCheckout(){
+  const [write,checkout]=await Promise.all([
+   page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/work-publications'&&response.request().method()==='PUT'),
+   page.waitForResponse(response=>new URL(response.url()).pathname===checkoutPath&&response.request().method()==='PUT'),
+   pay.click()
+  ]);
+  assert.equal(write.status(),200);assert.equal(checkout.status(),503);
+ }
+ async function completeForm(){
+  await page.locator('input[name="phone"]').fill(phone);
+  await page.locator('textarea[name="description"]').fill('Требуется мастер для ремонта ворот.');
+  for(const name of ['placementRightConfirmed','workLegalAccepted','publicOfferAccepted'])await page.locator('input[name="'+name+'"]').check();
+  // Read the derived button state after the form's scheduled validation and paint.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve(true)))));
+ }
+ await completeForm();
+ await saveBeforeCheckout();
  const saved=(await db.query("select id,profession_id,form,revision::text,status,is_paid from app.work_publications where author_id=$1 and kind='workRequest'",[user])).rows;
  assert.equal(saved.length,1);assert.equal(saved[0].profession_id,ids[0]);assert.equal(saved[0].form.professionId,ids[0]);assert.equal(saved[0].form.professionName,label+' новый');assert.equal(saved[0].is_paid,false);
  const edit=`/rabota/zakazy/${saved[0].id}/edit`;
@@ -48,20 +67,27 @@ try{
  await page.goto(state.origin+edit);await page.getByText(/Профессия отключена\. Черновик/).waitFor();
  assert.equal(await input.inputValue(),label+' новый');assert.equal(await page.locator('input[name="professionId"]').inputValue(),ids[0]);
  await page.locator('input[name="title"]').fill('Черновик с отключённой профессией');
- const retained=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/work-publications'&&response.request().method()==='PUT');
- await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();assert.equal((await retained).status(),200);await page.waitForURL('**/cabinet/zakazy');
- assert.equal((await db.query('select profession_id from app.work_publications where id=$1',[saved[0].id])).rows[0].profession_id,ids[0]);
+ // Inactive references are retained on draft update, but may not proceed to payment.
+ await completeForm();
+ assert.equal(await pay.isDisabled(),true);
+ const retained=await context.request.put(state.origin+'/api/account/work-publications',{
+  headers:{Origin:state.origin,'X-Blizhniy-Request':'1','X-Blizhniy-Profession-Refs':'1'},
+  data:{action:'update',expectedOwnerId:user,kind:'workRequest',publicationId:saved[0].id,expectedRevision:saved[0].revision,
+   form:{...saved[0].form,title:await page.locator('input[name="title"]').inputValue()}}
+ });
+ assert.equal(retained.status(),200);
+ const updated=(await db.query('select profession_id,form from app.work_publications where id=$1',[saved[0].id])).rows[0];
+ assert.equal(updated.profession_id,ids[0]);assert.equal(updated.form.title,'Черновик с отключённой профессией');
  await page.route('**/api/reference/professions',route=>route.fulfill({status:503,json:{error:{code:'CATALOG_UNAVAILABLE'}}}));
  await page.goto(state.origin+edit);await page.getByText('Не удалось загрузить профессии.',{exact:false}).waitFor();
  await page.locator('input[name="title"]').fill('Данные сохранены при ошибке справочника');
  const revision=(await db.query('select revision::text from app.work_publications where id=$1',[saved[0].id])).rows[0].revision;
- await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();
+ await completeForm();assert.equal(await pay.isDisabled(),true);
  assert.equal((await db.query('select revision::text from app.work_publications where id=$1',[saved[0].id])).rows[0].revision,revision);
  await page.unroute('**/api/reference/professions');await page.getByRole('button',{name:'Повторить',exact:true}).click();await page.getByText(/Профессия отключена\. Черновик/).waitFor();
  assert.equal(await page.locator('input[name="title"]').inputValue(),'Данные сохранены при ошибке справочника');
- await input.fill(label);await page.getByRole('option').filter({hasText:slugs[1]}).click();assert.equal(await page.locator('input[name="professionId"]').inputValue(),ids[1]);
- const replaced=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/work-publications'&&response.request().method()==='PUT');
- await page.getByRole('button',{name:'Сохранить черновик',exact:true}).click();assert.equal((await replaced).status(),200);await page.waitForURL('**/cabinet/zakazy');
+ await input.fill(label);await page.getByRole('option').filter({hasText:'Синтетический раздел 2'}).click();assert.equal(await page.locator('input[name="professionId"]').inputValue(),ids[1]);
+ await saveBeforeCheckout();
  const final=(await db.query('select profession_id,form from app.work_publications where id=$1',[saved[0].id])).rows[0];assert.equal(final.profession_id,ids[1]);assert.equal(final.form.title,'Данные сохранены при ошибке справочника');
  const catalog=await context.request.get(state.origin+'/api/reference/professions');assert.equal(catalog.status(),200);assert.equal(catalog.headers()['cache-control'],'no-store');
  const items=(await catalog.json()).items;assert.equal(items.some(item=>item.id===ids[0]),false);assert.equal(items.some(item=>item.id===ids[1]),true);

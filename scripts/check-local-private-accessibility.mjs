@@ -55,14 +55,17 @@ const certificate = new X509Certificate(await readFile(join(stateDirectory,'tls-
 const spki = createHash('sha256').update(certificate.publicKey.export({ format:'der', type:'spki' })).digest('base64');
 const fields = { Origin:state.origin, 'X-Blizhniy-Request':'1', 'Sec-Fetch-Site':'same-origin' };
 const axePath = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
+const adminAliases = new Map([
+  ['/admin/categories', '/admin'],
+  ['/admin/specialist-classifier', '/admin/specialisty'],
+]);
 const cases = {
-  user: ['/cabinet','/cabinet/organization','/cabinet/obyavleniya','/cabinet/chernoviki','/cabinet/bronirovaniya','/cabinet/otkliki',
+  user: [...adminAliases.keys(),'/cabinet','/cabinet/organization','/cabinet/obyavleniya','/cabinet/chernoviki','/cabinet/bronirovaniya','/cabinet/otkliki',
     '/cabinet/oplata','/cabinet/oplata-uslugi','/cabinet/prodlit','/cabinet/phone','/cabinet/udalit-akkaunt',
     '/razmestit/obyavlenie','/rabota/vakansii/sozdat','/rabota/zakazy/sozdat','/oplata/'+published.orderId],
-  admin: ['/admin','/admin/users','/admin/categories','/admin/tariffs','/admin/payments','/admin/obyavleniya','/admin/obyavleniya/'+published.id,'/admin/account-deletion'],
+  admin: ['/admin','/admin/users',...adminAliases.keys(),'/admin/tariffs','/admin/payments','/admin/obyavleniya','/admin/obyavleniya/'+published.id,'/admin/account-deletion'],
 };
 const redirects = new Map([
-  ['/admin/categories', '/admin'],
   ['/cabinet/chernoviki', '/cabinet/obyavleniya'],
   ['/cabinet/udalit-akkaunt', '/legal/privacy#obrashcheniya'],
 ]);
@@ -105,7 +108,22 @@ try {
                 .map(item=>({id:item.id,impact:item.impact,targets:item.nodes.map(node=>node.target)})),
             }));
             const expectedStatus = missingCheckoutParameters.has(path) ? 404 : 200;
-            const expectedUrl = new URL(redirects.get(path) ?? path, state.origin);
+            const alias = adminAliases.get(path);
+            const target = alias ? (role === 'admin' ? alias : '/cabinet') : (redirects.get(path) ?? path);
+            const expectedUrl = new URL(target, state.origin);
+            if (alias) {
+              const previous = response.request().redirectedFrom();
+              assert.equal(previous?.url(), state.origin + path);
+              assert.equal((await previous.response()).status(), 307);
+              const workspace = page.locator('[data-admin-workspace]');
+              assert.equal(await workspace.count(), role === 'admin' ? 1 : 0);
+              if (role === 'admin') {
+                assert.equal(await workspace.locator('a[aria-current="page"]').getAttribute('href'), target);
+                if (target === '/admin/specialisty') {
+                  assert.equal(await workspace.getByRole('region',{name:'Очередь модерации'}).isVisible(), true);
+                }
+              }
+            }
             results.push({ role,layout:name,path,status:response.status(),expectedStatus,
               arrived:page.url()===expectedUrl.href,errors,...checked });
           } finally { page.off('pageerror',onError); }
