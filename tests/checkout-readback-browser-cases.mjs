@@ -99,6 +99,10 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   assert.equal(session.status(),200);
   assert.equal((await session.json()).user.id,owner);
   await page.clock.fastForward(30000);
+  // A return to this tab while throttled must not start a new poll either.
+  const resumed=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/session');
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  assert.equal((await (await resumed).json()).user.id,owner);
   assert.equal(await warning.isVisible(),true);
   assert.equal(reads.length,priorReads);
   assert.equal(await page.getByRole('button',{name:/ЮKassa|Восстановить переход/}).count(),0);
@@ -125,6 +129,23 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   await page.getByText(title,{exact:true}).waitFor();
   await page.clock.fastForward(30000);
   assert.deepEqual(reads.slice(beforeSwitch),['pending','refunded']);
+  assert.equal(launches,1);
+  // Signing out in another window must retire both the timer and the
+  // visibility listener, even if the payment tab is still in the background.
+  order.status='pending';
+  await page.goto(url);
+  const processing=page.getByText('Платёж обрабатывается',{exact:true});
+  await processing.waitFor();
+  await visibility('hidden');
+  const beforeLogout=reads.length;
+  await page.route('**/api/account/session',route=>route.fulfill({status:401,json:{error:{code:'UNAUTHENTICATED'}}}));
+  await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
+  await page.getByText(service?'Войдите в аккаунт владельца публикации.':application?'Войти и посмотреть платёж':'Войдите в аккаунт, из которого оформляли заказ.',{exact:true}).waitFor();
+  await page.clock.fastForward(1100);
+  await visibility('visible');
+  await page.clock.fastForward(60000);
+  assert.equal(await processing.count(),0);
+  assert.equal(reads.length,beforeLogout);
   assert.equal(launches,1);
   assert.deepEqual(unexpected,[]);
  }finally{await context.close();}
