@@ -44,10 +44,6 @@ export async function checkOrderReadback(browser,origin,owner,kind){
    await page.getByText('Размещение выполнено',{exact:true}).waitFor();
    assert.deepEqual(reads,['pending','succeeded','succeeded']);
   }
-  // Freeze polling. Reconnect and a provider reply with no URL must each
-  // trigger an authoritative read without waiting for the next timer.
-  await page.clock.install({time:new Date('2026-11-14T01:00:00Z')});
-  await page.clock.pauseAt(new Date('2026-11-14T01:01:00Z'));
   // A gateway can fail while the browser is still online. A fresh tab has
   // no provider marker and will never receive a network reconnection event.
   const endpoint='**/api/account/'+kind+'-checkout';
@@ -59,11 +55,14 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   await page.goto(url);
   await page.getByRole('alert').waitFor();
   order.status='refunded';fulfillment=null;
-  await page.clock.runFor(2250);
   await page.getByText(service?'Плата возвращена':application?'Платёж возвращён':'Средства возвращены',{exact:true}).waitFor();
   assert.equal(launches,0);
   assert.deepEqual(reads.slice(initialReads),['refunded']);
   order.status='pending';
+  // Freeze polling. Reconnect and a provider reply with no URL must each
+  // trigger an authoritative read without waiting for the next timer.
+  await page.clock.install({time:new Date('2026-11-14T01:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-11-14T01:01:00Z'));
   offline=true;
   await page.goto(url);
   const failure=service?'Не удалось проверить размещение':application?'Связь прервалась':'Не удалось получить актуальный статус';
