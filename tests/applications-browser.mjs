@@ -136,6 +136,80 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
      assert.equal(state.writes.filter(write=>write.state==='selected').length,1);
     }finally{await context.close();}
    });
+   await suite.test('a completion between polling the list and the detail updates both even if progress is unavailable',async()=>{
+    const worker=await fixture(true);
+    try{
+     const {panel,page,state}=worker;
+     const progress=panel.getByRole('region',{name:'Выполнение заказа'});
+     await progress.getByRole('button',{name:'Работа выполнена'}).waitFor();
+     const calls=[];
+     await page.route('**/api/account/applications',route=>{
+      const request=route.request(),{action}=request.postDataJSON();
+      assert.equal(request.headers()['x-blizhniy-refresh'],'1');
+      calls.push(action);
+      if(action==='list')return route.fulfill({json:{items:[{...summary(state.record),orderStage:'review'}],nextCursor:null}});
+      assert.equal(action,'read');
+      return route.fulfill({json:{...state.record,orderStage:'completed'}});
+     });
+     await page.route('**/api/account/work-completion',route=>{
+      assert.equal(route.request().postDataJSON().action,null);
+      return route.fulfill({status:503,json:{error:{code:'UNAVAILABLE'}}});
+     });
+     await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy:inbox-change')));
+     await progress.getByRole('alert').waitFor();
+     assert.deepEqual(calls,['list','read']);
+     assert.equal(await panel.getByText('Заказ выполнен',{exact:true}).count(),2);
+     assert.equal(await panel.getByText('На приёмке',{exact:true}).count(),0);
+     assert.equal(await panel.getByText('Вас выбрали',{exact:true}).count(),0);
+     assert.equal(state.writes.length,0);
+     assert.deepEqual(state.errors,[]);
+    }finally{await worker.context.close();}
+   });
+   await suite.test('order acceptance updates both open cabinets without manual status checks',async()=>{
+    const buyer=await fixture();
+    let worker;
+    try{
+     const click=(user,name)=>user.panel.getByRole('button',{name,exact:true}).click();
+     const progress=user=>user.panel.getByRole('region',{name:'Выполнение заказа'});
+     await click(buyer,'Выбрать исполнителя');
+     await click(buyer,'Подтвердить выбор');
+     await progress(buyer).getByText('В работе',{exact:true}).waitFor();
+     worker=await fixture(true);
+     await progress(worker).getByText('В работе',{exact:true}).waitFor();
+     for(const user of [buyer,worker]){
+      await user.page.route('**/api/account/applications',route=>{
+       const request=route.request(),{action}=request.postDataJSON();
+       assert.equal(request.headers()['x-blizhniy-refresh'],'1');
+       const record={...user.state.record,orderStage:stage.state};
+       if(action==='list')return route.fulfill({json:{items:[{...summary(record),orderStage:stage.state}],nextCursor:null}});
+       assert.equal(action,'read');
+       return route.fulfill({json:record});
+      });
+     }
+     const notify=user=>user.page.evaluate(()=>window.dispatchEvent(new Event('blizhniy:inbox-change')));
+     await click(worker,'Работа выполнена');
+     await progress(worker).getByText('На приёмке',{exact:true}).waitFor();
+     await notify(buyer);
+     await progress(buyer).getByText('На приёмке',{exact:true}).waitFor();
+     buyer.page.once('dialog',dialog=>dialog.accept());
+     await click(buyer,'Подтвердить выполнение');
+     await progress(buyer).getByText('Завершён',{exact:true}).waitFor();
+     await notify(worker);
+     await progress(worker).getByText('Завершён',{exact:true}).waitFor();
+     for(const user of [buyer,worker]){
+      assert.equal(await user.panel.getByText('Заказ выполнен',{exact:true}).count(),2);
+      assert.equal(await user.panel.getByText('Вас выбрали',{exact:true}).count(),0);
+      assert.equal(await progress(user).getByRole('button').count(),0);
+      assert.deepEqual(user.state.errors,[]);
+     }
+     assert.equal(stage.revision,2);
+     assert.deepEqual(buyer.state.writes.map(write=>write.state),['viewed','selected']);
+     assert.equal(worker.state.writes.length,0);
+    }finally{
+     await buyer.context.close();await worker?.context.close();
+     Object.assign(stage,{state:'in_progress',revision:0});
+    }
+   });
    await suite.test('opening the same application again reflects completion in another tab without stale worker actions',async()=>{
     const worker=await fixture(true);
     try{

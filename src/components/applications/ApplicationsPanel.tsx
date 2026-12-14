@@ -48,18 +48,22 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
   try{
    const next=await productionApplications.list(owner,mode,pageStart.current,{signal,passive:true});
    if(signal.aborted||pending.current)return;
+   let refreshed:ApplicationSnapshot|null=null;
    if(selected){
     const row=next.items.find(item=>item.id===selected.id);
     if(!row)setSelected(null);
     else if(row.revision!==selected.revision||row.status!==selected.status||row.paid!==selected.paid||
      row.withdrawn!==selected.withdrawn||row.targetClosed!==selected.targetClosed||row.orderStage!==selected.orderStage){
-     const current=await productionApplications.read(owner,row.id,{signal,passive:true});
+     refreshed=await productionApplications.read(owner,row.id,{signal,passive:true});
      if(signal.aborted||pending.current)return;
-     applySaved(current);
-     setSuccess(null);
     }
    }
+   // The detail may already include a decision made after the list was read.
    setPage(next);
+   if(refreshed){
+    applySaved(refreshed);
+    setSuccess(null);
+   }
   }catch(error){
    if(!signal.aborted&&error instanceof ApplicationClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
    throw error;
