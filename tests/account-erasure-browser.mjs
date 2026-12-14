@@ -66,6 +66,9 @@ for(const withUpload of [false,true])test(withUpload
       await form.getByRole('checkbox').check();
       await submit.click();
     };
+    await form.getByRole('button',{name:'Проверить заявку'}).click();
+    await form.getByText('Заявок на удаление нет.').waitFor();
+    assert.deepEqual(results,[]);
     await confirm(password+'x');
     await form.getByText('Неверный пароль. Аккаунт сохранён.').waitFor();
     assert.deepEqual(results,[403]);
@@ -77,6 +80,13 @@ for(const withUpload of [false,true])test(withUpload
       assert.equal(await present(),1);
       assert.equal((await db.query("select 1 from app.account_deletion_requests where user_id=$1 and status='requested'",[id])).rowCount,1);
       assert.equal((await post('session',{})).status(),200);
+      assert.deepEqual(results,[403,200]);
+      await page.reload();
+      await toggle.click();
+      await form.getByRole('button',{name:'Проверить заявку'}).click();
+      await panel.getByText('Заявка на удаление передана в поддержку.',{exact:false}).waitFor();
+      assert.equal(await form.count(),0);
+      assert.equal(await present(),1);
       assert.deepEqual(results,[403,200]);
       return;
     }

@@ -41,6 +41,15 @@ begin
  or exists(select from app.account_deletion_requests where user_id=subject and status in ('requested','in_review'))
  or exists(select from app.media_objects where owner_id=subject)
  or exists(select from app.payment_checkout_intents where owner_id=subject)
+ -- Legacy intents need not have the same payer as the publication author.
+ or exists(
+  select from (
+   select id,'listing'::text as target_type from app.listings where author_id=subject
+   union all select id,kind from app.work_publications where author_id=subject
+   union all select id,case kind when 'fair' then 'fair_application' when 'marquee' then 'ad_marquee' else kind end
+    from app.service_publications where author_id=subject
+  ) t join app.payment_checkout_intents i on i.target_id=t.id and i.target_type=t.target_type
+ )
  or exists(select from app.booking_requests where guest_id=subject or host_id=subject
   or listing_id in (select id from app.listings where author_id=subject))
  or exists(select from app.applications where applicant_id=subject

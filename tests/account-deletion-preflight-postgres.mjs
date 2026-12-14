@@ -585,6 +585,18 @@ test('deletion advisory plans bind one request and observe real domain blockers 
    const application=(await owner.query("insert into app.applications(applicant_id,work_publication_id,creation_key,target_revision,specialist_revision,snapshot) values($1,$2,$3,1,1,'{}') returning id",[payer.id,work,randomUUID()])).rows[0].id;
    for(const party of [recipient,payer])assert.equal(await erase(party),'requested');
    assert.equal(await count('applications',application,'id'),1);
+   const author=await member(),otherPayer=await member();
+   const draft=(await owner.query("insert into app.listings(author_id,listing_type,category_id,city_id,title,description) values($1,'sell',$2,$3,'Проверка','Синтетическое объявление с отдельным плательщиком.') returning id",[author.id,category,city])).rows[0].id;
+   const intent=randomUUID(),metadata={localPaymentId:intent,targetId:draft,targetType:'listing',tariffId:'listing-publication'};
+   const requestBody=JSON.stringify({amount:{value:'199.00',currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:'https://example.invalid/'},metadata});
+   await db.transaction(tx=>new(load('postgres-payment-intents').PostgresPaymentIntentStore)(db).persistInTransaction(tx,{
+    id:intent,ownerId:otherPayer.id,targetType:'listing',targetId:draft,targetRevision:'1',tariffId:'listing-publication',
+    amount:'199.00',durationDays:30,shopId:'local-fixture-shop',isTest:true,requestBody,
+   }));
+   assert.equal(await erase(author),'requested','preserve a publication linked to another payer');
+   assert.equal(await count('listings',draft,'id'),1);
+   assert.equal(await count('payment_checkout_intents',otherPayer.id,'owner_id'),1);
+   assert.equal(await count('account_deletion_requests',author.id),1);
    const stale=await member();
    const invoke=(token,subject,version,hash)=>asWeb.transaction(async tx=>(await tx.query(
     'select app_erasure.erase_self($1,$2,$3,$4) as outcome',[hashSessionToken(token),subject,version,hash])).rows[0].outcome);
