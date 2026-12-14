@@ -137,6 +137,14 @@ export async function testPaymentReconciliationRecovery(suite,{admin,config,owne
    assert.equal(alert.recoveries[0].raw.includes(order.id),false);
    assert.equal(alert.recoveries[0].raw.includes(providerId),false);
    assert.deepEqual(await recover(false,winner),record);
+   await t.test('a delayed operator retry after fulfillment returns the same decision without another provider call',async()=>{
+    for(const action of ['read','schedule']){
+     assert.deepEqual(await command(owner,winner,action),fromCli);
+    }
+    assert.deepEqual(await worker.tick(),{state:'idle'});
+    assert.deepEqual(methods,Array(14).fill('GET'));
+    assert.deepEqual((await admin.query('select to_jsonb(f) as value from app.payment_fulfillments f where intent_id=$1',[order.id])).rows,[{value:receipt}]);
+   });
    await admin.query('update app.users set auth_version=auth_version+1 where id=$1',[winner[1]]);
    await assert.rejects(recover(false,winner),{code:'42501'});
 
@@ -193,6 +201,14 @@ export async function testPaymentReconciliationRecovery(suite,{admin,config,owne
     assert.equal(scheduled.code,0);assert.deepEqual(await recover(false,bounded),JSON.parse(scheduled.stdout));
     const claimForPhone=await queue.claim();
     assert.equal(claimForPhone.attempts,10);
+    // Simulate an operator with no schedule response after the worker has claimed the job.
+    const readClaim=async()=>(await admin.query('select state,attempts,claim_id,lease_until from app.payment_reconciliation_jobs where intent_id=$1',[original.id])).rows;
+    const beforeReplay=await readClaim();
+    assert.equal(beforeReplay[0].claim_id,claimForPhone.claimId);
+    const readBack=await command(activeAdmin,bounded,'read');
+    assert.deepEqual(readBack,scheduled);
+    assert.deepEqual(await command(activeAdmin,bounded,'schedule'),readBack);
+    assert.deepEqual(await readClaim(),beforeReplay);
     const settings=(await admin.query('select available,required from app.phone_verification_policy where singleton')).rows[0];
     await admin.query('update app.phone_verification_policy set available=true,required=true where singleton');
     try{
@@ -216,6 +232,8 @@ export async function testPaymentReconciliationRecovery(suite,{admin,config,owne
     assert.equal(await queue.claim(),null);
     const status=await command(activeAdmin,bounded,'status');
     assert.equal(status.code,0);assert.equal(JSON.parse(status.stdout).recentBlocked[0].alreadyRecovered,true);
+    assert.deepEqual(await command(activeAdmin,bounded,'schedule'),scheduled);
+    assert.equal(await queue.claim(),null);
     await assert.rejects(recover(true,[...bounded.slice(0,2),randomUUID(),...bounded.slice(3)]),{code:'PRQ02'});
    });
 
