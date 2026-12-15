@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {randomBytes,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import pg from 'pg';
 
@@ -53,6 +54,18 @@ export async function testExtensionRestore({admin,source,sourceDb,docker,contain
   }
  }
  const before='/tmp/fixture-before.dump',after='/tmp/fixture-after.dump';
+ const old='/tmp/fixture-before-self-erasure.dump';
+ const subject=randomUUID(),key=randomBytes(32).toString('hex'),email=subject+'@test.invalid';
+ const receipts=async db=>(await db.query("select encode(subject_hash,'hex') as digest from app_erasure.receipts order by subject_hash")).rows.map(row=>row.digest);
+ // This process keeps the exact current set outside the database being restored.
+ // Never import a ledger from the old dump as proof of the most recent deletion.
+ let current;
+ async function checkIdentity(db,count){
+  for(const table of ['users','sessions','password_recoveries','cabinet_profiles']){
+   const column=table==='users'?'id':'user_id';
+   assert.equal((await db.query(`select 1 from app.${table} where ${column}=$1`,[subject])).rowCount,count,table);
+  }
+ }
  await save(source,before);
  await withRestore(before,async db=>{
   await checkStage(db,0,expected);
@@ -63,6 +76,45 @@ export async function testExtensionRestore({admin,source,sourceDb,docker,contain
    await checks(upgraded);
   }
   await save(upgraded,after);
+  const hash='scrypt$131072$8$1$'+'0'.repeat(32)+'$'+'0'.repeat(128);
+  await db.query('insert into app.users(id,email,password_hash,email_verified_at) values($1,$2,$3,clock_timestamp())',[subject,email,hash]);
+  await db.query("insert into app.sessions(token_hash,user_id,scope,auth_version) values($1,$2,'app',0)",[key,subject]);
+  await db.query('insert into app.password_recoveries(token_hash,user_id,email,auth_version) values($1,$2,$3,0)',[randomBytes(32).toString('hex'),subject,email]);
+  await db.query('insert into app.cabinet_profiles(user_id,profile) values($1,$2)',[subject,{name:'Проверка восстановления'}]);
+  await save(upgraded,old);
+  assert.equal((await db.query('select app_erasure.erase_self($1,$2,0,$3) as result',[key,subject,hash])).rows[0].result,'deleted');
+  await checkIdentity(db,0);
+  current=await receipts(db);
+  assert.equal(current.length,1);
+ });
+ await withRestore(old,async db=>{
+  await checkIdentity(db,1);
+  assert.deepEqual(await receipts(db),[]);
+  const replay=async()=>{
+   const client=await db.connect();
+   try{
+    await client.query('begin');
+    const {rows}=await client.query(`select id from app.users
+     where encode(sha256(uuid_send(id)),'hex')=any($1::text[]) order by id for update`,[current]);
+    for(const {id} of rows){
+     const {rows:[result]}=await client.query('select app_erasure.erase_unlinked($1) as removed',[id]);
+     if(!result.removed)throw Error('Restored subject requires review');
+    }
+    assert.deepEqual(await receipts(client),current);
+    await checkIdentity(client,0);
+    await client.query('commit');
+    return rows.length;
+   }catch(error){await client.query('rollback');throw error;}
+   finally{client.release();}
+  };
+  await db.query('update app.users set is_blocked=true where id=$1',[subject]);
+  await assert.rejects(replay(),/Restored subject requires review/);
+  await checkIdentity(db,1);
+  await db.query('update app.users set is_blocked=false where id=$1',[subject]);
+  assert.equal(await replay(),1);
+  assert.equal(await replay(),0);
+  await checkStage(db,extensions.length,expected);
+  await checks(upgraded);
  });
  for(const [file,step] of [[after,extensions.length],[before,0]]) {
   await withRestore(file,async db=>{

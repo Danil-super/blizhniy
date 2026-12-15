@@ -6,20 +6,22 @@ set local statement_timeout='10s';
 create schema app_erasure;
 revoke all on schema app_erasure from public;
 
-create function app_erasure.erase_self(session_key text,subject uuid,version_seen bigint,credential_seen text)
-returns text language plpgsql strict security definer set search_path=pg_catalog,pg_temp as $$
+-- A receipt must survive the user cascade. No profile, token or contact data.
+create table app_erasure.receipts(
+ subject_hash bytea primary key check(octet_length(subject_hash)=32)
+);
+revoke all on app_erasure.receipts from public,blizhniy_runtime;
+
+-- Shared by the authenticated entry point and the offline restore rehearsal.
+-- No elevated privileges or direct execution by the web role.
+create function app_erasure.erase_unlinked(subject uuid)
+returns boolean language plpgsql strict security invoker set search_path=pg_catalog,pg_temp as $$
 declare
- deadline timestamptz;
  needs_review boolean;
 begin
  perform 1 from app.users u where u.id=subject and u.role='user' and not u.is_blocked
-  and u.email_verified_at is not null and u.auth_version=version_seen and u.password_hash=credential_seen for update;
- if not found then return 'denied'; end if;
- select least(s.expires_at,s.last_seen_at+interval '30 minutes') into deadline
-  from app.sessions s where s.token_hash=session_key and s.user_id=subject
-   and s.scope='app' and s.auth_version=version_seen for update;
- if not found or deadline<=clock_timestamp() then return 'denied'; end if;
-
+  and u.email_verified_at is not null for update;
+ if not found then return false; end if;
  -- Serialize with dispatchers and foreign key inserts before checking dependent rows.
  perform 1 from app.mail_outbox where user_id=subject order by id for update;
  perform 1 from app.notifications where user_id=subject order by id for update;
@@ -59,17 +61,37 @@ begin
  or exists(select from app.work_publications where author_id=subject and (is_paid or published_at is not null))
  or exists(select from app.service_publications where author_id=subject and (is_paid or published_at is not null));
 
- if not needs_review then
-  begin
-   delete from app.users where id=subject and role='user' and auth_version=version_seen;
-   if not found or deadline<=clock_timestamp() then
-    raise exception 'Expired session' using errcode='BL112';
-   end if;
-   return 'deleted';
-  exception when foreign_key_violation then
-   -- Undo the entire cascade before recording the protected case.
-   needs_review:=true;
-  end;
+ if needs_review then return false; end if;
+ begin
+  delete from app.users where id=subject and role='user';
+  if not found then return false; end if;
+ exception when foreign_key_violation then
+  -- Roll back the entire cascade before returning the protected case.
+  return false;
+ end;
+ insert into app_erasure.receipts(subject_hash) values(sha256(uuid_send(subject)));
+ return true;
+end $$;
+revoke all on function app_erasure.erase_unlinked(uuid) from public,blizhniy_runtime;
+
+create function app_erasure.erase_self(session_key text,subject uuid,version_seen bigint,credential_seen text)
+returns text language plpgsql strict security definer set search_path=pg_catalog,pg_temp as $$
+declare
+ deadline timestamptz;
+begin
+ perform 1 from app.users u where u.id=subject and u.role='user' and not u.is_blocked
+  and u.email_verified_at is not null and u.auth_version=version_seen and u.password_hash=credential_seen for update;
+ if not found then return 'denied'; end if;
+ select least(s.expires_at,s.last_seen_at+interval '30 minutes') into deadline
+  from app.sessions s where s.token_hash=session_key and s.user_id=subject
+   and s.scope='app' and s.auth_version=version_seen for update;
+ if not found or deadline<=clock_timestamp() then return 'denied'; end if;
+
+ if app_erasure.erase_unlinked(subject) then
+  if deadline<=clock_timestamp() then
+   raise exception 'Expired session' using errcode='BL112';
+  end if;
+  return 'deleted';
  end if;
 
  -- One active case per owner, including retries after losing the HTTP reply.

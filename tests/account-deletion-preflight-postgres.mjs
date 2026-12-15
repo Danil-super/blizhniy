@@ -551,6 +551,13 @@ test('deletion advisory plans bind one request and observe real domain blockers 
    await owner.query("insert into app.listings(author_id,listing_type,category_id,city_id,title,description,contact_phone) values($1,'sell',$2,$3,'Проверка','Синтетическое описание для проверки удаления.',$4)",[actor.id,category,city,actor.phone]);
    assert.equal(await count('sessions',actor.id),2);
    assert.equal(await erase(actor),'deleted');
+   const receipt=async id=>(await owner.query('select 1 from app_erasure.receipts where subject_hash=sha256(uuid_send($1::uuid))',[id])).rowCount;
+   assert.equal(await receipt(actor.id),1);
+   assert.equal(await receipt(admin.id),0);
+   const rights=await owner.query(`select
+    has_table_privilege('blizhniy_runtime','app_erasure.receipts','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') as ledger,
+    has_function_privilege('blizhniy_runtime','app_erasure.erase_unlinked(uuid)','EXECUTE') as helper`);
+   assert.deepEqual(rights.rows,[{ledger:false,helper:false}]);
    await assert.rejects(erase(actor),{name:'AppSessionAccessError'});
    assert.equal(await count('users',actor.id,'id'),0);
    assert.equal(await count('listings',actor.id,'author_id'),0);
@@ -571,6 +578,17 @@ test('deletion advisory plans bind one request and observe real domain blockers 
    assert.equal(await count('sessions',peer.id),2);
    assert.equal(await erase(paid),'requested');
    for(const subject of [paid,peer,media])assert.equal(await count('account_deletion_requests',subject.id),1);
+   for(const subject of [paid,peer,media])assert.equal(await receipt(subject.id),0);
+   const rollback=await member();
+   await owner.query("alter table app_erasure.receipts add constraint simulate_unavailable check (false) not valid");
+   try{
+    await assert.rejects(erase(rollback),{code:'23514'});
+    assert.equal(await count('sessions',rollback.id),2);
+    assert.equal(await count('cabinet_profiles',rollback.id),1);
+    assert.equal(await receipt(rollback.id),0);
+   }finally{await owner.query('alter table app_erasure.receipts drop constraint simulate_unavailable');}
+   assert.equal(await erase(rollback),'deleted');
+   assert.equal(await receipt(rollback.id),1);
    assert.equal(await count('account_deletion_requests',admin.id),0);
    const host=await member(),guest=await member();
    const listing=(await owner.query("insert into app.listings(author_id,listing_type,category_id,city_id,title,description) values($1,'rent',$2,$3,'Синтетическая аренда','Проверка связанной брони.') returning id",[host.id,category,city])).rows[0].id;
@@ -611,6 +629,7 @@ test('deletion advisory plans bind one request and observe real domain blockers 
    const outcomes=await Promise.allSettled([erase(concurrent),erase(concurrent)]);
    assert.equal(outcomes.filter(x=>x.status==='fulfilled'&&x.value==='deleted').length,1);
    assert.equal(await count('users',concurrent.id,'id'),0);
+   assert.equal(await receipt(concurrent.id),1);
   });
  }finally{
   await db?.close();await owner?.end();if(container){const meta=JSON.parse(await docker(['inspect',container]))[0];assert.equal(meta.Config.Labels[label],name);await docker(['rm','--force',container]);}
