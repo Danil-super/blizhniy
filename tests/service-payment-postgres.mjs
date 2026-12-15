@@ -147,6 +147,8 @@ test('service event terms and advertising slots are authoritative and once only'
       const publications=new(load('postgres-service-publications').PostgresServicePublicationStore)(limited);
       const ownerRead=()=>publications.read(f.token,f.owner,kind,f.target,false,true);
       const ownerList=()=>publications.list(f.token,f.owner,kind,null,true);
+      const catalog=new(load('postgres-public-service').PostgresPublicServiceStore)(limited);
+      assert.equal(await catalog.read('marquee',f.target),undefined);
       const queued={id:order.id,status:'succeeded'};
       assert.deepEqual((await ownerRead()).marqueePayment,queued);
       assert.deepEqual((await ownerList()).items[0].marqueePayment,queued);
@@ -157,6 +159,10 @@ test('service event terms and advertising slots are authoritative and once only'
       try{const deadline=Date.now()+5000;while((await window({target:f.target})).status!=='published'){assert.ok(Date.now()<deadline,'Owned queue publishes after a slot is free');await new Promise(r=>setTimeout(r,20));}}finally{await worker.close();}
       const active=await ownerRead();
       assert.equal(active.status,'published');
+      const advertised=await catalog.read('marquee',f.target);
+      assert.equal(advertised.id,f.target);
+      assert.deepEqual([advertised.publishedAt,advertised.expiresAt],[active.publishedAt,active.expiresAt]);
+      assert.equal(Object.hasOwn(advertised,'marqueePayment'),false);
       assert.equal(active.marqueePayment,null);
       assert.equal((await ownerList()).items[0].marqueePayment,null);
       const receipt=await admin.query(`select ${stamp('published_at')} as start,${stamp('expires_at')} as finish from app.payment_fulfillments where intent_id=$1`,[order.id]);

@@ -57,6 +57,7 @@ test('unexpected multiple questionnaires or pagination fail closed instead of pi
 });
 test('specialist tab routes to a single questionnaire while fair retains its independent list',()=>{
  const {ServicePublicationsPanel}=moduleAt('ServicePublicationsPanel.tsx',{
+  '@/components/PublicationPlacementPeriod':moduleAt('../PublicationPlacementPeriod.tsx',{'@/lib/publication-time':load('publication-time')}),
   react:{...React,useEffect(){},useRef:value=>({current:value})},'next/link':{__esModule:true,default:link},
   '@/components/auth/AccountAuthProvider':{usePrimaryAccountAuth:()=>({state:'signed-in',userId:owner})},
   '@/lib/local-account':{notifyAccountSessionChange(){}},'@/lib/client-service-publications':{servicePublications:{}},
