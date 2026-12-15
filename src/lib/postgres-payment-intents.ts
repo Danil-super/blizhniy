@@ -4,6 +4,26 @@ import type {PostgresDatabase,PostgresQueries} from './postgres';
 
 export type PaymentIntentBinding={id:string;ownerId:string;targetType:'listing'|'vacancy'|'workRequest'|'specialist'|'application'|'fair_application'|'ad_marquee';targetId:string;targetRevision:string;tariffId:string;amount:string;durationDays:number|null;shopId:string;isTest:boolean};
 export type PaymentIntent=PaymentIntentBinding&{requestBody:string};
+// Display only. A provider link can commit while the order still says created.
+// Preparation-only roles cannot read links. Never infer settlement from a link,
+// or use its absence to authorize cancellation or another dispatch.
+export async function linkedCheckoutIds(tx:PostgresQueries,ids:string[]){
+ const linked=new Set<string>();
+ if(!ids.length)return linked;
+ const access=await tx.query<{available:boolean}>(`select has_column_privilege(
+  to_regclass('app.payment_provider_links'),'intent_id','SELECT') as available`);
+ if(access.rows[0]?.available){
+  const result=await tx.query<{intent_id:string}>('select intent_id from app.payment_provider_links where intent_id=any($1::uuid[])',[ids]);
+  for(const row of result.rows)linked.add(row.intent_id);
+ }
+ return linked;
+}
+
+export async function checkoutDisplayOrder<T extends {id:string;status:string}>(tx:PostgresQueries,order:T):Promise<T>{
+ if(order.status==='created'&&(await linkedCheckoutIds(tx,[order.id])).has(order.id))return {...order,status:'pending'};
+ return order;
+}
+
 export class PaymentIntentError extends Error{
  constructor(){super('Payment intent requires verification');this.name='PaymentIntentError';}
 }

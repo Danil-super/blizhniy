@@ -1,3 +1,4 @@
+import {linkedCheckoutIds} from './postgres-payment-intents';
 import {withAppSessionTransaction,AppSessionAccessError} from './app-session-transaction';
 import {parseListingDraftId} from './listing-draft-contract.ts';
 import {parsePaymentHistoryReceipt,type PaymentHistoryReceipt,parsePaymentHistoryCursor,parsePaymentHistoryPage,paymentHistoryPageSize,type PaymentHistoryItem,type PaymentHistoryCursor} from './payment-history-contract.ts';
@@ -30,6 +31,8 @@ export class PostgresPaymentHistoryStore{
     where o.owner_id=$1 ${filter}
     order by o.created_at desc,o.id desc limit 51`,args)).rows;
    const items=rows.slice(0,paymentHistoryPageSize),last=items.at(-1);
+   const linked=await linkedCheckoutIds(tx,items.filter(item=>item.status==='created').map(item=>item.id));
+   for(const item of items)if(linked.has(item.id))item.status='pending';
    return parsePaymentHistoryPage({items,nextCursor:rows.length>paymentHistoryPageSize&&last?{id:last.id,createdAt:last.createdAt}:null},before);
   });
  }

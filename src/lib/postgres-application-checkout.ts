@@ -2,7 +2,7 @@ import {hashSessionToken} from './identity';
 import {randomUUID} from 'node:crypto';
 import {withAppSessionTransaction,AppSessionAccessError} from './app-session-transaction';
 import {PostgresApplicationStore,ApplicationAccessError,retryApplicationPeerLock} from './postgres-applications';
-import {PostgresPaymentIntentStore,parsePaymentIntent,type PaymentDispatch,type PaymentDispatchAttempt,type PaymentIntent,type PaymentIntentBinding} from './postgres-payment-intents';
+import {checkoutDisplayOrder,PostgresPaymentIntentStore,parsePaymentIntent,type PaymentDispatch,type PaymentDispatchAttempt,type PaymentIntent,type PaymentIntentBinding} from './postgres-payment-intents';
 import {parseListingDraftId,parseListingDraftRevision} from './listing-draft-contract.ts';
 import {parseApplicationCheckout,ApplicationCheckoutConflictError,ApplicationCheckoutUnavailableError,type ApplicationPaymentOrder,type ApplicationQuote} from './application-checkout-contract.ts';
 import {readApplicationAccountTest} from './application-test-config';
@@ -52,7 +52,7 @@ export class PostgresApplicationCheckoutStore{
     where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null)`,[row.targetId,actor]);
   const deliveredAt=!this.hosted?null:(await tx.query<{sent:string|null}>(
    'select app_response.read_delivery($1,$2) as sent',[id,hashSessionToken(token)])).rows[0]?.sent??null;
-  return{order:display(row),targetClosed:closed.rowCount===1,deliveredAt};
+  return{order:await checkoutDisplayOrder(tx,display(row)),targetClosed:closed.rowCount===1,deliveredAt};
  });const initial=await read();if(!initial)return null;
   // Trusted local recovery reads the original simulator payment only. Reauthorize
   // and reread after reconciliation; never return a stale pre-recovery status.

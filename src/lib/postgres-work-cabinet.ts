@@ -1,3 +1,4 @@
+import {linkedCheckoutIds} from './postgres-payment-intents';
 import {withAppSessionTransaction} from './app-session-transaction';
 import {WorkPublicationAccessError} from './postgres-work-publications';
 import {parseListingDraftId,parseListingDraftCursor} from './listing-draft-contract.ts';
@@ -46,8 +47,10 @@ export class PostgresWorkCabinetStore{
     ${postmoderation?"and (w.status<>'draft' or w.is_paid or checkout.status is not null)":''} ${folderFilter} ${cursor?'and (w.updated_at,w.id)<($3::timestamptz,$4::uuid)':''}
     order by w.updated_at desc,w.id desc limit 21`,cursor?[owner,kind,cursor.updatedAt,cursor.id]:[owner,kind])).rows;
    const visible=rows.slice(0,20),last=visible.at(-1);
+   const linked=await linkedCheckoutIds(tx,visible.flatMap(item=>item.paymentStatus==='created'&&item.paymentId?[item.paymentId]:[]));
    const deadlines:number[]=[];
    const items=visible.map(({deadline,...item})=>{
+    if(item.paymentId&&linked.has(item.paymentId))item.paymentStatus='pending';
     if(deadline&&this.retireExpired)deadlines.push(Date.parse(deadline));
     return deadline&&includeExpiry?{...item,expiresAt:deadline}:item;
    });

@@ -74,6 +74,19 @@ for(const full of [false,true])test('specialist synthetic checkout on '+(full?'f
   async function prepare(d){const q=await store.preview(d.token,d.owner,d.id,d.revision),input={listingId:d.id,expectedRevision:d.revision,creationKey:randomUUID(),expectedTariffId:q.tariff.id,expectedAmount:q.tariff.amount,expectedDurationDays:q.tariff.durationDays};return{input,order:await store.prepare(d.token,d.owner,input)};}
   async function capture(d,order){const b=await store.authorizeDispatch(d.token,d.owner,order.id),intents=new(load('postgres-payment-intents').PostgresPaymentIntentStore)(web),providerId=randomUUID();await intents.authorize(b);await intents.bindProvider(b,providerId);
    await admin.query("update app.payment_orders set status='succeeded' where id=$1",[order.id]);await admin.query("insert into app.payment_verifications(intent_id,provider_payment_id,status,captured_at) values($1,$2,'succeeded',to_char(clock_timestamp() at time zone 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'))",[order.id,providerId]);}
+  await suite.test('reopening a linked checkout shows pending before verification without touching the stored order',async()=>{
+   const d=await draft(),{order}=await prepare(d);
+   const read=()=>store.readOrder(d.token,d.owner,order.id);
+   assert.equal((await read()).order.status,'created');
+   const binding=await store.authorizeDispatch(d.token,d.owner,order.id);
+   const intents=new(load('postgres-payment-intents').PostgresPaymentIntentStore)(web);
+   await intents.authorize(binding);
+   await intents.bindProvider(binding,randomUUID());
+   const reopened=await read();
+   assert.deepEqual(reopened.order,{...order,status:'pending'});
+   assert.equal(reopened.fulfillment,null);
+   assert.equal((await admin.query('select status from app.payment_orders where id=$1',[order.id])).rows[0].status,'created');
+  });
   await suite.test('owner preparation, lost reply readback, concurrency and one public paid period',async()=>{
    const d=await draft(),other=await draft(),{input,order}=await prepare(d);
    assert.deepEqual(await store.prepare(d.token,d.owner,input),order);assert.equal((await store.readIntent(d.token,d.owner,input.creationKey)).id,order.id);

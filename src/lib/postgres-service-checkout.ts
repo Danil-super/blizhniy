@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {hashSessionToken} from './identity';
 import {withAppSessionTransaction,AppSessionAccessError} from './app-session-transaction';
 import {PostgresServicePublicationStore,ServicePublicationAccessError} from './postgres-service-publications';
-import {PostgresPaymentIntentStore,parsePaymentIntent,type PaymentDispatch,type PaymentDispatchAttempt,type PaymentIntent,type PaymentIntentBinding} from './postgres-payment-intents';
+import {checkoutDisplayOrder,PostgresPaymentIntentStore,parsePaymentIntent,type PaymentDispatch,type PaymentDispatchAttempt,type PaymentIntent,type PaymentIntentBinding} from './postgres-payment-intents';
 import {parseListingDraftId,parseListingDraftRevision} from './listing-draft-contract.ts';
 import {parseServiceCheckout,ServiceCheckoutConflictError,ServiceCheckoutUnavailableError,type PaidServiceKind,type ServiceCheckoutInput} from './service-checkout-contract.ts';
 import type {ListingCheckoutConfig} from './postgres-listing-checkout';
@@ -68,7 +68,7 @@ export class PostgresServiceCheckoutStore{
     to_char(f.published_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "publishedAt",to_char(f.expires_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "expiresAt"
     ${this.source} left join app.payment_fulfillments f on f.intent_id=o.id where o.id=$1 and o.owner_id=$2 and o.target_type=$3 and i.merchant_shop_id=$4 and i.is_test`,[id,actor,this.targetType,this.config.shopId])).rows[0];
    if(!row)throw new ServicePublicationAccessError();const {publishedAt,expiresAt,eventEnded,...order}=row;
-   return{order:display(order),eventEnded,fulfillment:publishedAt&&expiresAt?{publishedAt,expiresAt}:null};
+   return{order:await checkoutDisplayOrder(tx,display(order)),eventEnded,fulfillment:publishedAt&&expiresAt?{publishedAt,expiresAt}:null};
   });
  }
  authorizeDispatch(token:string,owner:string,paymentId:unknown,requireCurrent?:boolean):Promise<PaymentIntentBinding>;
