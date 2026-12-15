@@ -62,3 +62,19 @@ test('service HTTP adds repeat availability only on an opted-in owner read',asyn
  assert.equal((await f.handler(f.request(body,{'x-blizhniy-specialist-repeat':'1'}))).status,200);
  assert.deepEqual(f.calls.at(-1),['read',token,owner,'specialist',id,true]);
 });
+
+test('only an active paid specialist read schedules a refresh at the server deadline',async()=>{
+ const {request}=fixture();
+ const expiresAt=new Date(Date.now()+86400000).toISOString();
+ const active={kind:'specialist',status:'published',paid:true,expiresAt};
+ for(const row of [active,{...active,status:'expired'},{...active,paid:false},{...active,expiresAt:null},{...active,kind:'fair'},{...active,kind:'marquee'}]){
+  const handler=createProductionServicePublicationHandler({origin},()=>({
+   store:{read:async()=>row},limiter:{allowProduction:async()=>true},
+  }),()=>{});
+  const response=await handler(request({...body,kind:row.kind}));
+  assert.equal(response.status,200);
+  const delay=response.headers.get('X-Blizhniy-Cabinet-Refresh-Ms');
+  if(row===active)assert.ok(Number(delay)>86300000&&Number(delay)<=86400000);
+  else assert.equal(delay,null);
+ }
+});

@@ -1,10 +1,12 @@
 "use client";
+import {scheduleCabinetRead} from './cabinet-publication-folder.ts';
 import {parseServicePublicationForm,servicePublicationStatuses,type ServicePublicationKind,type ServicePublicationForm} from './service-publication-contract.ts';
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
 import {parseUploadedImage} from './media-upload-contract.ts';
 import type {ServicePublicationSnapshot} from './postgres-service-publications';import type {ServiceModerationState} from './postgres-service-moderation';
 import {maxActiveAdMarqueePlacements} from './ad-marquee.ts';
 type Options={signal?:AbortSignal};
+type RequestOptions=Options & {onHeaders?:(headers:Headers)=>void};
 export type ServiceSummary=Pick<ServicePublicationSnapshot,'id'|'kind'|'revision'|'status'|'paid'|'updatedAt'>&{title:string};
 export type ServicePage={items:ServiceSummary[];nextCursor:ListingDraftCursor|null};
 export type ServiceReviewItem={id:string;publicationId:string;kind:ServicePublicationKind;revision:string;title:string;updatedAt:string};
@@ -51,7 +53,7 @@ function review(value:unknown):ServiceModerationState{
  if(row.state==='rejected'&&row.note===null)throw Error();return{id:parseListingDraftId(row.id),revision:parseListingDraftRevision(row.revision),state:row.state,note:row.note as string|null};
 }
 function transportRequest(transport:typeof fetch){
- return async(path:string,method:'POST'|'PUT',body:unknown,options:Options={},image=false):Promise<unknown>=>{
+ return async(path:string,method:'POST'|'PUT',body:unknown,options:RequestOptions={},image=false):Promise<unknown>=>{
   try{
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
    const response=await transport(path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1','X-Blizhniy-Profession-Refs':'1','X-Blizhniy-Specialist-Repeat':'1'},body:JSON.stringify(body)});
@@ -62,17 +64,28 @@ function transportRequest(transport:typeof fetch){
    if(image&&response.status===200){if(response.headers.get('content-type')!=='image/webp'||length<12)throw Error();return new Blob([bytes],{type:'image/webp'});}
    const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(response.status!==200){const codes:Record<string,number>={CHECKOUT_ACTIVE:409,PHONE_REQUIRED:403,UNAUTHENTICATED:401,ADMIN_REQUIRED:403,PUBLICATION_NOT_FOUND:404,PUBLICATION_CHANGED:409,INVALID_INPUT:422,RATE_LIMITED:429},code=value?.error?.code;
     if(typeof code!=='string'||!Object.hasOwn(codes,code)||codes[code]!==response.status)throw new ServiceClientError('UNKNOWN');
-    throw new ServiceClientError(code==='INVALID_INPUT'&&value.error.reason==='PROFILE_NAME_REQUIRED'?'PROFILE_NAME_REQUIRED':code);}return value;
+    throw new ServiceClientError(code==='INVALID_INPUT'&&value.error.reason==='PROFILE_NAME_REQUIRED'?'PROFILE_NAME_REQUIRED':code);}
+   options.onHeaders?.(response.headers);
+   return value;
   }catch(error){if(error instanceof ServiceClientError)throw error;throw new ServiceClientError('UNKNOWN');}
  };
 }
 /** Bounded same-origin transport; no automatic retries or Bearer/legacy authority. */
 export function createServicePublicationClient(transport:typeof fetch){
  const send=transportRequest(transport);
- const request=(action:string,owner:string,chosen:ServicePublicationKind,input:Record<string,unknown>,options?:Options)=>send('/api/account/service-publications',['create','update'].includes(action)?'PUT':'POST',
+ const request=(action:string,owner:string,chosen:ServicePublicationKind,input:Record<string,unknown>,options?:RequestOptions)=>send('/api/account/service-publications',['create','update'].includes(action)?'PUT':'POST',
   {action,expectedOwnerId:parseListingDraftId(owner),kind:kind(chosen),...input},options);
  return{
-  read:async(owner:string,chosen:ServicePublicationKind,id:string,options?:Options)=>parseServicePublicationSnapshot(await request('read',owner,chosen,{publicationId:parseListingDraftId(id)},options),chosen,id),
+  async read(owner:string,chosen:ServicePublicationKind,id:string,options?:Options & {onExpiry?:()=>void}){
+   let headers:Headers|undefined;
+   const value=await request('read',owner,chosen,{publicationId:parseListingDraftId(id)},{
+    signal:options?.signal,onHeaders:received=>{headers=received;},
+   });
+   const snapshot=parseServicePublicationSnapshot(value,chosen,id);
+   if(options?.onExpiry&&headers&&chosen==='specialist'&&snapshot.paid&&snapshot.status==='published'&&snapshot.expiresAt)
+    scheduleCabinetRead(headers,options);
+   return snapshot;
+  },
   create:async(owner:string,chosen:ServicePublicationKind,key:string,form:ServicePublicationForm,options?:Options)=>parseServicePublicationSnapshot(await request('create',owner,chosen,{creationKey:parseListingDraftId(key),form:parseServicePublicationForm(chosen,form)},options),chosen),
   update:async(owner:string,chosen:ServicePublicationKind,id:string,revision:string,form:ServicePublicationForm,options?:Options)=>parseServicePublicationSnapshot(await request('update',owner,chosen,{publicationId:parseListingDraftId(id),expectedRevision:parseListingDraftRevision(revision),form:parseServicePublicationForm(chosen,form)},options),chosen,id),
   async intent(owner:string,chosen:ServicePublicationKind,key:string,options?:Options){const value=await request('intent',owner,chosen,{creationKey:parseListingDraftId(key)},options);return value===null?null:parseServicePublicationSnapshot(value,chosen);},

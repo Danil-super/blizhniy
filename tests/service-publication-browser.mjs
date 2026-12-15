@@ -64,6 +64,12 @@ test('service production pages use Russian cookie forms, preserve unknown result
      if(body.action==='read'||body.action==='intent'){
       state.reads++;
       if(body.action==='read'&&!state.row)return route.fulfill({status:404,json:{error:{code:'PUBLICATION_NOT_FOUND'}}});
+      if(state.expiryRead && body.action==='read'){
+       assert.equal(body.publicationId,id);
+       state.expiryRead++;
+       if(state.expiryRead===2)return route.fulfill({headers:{'X-Blizhniy-Cabinet-Refresh-Ms':'1000'},json:state.row});
+       return route.fulfill({json:{...state.row,status:'expired',expiresAt:'2026-11-18T00:00:00.000000Z',canRepeat:true}});
+      }
       return route.fulfill({json:state.row});
      }
      state.writes++;assert.equal(request.method(),'PUT');const form=parseServicePublicationForm(kind,body.form);
@@ -155,6 +161,17 @@ test('service production pages use Russian cookie forms, preserve unknown result
     assert.equal(state.row.publishedAt,null);
     // The host offers checkout to new profiles. Existing paid profiles edit in place.
     if(kind==='specialist')Object.assign(state.row,{paid:true,status:'published',publishedAt:stamp,expiresAt:'2099-01-01T00:00:00.000000Z'});
+    if(kind==='specialist'){
+     state.expiryRead=1;
+     await page.reload();
+     const profile=record(initialTitle);
+     await profile.getByText('Опубликовано',{exact:true}).waitFor();
+     await profile.getByText('Срок размещения истёк',{exact:true}).waitFor({timeout:4000});
+     assert.equal(await profile.getByText('Опубликовано',{exact:true}).count(),0);
+     assert.equal(state.expiryRead,3);
+     assert.equal(state.writes,1);
+     state.expiryRead=0;
+    }
     const editorUrl=origin+(kind==='specialist'?'/rabota/specialisty/anketa':paths[kind])+'?draft='+id;
     await record(initialTitle).getByRole('link',{name:'Редактировать',exact:true}).click();
     await page.waitForURL(editorUrl);

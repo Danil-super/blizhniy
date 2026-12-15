@@ -1,3 +1,4 @@
+import {cabinetExpiryHeaders} from './cabinet-publication-folder.ts';
 import {professionWireView} from './profession-catalog-contract.ts';
 import {randomUUID} from 'node:crypto';
 import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
@@ -27,8 +28,13 @@ export function createProductionServicePublicationHandler(config:{origin:string}
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
    switch(chosen){
     case 'list':return reply(await store.list(token,owner,kind,cursor),200);
-    case 'read':return reply(await (request.headers.get('x-blizhniy-specialist-repeat')==='1'?
-     store.read(token,owner,kind,id,true):store.read(token,owner,kind,id)),200);
+    case 'read':{
+     const snapshot=await (request.headers.get('x-blizhniy-specialist-repeat')==='1'?
+      store.read(token,owner,kind,id,true):store.read(token,owner,kind,id));
+     const deadline=kind==='specialist'&&snapshot.paid&&snapshot.status==='published'&&snapshot.expiresAt
+      ?Date.parse(snapshot.expiresAt):undefined;
+     return reply(snapshot,200,cabinetExpiryHeaders(deadline));
+    }
     case 'intent':return reply(await store.readIntent(token,owner,kind,key),200);
     case 'create':return reply(await store.create(token,owner,kind,key,form),200);
     case 'update':return reply(await store.update(token,owner,kind,id,revision,form),200);

@@ -19,6 +19,7 @@ export function workPublicationModule(name,extra={}){
   './specialist-application-profile.ts':loadLocalPrimaryModule('specialist-application-profile'),
   './identity':loadLocalPrimaryModule('identity'),
   './work-checkout-validation':loadLocalPrimaryModule('work-checkout-validation'),...extra},exports={};
+ deps['./cabinet-publication-folder.ts']=loadLocalPrimaryModule('cabinet-publication-folder');
  deps['./publication-effective-status']=loadLocalPrimaryModule('publication-effective-status');
  deps['./profession-reference']=loadLocalPrimaryModule('profession-reference');
  deps['./profession-catalog-contract.ts']=loadLocalPrimaryModule('profession-catalog-contract');

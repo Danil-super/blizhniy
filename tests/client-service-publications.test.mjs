@@ -63,3 +63,21 @@ test('the client requests repeat availability and accepts it only for an expired
   assert.throws(()=>parseServicePublicationSnapshot(row,row.kind,id),ServiceClientError);
  }
 });
+
+test('only a verified specialist snapshot schedules one refresh and leaving the page cancels it',async t=>{
+ t.mock.timers.enable({apis:['Date','setTimeout'],now:100000});
+ const active={...snapshot('specialist'),paid:true,status:'published',publishedAt:stamp,expiresAt:'2026-11-18T00:00:00.123456Z'};
+ let row=active,calls=0;
+ const client=createServicePublicationClient(async()=>Response.json(row,{headers:{'X-Blizhniy-Cabinet-Refresh-Ms':'1000'}}));
+ const controller=new AbortController(),options={signal:controller.signal,onExpiry:()=>calls++};
+ await client.read(owner,'specialist',id,options);
+ t.mock.timers.tick(999);assert.equal(calls,0);
+ t.mock.timers.tick(1);assert.equal(calls,1);
+ row={...active,id:key};
+ await assert.rejects(client.read(owner,'specialist',id,options),ServiceClientError);
+ t.mock.timers.tick(2000);assert.equal(calls,1);
+ row=active;
+ await client.read(owner,'specialist',id,options);
+ controller.abort();
+ t.mock.timers.tick(2000);assert.equal(calls,1);
+});
