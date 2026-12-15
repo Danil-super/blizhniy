@@ -10,7 +10,7 @@ const slowResponseMs = 2000;
 const financialTestWorker = 'blizhniy-payment-account-test';
 const managedTimers = new Set([
   'blizhniy-auth-mail', 'blizhniy-booking-expiry', 'blizhniy-business-email',
-  'blizhniy-expiry', 'blizhniy-payment-reconciliation-alert', 'blizhniy-push', 'blizhniy-queue-health-alert',
+  'blizhniy-expiry', 'blizhniy-payment-reconciliation-alert', 'blizhniy-push', 'blizhniy-queue-health-alert', 'blizhniy-tariff-check',
 ]);
 const execute = promisify(execFile);
 

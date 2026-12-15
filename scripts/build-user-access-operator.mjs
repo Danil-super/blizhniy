@@ -44,7 +44,9 @@ export function buildUserAccessOperator(destination,{tariffs=false,hosted=false}
  if(plan.passkeyMigrations){
   writeFileSync(join(destination,'database','admin-passkey-upgrade.sql'),getAdminPasskeyUpgradeSql(),{flag:'wx',mode:0o600});
   mkdirSync(join(destination,'ops'));
-  for(const name of ['blizhniy-user-access-passkey.socket','blizhniy-user-access-passkey.service'])
+  const units=['blizhniy-user-access-passkey.socket','blizhniy-user-access-passkey.service'];
+  if(hosted==='passkey-tariffs')units.push('blizhniy-tariff-check.service','blizhniy-tariff-check.timer');
+  for(const name of units)
    copyFileSync(join(root,'ops/systemd',name),join(destination,'ops',name));
  }
  const verifierFiles=['admin-user-access-schema-v1.json',...(!hosted?['refund-schema-local-primary-0060.json','admin-user-access-schema-v2.json']:[])];

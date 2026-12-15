@@ -14,7 +14,9 @@ async function main(env=process.env) {
   const tariffs=env.BLIZHNIY_ADMIN_TARIFFS==='hosted-v1';
   const guarded=env.BLIZHNIY_USER_ACCESS_OPERATOR==='hosted-passkey-v1';
   const hosted=guarded?(tariffs?'passkey-tariffs':'passkey'):(tariffs?'tariffs':true);
-  if (process.argv.length !== 2 || process.platform !== 'linux' || process.getuid?.() === 0 ||
+  const checkTariffs = process.argv.length === 3 && process.argv[2] === '--check-tariffs';
+  if (checkTariffs && (!guarded || !tariffs || env.LISTEN_FDS !== undefined || env.LISTEN_PID !== undefined)) throw unavailable();
+  if ((!checkTariffs && process.argv.length !== 2) || process.platform !== 'linux' || process.getuid?.() === 0 ||
       env.NODE_ENV !== 'production' || (!guarded && env.BLIZHNIY_USER_ACCESS_OPERATOR !== 'hosted-v1') ||
       (guarded ? env.BLIZHNIY_ADMIN_PASSKEYS !== 'hosted-v1' || env.NODE_OPTIONS !== undefined ||
         env.NODE_TLS_REJECT_UNAUTHORIZED !== undefined : env.BLIZHNIY_ADMIN_PASSKEYS !== undefined) ||
@@ -25,7 +27,7 @@ async function main(env=process.env) {
       env.BLIZHNIY_DB_NAME !== 'blizhniy_prod' || env.BLIZHNIY_DB_USER !== 'blizhniy_user_operator' ||
       env.BLIZHNIY_DB_SSL_MODE !== 'verify-full' || env.NODE_TLS_REJECT_UNAUTHORIZED === '0' ||
       Object.keys(process.env).some(key => key.startsWith('PG'))) throw unavailable();
-  const activation = await readActivatedOperatorSocket(env,guarded?
+  const activation = checkTariffs ? undefined : await readActivatedOperatorSocket(env,guarded?
     '/run/blizhniy-user-access-passkey/operator.sock':'/run/blizhniy-user-access/operator.sock');
   const { PostgresDatabase,readPostgresConfig } = require('../compiled/lib/postgres.js');
   const { PostgresAdminUserAccess } = require('../compiled/lib/postgres-admin-user-access.js');
@@ -40,6 +42,14 @@ async function main(env=process.env) {
   const store = new PostgresAdminUserAccess(db);
   const tariffStore = tariffs ? new PostgresAdminTariffs(db,true) : null;
   const verify = deadline => verifyUserAccessDatabase(db,{ database:config.database,hosted,deadline });
+  // The timer only runs the same read-only admission as a request. No socket or user session.
+  if (checkTariffs) {
+    try {
+      await verify(performance.now()+12000);
+    } finally { await db.close(); }
+    console.log(JSON.stringify({ event:'hosted_user_operator',status:'checked',resource:'tariffs' }));
+    return;
+  }
   let closed = false, closing, server, inFlight=0;
   const runtime = {
     async execute(token,command,signal) {

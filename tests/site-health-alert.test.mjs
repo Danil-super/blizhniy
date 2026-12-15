@@ -378,3 +378,32 @@ test('Caddy traffic alerts at three errors and 0.5%, with one recovery after a v
   assert.match(messages[0].text, /5xx/);
   assert.match(messages[1].subject, /работа восстановлена/);
 });
+
+test('tariff database admission failure is reported once while the web app stays ready', async t => {
+  const { runSiteHealthAlert } = await import('../scripts/site-health-alert.mjs');
+  const { checkMonitoredWorker, parseWorkerTimers } = await import('../scripts/check-site-health.mjs');
+  const directory = await mkdtemp(join(tmpdir(), 'blizhniy-tariff-alert-'));
+  t.after(() => rm(directory, { recursive: true }));
+  const probe = 'blizhniy-tariff-check';
+  const messages = [];
+  let failed = true, running = true;
+  const read = async name => name === probe + '.timer'
+    ? 'LoadState=loaded\nActiveState=' + (running ? 'active' : 'inactive') + '\nSubState=waiting\nTriggers=' + probe + '.service'
+    : 'LoadState=loaded\nActiveState=' + (failed ? 'failed' : 'inactive') + '\nType=oneshot\nConditionResult=yes\nResult=' + (failed ? 'exit-code' : 'success');
+  const run = async () => (await runSiteHealthAlert({
+    directory, recipient: 'monitor@example.invalid', site: async () => 'healthy', certificate: async () => 'healthy',
+    waitForConfirm: async () => {}, notify: async message => messages.push(message),
+    workerTimers: parseWorkerTimers(probe), worker: unit => checkMonitoredWorker(unit, read),
+  })).find(row => row.probe === probe).result;
+  assert.equal(await run(), 'worker-failed');
+  assert.equal(await run(), 'worker-failed');
+  assert.equal(messages.length, 1);
+  assert.match(messages[0].text, /тариф/i);
+  failed = false;
+  assert.equal(await run(), 'healthy');
+  assert.equal(await run(), 'healthy');
+  assert.equal(messages.length, 2);
+  assert.match(messages[1].subject, /восстановлена/);
+  running = false;
+  assert.equal(await run(), 'worker-stopped');
+});

@@ -213,7 +213,9 @@ export async function runSiteHealthAlert({
   const deliver = async (probe, result) => {
     try {
       if (!publicStateReady && (probe === 'site-public-pages' || probe === 'site-public-5xx')) return { probe, result, delivery: 'unavailable' };
-      const workerName = workerTimers.includes(probe) ? '\nСлужба ' + probe : '';
+      const workerName = probe === 'blizhniy-tariff-check'
+        ? '\nПроверка службы тарифов и её доступа к базе (blizhniy-tariff-check).'
+        : workerTimers.includes(probe) ? '\nСлужба ' + probe : '';
       const delivery = await deliverSiteAlert(result, {
         ...alertStateFile(join(directory, probe + '.json'), reasons),
         send: (id, reason) => notify({
