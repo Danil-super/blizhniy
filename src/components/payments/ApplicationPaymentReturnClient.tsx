@@ -26,6 +26,8 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
  const [cancellationFocus,setCancellationFocus]=useState<boolean|null>(null);
  const [snapshot,setSnapshot]=useState<ApplicationPaymentSnapshot|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[refresh,setRefresh]=useState(0);
  const [launchBusy,setLaunchBusy]=useState(false),[launchError,setLaunchError]=useState<string|null>(null),[uncertain,setUncertain]=useState(false);
+ const [checkoutChanged,setCheckoutChanged]=useState(false);
+ const staleCheckout=checkoutChanged&&snapshot?.order.status==='created';
  const live=useRef(visible),launchScope=useRef<AbortController|null>(null),pending=useRef(false);live.current=visible;
  // A session refresh on reconnect must not retry a rate-limited read.
  const limitedRead=useRef<number|null>(null);
@@ -74,12 +76,24 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   return()=>{controller.abort();cancelRead?.();};
  },[owner,paymentId,visible,refresh,cancellationPending,hosted,onCheckoutClosed]);
  async function launch(){
-  const controller=launchScope.current;if(cancellationPending||!live.current||pending.current||busy||error||!controller||controller.signal.aborted||!snapshot||snapshot.targetClosed||!['created','pending'].includes(snapshot.order.status))return;
-  pending.current=true;setLaunchBusy(true);setLaunchError(null);setUncertain(true);
+  const controller=launchScope.current;if(staleCheckout||cancellationPending||!live.current||pending.current||busy||error||!controller||controller.signal.aborted||!snapshot||snapshot.targetClosed||!['created','pending'].includes(snapshot.order.status))return;
+  pending.current=true;setCheckoutChanged(false);setLaunchBusy(true);setLaunchError(null);setUncertain(true);
   try{const result=await applicationPayment.dispatch(owner,paymentId,{signal:controller.signal});if(controller.signal.aborted)return;
    if(result.confirmationUrl){if(live.current)window.location.assign(hosted?result.confirmationUrl:`/__local/payment?intent=${paymentId}&type=application`);}
    else{setUncertain(false);setLaunchError('Ссылка оплаты больше не требуется или недоступна.');setRefresh(n=>n+1);}
-  }catch(cause){if(!controller.signal.aborted){if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}setLaunchError(paymentOfferChanged(cause)?offerChangedMessage:'Переход не подтверждён. Проверьте статус или восстановите переход для этого же заказа — новый не создаётся.');if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);}}
+  }catch(cause){
+   if(controller.signal.aborted)return;
+   if(cause instanceof ApplicationPaymentClientError){
+    if(cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}
+    if(cause.code==='CHECKOUT_CHANGED'||cause.code==='APPLICATION_CHANGED'){
+     setCheckoutChanged(true);
+     setRefresh(n=>n+1);
+     return;
+    }
+    if(cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
+   }
+   setLaunchError(paymentOfferChanged(cause)?offerChangedMessage:'Переход не подтверждён. Проверьте статус или восстановите переход для этого же заказа — новый не создаётся.');
+  }
   finally{if(!controller.signal.aborted){pending.current=false;setLaunchBusy(false);}}
  }
  const delivered=snapshot?.order.status==='succeeded'&&!!snapshot.deliveredAt&&!error;
@@ -99,9 +113,14 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
    <h2 className="text-xl font-bold text-slate-950">{headline(snapshot)}</h2>
    <dl className="mt-4 border-y border-slate-200 py-4 text-sm"><dt className="text-slate-600">Стоимость отклика</dt><dd className="mt-1 font-bold text-slate-950">{new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(snapshot.order.amount))} ₽</dd></dl>
    <p className="mt-3 text-sm text-slate-700">{snapshot.order.status==='refunded'?'Оплата возвращена. Учитывайте актуальный статус отклика в кабинете.':snapshot.order.status==='failed'?'Отклик не отправлен по этому платежу.':snapshot.order.status==='succeeded'?snapshot.deliveredAt?'Отклик доступен получателю. Возвращаемся в «Мои отклики».':snapshot.targetClosed?'Оплата подтверждена, но заказчик уже выбрал исполнителя. Отклик не доставлен; возврат не выполнен. История платежа сохранена. Реальных списаний на локальном стенде нет.':'Повторно платить не нужно. Ожидаем подтверждения доставки.':snapshot.targetClosed?'Новая оплата недоступна: заказ закрыт. История этого платежа сохранена.':'После подтверждения оплаты отклик получит автор публикации.'}</p>
-   {!error&&!snapshot.targetClosed&&['created','pending'].includes(snapshot.order.status)&&<section aria-label="Переход к оплате" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4"><PaymentOfferNotice/>
+   {!error&&!snapshot.targetClosed&&['created','pending'].includes(snapshot.order.status)&&<section aria-label="Переход к оплате" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4">
+    {staleCheckout?<p role="alert" className="text-sm leading-6 text-slate-800">
+     Отклик или условия оплаты изменились. {cancellationEnabled?'Отмените подготовку оплаты и проверьте условия в разделе «Мои отклики». Если отмена недоступна, обратитесь в поддержку.':'Проверьте раздел «Мои отклики» или обратитесь в поддержку.'}
+    </p>:<>
+    <PaymentOfferNotice/>
     <button type="button" className={`${button} mt-3`} disabled={busy||launchBusy||cancellationPending} onClick={()=>void launch()}>{launchBusy?'Получаем переход…':uncertain||hosted&&snapshot.order.status==='pending'?'Восстановить переход':hosted?'Перейти в ЮKassa':'Открыть симулятор'}</button>
     {launchError&&<p role="alert" className="mt-3 break-words text-sm text-slate-800">{launchError}</p>}
+    </>}
    </section>}
   </>}
   {cancellationEnabled&&snapshot?.order.status==='created'&&!error&&<CheckoutCancellation owner={owner} paymentId={paymentId} targetType="application" visible={visible} checkingOrder={busy||launchBusy} onPendingChange={setCancellationPending} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setLoaded(false);setRefresh(value=>value+1);}}/>}

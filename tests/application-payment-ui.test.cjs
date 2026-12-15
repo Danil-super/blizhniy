@@ -186,3 +186,33 @@ test('response payment catches the first five-second retry and returns promptly 
  t.mock.timers.tick(500);await h.settle();
  assert.deepEqual(h.redirects,['/cabinet/otkliki']);
 });
+
+test('a checkout conflict refreshes the response status without offering the rejected payment again',async()=>{
+ let status='created';
+ const h=mount('return',{read:async()=>({order:{...order,status},deliveredAt:null}),dispatch:async()=>{throw new ClientError('CHECKOUT_CHANGED');}});
+ await h.settle();
+ h.button('Открыть симулятор').props.onClick();
+ await h.settle();
+ assert.deepEqual(h.calls.map(c=>c.method),['read','dispatch','read']);
+ assert.match(text(h.tree),/Отклик или условия оплаты изменились/);
+ assert.doesNotMatch(text(h.tree),/Восстановить переход|Открыть симулятор|Отмените подготовку/);
+ assert.deepEqual(h.redirects,[]);
+ status='pending';
+ h.button('Проверить статус').props.onClick();
+ await h.settle();
+ assert.match(text(h.tree),/Платёж обрабатывается/);
+ assert.doesNotMatch(text(h.tree),/условия оплаты изменились/);
+ assert.equal(h.calls.filter(c=>c.method==='dispatch').length,1);
+});
+
+test('a connection failure keeps recovery for the same response payment and never creates another',async()=>{
+ const h=mount('return',{read:async()=>({order,deliveredAt:null}),dispatch:async()=>{throw new TypeError('offline');}});
+ await h.settle();
+ h.button('Открыть симулятор').props.onClick();
+ await h.settle();
+ h.button('Восстановить переход').props.onClick();
+ await h.settle();
+ assert.deepEqual(h.calls.map(c=>c.method),['read','dispatch','dispatch']);
+ assert.ok(h.calls.every(c=>c.args[1]===paymentId));
+ assert.deepEqual(h.redirects,[]);
+});
