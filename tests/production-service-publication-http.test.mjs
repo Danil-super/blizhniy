@@ -78,3 +78,14 @@ test('only an active paid specialist read schedules a refresh at the server dead
   else assert.equal(delay,null);
  }
 });
+
+test('marquee order state is opt-in on owner list and detail and is never requested for other services',async()=>{
+ for(const kind of ['specialist','fair','marquee'])for(const optIn of [false,true]){
+  const f=fixture(),headers=optIn?{'x-blizhniy-marquee-payment':'1'}:{};
+  const payment=kind==='marquee'&&optIn;
+  assert.equal((await f.handler(f.request({...body,kind},headers))).status,200);
+  assert.deepEqual(f.calls.at(-1),['read',token,owner,kind,id,...(payment?[false,true]:[])]);
+  assert.equal((await f.handler(f.request({action:'list',expectedOwnerId:owner,kind,after:null},headers))).status,200);
+  assert.deepEqual(f.calls.at(-1),['list',token,owner,kind,null,...(payment?[true]:[])]);
+ }
+});

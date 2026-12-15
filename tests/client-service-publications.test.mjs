@@ -81,3 +81,26 @@ test('only a verified specialist snapshot schedules one refresh and leaving the 
  controller.abort();
  t.mock.timers.tick(2000);assert.equal(calls,1);
 });
+
+test('owner marquee list and detail agree on unsettled publication and reject conflicting payment data',async()=>{
+ const clientFor=record=>createServicePublicationClient(async(_url,init)=>{
+  assert.equal(new Headers(init.headers).get('x-blizhniy-marquee-payment'),'1');
+  const {id,kind,revision,status,paid,updatedAt,marqueePayment}=record;
+  return Response.json(JSON.parse(init.body).action==='read'?record:{
+   items:[{id,kind,revision,status,paid,updatedAt,marqueePayment,title:record.form.title}],nextCursor:null,
+  });
+ });
+ for(const status of ['created','pending','succeeded']){
+  const marqueePayment={id:key,status},client=clientFor({...snapshot('marquee'),marqueePayment});
+  assert.deepEqual((await client.read(owner,'marquee',id)).marqueePayment,marqueePayment);
+  assert.deepEqual((await client.list(owner,'marquee',null)).items[0].marqueePayment,marqueePayment);
+ }
+ const marqueePayment={id:key,status:'succeeded'};
+ for(const row of [{...snapshot('fair'),marqueePayment},{...snapshot('specialist'),marqueePayment},
+  {...snapshot('marquee'),paid:true,marqueePayment},{...snapshot('marquee'),status:'published',marqueePayment},
+  {...snapshot('marquee'),marqueePayment:{id:key,status:'refunded'}},{...snapshot('marquee'),marqueePayment:{id:'wrong',status:'created'}}]){
+  const client=clientFor(row);
+  await assert.rejects(client.read(owner,row.kind,id),ServiceClientError);
+  await assert.rejects(client.list(owner,row.kind,null),ServiceClientError);
+ }
+});

@@ -7,7 +7,7 @@ import type {ServicePublicationSnapshot} from './postgres-service-publications';
 import {maxActiveAdMarqueePlacements} from './ad-marquee.ts';
 type Options={signal?:AbortSignal};
 type RequestOptions=Options & {onHeaders?:(headers:Headers)=>void};
-export type ServiceSummary=Pick<ServicePublicationSnapshot,'id'|'kind'|'revision'|'status'|'paid'|'updatedAt'>&{title:string};
+export type ServiceSummary=Pick<ServicePublicationSnapshot,'id'|'kind'|'revision'|'status'|'paid'|'updatedAt'|'marqueePayment'>&{title:string};
 export type ServicePage={items:ServiceSummary[];nextCursor:ListingDraftCursor|null};
 export type ServiceReviewItem={id:string;publicationId:string;kind:ServicePublicationKind;revision:string;title:string;updatedAt:string};
 export type ServiceReviewQueue={items:ServiceReviewItem[];nextCursor:ListingDraftCursor|null;currentMarquee?:string[]|null};
@@ -24,16 +24,26 @@ function exact(value:unknown,keys:string[]):Record<string,unknown>{if(!value||ty
 function kind(value:unknown):ServicePublicationKind{if(value!=='specialist'&&value!=='fair'&&value!=='marquee')throw Error();return value;}
 const timestamp=(value:unknown)=>parseListingDraftCursor({id:'00000000-0000-4000-8000-000000000000',updatedAt:value})!.updatedAt;
 function title(value:unknown){if(typeof value!=='string'||value.length>160||!value.isWellFormed()||/[\x00-\x1f\x7f]/.test(value))throw Error();return value;}
+function paymentKeys(value:unknown,chosen:ServicePublicationKind){
+ return chosen==='marquee'&&value&&typeof value==='object'&&Object.hasOwn(value,'marqueePayment')?['marqueePayment']:[];
+}
 function financial(row:Record<string,unknown>){
  const status=servicePublicationStatuses.find(value=>value===row.status);
  if(!status||typeof row.paid!=='boolean')throw Error();
+ if(row.marqueePayment!=null){
+  if(row.kind!=='marquee'||status!=='draft'||row.paid)throw Error();
+  const payment=exact(row.marqueePayment,['id','status']);
+  const state=(['created','pending','succeeded'] as const).find(s=>s===payment.status);
+  if(!state)throw Error();
+  return {status,paid:row.paid,marqueePayment:{id:parseListingDraftId(payment.id),status:state}};
+ }
  return {status,paid:row.paid};
 }
 export function parseServicePublicationSnapshot(value:unknown,chosen:ServicePublicationKind,expectedId?:string):ServicePublicationSnapshot{
  try{
   const reference=!!value&&typeof value==='object'&&Object.hasOwn(value,'professionId');
   const repeat=!!value&&typeof value==='object'&&Object.hasOwn(value,'canRepeat');
-  const row=exact(value,['id','kind','form','photos','revision','status','paid','createdAt','updatedAt','publishedAt','expiresAt',...(reference?['professionId']:[]),...(repeat?['canRepeat']:[])]),id=parseListingDraftId(row.id);
+  const row=exact(value,['id','kind','form','photos','revision','status','paid','createdAt','updatedAt','publishedAt','expiresAt',...(reference?['professionId']:[]),...(repeat?['canRepeat']:[]),...paymentKeys(value,chosen)]),id=parseListingDraftId(row.id);
   if(repeat&&(chosen!=='specialist'||row.canRepeat!==true||row.status!=='expired'||row.paid!==true||row.publishedAt===null||row.expiresAt===null))throw Error();
   if(kind(row.kind)!==chosen||expectedId&&id!==parseListingDraftId(expectedId)||!Array.isArray(row.photos)||row.photos.length>12)throw Error();
   const form=parseServicePublicationForm(chosen,row.form),photos=row.photos.map(parseUploadedImage);
@@ -56,7 +66,7 @@ function transportRequest(transport:typeof fetch){
  return async(path:string,method:'POST'|'PUT',body:unknown,options:RequestOptions={},image=false):Promise<unknown>=>{
   try{
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
-   const response=await transport(path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1','X-Blizhniy-Profession-Refs':'1','X-Blizhniy-Specialist-Repeat':'1'},body:JSON.stringify(body)});
+   const response=await transport(path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1','X-Blizhniy-Profession-Refs':'1','X-Blizhniy-Specialist-Repeat':'1','X-Blizhniy-Marquee-Payment':'1'},body:JSON.stringify(body)});
    if(!response.body)throw Error();const reader=response.body.getReader(),chunks:Uint8Array[]=[],limit=image&&response.status===200?2097152:262144;let length=0,complete=false;
    try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;break;}length+=part.value.byteLength;if(length>limit||chunks.length>=2048)throw Error();chunks.push(part.value);}}
    finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
@@ -91,7 +101,7 @@ export function createServicePublicationClient(transport:typeof fetch){
   async intent(owner:string,chosen:ServicePublicationKind,key:string,options?:Options){const value=await request('intent',owner,chosen,{creationKey:parseListingDraftId(key)},options);return value===null?null:parseServicePublicationSnapshot(value,chosen);},
   async list(owner:string,chosen:ServicePublicationKind,after:ListingDraftCursor|null,options?:Options):Promise<ServicePage>{try{
    const row=exact(await request('list',owner,chosen,{after:parseListingDraftCursor(after)},options),['items','nextCursor']);if(!Array.isArray(row.items)||row.items.length>20)throw Error();
-   const items=row.items.map(value=>{const item=exact(value,['id','kind','revision','status','paid','updatedAt','title']);if(kind(item.kind)!==chosen)throw Error();
+   const items=row.items.map(value=>{const item=exact(value,['id','kind','revision','status','paid','updatedAt','title',...paymentKeys(value,chosen)]);if(kind(item.kind)!==chosen)throw Error();
     return{id:parseListingDraftId(item.id),kind:chosen,revision:parseListingDraftRevision(item.revision),title:title(item.title),...financial(item),updatedAt:timestamp(item.updatedAt)};});
    if(new Set(items.map(item=>item.id)).size!==items.length)throw Error();return{items,nextCursor:parseListingDraftCursor(row.nextCursor)};
   }catch(error){if(error instanceof ServiceClientError)throw error;throw new ServiceClientError('UNKNOWN');}},

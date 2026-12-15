@@ -26,10 +26,11 @@ export function createProductionServicePublicationHandler(config:{origin:string}
    const revision=chosen==='update'?parseListingDraftRevision(row.expectedRevision):null,cursor=chosen==='list'?parseListingDraftCursor(row.after):null,form=writing?parseServicePublicationForm(kind,row.form,true):null;
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
+   const payment=kind==='marquee'&&request.headers.get('x-blizhniy-marquee-payment')==='1';
    switch(chosen){
-    case 'list':return reply(await store.list(token,owner,kind,cursor),200);
+    case 'list':return reply(await (payment?store.list(token,owner,kind,cursor,true):store.list(token,owner,kind,cursor)),200);
     case 'read':{
-     const snapshot=await (request.headers.get('x-blizhniy-specialist-repeat')==='1'?
+     const snapshot=await (payment?store.read(token,owner,kind,id,false,true):request.headers.get('x-blizhniy-specialist-repeat')==='1'?
       store.read(token,owner,kind,id,true):store.read(token,owner,kind,id));
      const deadline=kind==='specialist'&&snapshot.paid&&snapshot.status==='published'&&snapshot.expiresAt
       ?Date.parse(snapshot.expiresAt):undefined;

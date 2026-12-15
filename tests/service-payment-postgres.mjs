@@ -144,9 +144,23 @@ test('service event terms and advertising slots are authoritative and once only'
      assert.equal((await localPrimaryPaymentHandler(simulator,context)).status,200);const read=await localPrimaryPaymentHandler(request(path,{action:'order',expectedOwnerId:f.owner,paymentId:order.id}),context);assert.equal(read.status,200);const paid=await read.json();assert.equal(paid.order.status,'succeeded');
      if(kind==='marquee'){
       assert.equal(paid.fulfillment,null);assert.deepEqual(await window({target:f.target}),{status:'draft',is_paid:false,published_at:null,expires_at:null});
+      const publications=new(load('postgres-service-publications').PostgresServicePublicationStore)(limited);
+      const ownerRead=()=>publications.read(f.token,f.owner,kind,f.target,false,true);
+      const ownerList=()=>publications.list(f.token,f.owner,kind,null,true);
+      const queued={id:order.id,status:'succeeded'};
+      assert.deepEqual((await ownerRead()).marqueePayment,queued);
+      assert.deepEqual((await ownerList()).items[0].marqueePayment,queued);
+      assert.equal((await publications.read(f.token,f.owner,kind,f.target)).marqueePayment,undefined);
+      assert.equal((await publications.list(f.token,f.owner,kind,null)).items[0].marqueePayment,undefined);
       await admin.query("update app.service_publications set status='archived' where id=(select id from app.service_publications where kind='marquee' and status='published' order by published_at,id limit 1)");
       const {startLocalServicePublicationQueue}=await import('../scripts/local-service-publication-queue.mjs'),worker=startLocalServicePublicationQueue({dbPort:config.port,database:config.database,ownerPassword:password});
       try{const deadline=Date.now()+5000;while((await window({target:f.target})).status!=='published'){assert.ok(Date.now()<deadline,'Owned queue publishes after a slot is free');await new Promise(r=>setTimeout(r,20));}}finally{await worker.close();}
+      const active=await ownerRead();
+      assert.equal(active.status,'published');
+      assert.equal(active.marqueePayment,null);
+      assert.equal((await ownerList()).items[0].marqueePayment,null);
+      const receipt=await admin.query(`select ${stamp('published_at')} as start,${stamp('expires_at')} as finish from app.payment_fulfillments where intent_id=$1`,[order.id]);
+      assert.deepEqual([active.publishedAt,active.expiresAt],[receipt.rows[0].start,receipt.rows[0].finish]);
       assert.equal((await new(load('postgres-service-checkout').PostgresServiceCheckoutStore)(limited,{shopId:'local-fixture-shop',isTest:true,siteOrigin:origin,receiptVatCode:1},kind).readOrder(f.token,f.owner,order.id)).fulfillment!==null,true);
      }
      const rights=(await admin.query("select has_column_privilege('blizhniy_runtime','app.service_publications','is_paid','UPDATE') paid,has_table_privilege('blizhniy_runtime','app.payment_fulfillments','INSERT') receipt,has_table_privilege('blizhniy_runtime','app.payment_refund_effects','INSERT') refund")).rows[0];assert.deepEqual(rights,{paid:false,receipt:false,refund:false});

@@ -16,8 +16,17 @@ export class ServicePublicationProfileNameError extends ServicePublicationInputE
  constructor(){super();this.name='ServicePublicationProfileNameError';}
 }
 export type ServicePublicationSnapshot={id:string;kind:ServicePublicationKind;form:ServicePublicationForm;photos:ListingDraftPhoto[];revision:string;status:typeof servicePublicationStatuses[number];paid:boolean;professionId?:string|null;canRepeat?:true;
+ marqueePayment?:{id:string;status:'created'|'pending'|'succeeded'}|null;
  createdAt:string;updatedAt:string;publishedAt:string|null;expiresAt:string|null};
 type Row=Omit<ServicePublicationSnapshot,'form'|'photos'>&{form:unknown};
+// A paid marquee may still be a draft while all five advertising slots are occupied.
+const marqueePaymentColumn=`,case when status='draft' and not is_paid then (
+ select json_build_object('id',o.id,'status',o.status) from app.payment_orders o
+ where o.owner_id=service_publications.author_id and o.target_id=service_publications.id
+  and o.target_type='ad_marquee' and o.target_revision=service_publications.revision
+  and o.status in ('created','pending','succeeded')
+  and not exists(select 1 from app.payment_fulfillments f where f.intent_id=o.id)
+ ) end as "marqueePayment"`;
 const columns=`id,kind,${professionFormSql()} as form,profession_id as "professionId",revision::text as revision,${effectivePublicationStatusSql()} as status,is_paid as paid,
  to_char(created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "createdAt",
  to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt",
@@ -34,8 +43,8 @@ export class PostgresServicePublicationStore{
   if(!validProfileName(profile?.name))throw new ServicePublicationProfileNameError();
   return parseServicePublicationForm('specialist',{...form,title:profile.name,description:specialistAbout(form),skills:null,experience:null,district:null,videoUrl:null,photoIds:[]});
  }
- private async snapshot(tx:PostgresQueries,owner:string,kind:ServicePublicationKind,id:string,includeRepeat=false):Promise<ServicePublicationSnapshot>{
-  const row=(await tx.query<Row>(`select ${columns} from app.service_publications where id=$1 and author_id=$2 and kind=$3 and deleted_at is null`,[id,owner,kind])).rows[0];
+ private async snapshot(tx:PostgresQueries,owner:string,kind:ServicePublicationKind,id:string,includeRepeat=false,includePayment=false):Promise<ServicePublicationSnapshot>{
+  const row=(await tx.query<Row>(`select ${columns}${kind==='marquee'&&includePayment?marqueePaymentColumn:''} from app.service_publications where id=$1 and author_id=$2 and kind=$3 and deleted_at is null`,[id,owner,kind])).rows[0];
   if(!row)throw new ServicePublicationAccessError();const form=parseServicePublicationForm(kind,row.form);
   if(form.kind==='specialist'&&form.professionId&&form.professionId!==row.professionId)throw new ServicePublicationAccessError();
   const photos=(await tx.query<ListingDraftPhoto&{permitted:boolean}>(`select m.id,m.mime_type as "mimeType",m.width,m.height,m.size,(m.owner_id=$2 and m.state='ready') as permitted
@@ -102,9 +111,9 @@ export class PostgresServicePublicationStore{
   const existing=inserted??(await tx.query<{id:string}>("select id from app.service_publications where author_id=$1 and kind=$2 and (creation_key=$3 or kind='specialist') and deleted_at is null",[owner,kind,key])).rows[0];
   if(!existing)throw new ServicePublicationAccessError();if(inserted)await this.photos(tx,inserted.id,ids);return this.snapshot(tx,owner,kind,existing.id);
  }));}
- read(token:string,owner:string,kind:ServicePublicationKind,publicationId:unknown,includeRepeat=false){return withAppSessionTransaction(this.db,token,async(tx,user)=>{
+ read(token:string,owner:string,kind:ServicePublicationKind,publicationId:unknown,includeRepeat=false,includePayment=false){return withAppSessionTransaction(this.db,token,async(tx,user)=>{
   if(user.id!==owner)throw new ServicePublicationAccessError();
-  const snapshot=await this.snapshot(tx,owner,kindOf(kind),parseListingDraftId(publicationId),includeRepeat);
+  const snapshot=await this.snapshot(tx,owner,kindOf(kind),parseListingDraftId(publicationId),includeRepeat,includePayment);
   if(snapshot.canRepeat&&await isPublicationRestricted(tx,snapshot.kind,snapshot.id))delete snapshot.canRepeat;
   return snapshot;
  });}
@@ -113,10 +122,10 @@ export class PostgresServicePublicationStore{
   const row=(await tx.query<{id:string}>("select id from app.service_publications where author_id=$1 and kind=$2 and (creation_key=$3 or kind='specialist') and deleted_at is null",[owner,kind,parseListingDraftId(creationKey)])).rows[0];
   return row?this.snapshot(tx,owner,kind,row.id):null;
  });}
- list(token:string,owner:string,kind:ServicePublicationKind,after:unknown){return withAppSessionTransaction(this.db,token,async(tx,user)=>{
+ list(token:string,owner:string,kind:ServicePublicationKind,after:unknown,includePayment=false){return withAppSessionTransaction(this.db,token,async(tx,user)=>{
   if(user.id!==owner)throw new ServicePublicationAccessError();kindOf(kind);const cursor=parseListingDraftCursor(after);
-  const rows=(await tx.query<{id:string;kind:ServicePublicationKind;title:string;revision:string;status:typeof servicePublicationStatuses[number];paid:boolean;updatedAt:string}>(`select id,kind,title,revision::text as revision,${effectivePublicationStatusSql()} as status,is_paid as paid,
-   to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt" from app.service_publications
+  const rows=(await tx.query<{id:string;kind:ServicePublicationKind;title:string;revision:string;status:typeof servicePublicationStatuses[number];paid:boolean;updatedAt:string;marqueePayment?:ServicePublicationSnapshot["marqueePayment"]}>(`select id,kind,title,revision::text as revision,${effectivePublicationStatusSql()} as status,is_paid as paid,
+   to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt"${kind==='marquee'&&includePayment?marqueePaymentColumn:''} from app.service_publications
    where author_id=$1 and kind=$2 and deleted_at is null ${cursor?'and (updated_at,id)<($3::timestamptz,$4::uuid)':''}
    order by updated_at desc,id desc limit 21`,cursor?[owner,kind,cursor.updatedAt,cursor.id]:[owner,kind])).rows;
   const items=rows.slice(0,20),last=items.at(-1);return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null};
