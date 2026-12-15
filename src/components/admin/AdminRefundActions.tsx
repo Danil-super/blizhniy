@@ -4,10 +4,15 @@ import {useEffect,useRef,useState} from 'react';
 import {adminRefunds,AdminRefundClientError} from '@/lib/client-admin-refunds';
 import {adminPasskeys,AdminPasskeyClientError} from '@/lib/client-admin-passkey';
 import {createRefundActionDrafts} from '@/lib/refund-action-draft';
-import {parseAdminRefundCommand,parseAdminRefundResult,type AdminRefundCommand} from '@/lib/admin-refund-contract';
+import {parseAdminRefundCommand,parseAdminRefundResult,type AdminRefundCommand,type AdminRefundRecovery} from '@/lib/admin-refund-contract';
 
 type Action=Extract<AdminRefundCommand,{action:'approve'|'recover'}>;
 type RefundPayment={id:string;amount:string;operationId:string|null;providerRefundId:string|null};
+const recoveryOutcomes:Record<AdminRefundRecovery['state'],string>={
+ applied:'Возврат выполнен.',
+ pending:'На момент сверки возврат ещё обрабатывался.',
+ canceled:'Возврат отменён. Деньги по этой операции не возвращены.',
+};
 type Selection={row:RefundPayment;kind:Action['action']};
 
 export const refundButton='min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:opacity-50';
@@ -36,14 +41,15 @@ function RefundForm({actor,row,kind,busy,onCancel,onSubmit}:{actor:string;row:Re
  </form>;
 }
 export function useAdminRefundActions(actor:string,enabled:boolean,onSettled:(state:'recorded'|'rejected')=>void,loading=false,passkey=false){
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState<{outcome?:string;text:string}|null>(null);
  const [storageError,setStorageError]=useState(''),[storageReady,setStorageReady]=useState(false);
  const [pending,setPending]=useState<Action|null>(null),[selection,setSelection]=useState<Selection|null>(null);
  const life=useRef<{active:boolean;controller:AbortController}|null>(null),working=useRef(false);
  const opener=useRef<HTMLButtonElement|null>(null),submittedFrom=useRef<Element|null>(null);
  const feedbackTarget=useRef<HTMLParagraphElement>(null);
  const announceError=useRef<HTMLDivElement>(null),announceNotice=useRef<HTMLDivElement>(null);
- const failure=storageError||error, message=failure||notice;
+ const failure=storageError||error;
+ const message=failure||(notice?.outcome?notice.outcome+' '+notice.text:notice?.text??'');
 
  useEffect(()=>{
   if(busy||!message)return;
@@ -59,7 +65,7 @@ export function useAdminRefundActions(actor:string,enabled:boolean,onSettled:(st
   return()=>{announcement.textContent='';};
  },[busy,failure,message]);
 
- function clearFeedback(){setError('');setNotice('');}
+ function clearFeedback(){setError('');setNotice(null);}
  function select(next:Selection|null,button:HTMLButtonElement|null=null){
   if(next)clearFeedback();
   opener.current=button;setSelection(next);
@@ -81,18 +87,20 @@ export function useAdminRefundActions(actor:string,enabled:boolean,onSettled:(st
  async function perform(action:Action,readback=false){
   const scope=life.current;if(!scope?.active||working.current||!storageReady)return;
   submittedFrom.current=document.activeElement;
-  working.current=true;setBusy(true);setError('');setNotice('');
+  working.current=true;setBusy(true);setError('');setNotice(null);
   try{
    const command={...action,expectedAdminId:actor} as Action;
    try{createRefundActionDrafts(sessionStorage).save(actor,command);}catch{setStorageReady(false);throw Error('DRAFT_NOT_SAVED');}
    setPending(command);setSelection(null);
    const proof=passkey&&!readback?await adminPasskeys.refundAssertion(command,scope.controller.signal):undefined;
    const value=await adminRefunds.call(readback&&command.action==='approve'?{action:'read',expectedAdminId:actor,input:command.input.id}:command,scope.controller.signal,proof);
-   parseAdminRefundResult(command,value);
+   const result=parseAdminRefundResult(command,value);
    if(!scope.active)return;
    createRefundActionDrafts(sessionStorage).clear(actor,command.input.id);setPending(null);
    onSettled('recorded');
-   setNotice(command.action==='approve'?'Решение о возврате сохранено. Обработчик выполнит возврат отдельно.':'Результат возврата проверен. Обновите журнал для текущего состояния.');
+   setNotice('state' in result
+    ?{outcome:recoveryOutcomes[result.state],text:'Результат возврата проверен. Обновите журнал для текущего состояния.'}
+    :{text:'Решение о возврате сохранено. Обработчик выполнит возврат отдельно.'});
   }catch(error){if(scope.active){
    if(!readback&&action.action==='approve'&&error instanceof AdminRefundClientError&&error.code==='REFUND_NOT_LATEST'){
     try{createRefundActionDrafts(sessionStorage).clear(actor,action.input.id);setPending(null);onSettled('rejected');setError(error.message+' Обновите журнал.');}
@@ -108,7 +116,9 @@ export function useAdminRefundActions(actor:string,enabled:boolean,onSettled:(st
   {/* Orca treats role=status as an application status bar before checking live updates. */}
   <div ref={announceNotice} aria-live="polite" aria-atomic="true" className="sr-only"/>
   {message&&<p key={message} ref={feedbackTarget} tabIndex={-1}
-   className={'mt-3 rounded-lg border p-3 text-sm '+(failure?'border-red-200 bg-red-50 text-red-800':'border-blue-200 bg-blue-50 text-blue-900')}>{message}</p>}
+   className={'mt-3 rounded-lg border p-3 text-sm '+(failure?'border-red-200 bg-red-50 text-red-800':'border-blue-200 bg-blue-50 text-blue-900')}>
+    {!failure&&notice?.outcome?<><strong className="block">{notice.outcome}</strong><span>{notice.text}</span></>:message}
+  </p>}
  </>;
  const panel=enabled&&<>
   {pending&&<div className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4"><h3 className="font-bold text-amber-950">Сохранённая операция</h3>
