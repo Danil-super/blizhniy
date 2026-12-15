@@ -252,5 +252,51 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
     has_function_privilege('blizhniy_runtime','app_owner_lifecycle.enqueue_expiry_notices()','EXECUTE') as web`)).rows[0];
    assert.deepEqual(privileges,{direct:false,web:false});
   });
+  await suite.test('overview counts each owner removal once while keeping the paid listing record',async()=>{
+   const reviewer=await user();
+   await admin.query("update app.users set role='admin' where id=$1",[reviewer.id]);
+   await admin.query(await readFile(new URL('../database/candidates/0070-unpaid-draft-removal.sql',import.meta.url),'utf8'));
+   await admin.query(await readFile(new URL('../database/permissions/unpaid-draft-removal.sql',import.meta.url),'utf8'));
+   await admin.query(`grant select(id,status) on app.listings to blizhniy_runtime;
+    grant select on app.work_moderation,app.service_publications,app.service_moderation,app.tariffs to blizhniy_runtime`);
+   const limited=new PostgresDatabase(new pg.Pool({...config,user:'blizhniy_runtime',max:2}));
+   try{
+    const {PostgresAdminOverviewStore}=load('postgres-admin-overview');
+    const {ownerLifecycleAvailable}=load('owner-lifecycle-schema');
+    const overview=new PostgresAdminOverviewStore(limited,{postmoderation:true,archiveRemoval:await ownerLifecycleAvailable(limited)});
+    const totals=async()=>{
+     const {publications,adMarquee}=await overview.read(reviewer.token,reviewer.id);
+     return [publications.total,adMarquee.total];
+    };
+    const [base,ads]=await totals();
+    for(const kind of ['workRequest','vacancy']){
+     const item=await publication({kind,paid:false}),decision=input(item,'remove');
+     assert.deepEqual(await totals(),[base+1,ads]);
+     const removed=await store.change(author.token,author.id,decision);
+     assert.deepEqual(await store.change(author.token,author.id,decision),removed);
+     assert.deepEqual(await totals(),[base,ads]);
+    }
+    const listing=randomUUID(),marquee=randomUUID(),hash=hashSessionToken(author.token);
+    await admin.query("insert into app.listings(id,author_id,listing_type,title) values($1,$2,'sell','Синтетический черновик')",[listing,author.id]);
+    await admin.query("insert into app.service_publications(id,author_id,kind,creation_key,form) values($1,$2,'marquee',$3,$4)",
+     [marquee,author.id,randomUUID(),{kind:'marquee',title:'Синтетическая реклама'}]);
+    assert.deepEqual(await totals(),[base+1,ads+1]);
+    for(const [kind,id,remaining] of [['listing',listing,ads+1],['marquee',marquee,ads]]){
+     for(let attempt=0;attempt<2;attempt++){
+      await limited.query('select app.remove_unpaid_draft($1,$2,$3,$4,1,true)',[hash,author.id,kind,id]);
+      assert.deepEqual(await totals(),[base,remaining]);
+     }
+    }
+    const {id}=(await admin.query(`insert into app.listings(author_id,listing_type,title,description,status,is_paid,published_at,expires_at)
+     values($1,'sell','Синтетическое объявление','Проверка счётчика.','archived',true,clock_timestamp()-interval '1 day',clock_timestamp()+interval '1 day')
+     returning id`,[author.id])).rows[0];
+    assert.deepEqual(await totals(),[base+1,ads]);
+    for(let attempt=0;attempt<2;attempt++){
+     await limited.query('select app_owner_lifecycle.remove_archived_listing($1,$2,$3,1,true)',[hash,author.id,id]);
+     assert.deepEqual(await totals(),[base,ads]);
+    }
+    assert.deepEqual((await admin.query('select status,is_paid from app.listings where id=$1',[id])).rows,[{status:'archived',is_paid:true}]);
+   }finally{await limited.close();}
+  });
  }finally{await db?.close();await ownerDb?.close();await admin?.end();if(container){const meta=JSON.parse(await docker(['inspect',container]))[0];assert.equal(meta.Id,container);assert.equal(meta.Config.Labels['blizhniy.work-actions'],name);await docker(['rm','--force','--volumes',container]);}}
 });
