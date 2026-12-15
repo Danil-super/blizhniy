@@ -2,7 +2,7 @@
 import {useVisibleRefresh} from "./useVisibleRefresh";
 import {useCallback,useEffect,useRef,useState} from 'react';import Link from 'next/link';import {Bell,X} from 'lucide-react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';import {notifyAccountSessionChange} from '@/lib/local-account';
-import {notificationInbox,InboxClientError} from '@/lib/client-notification-inbox';
+import {notificationInbox,InboxClientError,type InboxSnapshot} from '@/lib/client-notification-inbox';
 import type {InboxPage} from '@/lib/postgres-notification-inbox';import type {ListingDraftCursor} from '@/lib/listing-draft-contract';
 const button='min-h-11 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:cursor-not-allowed disabled:text-slate-500';
 const trigger='relative inline-flex h-11 w-11 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-green-800 shadow-sm hover:bg-white';
@@ -20,7 +20,7 @@ function InboxLink({href,close}:{href:string;close:()=>void}){
 function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boolean;onOpenChange:(open:boolean)=>void}){
  const [open,setOpen]=useState(false),[recent,setRecent]=useState<InboxPage|null>(null),[busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[message,setMessage]=useState<string|null>(null);
  const watch=usePrimaryAccountAuth()?.inboxWatch;
- const latest=useRef<string>("initial");
+ const latest=useRef<string>("initial"),revision=useRef<string|undefined>(undefined);
  const [historyPage,setHistoryPage]=useState<InboxPage|null>(null);
  const page=historyPage??recent;
  const unread=recent?.items.some(item=>!item.read);
@@ -33,17 +33,18 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
   document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
   return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
  },[open,visible]);
- const updateRecent=useCallback((result:InboxPage)=>{
+ const updateRecent=useCallback((result:InboxSnapshot)=>{
   const id=result.items[0]?.id??'none';
   if(latest.current!=='initial'&&latest.current!==id)window.dispatchEvent(new Event('blizhniy:inbox-change'));
   latest.current=id;
+  revision.current=result.revision;
   setRecent(result);
  },[]);
  const observe=useCallback(async(signal:AbortSignal)=>{
   try{
    // A mark can succeed without changing the newest ID. Read immediately
    // after a lost reply instead of waiting for a different notification.
-   const result=await notificationInbox.list(owner,null,{signal,waitForChange:unknown?'initial':latest.current});
+   const result=await notificationInbox.list(owner,null,{signal,waitForChange:unknown?'initial':latest.current,revision:unknown?undefined:revision.current});
    if(signal.aborted||pending.current)return;
    updateRecent(result);
    if(unknown){setHistoryPage(null);setMessage(null);setUnknown(false);}

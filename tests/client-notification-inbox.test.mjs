@@ -55,3 +55,17 @@ test('a watched inbox carries Retry-After to the scheduler without retrying writ
  await assert.rejects(client.list(owner,null,{waitForChange:'none'}),e=>e.code==='RATE_LIMITED'&&e.retryAfter==='6');
  assert.equal(reads,1);
 });
+
+test('the inbox carries only the latest valid revision into a passive wait',async()=>{
+ const revision='3'.repeat(64),header='X-Blizhniy-Inbox-Revision',sent=[];
+ const client=createNotificationInboxClient(async(_path,init)=>{
+  sent.push(new Headers(init.headers).get(header));
+  return Response.json({items:[item],nextCursor:null},{headers:{[header]:sent.length===1?revision:'invalid'}});
+ });
+ const page=await client.list(owner,null);
+ assert.equal(page.revision,revision);
+ const next=await client.list(owner,null,{waitForChange:id,revision:page.revision});
+ assert.equal(next.revision,undefined);
+ await client.list(owner,null,{revision});
+ assert.deepEqual(sent,[null,revision,null]);
+});

@@ -1,12 +1,17 @@
-import {randomUUID} from 'node:crypto';
+import {createHash,randomUUID} from 'node:crypto';
 import {authJson,inboxRetryAfter,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
 import {readAccountSessionToken} from './account-cookie';
 import {getTrustedProxyIp} from './trusted-proxy-ip';
 import {AppSessionAccessError} from './app-session-transaction';
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftCursor} from './listing-draft-contract.ts';
-import type {PostgresNotificationInbox} from './postgres-notification-inbox';
-type Runtime={watch?:Pick<import('./inbox-watch').InboxWatch,'wait'>;store:Pick<PostgresNotificationInbox,'list'|'mark'>;limiter:Pick<AuthRateLimiter,'allowProduction'|'allowInboxRefresh'>};
+import type {InboxPage,PostgresNotificationInbox} from './postgres-notification-inbox';
+type Runtime={watch?:Pick<import('./inbox-watch').InboxWatch,'wait'|'changed'>;store:Pick<PostgresNotificationInbox,'list'|'mark'>;limiter:Pick<AuthRateLimiter,'allowProduction'|'allowInboxRefresh'>};
 type Event={event:'notification_inbox_request';requestId:string;operation:string;status:number;durationMs:number;code?:string};
+
+const revisionHeader='X-Blizhniy-Inbox-Revision';
+function pageRevision(page:InboxPage){
+ return createHash('sha256').update(JSON.stringify(page.items.map(({id,read})=>[id,read]))).digest('hex');
+}
 
 export function createProductionNotificationInboxHandler(config:{origin:string},runtime:()=>Runtime|Promise<Runtime>,audit:(event:Event)=>void=event=>console.info(JSON.stringify(event))){
  return async(request:Request)=>{
@@ -43,17 +48,22 @@ export function createProductionNotificationInboxHandler(config:{origin:string},
    if(!writing){
     // Older clients reject the entire page if any link contains a query.
     const tabs=request.headers.get('X-Blizhniy-Inbox-Tabs')==='1';
+    const pageReply=(page:InboxPage,revision=pageRevision(page))=>reply(page,200,{[revisionHeader]:revision});
     if(last!==null){
      const current=await store.list(token,owner,null,true,true);
-     if(last!==(current.items[0]?.id??'none')||!watch)return reply(current,200);
+     const revision=pageRevision(current),seen=request.headers.get(revisionHeader);
+     if(last!==(current.items[0]?.id??'none')||!watch||(seen!==null&&seen!==revision))return pageReply(current,revision);
      // No transaction or database connection is held while waiting.
      await watch.wait(owner,last,request.signal);
      if(request.signal.aborted)throw new AuthRequestError(408,'REQUEST_TIMEOUT');
-     return reply(await store.list(token,owner,null,true,true),200);
+     return pageReply(await store.list(token,owner,null,true,true));
     }
-    return reply(tabs?await store.list(token,owner,cursor,true):await store.list(token,owner,cursor),200);
+    const page=tabs?await store.list(token,owner,cursor,true):await store.list(token,owner,cursor);
+    return cursor?reply(page,200):pageReply(page);
    }
-   await store.mark(token,owner,action,ids);return reply({ok:true},200);
+   await store.mark(token,owner,action,ids);
+   watch?.changed(owner);
+   return reply({ok:true},200);
   }catch(error){
    if(error instanceof AppSessionAccessError)error=new AuthRequestError(401,'UNAUTHENTICATED');
    if(error instanceof ListingDraftInputError)error=new AuthRequestError(422,'INVALID_INPUT');

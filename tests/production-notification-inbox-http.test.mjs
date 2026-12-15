@@ -76,3 +76,49 @@ test('background inbox waits only for the remaining fixed rate window, including
   assert.equal(response.headers.get('retry-after'),seconds);
  }
 });
+
+test('reading an older message wakes only its owner after commit and reconnect catches a missed change',async()=>{
+ const {InboxWatch}=await import('../src/lib/inbox-watch.ts');
+ const {request}=fixture(),watch=new InboxWatch({query:async()=>({rows:[]})});
+ const older='10000000-0000-4000-8000-000000000003',peer='10000000-0000-4000-8000-000000000004';
+ let read=false,failed=true,waiting;
+ const subscribed=new Promise(resolve=>{waiting=resolve;});
+ const handler=createProductionNotificationInboxHandler({origin},()=>({
+  store:{
+   list:async()=>({items:[{id,read:true},{id:older,read}],nextCursor:null}),
+   mark:async()=>{if(failed)throw Error('roll back');read=true;},
+  },
+  watch:{wait:(...args)=>{waiting();return watch.wait(...args);},changed:user=>watch.changed(user)},
+  limiter:{allowProduction:async()=>true,allowInboxRefresh:async()=>true}
+ }),()=>{});
+ const controller=new AbortController();
+ let peerWoke=false;
+ const peerWait=watch.wait(peer,id,controller.signal).then(()=>{peerWoke=true;});
+ const initial=await handler(request());
+ const revision=initial.headers.get('x-blizhniy-inbox-revision');
+ const check=new Request(request(body,{'x-blizhniy-inbox-wait':id}),{signal:controller.signal});
+ const mark=()=>handler(request({action:'read',expectedOwnerId:owner,ids:[older]}, {}, 'PUT'));
+ let timer;
+ try{
+  let woke=false;
+  const pending=handler(check).then(response=>{woke=true;return response;});
+  await subscribed;
+  assert.equal((await mark()).status,503);
+  assert.equal(woke,false);
+  failed=false;
+  assert.equal((await mark()).status,200);
+  const updated=await Promise.race([pending,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('reader still waiting after mark')),800);})]);
+  assert.equal((await updated.json()).items[1].read,true);
+  assert.equal(peerWoke,false);
+  assert.match(revision,/^[0-9a-f]{64}$/);
+  assert.notEqual(updated.headers.get('x-blizhniy-inbox-revision'),revision);
+  const stale=request(body,{'x-blizhniy-inbox-wait':id,'x-blizhniy-inbox-revision':revision});
+  const resumed=await handler(new Request(stale,{signal:AbortSignal.timeout(1500)}));
+  assert.equal((await resumed.json()).items[1].read,true);
+  assert.equal(resumed.headers.get('x-blizhniy-inbox-revision'),updated.headers.get('x-blizhniy-inbox-revision'));
+ }finally{
+  clearTimeout(timer);
+  controller.abort();
+  await peerWait;
+ }
+});

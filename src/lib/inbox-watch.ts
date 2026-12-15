@@ -28,6 +28,11 @@ export class InboxWatch {
   });
  }
 
+ // A read or dismissal in another tab can leave the newest event ID unchanged.
+ changed(owner:string) {
+  for(const entry of this.waiting.get(owner) ?? [])entry.done();
+ }
+
  private schedule() {
   if (this.scheduled || !this.waiting.size) return;
   this.scheduled = true;
