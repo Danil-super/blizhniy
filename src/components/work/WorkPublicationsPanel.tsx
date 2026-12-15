@@ -35,6 +35,11 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
  const pending=useRef(false),scope=useRef<AbortController|null>(null);
  const rechecked=useRef(false),pages=useRef(1);
  const retry=useRef<((signal:AbortSignal)=>Promise<void>)|null>(null);
+ // When a paid period ends the old actions are stale, even if the new read fails.
+ function onExpiry(){
+  setPage(null);
+  setRevision(n=>n+1);
+ }
  async function run(work:(signal:AbortSignal)=>Promise<void>){
   const signal=scope.current?.signal;
   if(!signal||signal.aborted||pending.current)return;
@@ -56,7 +61,7 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
   const controller=new AbortController();scope.current=controller;
   setEditor(null);retry.current=null;
   void run(async signal=>{
-   const options={signal,onExpiry:()=>setRevision(n=>n+1)};
+   const options={signal,onExpiry};
    let result=await workCabinet.list(owner,kind,null,options),count=1;
    while(result.nextCursor&&count<pages.current&&!signal.aborted){
     const more=await workCabinet.list(owner,kind,result.nextCursor,options);
@@ -71,7 +76,7 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
  },[owner,kind,revision,visible,editing]);
  async function next(){if(!visible||!page?.nextCursor)return;const cursor=page.nextCursor;
   await run(async signal=>{
-   const result=await workCabinet.list(owner,kind,cursor,{signal,onExpiry:()=>setRevision(n=>n+1)});
+   const result=await workCabinet.list(owner,kind,cursor,{signal,onExpiry});
    if(signal.aborted)return;
    pages.current++;
    setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor}:result);

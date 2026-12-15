@@ -43,6 +43,11 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
  },[enriched,page]);
  for(const item of page?.items??[])if(!checkouts.current.has(item.id))checkouts.current.set(item.id,{input:null,uncertain:false});
  const rechecked=useRef(false),pages=useRef(1);
+ // When a paid period ends the old actions are stale, even if the new read fails.
+ function onExpiry(){
+  setPage(null);
+  setRefresh(n=>n+1);
+ }
  function denied(failure:unknown){
   if(!(failure instanceof Error)||!('code' in failure)||(failure.code!=='UNAUTHENTICATED'&&failure.code!=='SESSION_CHANGED'))return false;
   setPage(null);setSelected(null);checkouts.current.clear();pages.current=1;failedStage.current='initial';
@@ -56,7 +61,7 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
   const controller=new AbortController();scope.current=controller;const generation=++epoch.current;pending.current=true;failedStage.current='initial';setBusy(true);setError(null);
   async function reload(){
    const client=enriched?listingCabinet:productionDrafts;
-   const options={signal:controller.signal,onExpiry:()=>setRefresh(n=>n+1)};
+   const options={signal:controller.signal,onExpiry};
    let result=await client.list(owner,null,options),count=1;
    while(result.nextCursor&&count<pages.current&&!controller.signal.aborted){
     const more=await client.list(owner,result.nextCursor,options);
@@ -82,7 +87,7 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
  if(!visible)return null;
  async function next(){
   if(!visible||pending.current||!page?.nextCursor)return;pending.current=true;failedStage.current='next';setBusy(true);setError(null);const generation=epoch.current;
-  try{const result=await (enriched?listingCabinet:productionDrafts).list(owner,page.nextCursor,{signal:scope.current?.signal,onExpiry:()=>setRefresh(n=>n+1)});if(generation===epoch.current){pages.current++;setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor} as ListingDraftPage|ListingCabinetPage:result);}}
+  try{const result=await (enriched?listingCabinet:productionDrafts).list(owner,page.nextCursor,{signal:scope.current?.signal,onExpiry});if(generation===epoch.current){pages.current++;setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor} as ListingDraftPage|ListingCabinetPage:result);}}
   catch(failure){if(generation===epoch.current){
    setError(denied(failure)?'Не удалось загрузить объявления. Повторите попытку.':'Не удалось загрузить следующую страницу. Повторите попытку.');
   }}

@@ -11,6 +11,7 @@ export async function checkCabinetAvailability(browser, origin, kind) {
   const page = await context.newPage();
   page.setDefaultTimeout(3500);
   let status = 'published', denials = 0, revision = 2;
+  let failDeadlineRead = false;
   let autoExpiry = false, expiryReads = 0, ownerMismatch = false, mismatchedReads = 0;
   const actions = [];
   try {
@@ -52,6 +53,7 @@ export async function checkCabinetAvailability(browser, origin, kind) {
           amount:'100.00',organization:null,profession:'Сварщик',schedule:null,workFormat:null};
       if (autoExpiry) {
         expiryReads++;
+        if (failDeadlineRead && expiryReads===2) return route.fulfill({status:503,json:{}});
         if (expiryReads===1) return route.fulfill({
           headers:{'X-Blizhniy-Cabinet-Refresh-Ms':'1000'},
           json:{items:[item], nextCursor:null, ...(listing?{workflow:'postmoderation'}:{})}
@@ -142,5 +144,19 @@ export async function checkCabinetAvailability(browser, origin, kind) {
       assert.equal(mismatchedReads,2);
       assert.equal(await page.getByText(currentTitle,{exact:true}).count(),0);
     }
+    // A failed deadline read must not leave the old card actionable. Recover on manual retry.
+    ownerMismatch = false;
+    status = 'published';
+    autoExpiry = true;
+    expiryReads = 0;
+    failDeadlineRead = true;
+    await signal('online');
+    await visible(currentTitle);
+    await retry.waitFor();
+    assert.equal(expiryReads,2);
+    assert.equal(await page.getByText(currentTitle,{exact:true}).count(),0);
+    await retry.click();
+    await visible({listing:'Нет активных объявлений.', vacancy:'Нет активных вакансий.',workRequest:'Нет активных заказов.'}[kind]);
+    assert.equal(expiryReads,3);
   } finally {await context.close();}
 }
