@@ -170,6 +170,34 @@ async function runSearchFixture(suite,benchmark=false){
    const backSecond=await query('Пагинация справочника',{page:2,cursor:third.previousCursor});assert.deepEqual(backSecond.items,pages[1].items);
    const backFirst=await query('Пагинация справочника',{page:1,cursor:backSecond.previousCursor});assert.deepEqual(backFirst.items,pages[0].items);
   });
+  await suite.test('paid withdrawal, return and expiry agree across city search, catalog, details and sitemap',async()=>{
+   const title='Проверка срока',city='Краснодар';
+   const records=[await listing({title}),await work('vacancy',{form:{title}}),await work('workRequest',{form:{title}}),
+    await service('specialist',{author:await account({name:title,avatarDataUrl:''})})];
+   for(const row of records){
+    const workKind=row.table==='work_publications';
+    const store=workKind?normalWork:normalService;
+    const visible=async expected=>{
+     const results=await query(title,{cityName:city});
+     const items=row.kind==='listing'?await normalListing.list({city}):await store.list(row.kind,24,0,city);
+     const {entries}=row.kind==='listing'?await normalListing.sitemapPage():workKind?await normalWork.sitemapPage(row.kind):await normalService.sitemapPage();
+     assert.equal(Boolean(find(results,row)),expected,row.kind+' search');
+     assert.equal(items.some(item=>item.id===row.id),expected,row.kind+' catalog');
+     assert.equal(Boolean(await material(row)),expected,row.kind+' details');
+     assert.equal(entries.some(item=>item.id===row.id),expected,row.kind+' sitemap');
+    };
+    const period=async()=>(await owner.query(`select is_paid,published_at::text,expires_at::text from app.${row.table} where id=$1`,[row.id])).rows[0];
+    const initial=await period();
+    await visible(true);
+    for(const status of ['archived','published']){
+     await owner.query(`update app.${row.table} set status=$2 where id=$1`,[row.id,status]);
+     await visible(status==='published');
+     assert.deepEqual(await period(),initial);
+    }
+    await owner.query(`update app.${row.table} set expires_at=statement_timestamp()-interval '1 second' where id=$1`,[row.id]);
+    await visible(false);
+   }
+  });
   await suite.test('draft, unpaid, expired, blocked author, missing approval and inactive taxonomy match the public stores',async()=>{
    for(const kind of ['listing','vacancy','workRequest','specialist','fair']){
     for(const mode of ['draft','unpaid','expired','blocked','approval']){
