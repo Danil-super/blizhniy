@@ -162,6 +162,14 @@ test('service production pages use Russian cookie forms, preserve unknown result
     // The host offers checkout to new profiles. Existing paid profiles edit in place.
     if(kind==='specialist')Object.assign(state.row,{paid:true,status:'published',publishedAt:stamp,expiresAt:'2099-01-01T00:00:00.000000Z'});
     if(kind==='specialist'){
+     state.review.state='approved';
+     const checkoutRequests=[];
+     await page.route('**/api/account/specialist-checkout',route=>{
+      const body=route.request().postDataJSON();
+      checkoutRequests.push(body);
+      return route.fulfill({json:{listingId:id,revision:state.row.revision,activePayment:null,
+       tariff:{id:'specialist-publication',name:'Публикация анкеты',amount:'199.00',currency:'RUB',durationDays:30}}});
+     });
      state.expiryRead=1;
      await page.reload();
      const profile=record(initialTitle);
@@ -170,6 +178,14 @@ test('service production pages use Russian cookie forms, preserve unknown result
      assert.equal(await profile.getByText('Опубликовано',{exact:true}).count(),0);
      assert.equal(state.expiryRead,3);
      assert.equal(state.writes,1);
+     const repeat=profile.getByRole('button',{name:'Разместить повторно',exact:true});
+     await repeat.waitFor();
+     assert.deepEqual(checkoutRequests,[]);
+     await repeat.click();
+     await profile.getByRole('button',{name:'К оплате',exact:true}).waitFor();
+     assert.deepEqual(checkoutRequests,[{action:'testPreview',expectedOwnerId:owner,listingId:id,expectedRevision:state.row.revision}]);
+     await page.unroute('**/api/account/specialist-checkout');
+     state.review.state='pending';
      state.expiryRead=0;
     }
     const editorUrl=origin+(kind==='specialist'?'/rabota/specialisty/anketa':paths[kind])+'?draft='+id;
