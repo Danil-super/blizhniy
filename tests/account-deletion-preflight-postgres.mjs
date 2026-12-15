@@ -538,6 +538,24 @@ test('deletion advisory plans bind one request and observe real domain blockers 
     return {id,token,phone};
    }
    await owner.query('create role blizhniy_runtime; grant usage on schema app to blizhniy_runtime; grant select on app.users,app.sessions to blizhniy_runtime; grant update(auth_version) on app.users to blizhniy_runtime; grant update(last_seen_at) on app.sessions to blizhniy_runtime');
+   { // Before 0112 only a verified owner may open a review case.
+    await owner.query('grant select,insert(user_id) on app.account_deletion_requests to blizhniy_runtime');
+    try{
+     const web={transaction:work=>db.transaction(async tx=>{await tx.query('set local role blizhniy_runtime');return work(tx);})};
+     const fallback=new(load('postgres-account-deletion').PostgresAccountDeletionStore)(web);
+     const subject=await member(),other=await member();
+     const cases=async()=> (await owner.query("select status from app.account_deletion_requests where user_id=$1",[subject.id])).rows;
+     await assert.rejects(fallback.erase(other.token,subject.id,secret),{name:'DeletionAccessError'});
+     assert.equal(await fallback.erase(subject.token,subject.id,secret+'x'),'password');
+     assert.deepEqual(await cases(),[]);
+     const submit=()=>fallback.erase(subject.token,subject.id,secret);
+     assert.deepEqual(await Promise.all([submit(),submit()]),['requested','requested']);
+     assert.deepEqual(await cases(),[{status:'requested'}]);
+     assert.equal((await fallback.session(subject.token)).id,subject.id);
+    }finally{
+     await owner.query('revoke select,insert(user_id) on app.account_deletion_requests from blizhniy_runtime');
+    }
+   }
    await owner.query(await readFile(new URL('../database/candidates/0112-account-erasure.sql',import.meta.url),'utf8'));
    const asWeb={transaction:work=>db.transaction(async tx=>{await tx.query('set local role blizhniy_runtime');return work(tx);})};
    const store=new(load('postgres-account-deletion').PostgresAccountDeletionStore)(asWeb);

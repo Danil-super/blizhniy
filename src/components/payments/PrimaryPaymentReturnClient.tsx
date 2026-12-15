@@ -17,7 +17,11 @@ import {usePlacementReturnNotice} from './PlacementReturnNotice';
 
 const button='inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-blue-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60';
 // Watch closely after return, then back off for a provider that is still processing.
-const statusCheckDelaysMs = [1500, 1500, 1500, 2000, 4000, 8000, 16000, 30000, 30000, 56000];
+const lateChecksMs = [16000, 30000, 30000, 56000];
+const statusCheckDelaysMs = [1500, 1500, 1500, 2000, 4000, 8000, ...lateChecksMs];
+// 0104 allows a single worker wake-up from 15s after the first return hint.
+// Read at 16s and 18.5s, keeping the same ten reads and overall polling window.
+const returnCheckDelaysMs = [1500, 2000, 3000, 4000, 5500, 2500, ...lateChecksMs];
 
 function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workRequest,specialist,cancellationEnabled}:{resume:boolean;owner:string;paymentId:string;visible:boolean;testCheckout:boolean;vacancy:boolean;workRequest:boolean;specialist:boolean;cancellationEnabled:boolean}){
  const cabinet=specialist?'/cabinet/specialist':workRequest?'/cabinet/zakazy':vacancy?'/cabinet/vakansii':'/cabinet/obyavleniya';
@@ -82,10 +86,11 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  },[showCompletion,providerReturn,rememberReceipt,owner,cabinet,router]);
  useEffect(()=>{
   if(!visible||busy||launchBusy||cancellationPending||(!snapshot&&!retryingConnection)||(error&&!retryingConnection))return;
-  if(!terminal&&automaticChecks<statusCheckDelaysMs.length){
-   return schedulePaymentRead(()=>{setAutomaticChecks(value=>value+1);setRetry(value=>value+1);},statusCheckDelaysMs[automaticChecks]);
+  const delays=providerReturn==='waiting'&&snapshot?.testPublication&&!error?returnCheckDelaysMs:statusCheckDelaysMs;
+  if(!terminal&&automaticChecks<delays.length){
+   return schedulePaymentRead(()=>{setAutomaticChecks(value=>value+1);setRetry(value=>value+1);},delays[automaticChecks]);
   }
- },[visible,busy,launchBusy,error,cancellationPending,snapshot,terminal,automaticChecks,retryingConnection]);
+ },[visible,busy,launchBusy,error,cancellationPending,snapshot,terminal,automaticChecks,retryingConnection,providerReturn]);
  return <div hidden={!visible} inert={!visible} aria-busy={cancellationFocus===null&&busy} className="min-w-0">
   {busy&&!loaded&&!error&&<p role="status" className="mb-4 text-sm text-slate-700">Получаем статус заказа…</p>}
   {error&&<p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-6 text-rose-800">{retryingConnection?'Не удалось получить актуальный статус. Повторим проверку автоматически.':error.message}</p>}

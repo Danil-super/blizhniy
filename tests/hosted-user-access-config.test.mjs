@@ -105,6 +105,21 @@ test('the guarded package pins the reviewed migrations and installs a distinct s
  await Promise.all([writeFile(localUnit,unitSource.replace('/opt/blizhniy-node22/bin/node',process.execPath)),writeFile(localSocket,socketSource)]);
  const verified=spawnSync('systemd-analyze',['verify','--man=no',localSocket,localUnit],{encoding:'utf8',timeout:5000});
  assert.equal(verified.status,0,verified.stderr);
+ const probe='blizhniy-tariff-check';
+ const files=[];
+ for(const suffix of ['.service','.timer']){
+  const file=probe+suffix,source=await readFile(join(output,'ops',file),'utf8');
+  if(suffix==='.service'){
+   for(const line of ['Type=oneshot','User=blizhniy-user-operator','ProtectSystem=strict','NoNewPrivileges=true',
+    'EnvironmentFile=/etc/blizhniy/user-operator/passkey.env','TimeoutStartSec=20',
+    'ExecStart=/opt/blizhniy-node22/bin/node /opt/blizhniy-user-operator-passkey/scripts/hosted-user-access-operator.mjs --check-tariffs'])
+    assert.ok(source.split('\n').includes(line),line);
+  }else assert.match(source,/^OnUnitInactiveSec=5min$/m);
+  files.push(join(directory,file));
+  await writeFile(files.at(-1),source.replace('/opt/blizhniy-node22/bin/node',process.execPath));
+ }
+ const result=spawnSync('systemd-analyze',['verify','--man=no',...files],{encoding:'utf8',timeout:5000});
+ assert.equal(result.status,0,result.stderr);
  const entry=join(directory,'operator-link.mjs');
  await symlink(join(output,'scripts','hosted-user-access-operator.mjs'),entry);
  const child=spawnSync(process.execPath,[entry],{env:{

@@ -170,3 +170,53 @@ test('a read fallback in editable mode shows real prices but cannot submit chang
  assert.equal(nodes(tree).some(node=>node.props?.id?.startsWith('tariff-')),false);
  h.stop();
 });
+
+test('hosted response price is one-time and a publication needs a positive term before submitting',()=>{
+ const response={...row,action:'job_response',id:'job-response',durationDays:null,price:'99.00'};
+ const h=harness(),render=()=>h.render({initial:response,hosted:true});
+ assert.equal(find(render(),'days'),undefined);
+ assert.ok(text(render()).includes('Разовая оплата'));
+ find(render(),'price').props.onChange({target:{value:'125,50'}});
+ find(render(),'reason').props.onChange({target:{value:'Пересмотр цены'}});
+ find(render(),'confirmed').props.onChange({target:{checked:true}});
+ submit(render());
+ assert.equal(h.requests.length,1);
+ assert.equal(h.requests[0].command.input.durationDays,null);
+ assert.equal(h.requests[0].command.input.price,'125.50');
+ h.stop();
+ for(const [name,value,warning] of [
+  ['days','','от 1 до 3650'],['days','0','от 1 до 3650'],['days','3651','от 1 до 3650'],
+  ['price','0,00','больше нуля'],['price','12,345','до двух знаков'],
+ ]){
+  const f=harness(),view=()=>f.render({hosted:true});
+  find(view(),name).props.onChange({target:{value}});
+  find(view(),'reason').props.onChange({target:{value:'Пересмотр тарифа'}});
+  find(view(),'confirmed').props.onChange({target:{checked:true}});
+  const tree=view();
+  assert.ok(text(tree).includes(warning),name+'='+value);
+  assert.equal(nodes(tree).find(n=>n.props?.type==='submit').props.disabled,true);
+  submit(tree);
+  assert.equal(f.requests.length,0);
+  f.stop();
+ }
+});
+
+test('hosted tariff confirmation covers the exact terms and only a disabled tariff may cost zero',()=>{
+ for(const [name,target] of [['price',{value:'219'}],['days',{value:'31'}],['active',{checked:false}]]){
+  const h=harness(),view=()=>h.render({hosted:true});
+  find(view(),'reason').props.onChange({target:{value:'Изменение тарифа'}});
+  find(view(),'price').props.onChange({target:{value:'220'}});
+  find(view(),'confirmed').props.onChange({target:{checked:true}});
+  assert.equal(find(view(),'confirmed').props.checked,true);
+  find(view(),name).props.onChange({target});
+  assert.equal(find(view(),'confirmed').props.checked,false);
+  submit(view());
+  assert.equal(h.requests.length,0);
+  if(name==='active')find(view(),'price').props.onChange({target:{value:'0'}});
+  find(view(),'confirmed').props.onChange({target:{checked:true}});
+  submit(view());
+  assert.equal(h.requests.length,1);
+  if(name==='active')assert.equal(h.requests[0].command.input.price,'0.00');
+  h.stop();
+ }
+});

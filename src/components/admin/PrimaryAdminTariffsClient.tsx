@@ -16,7 +16,20 @@ function TariffEditor({actor,initial,onChanged,onRefresh,onClose,onDenied,visibl
  useEffect(()=>{alive.current=true;section.current?.focus();return()=>{alive.current=false;flight.current?.abort();};},[]);
  useEffect(()=>{if(!visible){flight.current?.abort();if(pending)setPhase(value=>value==='denied'||value==='stale'?value:'unknown');}},[visible,pending]);
  useEffect(()=>{if(notice)result.current?.focus();},[notice]);
- const unchanged=name===row.name&&price===row.price&&days===(row.durationDays===null?'':String(row.durationDays))&&active===row.active;
+ const once=hosted&&row.action==='job_response';
+ const durationDays=once||days===''?null:/^[1-9]\d{0,3}$/.test(days)?Number(days):0;
+ let normalizedPrice:string;
+ try{normalizedPrice=normalizeAdminTariffPrice(price);}catch{normalizedPrice='';}
+ const priceError=!hosted?'':!normalizedPrice?'Укажите цену в рублях, до двух знаков после запятой.':
+  active&&normalizedPrice==='0.00'?'Цена активного тарифа должна быть больше нуля.':'';
+ const daysError=hosted&&!once&&(durationDays===null||durationDays<1||durationDays>3650)?'Укажите срок от 1 до 3650 дней.':'';
+ const invalidTerms=!!priceError||!!daysError;
+ function editTerms(){
+  if(hosted)setConfirmed(false);
+  setError('');
+  setNotice('');
+ }
+ const unchanged=name===row.name&&(hosted?normalizedPrice:price)===row.price&&days===(row.durationDays===null?'':String(row.durationDays))&&active===row.active;
  async function run(command:AdminTariffCommand){
   if(working.current||!shown.current)return;working.current=true;setBusy(true);setError('');const controller=new AbortController();flight.current=controller;
   try{
@@ -38,11 +51,11 @@ function TariffEditor({actor,initial,onChanged,onRefresh,onClose,onDenied,visibl
   }finally{working.current=false;if(alive.current)setBusy(false);}
  }
  function submit(){
-  if(!shown.current||working.current||pending||phase!=='ready'||!confirmed||unchanged)return;
+  if(!shown.current||working.current||pending||phase!=='ready'||!confirmed||invalidTerms||unchanged)return;
   try{
-   const command=parseAdminTariffCommand({resource:'tariffs',action:'change',expectedAdminId:actor,input:{id:crypto.randomUUID(),tariffId:row.id,expectedRevision:row.revision,name:name.trim(),price:normalizeAdminTariffPrice(price),durationDays:days===''?null:/^[1-9]\d{0,3}$/.test(days)?Number(days):0,active,reason:reason.trim()}});
+   const command=parseAdminTariffCommand({resource:'tariffs',action:'change',expectedAdminId:actor,input:{id:crypto.randomUUID(),tariffId:row.id,expectedRevision:row.revision,name:name.trim(),price:normalizedPrice,durationDays,active,reason:reason.trim()}});
    if(command.action!=='change')return;setPending(command.input);setNotice('');void run(command);
-  }catch{setError('Проверьте название, цену с точностью до копеек, срок от 1 до 3650 дней и причину от 3 до 500 символов. Пустой срок означает разовую оплату.');}
+  }catch{setError(hosted?'Укажите причину изменения от 3 до 500 символов без управляющих символов.':'Проверьте название, цену с точностью до копеек, срок от 1 до 3650 дней и причину от 3 до 500 символов. Пустой срок означает разовую оплату.');}
  }
  if(!visible)return null;
  return <section ref={section} tabIndex={-1} aria-label="Изменение тарифа" className="my-4 rounded-xl border border-blue-200 bg-white p-4 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:p-5">
@@ -52,12 +65,17 @@ function TariffEditor({actor,initial,onChanged,onRefresh,onClose,onDenied,visibl
   {phase==='stale'&&<button type="button" className={`${button} mt-3`} onClick={onRefresh}>Загрузить актуальный тариф</button>}
   {phase!=='denied'&&<form aria-busy={busy} className="mt-4" onSubmit={event=>{event.preventDefault();submit();}}><fieldset disabled={busy||!!pending||phase!=='ready'} className="grid gap-4 sm:grid-cols-2">
    <label className="text-sm font-bold text-slate-700 sm:col-span-2">Название<input name="name" readOnly={hosted} required maxLength={200} value={name} onChange={event=>setName(event.target.value)} className={field}/></label>
-   <label className="text-sm font-bold text-slate-700">Цена, ₽<input name="price" type="text" inputMode="decimal" required maxLength={13} value={price} onChange={event=>setPrice(event.target.value)} className={field}/></label>
-   <label className="text-sm font-bold text-slate-700">Срок, дней<input name="days" type="text" inputMode="numeric" maxLength={4} placeholder="Разовая оплата" value={days} onChange={event=>setDays(event.target.value)} className={field}/></label>
-   <label className="flex min-h-11 items-center gap-3 text-sm font-bold text-slate-700 sm:col-span-2"><input name="active" type="checkbox" checked={active} onChange={event=>setActive(event.target.checked)} className="h-4 w-4"/>Тариф активен</label>
+   <label className="text-sm font-bold text-slate-700">Цена, ₽<input name="price" type="text" inputMode="decimal" required maxLength={13} value={price} aria-invalid={!!priceError} onChange={event=>{editTerms();setPrice(event.target.value);}} className={field}/>
+    {priceError&&<span role="alert" className="block text-sm text-red-800">{priceError}</span>}
+   </label>
+   {once?<p className="self-center text-sm font-bold text-slate-700">Разовая оплата</p>:
+    <label className="text-sm font-bold text-slate-700">Срок, дней<input name="days" type="text" inputMode="numeric" maxLength={4} required={hosted} placeholder={hosted?'От 1 до 3650':'Разовая оплата'} value={days} aria-invalid={!!daysError} onChange={event=>{editTerms();setDays(event.target.value);}} className={field}/>
+     {daysError&&<span role="alert" className="block text-sm text-red-800">{daysError}</span>}
+    </label>}
+   <label className="flex min-h-11 items-center gap-3 text-sm font-bold text-slate-700 sm:col-span-2"><input name="active" type="checkbox" checked={active} onChange={event=>{editTerms();setActive(event.target.checked);}} className="h-4 w-4"/>Тариф активен</label>
    <label className="text-sm font-bold text-slate-700 sm:col-span-2">Причина изменения<textarea name="reason" required minLength={3} maxLength={500} rows={2} value={reason} onChange={event=>setReason(event.target.value)} className={field}/></label>
-   <label className="flex items-start gap-3 text-sm leading-6 text-slate-700 sm:col-span-2"><input name="confirmed" type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)} className="mt-1 h-4 w-4"/>Я проверил цену, срок и доступность оплаты. Уже созданные оплаты сохранят прежние условия.</label>
-   <button className={button} type="submit" disabled={busy||!!pending||!confirmed||unchanged}>Сохранить тариф</button>
+   <label className="flex items-start gap-3 text-sm leading-6 text-slate-700 sm:col-span-2"><input name="confirmed" type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)} className="mt-1 h-4 w-4"/>Я проверил цену, срок и доступность оплаты.</label>
+   <button className={button} type="submit" disabled={busy||!!pending||!confirmed||invalidTerms||unchanged}>Сохранить тариф</button>
   </fieldset></form>}
   {phase==='unknown'&&pending&&<div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"><p>Результат неизвестен. Сначала проверьте сохранение. Повтор использует исходные данные и тот же номер операции.</p><div className="mt-3 flex flex-wrap gap-3">
    <button type="button" disabled={busy} className={button} onClick={()=>void run({resource:'tariffs',action:'recover',expectedAdminId:actor,tariffId:row.id,id:pending.id})}>Проверить сохранение</button>
@@ -89,7 +107,7 @@ function TariffList({actor,visible,editable,hosted}:{actor:string;visible:boolea
  },[selected,visible]);
  const current=rows?.find(row=>row.id===selected);
  return <div>{visible&&rows&&viewOnly&&<p role="status" className="mb-3 text-sm text-amber-900">Цены из базы актуальны. Редактирование временно недоступно. <button type="button" className={button} onClick={()=>setReload(value=>value+1)}>Обновить</button></p>}
-  {visible&&editable&&!viewOnly&&<p className="text-sm leading-6 text-slate-600">Изменения применяются к новым оплатам. Суммы и сроки сохранённых заказов остаются прежними.</p>}
+  {visible&&editable&&!viewOnly&&<p className="text-sm leading-6 text-slate-600">Суммы и сроки созданных заказов сохраняются. Если платёж ещё не отправлен, после изменения тарифа пользователю может понадобиться оформить заказ заново.</p>}
   {visible&&error&&<div role="alert" className="mt-4 rounded-lg bg-red-50 p-4 text-sm text-red-800"><p>{error}</p><button type="button" className={`${button} mt-3`} onClick={()=>setReload(value=>value+1)}>Повторить загрузку</button></div>}
   {visible&&!rows&&!error&&<p role="status" className="mt-4 text-sm text-slate-600">Загружаем тарифы…</p>}
   {editable&&!viewOnly&&current&&<TariffEditor key={`${actor}:${current.id}`} actor={actor} initial={current} visible={visible} hosted={hosted}

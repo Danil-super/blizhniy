@@ -35,7 +35,11 @@ export function createProductionApplicationHandler(config:{origin:string},runtim
     case'preview':return reply(await store.preview(token,owner,target!.kind,target!.id),200);
     case'read':return reply(await store.read(token,owner,id,...(request.headers.get('X-Blizhniy-Refresh')==='1'?[true]:[])),200);
     case'intent':return reply(await store.readIntent(token,owner,key),200);
-    case'list':return reply(await store.list(token,owner,row.mode,cursor,...(passive?[true]:[])),200);
+    case'list':{
+     // Existing tabs validate the exact JSON keys. Keep capability metadata out of the list body.
+     const {removalUnavailable,...page}=await store.list(token,owner,row.mode,cursor,...(passive?[true]:[]));
+     return reply(page,200,removalUnavailable?{'X-Blizhniy-Removal':'unavailable'}:undefined);
+    }
     case'remove':return reply(await store.remove(token,owner,id,revision),200);
     case'create':return reply(await store.create(token,owner,create),200);
     case'update':return reply(await store.update(token,owner,edit),200);

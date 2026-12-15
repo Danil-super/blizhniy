@@ -118,3 +118,36 @@ test('status checks continue when the worker needs its first 30-second retry', a
  assert.ok(h.reads.length <= 11);
  h.stop();
 });
+
+test('a provider return reads back the bounded 15-second follow-up promptly and never assumes success',async t=>{
+ const storage=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+ Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:()=>payment,removeItem(){}}});
+ t.after(()=>{if(storage)Object.defineProperty(globalThis,'sessionStorage',storage);else delete globalThis.sessionStorage;});
+ for(const lag of [500,1050,1600,null]){
+  let elapsed=0,followup;
+  const h=mount({workRequest:true},ms=>{elapsed+=ms;});
+  try{
+   h.setRead((user,id,{returning})=>{
+    assert.equal(user,owner);assert.equal(id,payment);assert.equal(returning,true);
+    if(elapsed>=15000)followup??=elapsed;
+    const complete=lag!==null&&followup!==undefined&&elapsed>=followup+lag;
+    return {testPublication:true,order:{id,status:complete?'succeeded':'pending'},fulfillment:complete?{publishedAt:'2026-11-16T12:00:00Z'}:null};
+   });
+   await h.settle();
+   while(h.timerCount&&h.reads.length<=11){
+    assert.equal(h.timerCount,1);assert.deepEqual(h.navigation,[]);await h.tick();
+   }
+   assert.equal(h.timerCount,0);
+   assert.ok(h.reads.length<=11);
+   if(lag===null){
+    assert.equal(h.reads.length,11);assert.equal(elapsed,150500);
+    assert.deepEqual(h.navigation,[]);assert.deepEqual(h.receipts,[]);
+   }else{
+    assert.deepEqual(h.navigation,['/cabinet/zakazy']);
+    assert.deepEqual(h.receipts,[{owner,cabinet:'/cabinet/zakazy',result:'fulfilled'}]);
+    assert.ok(elapsed-followup<=3000,'post-follow-up read took '+(elapsed-followup)+' ms');
+    assert.ok(elapsed<=19000);
+   }
+  }finally{h.stop();}
+ }
+});

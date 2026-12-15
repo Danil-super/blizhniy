@@ -69,7 +69,7 @@ export function applicationMatchesInput(saved:ApplicationSnapshot,input:Applicat
  return saved.view==='applicant'&&saved.target.id===input.targetId&&saved.target.kind===input.kind&&saved.specialistId===input.specialistId&&saved.message===input.message;
 }
 export function createApplicationsClient(transport:typeof fetch){
- async function send(owner:string,action:'list'|'read'|'decide'|'preview'|'create'|'update'|'withdraw'|'remove'|'intent',input:Record<string,unknown>,options:Options={}):Promise<unknown>{
+ async function send(owner:string,action:'list'|'read'|'decide'|'preview'|'create'|'update'|'withdraw'|'remove'|'intent',input:Record<string,unknown>,options:Options={},onHeaders?:(headers:Headers)=>void):Promise<unknown>{
   try{
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
    const response=await transport('/api/account/applications',{method:['decide','create','update','withdraw','remove'].includes(action)?'PUT':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
@@ -80,7 +80,7 @@ export function createApplicationsClient(transport:typeof fetch){
    finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
    const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}const value=JSON.parse(decoder.decode(bytes));
    if(response.status!==200){const codes:Record<string,number>={RESPONSE_PAYMENT_PENDING:409,UNAUTHENTICATED:401,INVALID_INPUT:422,RATE_LIMITED:429,APPLICATION_NOT_FOUND:404,APPLICATION_CHANGED:409,APPLICATION_BUSY:409,SPECIALIST_REQUIRED:409},code=value?.error?.code;
-    throw new ApplicationClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN',response.status===429?response.headers.get('Retry-After'):null);}return value;
+    throw new ApplicationClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN',response.status===429?response.headers.get('Retry-After'):null);}onHeaders?.(response.headers);return value;
   }catch(error){if(error instanceof ApplicationClientError)throw error;throw new ApplicationClientError('UNKNOWN');}
  }
  const checked=async<T>(work:()=>Promise<T>):Promise<T>=>{try{return await work();}catch(error){if(error instanceof ApplicationClientError)throw error;throw new ApplicationClientError('UNKNOWN');}};
@@ -108,11 +108,16 @@ export function createApplicationsClient(transport:typeof fetch){
    const saved=detail(row,parseListingDraftId((row as Record<string,unknown>)?.id));if(saved.view!=='applicant')throw Error();return saved;
   }),
   list:(owner:string,mode:Mode,after:ListingDraftCursor|null,options?:Options):Promise<ApplicationPage>=>checked(async()=>{
-   if(mode!=='applicant'&&mode!=='recipient')throw Error();const cursor=parseListingDraftCursor(after),row=exact(await send(owner,'list',{mode,after:cursor},options),['items','nextCursor']);
+   if(mode!=='applicant'&&mode!=='recipient')throw Error();
+   const cursor=parseListingDraftCursor(after);
+   let removalUnavailable=false;
+   const row=exact(await send(owner,'list',{mode,after:cursor},options,headers=>{
+    removalUnavailable=headers.get('X-Blizhniy-Removal')==='unavailable';
+   }),['items','nextCursor']);
    if(!Array.isArray(row.items)||row.items.length>20)throw Error();const items=row.items.map(value=>summary(value,mode)),next=parseListingDraftCursor(row.nextCursor);let previous=cursor;
    if(new Set(items.map(item=>item.id)).size!==items.length)throw Error();for(const item of items){const current={id:item.id,updatedAt:item.createdAt};
     if(previous&&!(current.updatedAt<previous.updatedAt||current.updatedAt===previous.updatedAt&&current.id<previous.id))throw Error();previous=current;}
-   if(next&&(items.length!==20||next.id!==previous?.id||next.updatedAt!==previous.updatedAt))throw Error();return{items,nextCursor:next};
+   if(next&&(items.length!==20||next.id!==previous?.id||next.updatedAt!==previous.updatedAt))throw Error();return{items,nextCursor:next,...(removalUnavailable?{removalUnavailable:true}:{})};
   }),
   read:(owner:string,value:string,options?:Options):Promise<ApplicationSnapshot>=>checked(async()=>{const id=parseListingDraftId(value);return detail(await send(owner,'read',{applicationId:id},options),id);}),
   remove:(owner:string,value:string,expected:string,options?:Options):Promise<void>=>checked(async()=>{

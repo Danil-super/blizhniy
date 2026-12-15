@@ -14,6 +14,14 @@ function adminView(row:Row):AdminDeletionCase{return {...ownerView(row),ownerId:
 function expected(actual:string,id:string){if(actual!==deletionId(id))throw new DeletionAccessError();}
 async function actor(tx:PostgresQueries,id:string){await tx.query("select set_config('blizhniy.deletion_actor',$1,true)",[id]);}
 
+async function requestReview(tx:PostgresQueries,ownerId:string){
+ await actor(tx,ownerId);
+ // User lock serializes duplicate submits, including recovery after an unknown response.
+ let row=(await tx.query<Row>(`select ${columns} from app.account_deletion_requests r where r.user_id=$1 and r.status in ('requested','in_review') limit 1`,[ownerId])).rows[0];
+ row??=(await tx.query<Row>(`insert into app.account_deletion_requests as r(user_id) values($1) returning ${columns}`,[ownerId])).rows[0];
+ return {request:ownerView(row)};
+}
+
 /** Self-service erasure and separate, operator-reviewed requests. */
 export class PostgresAccountDeletionStore{
  constructor(private readonly db:Pick<PostgresDatabase,'transaction'>){if(typeof window!=='undefined')throw new DeletionAccessError();}
@@ -22,12 +30,23 @@ export class PostgresAccountDeletionStore{
   const credential=await withAppSessionTransaction(this.db,token,async(tx,user)=>{
    expected(user.id,expectedOwnerId);
    if(user.role!=='user')return null;
-   const {rows:[row]}=await tx.query<{password_hash:string}>('select password_hash from app.users where id=$1',[user.id]);
-   return {hash:row.password_hash,version:user.authVersion};
+   const {rows:[row]}=await tx.query<{password_hash:string;automatic:boolean}>(
+    "select password_hash,to_regnamespace('app_erasure') is not null as automatic from app.users where id=$1",[user.id]);
+   return {hash:row.password_hash,version:user.authVersion,automatic:row.automatic};
   });
   if(!credential)return 'review';
-  // Release the row locks during scrypt. The function checks both values again under lock.
+  // Release locks during scrypt. Both paths recheck identity and credentials under lock.
   if(!await verifyPassword(password,credential.hash))return 'password';
+  if(credential.automatic===false){
+   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
+    expected(user.id,expectedOwnerId);
+    if(user.role!=='user'||user.authVersion!==credential.version)return 'denied';
+    const current=await tx.query('select 1 from app.users where id=$1 and password_hash=$2',[user.id,credential.hash]);
+    if(current.rowCount!==1)return 'denied';
+    await requestReview(tx,user.id);
+    return 'requested';
+   });
+  }
   return this.db.transaction(async tx=>{
    const {rows:[row]}=await tx.query<{result:string}>(
     'select app_erasure.erase_self($1,$2,$3,$4) as result',
@@ -46,11 +65,7 @@ export class PostgresAccountDeletionStore{
  request(token:string,expectedOwnerId:string){
   deletionId(expectedOwnerId);
   return withDataSubjectTransaction(this.db,token,async(tx,user)=>{
-   expected(user.id,expectedOwnerId);await actor(tx,user.id);
-   // User lock serializes duplicate submits, including recovery after an unknown response.
-   let row=(await tx.query<Row>(`select ${columns} from app.account_deletion_requests r where r.user_id=$1 and r.status in ('requested','in_review') limit 1`,[user.id])).rows[0];
-   row??=(await tx.query<Row>(`insert into app.account_deletion_requests as r(user_id) values($1) returning ${columns}`,[user.id])).rows[0];
-   return {request:ownerView(row)};
+   expected(user.id,expectedOwnerId);return requestReview(tx,user.id);
   });
  }
  list(token:string,expectedAdminId:string,page:number){

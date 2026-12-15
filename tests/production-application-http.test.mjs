@@ -57,3 +57,16 @@ test('a passive list resumes at the next inbox quota window, without spending se
  assert.equal(response.status,429);
  assert.equal(response.headers.get('retry-after'),'5');
 });
+test('a missing inbox extension keeps old list responses readable and signals unavailability',async()=>{
+ const page={items:[],nextCursor:null};
+ for(const unavailable of [true,false]){
+  const handler=createProductionApplicationHandler({origin},()=>({
+   store:{list:async()=>({...page,removalUnavailable:unavailable})},
+   limiter:{allowProduction:async()=>true}
+  }),()=>{});
+  const response=await handler(fixture().request({...base,action:'list',mode:'applicant',after:null}));
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),page);
+  assert.equal(response.headers.get('X-Blizhniy-Removal'),unavailable?'unavailable':null);
+ }
+});

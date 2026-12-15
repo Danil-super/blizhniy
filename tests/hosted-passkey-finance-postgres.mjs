@@ -370,6 +370,7 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
          await verify();
         });
         await stage.test('registered TEST webhook wakes a delayed work order once without confirming a payment',async()=>{
+         await installer.query(await readFile(new URL('../database/candidates/0104-test-payment-return-followup.sql',import.meta.url),'utf8'));
          await installer.query(await readFile(new URL('../database/candidates/0113-payment-webhook-wake.sql',import.meta.url),'utf8'));
          const client=await installer.connect(),payment=randomUUID(),provider=randomUUID(),actor=randomUUID(),target=randomUUID();
          const body=JSON.stringify({amount:{value:'199.00',currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:'https://example.invalid/'},
@@ -412,6 +413,25 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
           await client.query('rollback to savepoint in_flight_callback');
           const defer=()=>client.query("update app.payment_reconciliation_jobs set attempts=1,last_code='provider_pending',next_attempt_at=clock_timestamp()+interval '60 seconds' where intent_id=$1",[payment]);
           const ready=async()=>(await client.query("select next_attempt_at<=clock_timestamp() as due from app.payment_reconciliation_jobs where intent_id=$1 and state='queued' and attempts=1",[payment])).rows[0].due;
+          // Exercise the return-page fallback independently of a provider callback.
+          await client.query('savepoint browser_hints');
+          const hint=async owner=>{
+           await client.query('set local role blizhniy_runtime');
+           await client.query('select app_test_payment_return.prioritize($1,$2)',[owner,payment]);
+           await client.query('reset role');
+          };
+          await defer();
+          await hint(randomUUID());assert.equal(await ready(),false);
+          await hint(actor);assert.equal(await ready(),true);
+          await defer();
+          await hint(actor);assert.equal(await ready(),false,'early reads cannot keep waking the worker');
+          await client.query("update app.payment_reconciliation_jobs set placement_return_at=clock_timestamp()-interval '16 seconds' where intent_id=$1",[payment]);
+          await hint(randomUUID());assert.equal(await ready(),false);
+          await hint(actor);assert.equal(await ready(),true,'one follow-up after the 15-second window');
+          await defer();
+          await hint(actor);assert.equal(await ready(),false,'the follow-up cannot be replayed');
+          assert.equal((await client.query('select status from app.payment_orders where id=$1',[payment])).rows[0].status,'created');
+          await client.query('rollback to savepoint browser_hints');
           await defer();assert.equal(await ready(),false);
           assert.equal(await wake('92037'),'already_present');assert.equal(await ready(),true);
           await defer();assert.equal(await wake('92037'),'already_present');assert.equal(await ready(),false);

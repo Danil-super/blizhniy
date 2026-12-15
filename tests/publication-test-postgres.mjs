@@ -160,6 +160,29 @@ test('production-shaped TEST admission: new marked payments publish each placeme
    }
   });
 
+  for(const kind of ['listing','vacancy','workRequest'])await suite.test(kind+': a stale quote cannot reach the provider or lock a prepared order',async()=>{
+   const d=await draft(kind),s=store(kind);
+   const {tariff}=await s.preview(d.token,d.owner,d.id,d.revision);
+   const order=await s.prepare(d.token,d.owner,{listingId:d.id,expectedRevision:d.revision,creationKey:randomUUID(),
+    expectedTariffId:tariff.id,expectedAmount:tariff.amount,expectedDurationDays:tariff.durationDays});
+   const payment=load('account-test-listing-payment').createAccountTestListingPayment(db,s,{...merchant,ownerId:d.owner},fetcher);
+   const before=[posts,gets];
+   try{
+    for(const [amount,days] of [['205.25',tariff.durationDays],[tariff.amount,tariff.durationDays+1]]){
+     await admin.query('update app.tariffs set price=$2,duration_days=$3 where id=$1',[tariff.id,amount,days]);
+     await assert.rejects(payment.dispatch(d.token,d.owner,order.id),{name:'ListingCheckoutConflictError'});
+     assert.deepEqual([posts,gets],before);
+     assert.equal((await admin.query('select 1 from app.payment_dispatch_anchors where intent_id=$1',[order.id])).rowCount,0);
+     const saved=await s.readOrder(d.token,d.owner,order.id);
+     assert.equal(saved.order.status,'created');
+     assert.equal(saved.order.amount,tariff.amount);
+     assert.equal(saved.order.durationDays,tariff.durationDays);
+    }
+   }finally{
+    await admin.query('update app.tariffs set price=$2,duration_days=$3 where id=$1',[tariff.id,tariff.amount,tariff.durationDays]);
+   }
+  });
+
  }finally{
   for(const key of variables){if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key];}globalThis.fetch=originalFetch;
   await db?.close();await admin?.end();if(container){const metadata=JSON.parse(await docker(['inspect',container]))[0];assert.equal(metadata.Id,container);assert.equal(metadata.Config.Labels[label],name);await docker(['rm','--force','--volumes',container]);}

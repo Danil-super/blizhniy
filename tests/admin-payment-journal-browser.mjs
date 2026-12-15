@@ -225,6 +225,8 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    releaseRecovery();
    await region.getByText('Применён',{exact:false}).nth(1).waitFor();
    await region.locator('[aria-live="polite"]').filter({hasText:'Результат возврата проверен.'}).waitFor();
+   assert.match(await region.locator('[aria-live="polite"]').filter({hasText:'Результат возврата проверен.'}).innerText(),/Возврат выполнен\./);
+   assert.equal(await region.getByText('Возврат выполнен.',{exact:true}).isVisible(),true);
    assert.equal(await focused(otherControl),true);
    assert.deepEqual(commands.map(command=>command.action),['approve','read','recover']);
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),'blizhniy-refund-action:'+adminId),null);
