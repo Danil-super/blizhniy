@@ -17,22 +17,28 @@ function InboxLink({href,close}:{href:string;close:()=>void}){
  return <Destination href={href} onClick={close} className="mt-2 inline-flex min-h-11 items-center font-semibold inline-action">Открыть в кабинете</Destination>;
 }
 
-function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boolean;onOpenChange:(open:boolean)=>void}){
- const [open,setOpen]=useState(false),[recent,setRecent]=useState<InboxPage|null>(null),[busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[message,setMessage]=useState<string|null>(null);
+function useBellDismiss(active:boolean,setOpen:(open:boolean)=>void){
+ const root=useRef<HTMLDivElement>(null),toggle=useRef<HTMLButtonElement>(null);
+ useEffect(()=>{
+  if(!active)return;
+  function outside(event:PointerEvent){if(!root.current?.contains(event.target as Node))setOpen(false);}
+  function escape(event:KeyboardEvent){if(event.key==='Escape'){setOpen(false);toggle.current?.focus();}}
+  document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
+  return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
+ },[active,setOpen]);
+ return {root,toggle};
+}
+
+function InboxWorkspace({owner,visible,open,setOpen}:{owner:string;visible:boolean;open:boolean;setOpen:(open:boolean)=>void}){
+ const [recent,setRecent]=useState<InboxPage|null>(null),[busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[message,setMessage]=useState<string|null>(null);
  const watch=usePrimaryAccountAuth()?.inboxWatch;
  const latest=useRef<string>("initial"),revision=useRef<string|undefined>(undefined);
  const [historyPage,setHistoryPage]=useState<InboxPage|null>(null);
  const page=historyPage??recent;
  const unread=recent?.items.some(item=>!item.read);
- const scope=useRef<AbortController|null>(null),pending=useRef(false),root=useRef<HTMLDivElement>(null),toggle=useRef<HTMLButtonElement>(null);
- useEffect(()=>onOpenChange(open),[open,onOpenChange]);
+ const scope=useRef<AbortController|null>(null),pending=useRef(false);
+ const {root,toggle}=useBellDismiss(visible&&open,setOpen);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[owner]);
- useEffect(()=>{
-  function outside(event:PointerEvent){if(!root.current?.contains(event.target as Node))setOpen(false);}
-  function escape(event:KeyboardEvent){if(open&&visible&&event.key==='Escape'){setOpen(false);toggle.current?.focus();}}
-  document.addEventListener('pointerdown',outside);document.addEventListener('keydown',escape);
-  return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);};
- },[open,visible]);
  const updateRecent=useCallback((result:InboxSnapshot)=>{
   const id=result.items[0]?.id??'none';
   if(latest.current!=='initial'&&latest.current!==id)window.dispatchEvent(new Event('blizhniy:inbox-change'));
@@ -54,13 +60,13 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
   }
  },[owner,unknown,updateRecent]);
  useVisibleRefresh(!!watch&&visible&&!busy,observe,300,unknown?1000:0);
- async function run(work:()=>Promise<void>){
+ const run=useCallback(async(work:()=>Promise<void>)=>{
   if(pending.current)return;pending.current=true;setBusy(true);setMessage(null);
   try{await work();}catch(error){if(!scope.current?.signal.aborted){setMessage(error instanceof Error?error.message:'Не удалось загрузить уведомления.');
    if(error instanceof InboxClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);}}
   finally{pending.current=false;if(!scope.current?.signal.aborted)setBusy(false);}
- }
- async function read(after:ListingDraftCursor|null){
+ },[]);
+ const read=useCallback(async(after:ListingDraftCursor|null)=>{
   const result=await notificationInbox.list(owner,after,{signal:scope.current?.signal});if(scope.current?.signal.aborted)return;
   if(after)setHistoryPage(result);
   else{
@@ -68,7 +74,12 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
    setHistoryPage(null);
   }
   setUnknown(false);
- }
+ },[owner,updateRecent]);
+ // The user may open the bell before the session resolves. Older servers
+ // without a watcher need an initial read even without a second click.
+ useEffect(()=>{
+  if(visible&&open&&!watch&&!busy&&!recent&&!message)void run(()=>read(null));
+ },[visible,open,watch,busy,recent,message,run,read]);
  function refresh(after:ListingDraftCursor|null=null){void run(()=>read(after));}
  function mark(action:'read'|'dismiss'){
   if(!page||unknown||!visible)return;const ids=page.items.filter(item=>action==='dismiss'||!item.read).map(item=>item.id);if(!ids.length)return;
@@ -103,9 +114,15 @@ function InboxWorkspace({owner,visible,onOpenChange}:{owner:string;visible:boole
 
 export function PrimaryNotificationBell(){
  const auth=usePrimaryAccountAuth(),current=auth?.state==='signed-in'||auth?.state==='admin'?auth.userId:null,[owner,setOwner]=useState(current),[open,setOpen]=useState(false);
- if(current&&current!==owner)setOwner(current);if(auth?.state==='signed-out'&&owner)setOwner(null);const visible=!!current&&current===owner;
- return <>{owner&&<InboxWorkspace key={owner} owner={owner} visible={visible} onOpenChange={setOpen}/>}
-  {!visible&&<div className="relative"><button type="button" className={trigger} aria-label="Уведомления" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><Bell className="h-[18px] w-[18px]" aria-hidden="true"/></button>
+ if(current&&current!==owner){
+  if(owner)setOpen(false);
+  setOwner(current);
+ }
+ if(auth?.state==='signed-out'&&owner){setOpen(false);setOwner(null);}
+ const visible=!!current&&current===owner;
+ const {root,toggle}=useBellDismiss(!visible&&open,setOpen);
+ return <>{owner&&<InboxWorkspace key={owner} owner={owner} visible={visible} open={open} setOpen={setOpen}/>}
+  {!visible&&<div className="relative" ref={root}><button type="button" ref={toggle} className={trigger} aria-label="Уведомления" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><Bell className="h-[18px] w-[18px]" aria-hidden="true"/></button>
    {open&&<div className={panelClass} role="status"><div className="p-4 text-sm text-slate-700">
     {auth?.state==='signed-out'?<><p>Уведомления доступны после входа.</p><Link className="mt-3 inline-flex min-h-11 items-center font-semibold inline-action" href="/auth">Войти в аккаунт</Link></>:
      auth?.state==='unavailable'?<><p>Не удалось проверить вход.</p><button type="button" className={`${button} mt-3`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку</button></>:<p>Проверяем вход. Личные сообщения временно скрыты.</p>}

@@ -42,6 +42,39 @@ test('primary notification inbox renders real production components with isolate
    await page.goto(origin+'/tarify');await page.getByRole('button',{name:'Уведомления',exact:true}).click();
    const panel=page.getByRole('region',{name:'Личные уведомления',exact:true});await panel.getByText('Синтетическое событие',{exact:true}).waitFor();return{context,page,state,panel};
   }
+  for(const watch of [true,false])await suite.test('opening the bell before sign-in finishes keeps it open, watch='+watch,async()=>{
+   const context=await browser.newContext(),page=await context.newPage();
+   let release;
+   const pending=new Promise(resolve=>{release=resolve;});
+   try{
+    page.setDefaultTimeout(4500);
+    await context.route('**/*',async route=>{
+     const url=new URL(route.request().url());
+     if(url.origin!==origin)return route.abort();
+     if(!url.pathname.startsWith('/api/'))return route.continue();
+     if(url.pathname==='/api/account/session'){
+      await pending;
+      return route.fulfill({headers:watch?{'X-Blizhniy-Inbox-Watch':'1'}:{},json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+     }
+     if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,profile:createDefaultCabinetProfile({name:'Технический',email:'fixture@example.invalid'})}});
+     if(url.pathname==='/api/account/notifications')return route.fulfill({json:{items:[item(id)],nextCursor:null}});
+     return route.abort();
+    });
+    const session=page.waitForRequest('**/api/account/session');
+    await page.goto(origin+'/tarify');
+    await session;
+    const bell=page.getByRole('button',{name:'Уведомления',exact:true});
+    await bell.click();
+    await page.getByText('Проверяем вход. Личные сообщения временно скрыты.',{exact:true}).waitFor();
+    assert.equal(await page.getByText('Синтетическое событие',{exact:true}).count(),0);
+    await page.keyboard.press('Escape');
+    assert.equal(await bell.getAttribute('aria-expanded'),'false');
+    await bell.click();
+    release();
+    await page.getByRole('region',{name:'Личные уведомления'}).getByText('Синтетическое событие',{exact:true}).waitFor();
+    assert.equal(await bell.getAttribute('aria-expanded'),'true');
+   }finally{release();await context.close();}
+  });
   await suite.test('a closed bell honors a short 429 cooldown even across reconnect events and then recovers',async()=>{
    const context=await browser.newContext(),page=await context.newPage();
    try{
