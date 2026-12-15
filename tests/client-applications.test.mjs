@@ -68,3 +68,11 @@ test('a passive list passes the server cooldown to the refresh scheduler',async(
  const client=createApplicationsClient(async()=>Response.json({error:{code:'RATE_LIMITED'}},{status:429,headers:{'Retry-After':'17'}}));
  await assert.rejects(client.list(owner,'applicant',null,{passive:true}),e=>e.code==='RATE_LIMITED'&&e.retryAfter==='17');
 });
+test('the list refreshes deletion availability without changing any response data',async()=>{
+ const page={items:[summary],nextCursor:null};
+ let unavailable=true;
+ const client=createApplicationsClient(async()=>Response.json(page,{headers:unavailable?{'X-Blizhniy-Removal':'unavailable'}:{}}));
+ assert.deepEqual(await client.list(owner,'applicant',null),{...page,removalUnavailable:true});
+ unavailable=false;
+ assert.deepEqual(await client.list(owner,'applicant',null,{passive:true}),page);
+});

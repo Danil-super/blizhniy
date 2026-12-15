@@ -89,6 +89,30 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
      assert.equal(writes,0);
     }finally{await context.close();}
    });
+   await suite.test('an inbox without removal stays usable until a refresh enables the action',async()=>{
+    const {context,page,state,panel}=await fixture();
+    try{
+     await page.setViewportSize({width:360,height:800});
+     await panel.getByText('Просмотрен',{exact:true}).first().waitFor();
+     let unavailable=true,writes=0;
+     await page.route('**/api/account/applications',route=>{
+      const req=route.request();
+      if(req.method()==='PUT')writes++;
+      if(req.postDataJSON().action!=='list')return route.fallback();
+      return route.fulfill({headers:unavailable?{'X-Blizhniy-Removal':'unavailable'}:{},json:{items:[summary(state.record)],nextCursor:null}});
+     });
+     const button=panel.getByRole('button',{name:'Удалить отклик',exact:true});
+     await panel.getByRole('button',{name:'Обновить список'}).click();
+     const note=panel.getByText('Удаление откликов временно недоступно.',{exact:true});
+     await note.waitFor();
+     assert.equal(await button.isDisabled(),true);
+     unavailable=false;
+     await panel.getByRole('button',{name:'Обновить список'}).click();
+     await note.waitFor({state:'detached'});
+     assert.equal(await button.isEnabled(),true);
+     assert.equal(writes,0);
+    }finally{await context.close();}
+   });
    await suite.test('an open response refreshes in place, cancelling removal is safe and deleting removes just its row',async()=>{
     const {context,page,state,panel}=await fixture();
     try{

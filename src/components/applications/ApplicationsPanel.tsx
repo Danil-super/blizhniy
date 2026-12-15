@@ -129,7 +129,8 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
    !(selected.target.kind==='workRequest'&&selected.status==='selected'&&!orderFinished(selected.orderStage))&&
    (selected.sentAt||selected.withdrawn||local&&!selected.paid)&&
    <div className="mx-auto mt-3 w-full max-w-3xl">
-    {!removeConfirm?<button type="button" disabled={busy} className={applicationButton} onClick={()=>setRemoveConfirm(true)}>Удалить отклик</button>:
+    {page.removalUnavailable&&<p className="mb-2 text-sm text-slate-600">Удаление откликов временно недоступно.</p>}
+    {!removeConfirm?<button type="button" disabled={busy||page.removalUnavailable} className={applicationButton} onClick={()=>setRemoveConfirm(true)}>Удалить отклик</button>:
      <div className="rounded-xl border border-rose-200 p-3 text-sm">
       <p>{!selected.sentAt&&!selected.withdrawn?'Отклик будет отозван и удалён из вашего списка. Отправить его повторно нельзя.':'Удалить отклик из вашего списка? У второго участника он останется. Платежи не изменятся.'}</p>
       <div className="mt-3 flex flex-wrap gap-2">

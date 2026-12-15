@@ -57,6 +57,10 @@ export async function testApplications(suite,admin,config,credentials){
     assert.equal(attempts,2);
    }finally{await admin.query('rollback');}
   });
+  await suite.test('a stale tab cannot withdraw an unpaid application before removal is enabled',async()=>{
+   await assert.rejects(store.remove(applicant.token,applicant.id,created.id,created.revision),{name:'ApplicationConflictError'});
+   assert.deepEqual(await store.read(applicant.token,applicant.id,created.id),created);
+  });
   await suite.test('unpaid applications are private to their applicant, expected-owner substitution and unrelated viewers cannot read or decide',async()=>{
    await assert.rejects(store.read(employer.token,employer.id,created.id),{name:'ApplicationAccessError'});await assert.rejects(store.read(foreign.token,foreign.id,created.id),{name:'ApplicationAccessError'});
    await assert.rejects(store.read(applicant.token,foreign.id,created.id),{name:'AppSessionAccessError'});
@@ -155,9 +159,19 @@ export async function testApplications(suite,admin,config,credentials){
    assert.equal((await handler(request(foreign,{action:'read',applicationId:result.id,expectedOwnerId:applicant.id}))).status,401);
    for(const privateValue of [applicant.token,applicant.id,input.message,form.contactPhone,form.email])assert.equal(JSON.stringify(events).includes(privateValue),false);
   });
+  await suite.test('before 0114 both participants retain their lists after a stale removal request',async()=>{
+   const page=await store.list(employer.token,employer.id,'recipient',null);
+   const item=page.items.find(row=>row.status==='viewed');
+   assert.ok(item);
+   assert.equal(page.removalUnavailable,true);
+   assert.equal((await store.list(applicant.token,applicant.id,'applicant',null,true)).removalUnavailable,true);
+   await assert.rejects(store.remove(employer.token,employer.id,item.id,item.revision),{name:'ApplicationConflictError'});
+   assert.deepEqual((await store.list(employer.token,employer.id,'recipient',null)).items,page.items);
+  });
   await suite.test('deleting a delivered response affects only one authenticated list and keeps both records',async()=>{
    const migration=await (await import('node:fs/promises')).readFile(new URL('../database/candidates/0114-application-removal.sql',import.meta.url),'utf8');
    await admin.query(migration);
+   assert.equal((await store.list(employer.token,employer.id,'recipient',null)).removalUnavailable,false);
    const item=(await store.list(employer.token,employer.id,'recipient',null)).items.find(row=>row.status==='viewed');
    assert.ok(item);
    const status=async()=> (await admin.query('select last_seen_at::text from app.sessions where token_hash=$1',[hashSessionToken(employer.token)])).rows[0].last_seen_at;
