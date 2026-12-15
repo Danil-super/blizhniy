@@ -214,6 +214,13 @@ test('service event terms and advertising slots are authoritative and once only'
     const order=await store.prepare(f.token,f.owner,input),cancellation=new(load('postgres-checkout-cancellation').PostgresCheckoutCancellation)(db),targetType=kind==='fair'?'fair_application':'ad_marquee';
     const result=await cancellation.cancel(f.token,f.owner,{paymentId:order.id,targetType});assert.equal(result.state,'cancelled');assert.deepEqual(await cancellation.cancel(f.token,f.owner,{paymentId:order.id,targetType}),result);assert.equal((await store.readOrder(f.token,f.owner,order.id)).order.status,'failed');
     const replacement=await store.prepare(f.token,f.owner,{...input,creationKey:randomUUID()});assert.notEqual(replacement.id,order.id);const binding=await store.authorizeDispatch(f.token,f.owner,replacement.id);await new(load('postgres-payment-intents').PostgresPaymentIntentStore)(db).authorize(binding);
+    assert.equal((await store.readOrder(f.token,f.owner,replacement.id)).dispatchUncertain,true);
+    if(kind==='marquee'){
+     const publications=new(load('postgres-service-publications').PostgresServicePublicationStore)(db);
+     const expected={id:replacement.id,status:'pending'};
+     assert.deepEqual((await publications.read(f.token,f.owner,kind,f.target,false,true)).marqueePayment,expected);
+     assert.deepEqual((await publications.list(f.token,f.owner,kind,null,true)).items[0].marqueePayment,expected);
+    }
     await assert.rejects(cancellation.cancel(f.token,f.owner,{paymentId:replacement.id,targetType}),{code:'CHECKOUT_STARTED'});assert.equal((await store.readOrder(f.token,f.owner,replacement.id)).order.status,'created');assert.equal((await admin.query('select count(*)::int n from app.service_payment_terms where intent_id=any($1::uuid[])',[[order.id,replacement.id]])).rows[0].n,2);
    }
   });

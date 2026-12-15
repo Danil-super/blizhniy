@@ -1,3 +1,4 @@
+import {checkoutAttempts} from './postgres-payment-intents';
 import {withAppSessionTransaction} from './app-session-transaction';
 import {parseServicePublicationForm,checkServicePublicationForm,ServicePublicationInputError,type ServicePublicationKind,type ServicePublicationForm,type servicePublicationStatuses} from './service-publication-contract.ts';
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor} from './listing-draft-contract.ts';
@@ -19,6 +20,12 @@ export type ServicePublicationSnapshot={id:string;kind:ServicePublicationKind;fo
  marqueePayment?:{id:string;status:'created'|'pending'|'succeeded'}|null;
  createdAt:string;updatedAt:string;publishedAt:string|null;expiresAt:string|null};
 type Row=Omit<ServicePublicationSnapshot,'form'|'photos'>&{form:unknown};
+async function displayMarqueePayments(tx:PostgresQueries,rows:Pick<ServicePublicationSnapshot,'marqueePayment'>[]){
+ const orders=rows.flatMap(({marqueePayment})=>marqueePayment?.status==='created'?[marqueePayment]:[]);
+ if(!orders.length)return;
+ const attempts=await checkoutAttempts(tx,orders.map(order=>order.id));
+ for(const order of orders)if(attempts.has(order.id))order.status='pending';
+}
 // A paid marquee may still be a draft while all five advertising slots are occupied.
 const marqueePaymentColumn=`,case when status='draft' and not is_paid then (
  select json_build_object('id',o.id,'status',o.status) from app.payment_orders o
@@ -114,6 +121,7 @@ export class PostgresServicePublicationStore{
  read(token:string,owner:string,kind:ServicePublicationKind,publicationId:unknown,includeRepeat=false,includePayment=false){return withAppSessionTransaction(this.db,token,async(tx,user)=>{
   if(user.id!==owner)throw new ServicePublicationAccessError();
   const snapshot=await this.snapshot(tx,owner,kindOf(kind),parseListingDraftId(publicationId),includeRepeat,includePayment);
+  if(snapshot.marqueePayment)await displayMarqueePayments(tx,[snapshot]);
   if(snapshot.canRepeat&&await isPublicationRestricted(tx,snapshot.kind,snapshot.id))delete snapshot.canRepeat;
   return snapshot;
  });}
@@ -128,7 +136,9 @@ export class PostgresServicePublicationStore{
    to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt"${kind==='marquee'&&includePayment?marqueePaymentColumn:''} from app.service_publications
    where author_id=$1 and kind=$2 and deleted_at is null ${cursor?'and (updated_at,id)<($3::timestamptz,$4::uuid)':''}
    order by updated_at desc,id desc limit 21`,cursor?[owner,kind,cursor.updatedAt,cursor.id]:[owner,kind])).rows;
-  const items=rows.slice(0,20),last=items.at(-1);return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null};
+  const items=rows.slice(0,20),last=items.at(-1);
+  if(kind==='marquee'&&includePayment)await displayMarqueePayments(tx,items);
+  return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.updatedAt}:null};
  });}
  update(token:string,owner:string,kind:ServicePublicationKind,publicationId:unknown,expectedRevision:unknown,input:unknown){return this.write(()=>withAppSessionTransaction(this.db,token,async(tx,user)=>{
   if(user.id!==owner)throw new ServicePublicationAccessError();kindOf(kind);const id=parseListingDraftId(publicationId),revision=parseListingDraftRevision(expectedRevision),form=await this.profileBoundForm(tx,owner,parseServicePublicationForm(kind,input,true));

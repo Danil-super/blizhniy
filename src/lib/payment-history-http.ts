@@ -1,3 +1,4 @@
+import {checkoutForCustomer} from './checkout-display.ts';
 import {randomUUID} from 'node:crypto';
 import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
 import {readAccountSessionToken} from './account-cookie';
@@ -20,7 +21,7 @@ export function createPaymentHistoryHandler(config:{origin:string},runtime:()=>P
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
    const returning=request.headers.get('x-blizhniy-placement-return')==='1';
    const result='paymentId' in input
-    ? await store.readSpecialistOrder(token,input.expectedOwnerId,input.paymentId,...(returning?[true as const]:[]))
+    ? await store.readSpecialistOrder(token,input.expectedOwnerId,input.paymentId,...(returning?[true as const]:[])).then(checkoutForCustomer)
     : await store.list(token,input.expectedOwnerId,'receipt' in input?input.receipt:input.cursor);
    if(result&&'canResumeSpecialist' in result&&result.canResumeSpecialist){
     const {order,fulfillment,testOnly,testPublication}=result;

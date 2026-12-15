@@ -52,7 +52,7 @@ export class PostgresApplicationCheckoutStore{
     where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null)`,[row.targetId,actor]);
   const deliveredAt=!this.hosted?null:(await tx.query<{sent:string|null}>(
    'select app_response.read_delivery($1,$2) as sent',[id,hashSessionToken(token)])).rows[0]?.sent??null;
-  return{order:await checkoutDisplayOrder(tx,display(row)),targetClosed:closed.rowCount===1,deliveredAt};
+  return{...await checkoutDisplayOrder(tx,display(row)),targetClosed:closed.rowCount===1,deliveredAt};
  });const initial=await read();if(!initial)return null;
   // Trusted local recovery reads the original simulator payment only. Reauthorize
   // and reread after reconciliation; never return a stale pre-recovery status.

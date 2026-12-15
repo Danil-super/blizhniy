@@ -4,24 +4,30 @@ import type {PostgresDatabase,PostgresQueries} from './postgres';
 
 export type PaymentIntentBinding={id:string;ownerId:string;targetType:'listing'|'vacancy'|'workRequest'|'specialist'|'application'|'fair_application'|'ad_marquee';targetId:string;targetRevision:string;tariffId:string;amount:string;durationDays:number|null;shopId:string;isTest:boolean};
 export type PaymentIntent=PaymentIntentBinding&{requestBody:string};
-// Display only. A provider link can commit while the order still says created.
-// Preparation-only roles cannot read links. Never infer settlement from a link,
-// or use its absence to authorize cancellation or another dispatch.
-export async function linkedCheckoutIds(tx:PostgresQueries,ids:string[]){
- const linked=new Set<string>();
- if(!ids.length)return linked;
- const access=await tx.query<{available:boolean}>(`select has_column_privilege(
-  to_regclass('app.payment_provider_links'),'intent_id','SELECT') as available`);
- if(access.rows[0]?.available){
-  const result=await tx.query<{intent_id:string}>('select intent_id from app.payment_provider_links where intent_id=any($1::uuid[])',[ids]);
-  for(const row of result.rows)linked.add(row.intent_id);
- }
- return linked;
+// Display only. The first dispatch is recorded before provider I/O. A missing
+// link can mean the reply was lost. Neither record constitutes settlement.
+// Preparation-only roles may lack both read grants.
+export async function checkoutAttempts(tx:PostgresQueries,ids:string[]){
+ const attempts=new Map<string,'started'|'linked'>();
+ if(!ids.length)return attempts;
+ const {rows:[access]}=await tx.query<{anchors:boolean;links:boolean}>(`select
+  has_column_privilege(to_regclass('app.payment_dispatch_anchors'),'intent_id','SELECT') as anchors,
+  has_column_privilege(to_regclass('app.payment_provider_links'),'intent_id','SELECT') as links`);
+ if(!access?.anchors&&!access?.links)return attempts;
+ const source=access.anchors?'app.payment_dispatch_anchors':'app.payment_provider_links';
+ const linked=access.anchors&&access.links?
+  'exists(select 1 from app.payment_provider_links l where l.intent_id=a.intent_id)':access.links?'true':'false';
+ const result=await tx.query<{intent_id:string;linked:boolean}>(
+  `select a.intent_id,${linked} as linked from ${source} a where a.intent_id=any($1::uuid[])`,[ids]);
+ for(const row of result.rows)attempts.set(row.intent_id,row.linked?'linked':'started');
+ return attempts;
 }
 
-export async function checkoutDisplayOrder<T extends {id:string;status:string}>(tx:PostgresQueries,order:T):Promise<T>{
- if(order.status==='created'&&(await linkedCheckoutIds(tx,[order.id])).has(order.id))return {...order,status:'pending'};
- return order;
+export async function checkoutDisplayOrder<T extends {id:string;status:string}>(tx:PostgresQueries,order:T):Promise<{order:T;dispatchUncertain?:true}>{
+ if(order.status!=='created')return {order};
+ const attempt=(await checkoutAttempts(tx,[order.id])).get(order.id);
+ if(attempt==='linked')return {order:{...order,status:'pending'}};
+ return attempt==='started'?{order,dispatchUncertain:true}:{order};
 }
 
 export class PaymentIntentError extends Error{

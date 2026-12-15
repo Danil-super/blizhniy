@@ -59,3 +59,21 @@ test('all three checkout handlers return the session window on status and action
   }
  }
 });
+
+test('interrupted checkout is resumable without a second order or leaking internal dispatch state',async()=>{
+ const order={id,status:'created'},snapshot={order,dispatchUncertain:true,fulfillment:null};
+ const limiter={allowProduction:async()=>true};
+ for(const make of handlers){
+  const handle=make({limiter,store:{readOrder:async()=>snapshot}});
+  const response=await handle(request('order'));
+  assert.equal(response.status,200);
+  assert.deepEqual(await response.json(),{order:{id,status:'pending'},fulfillment:null});
+ }
+ const history=load('payment-history-http').createPaymentHistoryHandler({origin},()=>({limiter,
+  store:{readSpecialistOrder:async()=>({...snapshot,canResumeSpecialist:true})}}),()=>{});
+ const specialist=await history(request('specialistOrder'));
+ assert.equal(specialist.status,200);
+ assert.equal(specialist.headers.get('x-blizhniy-specialist-resume'),'1');
+ assert.deepEqual(await specialist.json(),{order:{id,status:'pending'},fulfillment:null});
+ assert.equal(order.status,'created');
+});

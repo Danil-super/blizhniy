@@ -266,6 +266,11 @@ test('local checkout cancellation serializes with dispatch and preserves immutab
      const targetId=(await admin.query('insert into app.work_publications(author_id,kind,creation_key,form) values($1,$2,$3,$4) returning id',[owner.id,kind,randomUUID(),form])).rows[0].id;
      const order=await purchase({targetType:kind,targetId,shopId,publicationMode});
      await intents.authorize(order);
+     // The first HTTP response was lost. No provider link exists yet.
+     assert.equal((await admin.query('select intent_id from app.payment_provider_links where intent_id=$1',[order.id])).rowCount,0);
+     assert.deepEqual((await forms.read(owner.token,owner.id,kind,targetId,true)).activeCheckout,{paymentId:order.id,status:'pending'});
+     assert.equal((await cabinet.list(owner.token,owner.id,kind,null)).items.find(item=>item.id===targetId).paymentStatus,'pending');
+     assert.equal((await history.list(owner.token,owner.id,{id:order.id,targetType:kind})).items[0].status,'pending');
      await intents.bindProvider(order,randomUUID());
      assert.deepEqual((await forms.read(owner.token,owner.id,kind,targetId,true)).activeCheckout,{paymentId:order.id,status:'pending'});
      const card=(await cabinet.list(owner.token,owner.id,kind,null)).items.find(item=>item.id===targetId);
