@@ -1,3 +1,4 @@
+import { validEmail, validPhone } from "@/lib/cabinet-field-validation";
 import { readLegacyJson } from "@/lib/legacy-request-body";
 import { NextResponse } from "next/server";
 import { getSpecialistProfileCompleteness, getStoredSpecialistProfileForUser, upsertStoredSpecialistProfileForUser, type SpecialistProfileInput } from "@/lib/specialist-profile-store";
@@ -94,6 +95,9 @@ export async function PATCH(request: Request) {
 
   try {
     const input = specialistInputFromBody(body);
+    if (!validPhone(input.phone ?? "") || !validEmail(input.email ?? "")) {
+      return NextResponse.json({ error: "Проверьте телефон и email специалиста." }, { status: 400 });
+    }
 
     if (body.photoPath !== undefined) {
       const rawPhotoPath = cleanString(body.photoPath);

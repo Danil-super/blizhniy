@@ -42,7 +42,7 @@ export function toDemoListing(listing: StoreListing): DemoListing {
     lng: listing.showExactAddress ? listing.lng : undefined,
     hasMapPoint: Boolean(listing.showExactAddress && listing.hasMapPoint),
     showExactAddress: listing.showExactAddress,
-    price: listing.price ?? "по договоренности",
+    price: listing.kind === "otdam-darom" ? "Бесплатно" : listing.price ?? "по договоренности",
     images: listing.images,
     booking: listing.booking,
     delivery: listing.delivery,

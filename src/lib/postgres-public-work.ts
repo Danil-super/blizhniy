@@ -61,17 +61,18 @@ export class PostgresPublicWorkStore{
    this.summaryColumns=columns+locationWithdrawalColumn('w',enabled,true)+publicLinkColumn('w',enabled,true)+additionalColumns;
    this.available=live+publicationRestrictionEligibility('w',policy.enforcePublicationRestrictions)+publicationWithdrawalEligibility('w',policy.enforceLocationWithdrawals)+(policy.vacancyPostmoderation?" and (w.kind<>'workRequest' or not exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null))":'');
  }
- private async listRows(kind:WorkPublicationKind,limit:number,offset:number){
+ private async listRows(kind:WorkPublicationKind,limit:number,offset:number,city?:string){
+  if(city!==undefined&&(typeof city!=='string'||!city||city.length>120||city.trim()!==city||/[\x00-\x1f\x7f]/.test(city)))throw new ListingDraftInputError();
   checkKind(kind);if(!Number.isSafeInteger(limit)||limit<1||limit>1000||!Number.isSafeInteger(offset)||offset<0||offset>1000000)throw new ListingDraftInputError();
-   const rows=(await this.db.query<PublicWorkRow>(`select ${this.summaryColumns} ${this.source} where ${this.available} and w.kind=$1
-   order by w.published_at desc,w.created_at desc,w.id desc limit $2 offset $3`,[kind,limit,offset], "bounded-read")).rows;
+   const rows=(await this.db.query<PublicWorkRow>(`select ${this.summaryColumns} ${this.source} where ${this.available} and w.kind=$1 and ($4::text is null or city.name=$4)
+   order by w.published_at desc,w.created_at desc,w.id desc limit $2 offset $3`,[kind,limit,offset,city??null], "bounded-read")).rows;
   return rows;
  }
- list(kind:'vacancy',limit?:number,offset?:number):Promise<JobVacancy[]>;
- list(kind:'workRequest',limit?:number,offset?:number):Promise<WorkRequest[]>;
- list(kind:WorkPublicationKind,limit?:number,offset?:number):Promise<(JobVacancy|WorkRequest)[]>;
- async list(kind:WorkPublicationKind,limit=24,offset=0):Promise<(JobVacancy|WorkRequest)[]>{
-  return (await this.listRows(kind,limit,offset)).map(row=>mapPublicWorkPublication(row,Date.now())).filter((item):item is JobVacancy|WorkRequest=>item!==null);
+ list(kind:'vacancy',limit?:number,offset?:number,city?:string):Promise<JobVacancy[]>;
+ list(kind:'workRequest',limit?:number,offset?:number,city?:string):Promise<WorkRequest[]>;
+ list(kind:WorkPublicationKind,limit?:number,offset?:number,city?:string):Promise<(JobVacancy|WorkRequest)[]>;
+ async list(kind:WorkPublicationKind,limit=24,offset=0,city?:string):Promise<(JobVacancy|WorkRequest)[]>{
+  return (await this.listRows(kind,limit,offset,city)).map(row=>mapPublicWorkPublication(row,Date.now())).filter((item):item is JobVacancy|WorkRequest=>item!==null);
  }
  searchScope(){return{source:this.source,eligible:this.available};}
  async readMany(values:unknown[]):Promise<(JobVacancy|WorkRequest)[]>{

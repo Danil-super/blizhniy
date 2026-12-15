@@ -14,8 +14,18 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
   try{await work(controller.signal);}catch(error){if(!controller.signal.aborted){setMessage(error instanceof Error?error.message:'Не удалось загрузить заявки.');if(error instanceof BookingClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);}}
   finally{if(pending.current===attempt){pending.current=null;if(!controller.signal.aborted)setBusy(false);}}
  },[]);
- const load=useCallback(async(mode:Mode,after:ListingDraftCursor|null,signal:AbortSignal)=>{const result=await productionBookings.list(owner,mode,after,{signal});if(!signal.aborted){setMode(mode);setPage(result);}},[owner]);
- useEffect(()=>{const controller=new AbortController();scope.current=controller;pending.current=null;void run(signal=>load('guest',null,signal));return()=>{controller.abort();pending.current=null;};},[owner,run,load]);
+ const load=useCallback(async(mode:Mode,after:ListingDraftCursor|null,signal:AbortSignal)=>{
+  const result=await productionBookings.list(owner,mode,after,{signal});
+  if(signal.aborted)return;
+  setMode(mode);setPage(result);
+  setSelected(previous=>previous&&result.items.some(item=>item.id===previous.id&&item.view===previous.view&&item.revision===previous.revision&&item.status===previous.status)?previous:null);
+ },[owner]);
+ useEffect(()=>{
+  const controller=new AbortController();scope.current=controller;pending.current=null;
+  const initialMode=typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('incoming')==='1'?'host':'guest';
+  void run(signal=>load(initialMode,null,signal));
+  return()=>{controller.abort();pending.current=null;};
+ },[owner,run,load]);
  function display(saved:BookingSnapshot){setSelected(saved);setUnknown(false);setPage(page=>page?{...page,items:page.items.map(item=>item.id===saved.id?{...item,status:saved.status,revision:saved.revision}:item)}:null);}
  function refresh(){if(!selected||!visible)return;void run(async signal=>{const saved=await productionBookings.read(owner,selected.id,{signal});if(!signal.aborted){display(saved);setSuccess({message:'Актуальное состояние загружено.'});}});}
  function decide(state:'accepted'|'declined'){if(!visible||!selected||unknown)return;const current=selected;void run(async signal=>{setUnknown(true);const saved=await productionBookings.decide(owner,current.id,current.revision,state,{signal});if(!signal.aborted){display(saved);setSuccess({message:'Решение сохранено.',returnToDetails:true});}});}

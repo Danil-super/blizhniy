@@ -1,3 +1,5 @@
+import { ListingCitySync } from "@/components/listings/useListingCity";
+import { readListingCity } from "@/lib/listing-city";
 import type { Metadata } from "next";
 import { CanonicalWorkPage } from "@/components/CanonicalWorkPage";
 import { HomeHero } from "@/components/HomeHero";
@@ -17,22 +19,27 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function Page() {
+  const city = await readListingCity();
   const [storedVacancies, storedWorkRequests, storedSpecialists] = await Promise.all([
-    listStoredVacancies(24),
-    listStoredWorkRequests(24),
-    listStoredSpecialistProfiles(24),
+    listStoredVacancies(24, 0, city),
+    listStoredWorkRequests(24, 0, city),
+    listStoredSpecialistProfiles(24, 0, city),
   ]);
-  const vacancies = listVacanciesWithStored(storedVacancies);
-  const workRequests = listWorkRequestsWithStored(storedWorkRequests);
-  const specialists = listSpecialistsWithStored(storedSpecialists, shouldShowFallbackContent() ? listSpecialists() : []);
+  const vacancies = listVacanciesWithStored(storedVacancies).filter(item => !city || item.city === city);
+  const requests = listWorkRequestsWithStored(storedWorkRequests);
+  const workRequests = (requests.length || !shouldShowFallbackContent() ? requests : listWorkRequestsWithStored(listWorkRequests()))
+    .filter(item => !city || item.city === city);
+  const specialists = listSpecialistsWithStored(storedSpecialists, shouldShowFallbackContent() ? listSpecialists() : [])
+    .filter(item => !city || item.city === city);
 
   return (
     <>
       <SiteHeader />
       <HomeHero />
       <div className="bg-[var(--category-page)]" data-category-colors="rabota">
-        <CanonicalWorkPage specialists={specialists} vacancies={vacancies} workRequests={workRequests.length ? workRequests : shouldShowFallbackContent() ? listWorkRequestsWithStored(listWorkRequests()) : []} />
+        <CanonicalWorkPage specialists={specialists} vacancies={vacancies} workRequests={workRequests} />
       </div>
+      <ListingCitySync city={city} />
     </>
   );
 }

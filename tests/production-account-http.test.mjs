@@ -31,7 +31,7 @@ function fixture(options = {}) {
     },
     verifyCaptcha: async (...args) => { calls.captchas.push(args); return options.captcha ?? true; },
   };
-  const handle = createProductionAccountHandler({ origin, rateSecret: "s".repeat(64), mailKeyFile: "/private/key.bin" },
+  const handle = createProductionAccountHandler({ origin, rateSecret: "s".repeat(64), mailKeyFile: "/private/key.bin", ...options.config },
     () => { calls.factories++; if (options.outage) throw new Error("synthetic secret failure"); return runtime; }, event => calls.events.push(event));
   const request = (data, headers = {}, method = "POST", query = "") => new Request(origin+"/api/account/register"+query, {
     method, headers: { host: new URL(origin).host, origin, "x-blizhniy-request": "1", "content-type": "application/json", "x-real-ip": "192.0.2.1", ...headers },
@@ -158,4 +158,25 @@ test('explicit anonymous session view avoids guest401 without granting authority
  const unavailable=fixture({outage:true});
  assert.equal((await unavailable.handle(unavailable.request({}, {...headers,cookie:`__Host-blizhniy_session=${token}`}), 'session')).status,503);
  assert.equal((await guest.handle(guest.request({token},headers),'session')).status,422);
+});
+test('temporary registration setting keeps email verification, request limits and recovery challenge separate', async () => {
+  for (const rememberedCaptcha of [true, undefined]) {
+    const config = { registrationCaptchaDisabled: true, rememberedCaptcha };
+    const f = fixture({ config });
+    for (const [action, body] of [['register', signup], ['resend', credentials]]) {
+      const response = await f.handle(f.request({ ...body, captchaToken: '' }), action);
+      assert.equal(response.status, 202);
+      assert.equal(response.headers.get('set-cookie'), null);
+    }
+    assert.equal(f.calls.register.length, 1);
+    assert.equal(f.calls.resend.length, 1);
+    assert.equal(f.calls.login.length, 0);
+    assert.equal(f.calls.captchas.length, 0);
+    assert.deepEqual(f.calls.limits.map(args => args[0]), ['credential', 'credential']);
+    const limited = fixture({ config, limited: true });
+    assert.equal((await limited.handle(limited.request({ ...signup, captchaToken: '' }), 'register')).status, 429);
+    assert.equal(limited.calls.register.length, 0);
+    assert.equal((await f.handle(f.request({ email: credentials.email, captchaToken: '' }), 'recover')).status, rememberedCaptcha ? 403 : 422);
+    assert.equal(f.calls.recovery.length, 0);
+  }
 });

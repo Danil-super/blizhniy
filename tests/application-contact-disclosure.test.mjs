@@ -94,3 +94,23 @@ test('orders hide all contact channels until selection, including embedded conta
  const vacancy=fixture(undefined,false,'sent');vacancy.row.kind='vacancy';
  assert.equal((await vacancy.store.read(token,vacancy.owner,id)).snapshot.phone,'+79990000000');
 }));
+
+test('order previews mask pasted Russian contacts while preserving ordinary text and the selected response',()=>local(async()=>{
+ const message='Смогу к 12:30. Пишите мастер@пример.рф, тел. +7 (999) 000‑00‑00';
+ for(const status of ['sent','viewed','rejected','selected']){
+  const f=fixture(undefined,false,status);
+  f.row.message=message;
+  f.row.snapshot.about='Ремонт до 3 дней. Для связи +7 999 000–00–00';
+  f.row.snapshot.skills='Монтаж, мастер@пример.рф';
+  const detail=await f.store.read(token,f.owner,id);
+  if(status==='selected'){
+   assert.equal(detail.message,message);
+   assert.deepEqual(detail.snapshot,f.row.snapshot);
+  }else{
+   assert.equal(detail.message,'Смогу к 12:30. Пишите …, тел. …');
+   assert.equal(detail.snapshot.about,'Ремонт до 3 дней. Для связи …');
+   assert.equal(detail.snapshot.skills,'Монтаж, …');
+   assert.equal(f.row.message,message);
+  }
+ }
+}));

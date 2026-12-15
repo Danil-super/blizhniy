@@ -3,6 +3,7 @@ import {randomBytes,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {createPostgresDatabase} from '../src/lib/postgres.ts';
 import {hashSessionToken} from '../src/lib/identity.ts';
+import {completionNotificationKey} from '../src/lib/work-completion-contract.ts';
 import {workPublicationModule} from './work-publication-module.mjs';
 import {loadAdminModule} from './admin-module.mjs';import {createRequire} from 'node:module';
 import * as http from '../src/lib/auth-http.ts';import * as cookie from '../src/lib/account-cookie.ts';import * as proxy from '../src/lib/trusted-proxy-ip.ts';import * as drafts from '../src/lib/listing-draft-contract.ts';
@@ -28,6 +29,56 @@ export async function testNotificationInbox(suite,admin,config,credentials){
    assert.notEqual(await enqueue(other.id,event('synthetic:once')),notice);
    await assert.rejects(db.transaction(async tx=>{await enqueueNotificationInTransaction(tx,owner.id,event('synthetic:rollback'));throw Error('Synthetic domain failure');}));
    assert.equal((await admin.query("select count(*)::int as n from app.notifications where user_id=$1 and event_key='synthetic:rollback'",[owner.id])).rows[0].n,0);
+  });
+  await suite.test('one batched query watches 100 inboxes, drops disconnected tabs and wakes only matching readers',async()=>{
+   const {InboxWatch}=await import('../src/lib/inbox-watch.ts');
+   const groups=[];
+   const watch=new InboxWatch({query:async(sql,params)=>{
+    groups.push(params[0].length);
+    return db.query(sql,params);
+   }});
+   const page=await store.list(owner.token,owner.id,null,true,true);
+   const controllers=Array.from({length:102},()=>new AbortController());
+   const woken=[];
+   const reads=controllers.map((controller,index)=>watch.wait(index<2?owner.id:randomUUID(),
+    index<2?page.items[0].id:'none',controller.signal).then(()=>{if(!controller.signal.aborted)woken.push(index);}));
+   controllers.at(-1).abort();
+   let timeout;
+   try{
+    const inserted=await enqueue(owner.id,event('synthetic:watch_batch'));
+    await Promise.race([Promise.all(reads.slice(0,2)),new Promise((_,reject)=>{
+     timeout=setTimeout(()=>reject(Error('inbox group did not wake')),4000);
+    })]);
+    assert.deepEqual(groups,[100]);
+    assert.deepEqual(woken,[0,1]);
+    await store.mark(owner.token,owner.id,'dismiss',[inserted]);
+   }finally{
+    clearTimeout(timeout);
+    controllers.forEach(controller=>controller.abort());
+    await Promise.all(reads);
+   }
+  });
+  await suite.test('a committed event wakes only the right inbox and background reads preserve inactivity',async()=>{
+   const {inboxWatch}=await import('../src/lib/inbox-watch.ts');
+   const key=hashSessionToken(owner.token);
+   const seen=async()=> (await admin.query('select last_seen_at::text from app.sessions where token_hash=$1',[key])).rows[0].last_seen_at;
+   const before=await seen(),watch=inboxWatch(db),controller=new AbortController();
+   try{
+    const page=await store.list(owner.token,owner.id,null,true,true);
+    assert.equal(await seen(),before);
+    const pending=watch.wait(owner.id,page.items[0].id,controller.signal);
+    await enqueue(other.id,event('synthetic:watch_other'));
+    let woke=false;
+    pending.then(()=>{woke=true;});
+    await new Promise(resolve=>setTimeout(resolve,1150));
+    assert.equal(woke,false);
+    const inserted=await enqueue(owner.id,event('synthetic:watch_owner'));
+    await Promise.race([pending,new Promise(resolve=>setTimeout(resolve,2500))]);
+    assert.ok(woke);
+    assert.equal((await store.list(owner.token,owner.id,null,true,true)).items[0].id,inserted);
+    assert.equal(await seen(),before);
+    await store.mark(owner.token,owner.id,'dismiss',[inserted]);
+   }finally{controller.abort();}
   });
   await suite.test('inbox list exposes only the current owner display fields, never recipient, event identity or session authority',async()=>{
    const page=await store.list(owner.token,owner.id,null);
@@ -70,6 +121,40 @@ export async function testNotificationInbox(suite,admin,config,credentials){
    assert.deepEqual((await admin.query('select id,read_at from app.notifications where id=any($1::uuid[]) order by id',[body.ids])).rows,before);
    assert.equal((await handler(request({action:'list',expectedOwnerId:other.id,after:null}))).status,401);
    assert.equal(JSON.stringify(events).includes(owner.token),false);
+  });
+  await suite.test('incoming response links use the event kind and clarify when contacts are available without rewriting the event',async()=>{
+   const body='На ваш заказ поступил отклик. Анкета и контакты доступны в кабинете.';
+   const row={...event('application_paid:'+randomUUID(),'Новый отклик'),body,category:'message',actionHref:'/cabinet/otkliki'};
+   const incoming=await enqueue(owner.id,row);
+   const outgoing=await enqueue(owner.id,{...row,eventKey:'application_decision:'+randomUUID()+':selected'});
+   const current=await store.list(owner.token,owner.id,null,true);
+   const result=current.items.find(item=>item.id===incoming);
+   assert.equal(result.actionHref,'/cabinet/otkliki?incoming=1');
+   assert.equal(result.message,'На ваш заказ поступил отклик. Контакты станут доступны после выбора исполнителя.');
+   assert.equal(current.items.find(item=>item.id===outgoing).actionHref,'/cabinet/otkliki');
+   assert.equal(JSON.stringify(current).includes(row.eventKey),false);
+   assert.equal((await store.list(owner.token,owner.id,null)).items.find(item=>item.id===incoming).actionHref,'/cabinet/otkliki');
+   assert.equal(await enqueue(owner.id,row),incoming);
+   await store.mark(owner.token,owner.id,'dismiss',[incoming,outgoing]);
+  });
+  await suite.test('work completion takes the customer to incoming responses and the contractor to their own',async()=>{
+   const reply=randomUUID(),incoming='/cabinet/otkliki?incoming=1',own='/cabinet/otkliki';
+   for(const [recipient,key,title,expected] of [
+    [owner,completionNotificationKey('submit',reply,1),'Проверьте результат',incoming],
+    [other,completionNotificationKey('revise',reply,2),'Работа готова к приёмке',own],
+    [owner,completionNotificationKey('decline',reply,3),'Отказ от работы',incoming],
+    [other,completionNotificationKey('accept',reply,4),'Заказ завершён',own],
+    [other,completionNotificationKey('cancel',reply,5),'Заказ отменён',own],
+    [other,completionNotificationKey('fail',reply,6),'Заказ не выполнен',own],
+    [owner,`work_completion:${reply}:7`,'Работа готова к приёмке',incoming],
+    [owner,`work_completion:${reply}:8`,'Исполнитель отказался от работы',incoming],
+    [other,`work_completion:${reply}:9`,'Заказ завершён',own],
+   ]){
+    const noticeId=await enqueue(recipient.id,{...event(key,title),category:'message',actionHref:own});
+    const page=await store.list(recipient.token,recipient.id,null,true);
+    assert.equal(page.items.find(item=>item.id===noticeId).actionHref,expected);
+    await store.mark(recipient.token,recipient.id,'dismiss',[noticeId]);
+   }
   });
   await suite.test('0064 suppresses new events per recipient and category, including replay after opt-in',async()=>{
    await admin.query(await readFile(new URL('../database/candidates/0064-inbox-notification-preferences.sql',import.meta.url),'utf8'));

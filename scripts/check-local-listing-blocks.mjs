@@ -1,11 +1,11 @@
-// Owned loopback stand only. Adds0026 locally, exercises fresh synthetic rows, then erases those fixtures.
+// Owned loopback stand only. Checks the prepared schema or upgrades the original 0025 fixture to 0026.
 import assert from 'node:assert/strict';
-import {randomUUID,randomBytes,createHash} from 'node:crypto';
-import {readFile} from 'node:fs/promises';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {withoutTransaction} from './local-telegram-migrations.mjs';
 import pg from 'pg';
 import {PostgresDatabase} from '../src/lib/postgres.ts';
 import {hashSessionToken} from '../src/lib/identity.ts';
-import {stateFile,localPrimaryDatabaseConfig,docker,getLocalPrimaryExtraMigrations} from './local-primary-fixture.mjs';
+import {stateFile,localPrimaryDatabaseConfig,docker,getLocalPrimaryExtraMigrations,verifyLocalPrimarySchema} from './local-primary-fixture.mjs';
 import {readLocalPrimaryState,validateLocalPrimaryContainer} from './local-primary-config.mjs';
 import {getBootstrapPlan} from './postgres-migration-plan.mjs';
 import {blockModule} from '../tests/listing-block-module.mjs';
@@ -22,11 +22,26 @@ const owner=new pg.Client(localPrimaryDatabaseConfig(state,'owner')),db=new Post
 await owner.connect();const ids=[],tokens=[];let checks=0;
 async function check(name,work){await work();checks++;console.log(JSON.stringify({check:name,status:'passed'}));}
 try{
- const source=await readFile(new URL('../database/migrations/0026-listing-blocks.sql',import.meta.url),'utf8'),name='0026-listing-blocks.sql',sha256=createHash('sha256').update(source).digest('hex');
+ const extras=await getLocalPrimaryExtraMigrations();
  const prior=getBootstrapPlan({includeListingContactMethod:true}).map(({name,sha256})=>({name,sha256})),journal=(await owner.query('select name,sha256 from blizhniy_meta.migrations order by name')).rows;
- if(journal.length===25){assert.deepEqual(journal,prior);await owner.query('begin');try{await owner.query(source.replace(/^begin;\r?\n/m,'').replace(/commit;\s*$/,''));await owner.query('insert into blizhniy_meta.migrations(name,sha256) values($1,$2)',[name,sha256]);await owner.query('commit');}catch(error){await owner.query('rollback');throw error;}}
- else{const extras=await getLocalPrimaryExtraMigrations();assert.ok(journal.length>=26&&journal.length<=25+extras.length);assert.deepEqual(journal,[...prior,...extras.slice(0,journal.length-25).map(({name,sha256})=>({name,sha256}))]);}
- await owner.query('grant select,insert on app.listing_blocks,app.listing_block_mail to blizhniy_runtime;grant insert on app.notifications to blizhniy_runtime');
+ if(journal.length===25){
+  assert.deepEqual(journal,prior);
+  const [{name,source,sha256}]=extras;
+  assert.equal(name,'0026-listing-blocks.sql');
+  await owner.query('begin');
+  try{
+   await owner.query(withoutTransaction(source));
+   await owner.query('insert into blizhniy_meta.migrations(name,sha256) values($1,$2)',[name,sha256]);
+   await owner.query('grant select,insert on app.listing_blocks,app.listing_block_mail to blizhniy_runtime;grant insert on app.notifications to blizhniy_runtime');
+   await owner.query('commit');
+   journal.push({name,sha256});
+  }catch(error){await owner.query('rollback');throw error;}
+ }else if(journal.length>prior.length+extras.length){
+  await verifyLocalPrimarySchema(state);
+ }else{
+  assert.ok(journal.length>=26&&journal.length<=25+extras.length);
+  assert.deepEqual(journal,[...prior,...extras.slice(0,journal.length-25).map(({name,sha256})=>({name,sha256}))]);
+ }
  const store=new PostgresListingManagementStore(db);
  for(const role of ['admin','user','admin']){
   const user=(await owner.query(`insert into app.users(email,password_hash,role,email_verified_at) values($1,$2,$3,clock_timestamp()) returning id`,[`block-check-${randomUUID()}@example.invalid`,`scrypt$131072$8$1$${'a'.repeat(32)}$${'b'.repeat(128)}`,role])).rows[0].id;ids.push(user);
@@ -114,7 +129,7 @@ try{
    await assert.rejects(new PostgresBookingStore({transaction:work=>work(tx)},{postmoderation:true}).create(tokens[0],ids[0],{listingId:listing,creationKey:randomUUID(),expectedListingRevision:'1',mode:'stay',startDate:bookingCalendar.addBookingDays(today,1),endDate:bookingCalendar.addBookingDays(today,2),guests:2}),{name:'BookingAccessError'});
   }finally{await owner.query('rollback');}
  });
- console.log(JSON.stringify({status:'passed',checks,schema:26,delivery:'captured-only',productionTouched:false}));
+ console.log(JSON.stringify({status:'passed',checks,schema:Number(journal.at(-1).name.slice(0,4)),delivery:'captured-only',productionTouched:false}));
 }finally{
  try{if(ids.length)await owner.query('delete from app.users where id=any($1::uuid[])',[ids]);}finally{await db.close();await owner.end();}
 }

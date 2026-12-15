@@ -67,8 +67,8 @@ function includesQuery(values: Array<string | undefined>, query: string) {
 }
 
 function matchesPrice(price: string | undefined, filters: ListingFilterCriteria) {
-  const from = parsePriceValue(filters.priceFrom);
-  const to = parsePriceValue(filters.priceTo);
+  const from = filterAmount(filters.priceFrom);
+  const to = filterAmount(filters.priceTo);
 
   if (from === undefined && to === undefined) {
     return true;
@@ -130,4 +130,46 @@ export function matchesListingScope(
     (!scope.categorySlug || item.categorySlug === scope.categorySlug) &&
     (!scope.subcategorySlug || item.subcategorySlug === scope.subcategorySlug)
   );
+}
+
+export type CategoryParams = {page?: string; q?: string; min?: string; max?: string; messages?: string};
+
+function filterAmount(input: string) {
+  const value = input.trim();
+  if (!value) return undefined;
+  if (!/^(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d{1,2})?$/.test(value)) return NaN;
+  const amount = Number(value.replace(/\s/g, "").replace(",", "."));
+  return amount < 1e10 ? amount : NaN;
+}
+
+export function listingFilterError(filters: ListingFilterCriteria) {
+  if (filters.query.length > 200 || /[\x00-\x1f\x7f]/.test(filters.query)) return "Введите запрос до 200 символов без переносов строк.";
+  const from = filterAmount(filters.priceFrom), to = filterAmount(filters.priceTo);
+  if (Number.isNaN(from) || Number.isNaN(to)) return "Укажите цену от 0 до 9 999 999 999,99 ₽, с точностью до копеек.";
+  if (from !== undefined && to !== undefined && from > to) return "Цена «от» не может превышать цену «до».";
+}
+
+export function listingFilterParams(filters: ListingFilterCriteria) {
+  const params = new URLSearchParams();
+  if (filters.query.trim()) params.set("q", filters.query.trim());
+  const min = filterAmount(filters.priceFrom), max = filterAmount(filters.priceTo);
+  if (min !== undefined) params.set("min", String(min));
+  if (max !== undefined) params.set("max", String(max));
+  if (filters.messengerOnly) params.set("messages", "1");
+  return params;
+}
+
+export function categoryFilters(params?: CategoryParams) {
+  const field = (value?: string) => typeof value === "string" ? value : "";
+  const input = normalizeListingFilters({
+    query: field(params?.q), priceFrom: field(params?.min), priceTo: field(params?.max), messengerOnly: params?.messages === "1",
+  });
+  const filters = listingFilterError(input) ? emptyListingFilters : input;
+  return {
+    filters,
+    filtered: !listingFiltersEqual(filters, emptyListingFilters),
+    criteria: {
+      text: filters.query || undefined, min: filterAmount(filters.priceFrom), max: filterAmount(filters.priceTo), messengerOnly: filters.messengerOnly,
+    },
+  };
 }

@@ -99,6 +99,120 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     await page.goto(origin+'/o-proekte');await page.waitForTimeout(1600);assert.equal(imageAttempts.get(path),1);
    }finally{imageMode='normal';}
   });
+  await suite.test('gift prices agree across the public list, seller and detail even for an old saved sale amount',async()=>{
+   const gift=rows.find(row=>row.form.kind==='otdam-darom');
+   await page.goto(origin+'/obyavlenie/'+gift.id);
+   assert.equal(await page.getByText('Бесплатно',{exact:true}).count(),1);
+   for(const path of ['/obyavleniya?kind=otdam-darom','/prodavets/'+owner,'/katalog/posuda']){
+    await page.goto(origin+path);
+    const card=page.getByRole('link').filter({hasText:gift.form.title});
+    assert.equal(await card.getByText('Бесплатно',{exact:true}).count(),1,path);
+   }
+  });
+  await suite.test('category filters find a later page, reset paging and preserve inclusive bounds between pages',async()=>{
+   const data=Array.from({length:26},(_,i)=>({...rows[0],id:crypto.randomUUID(),
+    form:{...rows[0].form,title:'Чайник номер '+(i+1),price:i===25?'999.99':'1000.00'}}));
+   try{
+    await writeFile(fixture,JSON.stringify(data));
+    await page.goto(origin+'/katalog/posuda#listings');
+    const panel=page.locator('#listings'),summary=panel.locator('summary');
+    const apply=panel.getByRole('button',{name:'Применить',exact:true});
+    const last=panel.getByText('Чайник номер 26',{exact:true});
+    await summary.click();
+    await panel.getByLabel('Цена от').fill('1000');
+    await panel.getByLabel('Цена до').fill('999,99');
+    await apply.click();
+    await panel.getByRole('alert').waitFor({timeout:3000});
+    assert.equal(new URL(page.url()).search,'');
+    await panel.getByLabel('Цена от').fill('999,99');
+    await panel.getByPlaceholder('Название или описание').fill('чайник номер 26');
+    await apply.click();
+    await last.waitFor({timeout:5500});
+    assert.equal(await panel.locator('nav').count(),0);
+    await page.reload();
+    await last.waitFor({timeout:4000});
+    await summary.click();
+    await panel.getByPlaceholder('Название или описание').fill('Чайник');
+    await panel.getByLabel('Цена до').fill('1 000');
+    await apply.click();
+    await panel.getByRole('link',{name:'Далее',exact:true}).click();
+    await panel.getByText('Страница 2',{exact:true}).waitFor();
+    await last.waitFor();
+    await summary.click();
+    assert.equal(await panel.getByPlaceholder('Название или описание').inputValue(),'Чайник');
+    await panel.getByRole('button',{name:'Сбросить',exact:true}).click();
+    await page.waitForURL(origin+'/katalog/posuda#listings',{timeout:5000});
+    await panel.getByText('Чайник номер 1',{exact:true}).waitFor();
+    assert.equal(await last.count(),0);
+   }finally{await writeFile(fixture,JSON.stringify(rows));}
+  });
+  await suite.test('changing the header city resets category paging and filters before the page limit across feeds',async()=>{
+   const data=Array.from({length:26},(_,index)=>({...rows[0],id:crypto.randomUUID(),isSubcategory:true,
+    form:{...rows[0].form,subcategoryName:'Кухонная',title:'Посуда номер '+(index+1),cityName:index===25?'Сочи':'Краснодар'}}));
+   const other=data[0].form.title,local=data[25].form.title;
+   const select=async name=>{
+    await page.getByRole('button',{name:/^Регион/}).click();
+    await page.getByRole('group',{name:'Выбор региона'}).getByRole('button',{name,exact:true}).click();
+   };
+   try{
+    await writeFile(fixture,JSON.stringify(data));
+    await page.goto(origin+'/katalog/posuda?page=2#listings');
+    await page.getByText('Страница 2',{exact:true}).waitFor();
+    await select('Сочи');
+    await page.waitForURL(origin+'/katalog/posuda#listings',{timeout:4500});
+    for(const path of ['/katalog/posuda','/katalog/posuda/kuhonnaya-posuda','/obyavleniya?kind=prodam']){
+     if(path!=='/katalog/posuda')await page.goto(origin+path);
+     await page.getByText(local,{exact:true}).waitFor();
+     assert.equal(await page.getByText(other,{exact:true}).count(),0,path);
+     assert.equal(await page.getByRole('navigation',{name:'Страницы объявлений'}).count(),0,path);
+    }
+    await page.setViewportSize({width:375,height:812});
+    await page.goto(origin+'/katalog/posuda/kuhonnaya-posuda');
+    await select('Во всех регионах');
+    await page.getByText(other,{exact:true}).waitFor();
+    await page.getByText('Страница 1',{exact:true}).waitFor();
+    assert.equal(await page.getByText(local,{exact:true}).count(),0);
+    const results=page.locator('#listings');
+    await results.locator('summary').click();
+    await results.getByPlaceholder('Название или описание').fill(local);
+    await results.getByRole('button',{name:'Применить',exact:true}).click();
+    await results.getByText(local,{exact:true}).waitFor({timeout:5000});
+    assert.equal(await results.getByText(other,{exact:true}).count(),0);
+    assert.equal(await results.getByRole('navigation').count(),0);
+    assert.match(await page.locator('meta[name="robots"]').getAttribute('content'),/noindex/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+   }finally{
+    await page.setViewportSize({width:1280,height:720});
+    await page.evaluate(()=>localStorage.removeItem('blizhniy-city'));
+    await context.clearCookies();
+    await writeFile(fixture,JSON.stringify(rows));
+   }
+  });
+  await suite.test('search uses the header city, respects a shared city URL and preserves the query on city change',async()=>{
+   const url=new URL('/poisk',origin);
+   url.searchParams.set('q',rows[0].form.title);
+   const title=page.getByText(rows[0].form.title,{exact:true});
+   try{
+    await context.addCookies([{name:'blizhniy-city',value:'sochi',url:origin}]);
+    await page.goto(url.href);
+    await page.getByRole('button',{name:/^Регион.*Сочи/}).waitFor();
+    assert.equal(await title.count(),0);
+    await page.getByText('Ничего не найдено',{exact:true}).waitFor();
+    url.searchParams.set('city','krasnodar');
+    await page.goto(url.href);
+    await title.waitFor();
+    await page.getByRole('button',{name:/^Регион.*Краснодар/}).click();
+    await page.getByRole('group',{name:'Выбор региона'}).getByRole('button',{name:'Сочи',exact:true}).click();
+    await page.getByText('Ничего не найдено',{exact:true}).waitFor();
+    const updated=new URL(page.url());
+    assert.equal(updated.searchParams.get('q'),rows[0].form.title);
+    assert.equal(updated.searchParams.get('city'),'sochi');
+    assert.equal(await title.count(),0);
+   }finally{
+    await page.evaluate(()=>localStorage.removeItem('blizhniy-city'));
+    await context.clearCookies();
+   }
+  });
   await suite.test('listing feed, category, search and seller consume primary rows; expired items disappear from direct detail and catalog without fallback',async()=>{
    // The unchanged home is a category landing page; the public feed lives at /obyavleniya.
    for(const path of ['/obyavleniya','/katalog/posuda','/poisk?q='+encodeURIComponent(rows[0].form.title),'/prodavets/'+owner]){const response=await page.goto(origin+path);assert.equal(response.status(),200);assert.ok((await response.text()).includes(rows[0].form.title),path+' has primary listing in server HTML');await page.getByText(rows[0].form.title,{exact:true}).first().waitFor();}

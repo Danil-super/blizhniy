@@ -28,3 +28,19 @@ test('existing order opens directly and unknown prepare is never repeated automa
  assert.equal(await startListingPayment({...transport,preview:async()=>({...quote,activePayment:{id:'existing'}})},'owner','listing','1',{input:null,uncertain:false},{}),'existing');
  assert.equal(prepares,1);
 });
+
+test('only an existing pending payment offers immediate resumption, across all placement kinds',async()=>{
+ const {placementPaymentPath}=await import('../src/lib/listing-payment-start.ts');
+ for(const status of ['created','pending','succeeded','failed','refunded']){
+  const attempt={input:null,uncertain:false};
+  const transport={preview:async()=>({...quote,activePayment:{id:'saved',status}}),prepare:()=>assert.fail('duplicate order')};
+  const id=await startListingPayment(transport,'owner','listing','1',attempt,{});
+  assert.equal(id,'saved');
+  assert.equal(attempt.completedStatus,status);
+  for(const kind of ['listing','workRequest','vacancy','specialist']){
+   const query=kind==='listing'?'':'?type='+kind;
+   const flag=status==='pending'?(query?'&':'?')+'resume=1':'';
+   assert.equal(placementPaymentPath(id,kind,attempt.completedStatus),'/oplata/saved'+query+flag);
+  }
+ }
+});

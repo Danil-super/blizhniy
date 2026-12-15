@@ -130,7 +130,7 @@ export function CabinetOrganizationView({data}: {data: CabinetProfileData}) {
     try {
       if (!saveProfile) throw new Error("Не удалось сохранить профиль организации.");
       if (!matchesSaved) {
-        const saved = await saveProfile(nextProfile);
+        const saved = await saveProfile(nextProfile, "organization");
         if (!cookie) setLegacyForm(saved);
       }
       cookie?.updateOrganizationDraft(current => current === draft ? {} : current);

@@ -39,6 +39,8 @@ function load(relative,{openService=false}={}){
   if(name==='./WorkPublicationForm')return {WorkPublicationForm:()=>React.createElement('form',{'data-editable-form':true})};
   if(name==='./ServicePublicationForm')return {serviceFormLabels:{fair:'Заявка на ярмарку',specialist:'Анкета специалиста',marquee:'Рекламный текст'},ServicePublicationForm:()=>React.createElement('form',{'data-editable-form':true})};
   if(name==='./WorkModerationStatus')return {WorkModerationStatus:()=>null};
+  if(name==='@/components/PublicationPlacementPeriod')return load('PublicationPlacementPeriod.tsx');
+  if(name==='@/lib/publication-time')return require('../src/lib/publication-time.ts');
   if(name==='./ServiceModerationStatus')return {ServiceModerationStatus:()=>null};
   if(name==='./SpecialistApplicationStatus')return {SpecialistApplicationStatus:()=>null};
   if(name==='./SpecialistProfilePanel')return {SpecialistProfilePanel:()=>React.createElement('section',{'data-single-questionnaire':true})};

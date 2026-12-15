@@ -14,7 +14,7 @@ const mobileAvif = [mobileHero640, mobileHero750, mobileHero828, mobileHero1080,
   .map(image => `${image.src} ${image.width}w`).join(", ");
 
 export function HomeIntro() {
-  const { props: mobile } = getImageProps({ src: mobileHero, alt: "", fill: true, quality: 60, sizes: "(max-width: 359px) 800px, (max-width: 379px) 680px, (max-width: 639px) 640px, 100vw" });
+  const { props: mobile } = getImageProps({ src: mobileHero, alt: "", fill: true, quality: 60, sizes: "(max-width: 359px) 800px, (max-width: 679px) 680px, 100vw" });
   const { props: desktop } = getImageProps({ src: desktopHero, alt: "", sizes: "(min-width: 1524px) 1080px, 72vw" });
   return (
     <section className="page-container pb-3 pt-3 sm:pb-4 sm:pt-4 lg:pb-5" aria-label="Главный экран">

@@ -1,8 +1,8 @@
 import {hashSessionToken} from './identity';
 import {randomUUID} from 'node:crypto';
 import {withAppSessionTransaction,AppSessionAccessError} from './app-session-transaction';
-import {PostgresApplicationStore,ApplicationAccessError} from './postgres-applications';
-import {PostgresPaymentIntentStore,parsePaymentIntent,type PaymentDispatch,type PaymentDispatchAttempt,type PaymentIntent,type PaymentIntentBinding} from './postgres-payment-intents';
+import {PostgresApplicationStore,ApplicationAccessError,retryApplicationPeerLock} from './postgres-applications';
+import {checkoutDisplayOrder,PostgresPaymentIntentStore,parsePaymentIntent,type PaymentDispatch,type PaymentDispatchAttempt,type PaymentIntent,type PaymentIntentBinding} from './postgres-payment-intents';
 import {parseListingDraftId,parseListingDraftRevision} from './listing-draft-contract.ts';
 import {parseApplicationCheckout,ApplicationCheckoutConflictError,ApplicationCheckoutUnavailableError,type ApplicationPaymentOrder,type ApplicationQuote} from './application-checkout-contract.ts';
 import {readApplicationAccountTest} from './application-test-config';
@@ -41,9 +41,9 @@ export class PostgresApplicationCheckoutStore{
  private async offer(tx:PostgresQueries):Promise<Offer>{const row=(await tx.query<Offer>("select id,name,price::text as amount,'RUB' as currency,duration_days as \"durationDays\" from app.tariffs where id='job-response' and action='job_response' and active and price>0 and duration_days is null")).rows[0];if(!row)throw new ApplicationCheckoutUnavailableError();return row;}
  private async keyed(tx:PostgresQueries,owner:string,key:string){return(await tx.query<OrderRow>(`select ${columns} ${source}${this.admissionFilter} and o.owner_id=$1 and o.creation_key=$2`,[owner,key,this.shopId])).rows[0];}
  private async active(tx:PostgresQueries,owner:string,id:string){return(await tx.query<OrderRow>(`select ${columns} ${source}${this.admissionFilter} and o.owner_id=$1 and o.target_id=$2 and o.status in ('created','pending','succeeded')`,[owner,id,this.shopId])).rows[0];}
- preview(token:string,owner:string,value:unknown,expected:unknown){const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected);return this.owner(token,owner,async(tx,actor)=>{
+ preview(token:string,owner:string,value:unknown,expected:unknown){const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected);return retryApplicationPeerLock(()=>this.owner(token,owner,async(tx,actor)=>{
   await this.apps.inspectCheckoutInTransaction(tx,actor,id,revision);const tariff=await this.offer(tx),active=await this.active(tx,actor,id);return{applicationId:id,revision,tariff,activePayment:active?display(active):null};
- });}
+ }));}
  readIntent(token:string,owner:string,value:unknown){const key=parseListingDraftId(value);return this.owner(token,owner,async(tx,actor)=>{const row=await this.keyed(tx,actor,key);return row?display(row):null;});}
  async readOrder(token:string,owner:string,value:unknown){const id=parseListingDraftId(value),read=()=>this.owner(token,owner,async(tx,actor)=>{
   const row=(await tx.query<OrderRow>(`select ${columns} ${source}${this.admissionFilter} and o.id=$1 and o.owner_id=$2`,[id,actor,this.shopId])).rows[0];if(!row)return null;
@@ -52,13 +52,13 @@ export class PostgresApplicationCheckoutStore{
     where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null)`,[row.targetId,actor]);
   const deliveredAt=!this.hosted?null:(await tx.query<{sent:string|null}>(
    'select app_response.read_delivery($1,$2) as sent',[id,hashSessionToken(token)])).rows[0]?.sent??null;
-  return{order:display(row),targetClosed:closed.rowCount===1,deliveredAt};
+  return{...await checkoutDisplayOrder(tx,display(row)),targetClosed:closed.rowCount===1,deliveredAt};
  });const initial=await read();if(!initial)return null;
   // Trusted local recovery reads the original simulator payment only. Reauthorize
   // and reread after reconciliation; never return a stale pre-recovery status.
   if(this.recover)await this.recover(token,owner,id);
   const snapshot=this.recover?await read():initial;return snapshot&&!this.hosted&&this.delivery?{...snapshot,deliveredAt:await this.delivery(id)}:snapshot;}
- prepare(token:string,owner:string,value:unknown){const input=parseApplicationCheckout(value);return this.owner(token,owner,async(tx,actor)=>{
+ prepare(token:string,owner:string,value:unknown){const input=parseApplicationCheckout(value);return retryApplicationPeerLock(()=>this.owner(token,owner,async(tx,actor)=>{
   const prior=await this.keyed(tx,actor,input.creationKey);
   if(prior){if(prior.targetId!==input.applicationId||prior.targetRevision!==input.expectedRevision||prior.tariffId!==input.expectedTariffId||prior.amount!==input.expectedAmount)throw new ApplicationCheckoutConflictError();return display(prior);}
   await this.apps.inspectCheckoutInTransaction(tx,actor,input.applicationId,input.expectedRevision);const offer=await this.offer(tx);
@@ -74,7 +74,7 @@ export class PostgresApplicationCheckoutStore{
    if(result.rows[0]?.admitted!==true)throw new ApplicationCheckoutUnavailableError();
   }
   const saved=await this.keyed(tx,actor,input.creationKey);if(!saved)throw new ApplicationCheckoutUnavailableError();return display(saved);
- });}
+ }));}
  authorizeDispatch(token:string,owner:string,value:unknown,requireCurrent?:boolean):Promise<PaymentIntentBinding>;
  authorizeDispatch(token:string,owner:string,value:unknown,requireCurrent:true,attempt:PaymentDispatchAttempt):Promise<PaymentDispatch>;
  authorizeDispatch(token:string,owner:string,value:unknown,requireCurrent=false,attempt?:PaymentDispatchAttempt){const id=parseListingDraftId(value);return this.owner(token,owner,async(tx,actor)=>{

@@ -5,6 +5,11 @@ import { getMetricaCounterId, getMetricaTransport } from "./lib/metrica-config";
 
 /** HTML/Flight security and admission to the static image cache. */
 export function middleware(request: NextRequest) {
+  // A disabled route stays unavailable, even before the admin login redirect.
+  if (request.nextUrl.pathname === "/admin/publication-restrictions" &&
+      process.env.BLIZHNIY_PUBLICATION_RESTRICTION_OPERATOR !== "hosted-v1") {
+    return new NextResponse(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
   if (request.nextUrl.pathname === "/_next/image") {
     return new NextResponse(null, { status: 404, headers: { "Cache-Control": "no-store" } });
   }

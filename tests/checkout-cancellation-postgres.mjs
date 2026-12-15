@@ -252,6 +252,38 @@ test('local checkout cancellation serializes with dispatch and preserves immutab
     assert.equal(after.revision,saved.revision);
    }
   });
+  await suite.test('a linked work checkout resumes with the same pending order in the editor, cabinet and payment history',async()=>{
+   const local={BLIZHNIY_LISTING_WORKFLOW:'postmoderation',BLIZHNIY_LOCAL_PRIMARY:'enabled',BLIZHNIY_LOCAL_PRIMARY_ORIGIN:'https://127.0.0.1:3045'};
+   const old=Object.entries(local).map(([key])=>[key,process.env[key]]);
+   Object.assign(process.env,local);
+   try{
+    const shopId='12345678',publicationMode='account-test-v1';
+    const cabinet=new(load('postgres-work-cabinet').PostgresWorkCabinetStore)(ownerDb);
+    const history=new(load('postgres-payment-history').PostgresPaymentHistoryStore)(ownerDb);
+    for(const kind of ['vacancy','workRequest']){
+     const forms=new(load('postgres-work-publications').PostgresWorkPublicationStore)(ownerDb,{[kind]:{ownerId:owner.id,shopId,publicationMode}});
+     const form=load('work-publication-contract').parseWorkPublicationForm(kind,{title:'Проверка возврата к оплате'});
+     const targetId=(await admin.query('insert into app.work_publications(author_id,kind,creation_key,form) values($1,$2,$3,$4) returning id',[owner.id,kind,randomUUID(),form])).rows[0].id;
+     const order=await purchase({targetType:kind,targetId,shopId,publicationMode});
+     await intents.authorize(order);
+     // The first HTTP response was lost. No provider link exists yet.
+     assert.equal((await admin.query('select intent_id from app.payment_provider_links where intent_id=$1',[order.id])).rowCount,0);
+     assert.deepEqual((await forms.read(owner.token,owner.id,kind,targetId,true)).activeCheckout,{paymentId:order.id,status:'pending'});
+     assert.equal((await cabinet.list(owner.token,owner.id,kind,null)).items.find(item=>item.id===targetId).paymentStatus,'pending');
+     assert.equal((await history.list(owner.token,owner.id,{id:order.id,targetType:kind})).items[0].status,'pending');
+     await intents.bindProvider(order,randomUUID());
+     assert.deepEqual((await forms.read(owner.token,owner.id,kind,targetId,true)).activeCheckout,{paymentId:order.id,status:'pending'});
+     const card=(await cabinet.list(owner.token,owner.id,kind,null)).items.find(item=>item.id===targetId);
+     assert.equal(card.paymentId,order.id);
+     assert.equal(card.paymentStatus,'pending');
+     const receipt=await history.list(owner.token,owner.id,{id:order.id,targetType:kind});
+     assert.equal(receipt.items[0].status,'pending');
+     assert.equal((await admin.query('select status from app.payment_orders where id=$1',[order.id])).rows[0].status,'created');
+    }
+   }finally{
+    for(const [key,value] of old)if(value===undefined)delete process.env[key];else process.env[key]=value;
+   }
+  });
   await suite.test('a paid response requires the original immutable admission and keeps the draft after cancellation',async()=>{
    await admin.query('create role blizhniy_payment_reconciler nologin');
    await admin.query(await readFile(new URL('../database/candidates/0067-paid-response-test.sql',import.meta.url),'utf8'));

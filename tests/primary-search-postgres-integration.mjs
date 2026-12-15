@@ -107,6 +107,26 @@ async function runSearchFixture(suite,benchmark=false){
    assert.ok(find(await query('Городская метка',{cityName:'Армавир'}),local));assert.equal(find(await query('Городская метка',{cityName:'Краснодар'}),local),undefined);
    const refs=await query('Синтетическ',{cityName:'Крымск'});assert.deepEqual(refs.items.map(item=>item.type),['Категория','Профессия']);
   });
+  await suite.test('public work and specialist city filters run before pagination without affecting the sitemap',async()=>{
+   const local={form:{cityName:'Армавир'}};
+   const other=[await work('vacancy',local),await work('workRequest',local),await service('specialist',local)];
+   for(const [index,row] of other.entries()){
+    const store=row.kind==='specialist'?normalService:normalWork;
+    const original=baseline[index+1].id;
+    assert.deepEqual((await store.list(row.kind,1,0,'Краснодар')).map(item=>item.id),[original]);
+    assert.deepEqual((await store.list(row.kind,1,0,'Армавир')).map(item=>item.id),[row.id]);
+    assert.deepEqual(await store.list(row.kind,1,1,'Армавир'),[]);
+    assert.deepEqual(await store.list(row.kind,1,0,'Крымск'),[]);
+    for(const city of [42,'',' Краснодар','a'.repeat(121)])await assert.rejects(store.list(row.kind,1,0,city));
+    const {entries}=row.kind==='specialist'?await store.sitemapPage():await store.sitemapPage(row.kind);
+    for(const id of [original,row.id])assert.ok(entries.some(item=>item.id===id));
+   }
+   const result=await normalService.professionPage(profession,1,0,'Краснодар');
+   assert.equal(result.hasMore,false);
+   assert.deepEqual(result.items.map(item=>item.id),[baseline[3].id]);
+   assert.deepEqual(await normalService.professionPage(profession,1,0,'Крымск'),{items:[],hasMore:false});
+   await assert.rejects(normalService.professionPage(profession,1,0,'   '));
+  });
   await suite.test('private contact/profile fields and unpublished user input are not search predicates',async()=>{
    for(const needle of ['private-search-needle','private_search_needle','PRIVATE_SEARCH_ADDRESS','Прежние навыки мастера'])assert.deepEqual(await query(needle),{items:[],hasMore:false});
    for(const factory of [()=>listing({title:'Приватный черновик',published:false}),()=>work('workRequest',{form:{title:'Приватный черновик'},published:false}),()=>service('fair',{form:{title:'Приватный черновик'},published:false})])await factory();
@@ -149,6 +169,34 @@ async function runSearchFixture(suite,benchmark=false){
    const third=await query('Пагинация справочника',{page:3,cursor:second.nextCursor});assert.deepEqual(third.items,pages[2].items);
    const backSecond=await query('Пагинация справочника',{page:2,cursor:third.previousCursor});assert.deepEqual(backSecond.items,pages[1].items);
    const backFirst=await query('Пагинация справочника',{page:1,cursor:backSecond.previousCursor});assert.deepEqual(backFirst.items,pages[0].items);
+  });
+  await suite.test('paid withdrawal, return and expiry agree across city search, catalog, details and sitemap',async()=>{
+   const title='Проверка срока',city='Краснодар';
+   const records=[await listing({title}),await work('vacancy',{form:{title}}),await work('workRequest',{form:{title}}),
+    await service('specialist',{author:await account({name:title,avatarDataUrl:''})})];
+   for(const row of records){
+    const workKind=row.table==='work_publications';
+    const store=workKind?normalWork:normalService;
+    const visible=async expected=>{
+     const results=await query(title,{cityName:city});
+     const items=row.kind==='listing'?await normalListing.list({city}):await store.list(row.kind,24,0,city);
+     const {entries}=row.kind==='listing'?await normalListing.sitemapPage():workKind?await normalWork.sitemapPage(row.kind):await normalService.sitemapPage();
+     assert.equal(Boolean(find(results,row)),expected,row.kind+' search');
+     assert.equal(items.some(item=>item.id===row.id),expected,row.kind+' catalog');
+     assert.equal(Boolean(await material(row)),expected,row.kind+' details');
+     assert.equal(entries.some(item=>item.id===row.id),expected,row.kind+' sitemap');
+    };
+    const period=async()=>(await owner.query(`select is_paid,published_at::text,expires_at::text from app.${row.table} where id=$1`,[row.id])).rows[0];
+    const initial=await period();
+    await visible(true);
+    for(const status of ['archived','published']){
+     await owner.query(`update app.${row.table} set status=$2 where id=$1`,[row.id,status]);
+     await visible(status==='published');
+     assert.deepEqual(await period(),initial);
+    }
+    await owner.query(`update app.${row.table} set expires_at=statement_timestamp()-interval '1 second' where id=$1`,[row.id]);
+    await visible(false);
+   }
   });
   await suite.test('draft, unpaid, expired, blocked author, missing approval and inactive taxonomy match the public stores',async()=>{
    for(const kind of ['listing','vacancy','workRequest','specialist','fair']){

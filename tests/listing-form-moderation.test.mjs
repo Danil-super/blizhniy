@@ -26,3 +26,16 @@ test('a failed readback remains uncertain and cannot trigger an automatic write'
  let writes=0;const intent=createListingFormModeration(owner,{id,revision},{submit:async()=>{writes++;throw Error('lost');},read:async()=>{throw Error('offline');}});
  await assert.rejects(intent.submit());await assert.rejects(intent.readback());await assert.rejects(intent.submit());assert.equal(writes,1);assert.equal(intent.uncertain,true);
 });
+for(const lost of [false,true])test('confirmed moderator rejection returns the correction note without resubmitting, lost reply: '+lost,async()=>{
+ const rejected={...pending,state:'rejected',note:'Уточните описание.'};
+ let writes=0;
+ const intent=createListingFormModeration(owner,{id,revision},{
+  submit:async()=>{writes++;if(lost)throw Error('offline');return rejected;},
+  read:async()=>rejected,
+ });
+ if(lost){await assert.rejects(intent.submit(),/offline/);assert.equal(intent.uncertain,true);}
+ await assert.rejects(lost?intent.readback():intent.submit(),/Уточните описание/);
+ assert.equal(intent.completed,false);
+ assert.equal(intent.uncertain,false);
+ assert.equal(writes,1);
+});

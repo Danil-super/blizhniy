@@ -15,7 +15,7 @@ const confirmations:Partial<Record<WorkCompletionAction,string>>={
  decline:'Отказаться от выполнения? Заказ будет закрыт как невыполненный.',
 };
 
-export function OrderCompletion({owner,applicationId,customer,visible}:{owner:string;applicationId:string;customer:boolean;visible:boolean}){
+export function OrderCompletion({owner,applicationId,customer,visible,onStage}:{onStage:(id:string,state:WorkCompletionSnapshot['state'])=>void;owner:string;applicationId:string;customer:boolean;visible:boolean}){
  const [snapshot,setSnapshot]=useState<WorkCompletionSnapshot|null>(null),[busy,setBusy]=useState(false);
  const [error,setError]=useState(false),[available,setAvailable]=useState(true);
  const scope=useRef<AbortController|null>(null),pending=useRef(false);
@@ -33,10 +33,10 @@ export function OrderCompletion({owner,applicationId,customer,visible}:{owner:st
    if(!response.ok)throw Error();
    const value=await response.json() as WorkCompletionSnapshot;
    if(!value||!Object.hasOwn(workCompletionLabels,value.state)||!Number.isInteger(value.revision)||value.revision<0)throw Error();
-   if(!controller.signal.aborted){setSnapshot(value);setAvailable(true);}
+   if(!controller.signal.aborted){setSnapshot(value);onStage(applicationId,value.state);setAvailable(true);}
   }catch{if(!controller.signal.aborted)setError(true);}
   finally{if(!controller.signal.aborted){pending.current=false;setBusy(false);}}
- },[applicationId,owner]);
+ },[applicationId,owner,onStage]);
  useEffect(()=>{
   if(!visible)return;
   const controller=new AbortController();scope.current=controller;pending.current=false;

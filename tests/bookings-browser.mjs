@@ -36,6 +36,25 @@ test('booking cabinet uses guarded cookie requests, explicit decisions and readb
    await page.goto(origin+'/cabinet/bronirovaniya');const panel=page.getByRole('region',{name:'Бронирования',exact:true});await panel.getByRole('button',{name:'Мои поездки',exact:true}).waitFor();
    if(!guest)await panel.getByRole('button',{name:'Заявки гостей',exact:true}).click();await panel.getByRole('button',{name:'Подробнее',exact:true}).click();await panel.getByRole('heading',{name:'Детали бронирования',exact:true}).waitFor();return{context,page,panel,state};
   }
+  await suite.test('list refresh keeps unchanged details but drops stale decisions when another tab has acted',async()=>{
+   const {context,panel,state}=await fixture();try{
+    const refresh=panel.getByRole('button',{name:'Обновить список',exact:true});
+    const accept=panel.getByRole('button',{name:'Принять заявку',exact:true});
+    await refresh.click();
+    await accept.click();
+    const confirm=panel.getByRole('button',{name:'Подтвердить бронирование',exact:true});
+    await confirm.waitFor();
+    state.record={...state.record,status:'declined',revision:'9007199254740994',decidedAt:stamp};
+    await refresh.click();
+    await panel.getByText('Отклонено',{exact:true}).first().waitFor();
+    assert.equal(await confirm.count(),0);
+    assert.equal(await panel.getByText('Ожидает ответа',{exact:true}).count(),0);
+    await panel.getByRole('button',{name:'Подробнее',exact:true}).click();
+    await panel.getByRole('heading',{name:'Детали бронирования',exact:true}).waitFor();
+    assert.equal(await accept.count(),0);
+    assert.equal(state.writes.length,0);
+   }finally{await context.close();}
+  });
   await suite.test('host explicitly confirms one exact CAS decision, with no reload, duplicate or foreign request',async()=>{
    const {context,page,panel,state}=await fixture();try{await panel.getByRole('button',{name:'Принять заявку',exact:true}).click();assert.equal(state.writes.length,0);
     await panel.getByRole('button',{name:'Подтвердить бронирование',exact:true}).click();await panel.getByText('Решение сохранено.',{exact:true}).waitFor();assert.equal(state.writes.length,1);assert.equal(state.writes[0].expectedRevision,original.revision);

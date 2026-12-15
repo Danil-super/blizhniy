@@ -131,5 +131,31 @@ export async function testPaymentIntents(suite,admin,config,credentials){
    try{await assert.rejects(admin.query(down),/Refusing to remove nonempty payment intents/);}finally{await admin.query('rollback');}
    assert.equal((await admin.query('select id from app.payment_checkout_intents where id=$1',[binding.id])).rowCount,1);
   });
+  await suite.test('first dispatch binds the current offer atomically without stamping old attempts',async t=>{
+   const previous=process.env.BLIZHNIY_PAYMENT_OFFER;
+   t.after(()=>{if(previous===undefined)delete process.env.BLIZHNIY_PAYMENT_OFFER;else process.env.BLIZHNIY_PAYMENT_OFFER=previous;});
+   const old={...binding,id:randomUUID()},fresh={...binding,id:randomUUID()};
+   for(const b of [old,fresh])await persist({...b,requestBody:body(b)});
+   await store.authorize(old);
+   await admin.query(readFileSync(new URL('../database/candidates/0111-payment-offer.sql',import.meta.url),'utf8'));
+   try{
+    process.env.BLIZHNIY_PAYMENT_OFFER='required';
+    await assert.rejects(store.authorize(fresh));
+    assert.equal((await admin.query('select 1 from app.payment_dispatch_anchors where intent_id=$1',[fresh.id])).rowCount,0);
+    await admin.query(`grant usage on schema app_payment_terms to ${worker};
+     grant insert(intent_id,offer_sha256) on app_payment_terms.dispatch_offers to ${worker}`);
+    await assert.rejects(admin.query('insert into app_payment_terms.dispatch_offers values ($1,$2)',[fresh.id,'0'.repeat(64)]),{code:'23503'});
+    await store.authorize(old);
+    await store.authorize(binding);
+    await Promise.all([store.authorize(fresh),store.authorize(fresh)]);
+    const {paymentOfferHash}=await import('../src/lib/payment-offer.ts');
+    assert.deepEqual((await admin.query('select intent_id,offer_sha256 from app_payment_terms.dispatch_offers')).rows,
+     [{intent_id:fresh.id,offer_sha256:paymentOfferHash}]);
+    await assert.rejects(restricted.query('select * from app_payment_terms.dispatch_offers'),{code:'42501'});
+    await assert.rejects(restricted.query('delete from app_payment_terms.dispatch_offers'),{code:'42501'});
+    await assert.rejects(admin.query('update app_payment_terms.dispatch_offers set offer_sha256=offer_sha256'),{code:'23514'});
+    await assert.rejects(admin.query('delete from app_payment_terms.dispatch_offers'),{code:'23514'});
+   }finally{await admin.query('drop table app_payment_terms.dispatch_offers; drop function app_payment_terms.require_anchor(); drop schema app_payment_terms');}
+  });
  }finally{await restricted.end();await db.close();}
 }

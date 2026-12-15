@@ -11,6 +11,9 @@ function mount(kind,api,props={}){const instances=new Map(),effects=[],calls=[],
  const react={useState(initial){const i=current,n=i.cursor++;if(!Object.hasOwn(i.values,n))i.values[n]=typeof initial==='function'?initial():initial;return[i.values[n],v=>{const next=typeof v==='function'?v(i.values[n]):v;if(!Object.is(next,i.values[n])){i.values[n]=next;dirty=true;}}];},useRef(initial){const i=current,n=i.cursor++;return i.values[n]??={current:initial};},useEffect(work,deps){const i=current,n=i.cursor++,prior=i.values[n];if(!prior||deps.some((v,j)=>!Object.is(v,prior.deps[j]))){i.values[n]={deps};effects.push(()=>{prior?.cleanup?.();i.values[n].cleanup=work();});}},useMemo(work,deps){const i=current,n=i.cursor++,prior=i.values[n];if(!prior||deps.some((v,j)=>!Object.is(v,prior.deps[j])))i.values[n]={deps,value:work()};return i.values[n].value;}};react.useCallback=(fn,deps)=>react.useMemo(()=>fn,deps);
  const client=new Proxy({},{get(_target,name){return async(...args)=>{calls.push({method:name,args});assert.equal(typeof api[name],'function',`Explicit ${name} response`);return api[name](...args);};}}),cache=new Map();
  function load(file){if(cache.has(file))return cache.get(file);const out={};cache.set(file,out);const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{fileName:file,compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;new Function('require','exports','window','crypto',code)(name=>{
+  if(name==='./PaymentOfferNotice')return load(path.join(root,'src/components/payments/PaymentOfferNotice.tsx'));
+  if(name==='@/lib/payment-offer')return load(path.join(root,'src/lib/payment-offer.ts'));
+  if(name==='@/lib/schedule-payment-read')return require('../src/lib/schedule-payment-read.ts');
   if(name==='next/navigation')return{useRouter:()=>router};
   if(name==='./PlacementReturnNotice')return{usePlacementReturnNotice:()=>({rememberReceipt})};
   if(name==='./CheckoutCancellation')return{CheckoutCancellation:()=>null};
@@ -163,4 +166,23 @@ test('authorization errors stop status checks without an automatic retry',async 
  await h.settle();
  assert.deepEqual(h.calls.map(call=>call.method),['read']);
  assert.deepEqual(h.redirects,[]);
+});
+
+test('response payment catches the first five-second retry and returns promptly after delivery',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']});
+ let elapsed=0;
+ const h=mount('return',{read:async()=>elapsed<5000?
+  {order:{...order,status:'pending'},deliveredAt:null}:
+  {order:{...order,status:'succeeded'},deliveredAt:stamp}});
+ await h.settle();
+ for(const interval of [1250,1750,3500]){
+  elapsed+=interval;
+  t.mock.timers.tick(interval);
+  await h.settle();
+ }
+ assert.match(text(h.tree),/Отклик доставлен/);
+ assert.equal(h.calls.length,4);
+ assert.ok(h.calls.every(call=>call.method==='read'));
+ t.mock.timers.tick(500);await h.settle();
+ assert.deepEqual(h.redirects,['/cabinet/otkliki']);
 });

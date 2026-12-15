@@ -509,10 +509,11 @@ export async function getStoredVacancyForUser(vacancyId: string, userId: string)
   return rows[0] ? mapVacancy(rows[0]) : undefined;
 }
 
-export async function listStoredVacancies(limit = 24, offset = 0) {
+export async function listStoredVacancies(limit = 24, offset = 0, city?: string) {
   if(typeof process!=='undefined'&&process.env.BLIZHNIY_AUTH_MODE==='postgres'){
     const {getProductionPublicWorkStore}=await import('./production-public-work-runtime');
-    return (await getProductionPublicWorkStore()).list('vacancy',limit,offset);
+    const store = await getProductionPublicWorkStore();
+    return city === undefined ? store.list('vacancy', limit, offset) : store.list('vacancy', limit, offset, city);
   }
   if (!isSupabaseRestConfigured()) {
     return [];
@@ -522,8 +523,11 @@ export async function listStoredVacancies(limit = 24, offset = 0) {
   const pageOffset = Math.max(0, Math.floor(offset));
 
   try {
+    const cityRow = city ? await findCity(city) : undefined;
+    if (city && cityRow?.name !== city) return [];
+    const cityFilter = cityRow ? `&city_id=eq.${encodeURIComponent(cityRow.id)}` : "";
     const rows = await supabaseRest<VacancyRow[]>(
-      `/rest/v1/vacancies?select=${publicVacancySelect}&status=eq.published&is_paid=eq.true&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=published_at.desc.nullslast,created_at.desc,id.desc&limit=${pageSize}&offset=${pageOffset}`,
+      `/rest/v1/vacancies?select=${publicVacancySelect}${cityFilter}&status=eq.published&is_paid=eq.true&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=published_at.desc.nullslast,created_at.desc,id.desc&limit=${pageSize}&offset=${pageOffset}`,
     );
 
     return rows.map(mapVacancy).map(publicVacancy);

@@ -1,3 +1,5 @@
+import {checkoutForCustomer} from './checkout-display.ts';
+import {paymentOfferRequired,paymentOfferHeader,paymentOfferHash} from './payment-offer.ts';
 import {randomUUID} from 'node:crypto';
 import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
 import {readAccountSessionToken} from './account-cookie';
@@ -13,7 +15,7 @@ function exact(row:Record<string,unknown>,keys:string[]){if(Reflect.ownKeys(row)
 export function createServiceCheckoutHandler(config:{origin:string},kind:PaidServiceKind,runtime:Runtime|(()=>Promise<Runtime>)){
  return async(request:Request)=>{
   const requestId=randomUUID();
-  const reply=(body:unknown,status:number)=>authJson(body,status,{'X-Request-ID':requestId});
+  const reply=(body:unknown,status:number)=>authJson(body,status,{'X-Request-ID':requestId,...(status===429?{'Retry-After':'900'}:{})});
   try{
    if(!['POST','PUT'].includes(request.method))throw new AuthRequestError(405,'METHOD_NOT_ALLOWED');
    const row=await readAuthJson(request,config,2000,request.method==='PUT'?'PUT':'POST',4096) as Record<string,unknown>;
@@ -26,12 +28,13 @@ export function createServiceCheckoutHandler(config:{origin:string},kind:PaidSer
    }else if(row.action==='intent'){
     exact(row,['expectedOwnerId','action','creationKey']);const key=parseListingDraftId(row.creationKey);execute=(current,token)=>current.store.readIntent(token,owner,key);
    }else if(row.action==='order'||row.action==='dispatch'){
-    exact(row,['expectedOwnerId','action','paymentId']);const id=parseListingDraftId(row.paymentId);execute=(current,token)=>row.action==='order'?current.store.readOrder(token,owner,id):current.dispatch(token,owner,id);
+    exact(row,['expectedOwnerId','action','paymentId']);const id=parseListingDraftId(row.paymentId);execute=(current,token)=>row.action==='order'?current.store.readOrder(token,owner,id).then(checkoutForCustomer):current.dispatch(token,owner,id);
    }else throw new AuthRequestError(422,'INVALID_INPUT');
+   if(row.action==='dispatch'&&paymentOfferRequired()&&request.headers.get(paymentOfferHeader)!==paymentOfferHash)throw new AuthRequestError(409,'OFFER_CHANGED');
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
    const current=typeof runtime==='function'?await runtime():runtime;
-   if(!await current.limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
+   if(!await current.limiter.allowProduction('session',ip,undefined,request.method==='POST'&&row.action==='order'?'payment-status':undefined))throw new AuthRequestError(429,'RATE_LIMITED');
    return reply(await execute(current,token),200);
   }catch(error){
    if(error&&typeof error==='object'&&'code'in error&&(error.code==='PCA02'||error.code==='PSM01'))error=new AuthRequestError(409,'CHECKOUT_NOT_READY');

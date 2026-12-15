@@ -20,6 +20,10 @@ export function PrimaryPaymentHistory({receipt}:{receipt?:PaymentHistoryReceipt}
   const returnTo='/oplata/'+encodeURIComponent(receipt.id)+(receipt.targetType==='listing'?'':'?type='+receipt.targetType);
   return <Link href={'/auth?returnTo='+encodeURIComponent(returnTo)} className={button}>Войти и посмотреть платёж</Link>;
  }
+ if(auth?.state==='signed-out')return <p role="status"><Link className={button} href="/auth">Войти в аккаунт</Link></p>;
+ if(!auth||auth.state==='unavailable')return <p role="status">Не удалось проверить вход.{' '}
+  <button type="button" className={button} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>
+ </p>;
  return owner?<History key={receipt?`${owner}:${receipt.targetType}:${receipt.id}`:owner} owner={owner} receipt={receipt}/>:<p role="status">Проверяем доступ к платежам…</p>;
 }
 function History({owner,receipt}:{owner:string;receipt?:PaymentHistoryReceipt}){
@@ -30,24 +34,55 @@ function History({owner,receipt}:{owner:string;receipt?:PaymentHistoryReceipt}){
   vacancy:simulation||!!auth?.workPublicationTest,workRequest:simulation||!!auth?.workPublicationTest,
   specialist,application:simulation||!!auth?.applicationTest,ad_marquee:marquee,fair_application:services,
  };
- const [page,setPage]=useState<PaymentHistoryPage|null>(null),[cursor,setCursor]=useState<PaymentHistoryCursor|null>(null);
- const [busy,setBusy]=useState(true),[error,setError]=useState(''),[retry,setRetry]=useState(0);
+ const [page,setPage]=useState<(PaymentHistoryPage&{pages:number})|null>(null);
+ const [read,setRead]=useState<{cursor:PaymentHistoryCursor|null;pages:number}>({cursor:null,pages:1});
+ const [busy,setBusy]=useState(true),[error,setError]=useState(''),[denied,setDenied]=useState(false);
  useEffect(()=>{
-  const controller=new AbortController();setBusy(true);setError('');
-  void paymentHistory.list(owner,cursor,{signal:controller.signal,receipt}).then(next=>{
-   if(!controller.signal.aborted)setPage(current=>({items:cursor?[...(current?.items??[]),...next.items]:next.items,nextCursor:next.nextCursor}));
-  }).catch(error=>{
+  const controller=new AbortController(),{signal}=controller;
+  setBusy(true);setError('');
+  async function load(){
+   // Rebuild an expanded list from fresh cursors. A new payment can shift every page.
+   const items:PaymentHistoryPage['items']=[];
+   let cursor=read.cursor,pages=0;
+   do{
+    const next=await paymentHistory.list(owner,cursor,{signal,receipt});
+    if(signal.aborted)return;
+    items.push(...next.items);cursor=next.nextCursor;pages++;
+   }while(cursor&&pages<read.pages);
+   setPage(current=>read.cursor&&current
+    ?{items:[...current.items,...items],nextCursor:cursor,pages:current.pages+pages}
+    :{items,nextCursor:cursor,pages});
+  }
+  void load().catch(error=>{
    if(controller.signal.aborted)return;
+   if(error instanceof PaymentHistoryClientError&&error.code==='UNAUTHENTICATED'){
+    setPage(null);setDenied(true);return;
+   }
+   if(!read.cursor)setPage(null);
    setError(error instanceof PaymentHistoryClientError?error.message:'Не удалось загрузить историю платежей. Повторите загрузку.');
-   if(error instanceof PaymentHistoryClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
   }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   return()=>controller.abort();
- },[owner,cursor,retry,receipt]);
+ },[owner,read,receipt]);
+ useEffect(()=>{
+  if(typeof window==='undefined'||busy||denied)return;
+  const refresh=()=>{
+   if(!document.hidden)setRead({cursor:null,pages:page?.pages??1});
+  };
+  window.addEventListener('online',refresh);
+  document.addEventListener('visibilitychange',refresh);
+  return()=>{
+   window.removeEventListener('online',refresh);
+   document.removeEventListener('visibilitychange',refresh);
+  };
+ },[busy,denied,page]);
  return <section aria-label="История платежей" aria-busy={busy} className={`mx-auto w-full ${receipt?'max-w-3xl':'max-w-6xl'}`}>
   <h2 className="text-xl font-bold text-slate-950">{receipt?targets[receipt.targetType].label:'История платежей'}</h2>
   <p className="mt-2 text-sm leading-6 text-slate-600">{receipt?'Здесь указан сохранённый результат оплаты. Текущий статус можно посмотреть в кабинете.':'Платежи за размещения и отклики. Продолжить оформление можно в соответствующем разделе кабинета.'}</p>
-  {error&&<div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>{error}</p><button type="button" className={`${button} mt-3`} disabled={busy} onClick={()=>setRetry(value=>value+1)}>Повторить загрузку</button></div>}
-  {busy&&<p role="status" className="mt-4 text-sm text-slate-600">Загружаем платежи…</p>}
+  {denied&&<div role="alert" className="mt-4"><p>Не удалось подтвердить доступ к платежам.</p>
+   <button type="button" className={`${button} mt-3`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>
+  </div>}
+  {error&&<div role="alert" className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"><p>{error}</p><button type="button" className={`${button} mt-3`} disabled={busy} onClick={()=>setRead({...read})}>Повторить загрузку</button></div>}
+  {busy&&!page&&<p role="status" className="mt-4 text-sm text-slate-600">Загружаем платежи…</p>}
   {page?.items.length===0&&!error&&!busy&&<div className="mt-4 rounded-xl border border-slate-200 bg-white p-5"><p className="font-semibold text-slate-950">{receipt?'Платёж недоступен':'Платежей пока нет'}</p><p className="mt-2 text-sm text-slate-600">{receipt?'Проверьте ссылку и аккаунт, из которого оформляли заказ.':'Они появятся здесь после оформления размещения или отклика.'}</p>{receipt&&<Link className={`${button} mt-3`} href={targets[receipt.targetType].href}>Перейти в раздел</Link>}</div>}
   {page&&page.items.length>0&&<ul className={`mt-4 grid gap-3 ${receipt?'':'sm:grid-cols-2 xl:grid-cols-3'}`}>{page.items.map(item=>{
    const target=targets[item.targetType],status=statuses[item.status];
@@ -67,10 +102,10 @@ function History({owner,receipt}:{owner:string;receipt?:PaymentHistoryReceipt}){
       `Номер заказа: ${item.id}`,`Платёж: ${target.label}, ${money.format(Number(item.amount))}${item.isTest?' (без списания)':''}`,
       'Причина запроса:',
      ].join('\r\n'))}`}>Запросить возврат</a>}
-    <Link href={resumable||marqueeStatus?orderLink:target.href} prefetch={false} className={button}>{resumable?'Продолжить':marqueeStatus?'Проверить размещение':'Перейти в раздел'}</Link>
+    <Link href={resumable&&item.status==='pending'&&['listing','workRequest','vacancy','specialist'].includes(item.targetType)?orderLink+(orderLink.includes('?')?'&':'?')+'resume=1':resumable||marqueeStatus?orderLink:target.href} prefetch={false} className={button}>{resumable?'Продолжить':marqueeStatus?'Проверить размещение':'Перейти в раздел'}</Link>
     </div>
    </li>;
   })}</ul>}
-  {page?.nextCursor&&!error&&<button type="button" className={`${button} mt-4`} disabled={busy} onClick={()=>setCursor(page.nextCursor)}>Показать ещё</button>}
+  {page?.nextCursor&&!error&&<button type="button" className={`${button} mt-4`} disabled={busy} onClick={()=>setRead({cursor:page.nextCursor,pages:1})}>Показать ещё</button>}
  </section>;
 }

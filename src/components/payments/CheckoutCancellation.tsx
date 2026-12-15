@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {checkoutCancellation,serviceCheckoutCancellation,CheckoutCancellationClientError} from '@/lib/client-checkout-cancellation';
 import type {CheckoutCancellationInput} from '@/lib/checkout-cancellation-contract';
+import {notifyAccountSessionChange} from '@/lib/local-account';
 export function CheckoutCancellation({owner,paymentId,targetType,visible,checkingOrder=false,service=false,editAfter=false,onCancelled,onPendingChange}:{owner:string;paymentId:string;targetType:CheckoutCancellationInput['targetType'];visible:boolean;checkingOrder?:boolean;service?:boolean;editAfter?:boolean;onCancelled:(hadFocus:boolean)=>void;onPendingChange:(pending:boolean)=>void}){
  const [busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),pending=useRef(false),scope=useRef<AbortController|null>(null),live=useRef(visible);live.current=visible;
  const [notice,setNotice]=useState<{checkout:string;message:string;dispatchStarted?:boolean}|null>(null);
@@ -28,11 +29,13 @@ export function CheckoutCancellation({owner,paymentId,targetType,visible,checkin
   }catch(error){
    if(!controller.signal.aborted&&live.current){
     const code=error instanceof CheckoutCancellationClientError?error.code:'UNKNOWN';
-    const uncertain=code==='UNKNOWN';
+    // A failed read cannot establish whether the earlier cancellation took effect.
+    const uncertain=code==='UNKNOWN'||(read&&code!=='CHECKOUT_STARTED');
     setUnknown(uncertain);
     onPendingChange(uncertain);
     setNotice({checkout,dispatchStarted:code==='CHECKOUT_STARTED',
      message:error instanceof Error?error.message:'Не удалось проверить отмену.'});
+    if(code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
    }
   }
   finally{if(scope.current===controller){pending.current=false;if(!controller.signal.aborted){restoreButtonFocus.current=startedFocused;setBusy(false);}}}

@@ -45,3 +45,29 @@ test('a rejected profile name keeps the specialist draft available for a correct
  await assert.rejects(save.save(),error=>error.code==='PROFILE_NAME_REQUIRED'&&error.message.includes('настройках кабинета'));
  assert.equal(save.uncertain,false);assert.equal(save.completed,null);
 });
+
+for(const kind of ['specialist','marquee'])test(kind+' does not discard an earlier unknown write after a null read and a rejected retry',async()=>{
+ const writes=[],reads=[];
+ let committed=null;
+ const input={title:'Проверка сохранения'};
+ const attempt=createServicePublicationSave(owner,kind,input,[],{
+  create:async(_owner,_kind,key)=>{
+   writes.push(key);
+   if(writes.length===1)throw Error('lost');
+   throw new ServiceClientError(kind==='specialist'?'PROFILE_NAME_REQUIRED':'INVALID_INPUT');
+  },
+  intent:async(_owner,_kind,key)=>{reads.push(key);return committed;},
+ });
+ await assert.rejects(attempt.save(),/lost/);
+ assert.equal(await attempt.readback(),null);
+ await assert.rejects(attempt.save(),ServiceClientError);
+ assert.equal(attempt.uncertain,true);
+ await assert.rejects(attempt.save(),/проверьте сохранённую версию/);
+ committed=saved(kind,input);
+ await attempt.readback();
+ assert.equal(attempt.completed,committed);
+ assert.equal(attempt.uncertain,false);
+ assert.equal(writes.length,2);
+ assert.deepEqual(reads,[writes[0],writes[0]]);
+ assert.deepEqual(writes,reads);
+});

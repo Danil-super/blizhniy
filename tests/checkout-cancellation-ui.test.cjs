@@ -3,6 +3,8 @@ const root=path.resolve(__dirname,'..'),owner='10000000-0000-4000-8000-000000000
 const jsx=(type,props)=>({type,props:props||{}}),walk=n=>Array.isArray(n)?n.flatMap(walk):!n||typeof n!=='object'?[]:[n,...walk(n.props.children)],text=n=>Array.isArray(n)?n.map(text).join(''):n==null||typeof n==='boolean'?'':typeof n==='object'?text(n.props.children):String(n);
 class ClientError extends Error{constructor(code){super(code);this.code=code;}}
 function eligibleAccount(application){return {state:'signed-in',userId:owner,...(application?{applicationTest:true}:{workPublicationTest:true})};}
+// The imported payment scheduler uses the module clock outside the component harness.
+test.beforeEach(t=>t.mock.timers.enable({apis:['setTimeout']}));
 function mount(application,{noCancellation=false,hosted=false}={}){const instances=new Map(),effects=[],cache=new Map(),calls=[];let current,dirty=false,tree,auth=hosted?eligibleAccount(application):{state:'signed-in',userId:owner},applied=false,resolveWrite,rejectWrite,statusRead=null;
  const pendingWrite=new Promise((resolve,reject)=>{resolveWrite=resolve;rejectWrite=reject;}),snapshot=()=>({order:{id:payment,status:applied?'failed':'created',amount:'199.00',durationDays:application?null:30},fulfillment:null,deliveredAt:null,targetClosed:false});
  const react={useState(initial){const i=current,n=i.cursor++;if(!Object.hasOwn(i.values,n))i.values[n]=typeof initial==='function'?initial():initial;return[i.values[n],value=>{const next=typeof value==='function'?value(i.values[n]):value;if(!Object.is(next,i.values[n])){i.values[n]=next;dirty=true;}}];},useRef(initial){const i=current,n=i.cursor++;return i.values[n]??={current:initial};},useEffect(work,deps){const i=current,n=i.cursor++,old=i.values[n];if(!old||deps.some((v,j)=>!Object.is(v,old.deps[j]))){i.values[n]={deps};effects.push(()=>{old?.cleanup?.();i.values[n].cleanup=work();});}}};
@@ -15,6 +17,7 @@ function mount(application,{noCancellation=false,hosted=false}={}){const instanc
  const read=async()=>{calls.push('payment.read');await statusRead;return snapshot();};
  function load(name){if(cache.has(name))return cache.get(name);const out={};cache.set(name,out);new Function('require','exports','setTimeout','clearTimeout',ts.transpileModule(fs.readFileSync(path.join(root,'src/components/payments',name+'.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText)(dep=>{
   if(dep==='react')return react;if(dep==='react/jsx-runtime')return{jsx,jsxs:jsx};if(dep==='next/link')return{__esModule:true,default:props=>jsx('a',props)};
+  if(dep==='@/lib/schedule-payment-read')return require('../src/lib/schedule-payment-read.ts');
   if(dep==='next/navigation')return{useRouter:()=>({replace(){assert.fail('Cancellation must not automatically navigate');}})};
   if(dep==='@/components/auth/AccountAuthProvider')return{usePrimaryAccountAuth:()=>auth};if(dep==='@/components/listings/ListingWorkflowProvider')return{useLocalPaymentSimulation:()=>!hosted};
   if(dep==='@/lib/local-account')return{notifyAccountSessionChange(){calls.push('session.notify');}};
@@ -23,6 +26,8 @@ function mount(application,{noCancellation=false,hosted=false}={}){const instanc
   if(dep==='@/lib/client-application-payment')return{applicationPayment:{read},ApplicationPaymentClientError:ClientError};
   if(dep==='@/lib/client-checkout-cancellation')return{CheckoutCancellationClientError:ClientError,checkoutCancellation:{cancel:async()=>{calls.push('cancel.write');return pendingWrite;},read:async()=>{calls.push('cancel.read');return noCancellation?null:{paymentId:payment,targetType:application?'application':'listing',state:'cancelled'};}}};
   if(dep==='@/components/cabinet/PrimaryPaymentHistory')return{PrimaryPaymentHistory:()=>jsx('p',{children:'История оплаты'})};
+  if(dep==='./PaymentOfferNotice')return load('PaymentOfferNotice');
+  if(dep==='@/lib/payment-offer')return require('../src/lib/payment-offer.ts');
   if(dep==='./ApplicationPaymentReturnClient')return load('ApplicationPaymentReturnClient');
   if(dep==='./CheckoutCancellation')return load('CheckoutCancellation');if(dep==='./ListingPaymentStatus')return{ListingPaymentStatus:({snapshot})=>jsx('h2',{children:snapshot.order.status})};
   if(dep==='./PlacementReturnNotice')return{usePlacementReturnNotice:()=>({rememberReceipt:()=>assert.fail('Cancellation must not create a success receipt')})};

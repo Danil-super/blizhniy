@@ -21,7 +21,7 @@ export function createServicePublicationSave(owner:string,kind:ServicePublicatio
  if(ids.length+files.length>max||files.reduce((sum,file)=>sum+file.size,0)>maxListingMediaTotalSize||files.some(file=>file.size<1||file.size>maxListingImageFileSize||!mediaUploadTypes.some(type=>type===file.type)))throw Error('Выберите допустимые изображения до 10 МБ каждое.');
  const creationKey=crypto.randomUUID(),uploads=files.map(file=>({file,intent:crypto.randomUUID(),ready:null as UploadedImage|null}));
  const order=parsePhotoOrder(photoOrder,ids,files.length);
- let base=initial?{id:initial.id,revision:initial.revision}:null,remote:ServicePublicationSnapshot|null=null,unknown=false,busy=false,complete:ServicePublicationSnapshot|null=null;
+ let base=initial?{id:initial.id,revision:initial.revision}:null,conflict:{id:string;revision:string}|null=null,unknown=false,writeStarted=false,busy=false,complete:ServicePublicationSnapshot|null=null;
  const payload=()=>form.kind==='marquee'?form:parseServicePublicationForm(kind,{...form,photoIds:resolvePhotoOrder(order,uploads.map(item=>{if(!item.ready)throw Error('Загрузка не подтверждена.');return item.ready.id;}))});
  const comparable=(value:ServicePublicationForm)=>identitySource==='profile'?{...value,title:''}:value;
  const matches=(row:ServicePublicationSnapshot)=>uploads.every(item=>item.ready)&&sameProfessionForm(comparable(parseServicePublicationForm(kind,row.form)),comparable(payload()));
@@ -29,17 +29,31 @@ export function createServicePublicationSave(owner:string,kind:ServicePublicatio
   get uncertain(){return unknown;},get completed(){return complete;},
   async save(options?:Options){if(busy||unknown)throw Error('Сначала проверьте сохранённую версию.');if(complete)return complete;busy=true;
    try{for(const item of uploads)item.ready??=await dependencies.upload(owner,item.intent,item.file,options);
-    unknown=true;const row=base?await dependencies.update(owner,kind,base.id,base.revision,payload(),options):await dependencies.create(owner,kind,creationKey,payload(),options);
+    const body=payload(),firstWrite=!writeStarted;
+    writeStarted=true;unknown=true;
+    let row:ServicePublicationSnapshot;
+    try{row=base?await dependencies.update(owner,kind,base.id,base.revision,body,options):await dependencies.create(owner,kind,creationKey,body,options);}
+    catch(error){
+     // A rejected retry cannot rule out a previous write whose response was lost.
+     if(firstWrite&&error instanceof ServiceClientError&&(error.code==='INVALID_INPUT'||error.code==='PROFILE_NAME_REQUIRED'))unknown=false;
+     throw error;
+    }
     if(!matches(row))throw Error('Сохранена другая версия. Проверьте результат.');complete=row;unknown=false;return row;
-   }catch(error){if(error instanceof ServiceClientError&&(error.code==='INVALID_INPUT'||error.code==='PROFILE_NAME_REQUIRED'))unknown=false;throw error;}
-   finally{busy=false;}
-  },
-  async readback(options?:Options){if(busy)throw Error('Дождитесь завершения запроса.');busy=true;
-   try{remote=base?await dependencies.read(owner,kind,base.id,options):await dependencies.intent(owner,kind,creationKey,options);
-    if(!remote){unknown=false;return null;}if(matches(remote)){complete=remote;unknown=false;}return remote;
    }finally{busy=false;}
   },
-  acceptRemoteRevision(){if(busy||!remote)throw Error('Сначала прочитайте сохранённую версию.');base={id:base?.id??remote.id,revision:remote.revision};unknown=false;},
+  async readback(options?:Options){if(busy)throw Error('Дождитесь завершения запроса.');busy=true;
+   conflict=null;
+   try{const remote=base?await dependencies.read(owner,kind,base.id,options):await dependencies.intent(owner,kind,creationKey,options);
+    if(!remote){unknown=false;return null;}
+    if(matches(remote)){
+     complete=remote;unknown=false;
+    }else if(initial&&base?.revision===remote.revision&&remote.revision===initial.revision&&sameProfessionForm(remote.form,initial.form)){
+     unknown=false;
+    }else{conflict={id:base?.id??remote.id,revision:remote.revision};}
+    return remote;
+   }finally{busy=false;}
+  },
+  acceptRemoteRevision(){if(busy||!unknown||!conflict)throw Error('Сначала прочитайте сохранённую версию.');base=conflict;conflict=null;unknown=false;},
  };
 }
 export function readServicePublicationFormData(kind:ServicePublicationKind,data:FormData){

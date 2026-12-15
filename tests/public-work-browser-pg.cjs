@@ -11,7 +11,8 @@ pg.Pool=class extends Base{
    assert.ok(Array.isArray(rows));
    const [kindOrIds,limitOrId,offset=0]=values;
    if(Array.isArray(kindOrIds))return{rows:rows.filter(row=>kindOrIds.includes(row.id)).slice(0,25)};
-   const eligible=rows.filter(row=>row.kind===kindOrIds);
+   if(values[3]!=null)assert.ok(sql.includes('city.name=$4'));
+   const eligible=rows.filter(row=>row.kind===kindOrIds&&(values[3]==null||row.form.cityName===values[3]));
    if(typeof limitOrId==='string')return{rows:eligible.filter(row=>row.id===limitOrId)};
    return{rows:eligible.slice(offset,offset+limitOrId)};
   }

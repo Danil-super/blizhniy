@@ -1,3 +1,4 @@
+import type {WorkCompletionState} from './work-completion-contract';
 import {withAppSessionTransaction,AppSessionAccessError} from './app-session-transaction';
 import {withoutOrderContacts,parseApplicationCreate,parseApplicationEdit,parseApplicationKind,ApplicationInputError,type ApplicationKind} from './application-contract.ts';
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
@@ -16,16 +17,27 @@ export class ApplicationAccessError extends Error{constructor(){super('Applicati
 export class ApplicationConflictError extends Error{constructor(){super('Application changed');this.name='ApplicationConflictError';}}
 export class ApplicationEligibilityError extends Error{constructor(){super('Active specialist required');this.name='ApplicationEligibilityError';}}
 export class ApplicationBusyError extends Error{constructor(){super('Application participant is busy');this.name='ApplicationBusyError';}}
+// Only for applicant setup. The peer NOWAIT check precedes all writes.
+// Wait outside the rolled-back transaction, then recheck session and terms.
+// Never wrap dispatch, provider calls, or an unknown commit outcome.
+export async function retryApplicationPeerLock<T>(transaction:()=>Promise<T>):Promise<T>{
+ for(const delay of [40,100]){
+  try{return await transaction();}
+  catch(error){if(!(error instanceof ApplicationBusyError))throw error;}
+  await new Promise(resolve=>setTimeout(resolve,delay));
+ }
+ return transaction();
+}
 type Status='pending_payment'|'paid'|'sent'|'viewed'|'selected'|'rejected';
 export type ApplicationProfileSnapshot={name:string;profession:string;price:string;skills:string;about?:string;phone:string|null;email:string|null;messengerUrl:string|null};
 type Target={id:string;kind:ApplicationKind;title:string;revision:string};
 type CustomerContact={phone:string|null;messengerUrl:string|null};
 export type ApplicationSnapshot={customerContact?:CustomerContact;id:string;revision:string;view:'applicant'|'recipient';target:Omit<Target,'revision'>;specialistId:string|null;
- snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean};
-export type ApplicationSummary=Pick<ApplicationSnapshot,'id'|'revision'|'view'|'status'|'paid'|'createdAt'|'withdrawn'|'targetClosed'>&{targetId:string;kind:ApplicationKind;targetTitle:string;specialistName:string};
+ snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean;orderStage?:WorkCompletionState|null};
+export type ApplicationSummary=Pick<ApplicationSnapshot,'id'|'revision'|'view'|'status'|'paid'|'createdAt'|'withdrawn'|'targetClosed'|'orderStage'>&{targetId:string;kind:ApplicationKind;targetTitle:string;specialistName:string};
 export type ApplicationPage={items:ApplicationSummary[];nextCursor:ListingDraftCursor|null};
 type Row={customerContact?:CustomerContact|null;id:string;applicant:string;targetOwner:string;targetId:string;kind:ApplicationKind;targetTitle:string;creationKey:string;targetRevision:string;specialistId:string|null;specialistRevision:string;
- revision:string;snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean};
+ revision:string;snapshot:ApplicationProfileSnapshot;message:string;status:Status;paid:boolean;sentAt:string|null;createdAt:string;updatedAt:string;withdrawn?:boolean;targetClosed?:boolean;orderStage?:WorkCompletionState|null};
 const closure="w.kind='workRequest' and exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null)";
 const delivered="a.is_paid and a.sent_at is not null and a.status in ('sent','viewed','selected','rejected')";
 const membership=`(a.applicant_id=$2 or (w.author_id=$2 and ${delivered}))`;
@@ -47,12 +59,12 @@ function display(row:Row,actor:string):ApplicationSnapshot{
   phone:null,email:null,messengerUrl:null,
  }:profile;
  return{id:row.id,revision:row.revision,view,
- ...(selected&&view==='applicant'&&row.customerContact?{customerContact:row.customerContact}:{}),target:{id:row.targetId,kind:row.kind,title:row.targetTitle},
+ ...(selected&&row.orderStage?{orderStage:row.orderStage}:{}),...(selected&&view==='applicant'&&row.customerContact?{customerContact:row.customerContact}:{}),target:{id:row.targetId,kind:row.kind,title:row.targetTitle},
  specialistId:hidden?null:row.specialistId,snapshot,message:hidden?withoutOrderContacts(row.message):row.message,status:row.status,paid:row.paid,sentAt:row.sentAt,createdAt:row.createdAt,updatedAt:row.updatedAt,...(row.withdrawn!==undefined?{withdrawn:row.withdrawn}:{}),...(row.targetClosed!==undefined?{targetClosed:row.targetClosed}:{})};}
 
 /** No financial authority. Peer locks are nonblocking so existing actor-user locks cannot form a cross-user cycle. */
 export class PostgresApplicationStore{
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly policy:{vacancyPostmoderation?:boolean;specialistApplicationReady?:boolean;localActions?:boolean;contactViews?:boolean|'production-v1'}={}){
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly policy:{vacancyPostmoderation?:boolean;specialistApplicationReady?:boolean;localActions?:boolean;orderLifecycle?:boolean;contactViews?:boolean|'production-v1'}={}){
   if(policy.localActions&&!readPostmoderationEnabled())throw new ApplicationAccessError();
   if(policy.contactViews==='production-v1'){
    if(!policy.localActions||readApplicationContactViewsMode()!=='production-v1')throw new ApplicationAccessError();
@@ -74,13 +86,17 @@ export class PostgresApplicationStore{
   }
   return display(row,actor);
  }
- private get rowColumns(){return columns+(this.policy.localActions?`, exists(select 1 from app.application_withdrawals x where x.application_id=a.id) as withdrawn, (${closure}) as "targetClosed"`:'');}
+ private get stageColumn(){
+  return this.policy.orderLifecycle?`,case when w.kind='workRequest' and a.status='selected' and ${delivered}
+   then app_owner_lifecycle.order_state(w.id) end as "orderStage"`:'';
+ }
+ private get rowColumns(){return columns+this.stageColumn+(this.policy.localActions?`, exists(select 1 from app.application_withdrawals x where x.application_id=a.id) as withdrawn, (${closure}) as "targetClosed"`:'');}
  private async editable(tx:PostgresQueries,row:Row){
   if(!this.policy.localActions)return;
   if(row.withdrawn||row.paid||row.sentAt||row.status!=='pending_payment'||(await tx.query("select id from app.payment_orders where target_type='application' and target_id=$1 and status in ('created','pending','succeeded')",[row.id])).rowCount)throw new ApplicationConflictError();
  }
- private owner<T>(token:string,owner:string,work:(tx:PostgresQueries,actor:string)=>Promise<T>){
-  const expected=parseListingDraftId(owner);return withAppSessionTransaction(this.db,token,(tx,user)=>{if(user.id!==expected)throw new AppSessionAccessError();return work(tx,user.id);});
+ private owner<T>(token:string,owner:string,work:(tx:PostgresQueries,actor:string)=>Promise<T>,passive=false){
+  const expected=parseListingDraftId(owner);return withAppSessionTransaction(this.db,token,(tx,user)=>{if(user.id!==expected)throw new AppSessionAccessError();return work(tx,user.id);},{passive});
  }
  private async peer(tx:PostgresQueries,id:string,live=false){
   try{const row=await tx.query(`select id from app.users where id=$1 ${live?'and not is_blocked and email_verified_at is not null':''} for share nowait`,[id]);if(row.rowCount!==1)throw new ApplicationAccessError();}
@@ -139,12 +155,12 @@ export class PostgresApplicationStore{
   await tx.query('select id from app.work_publications where id=$1 for update',[initial.targetId]);return this.row(tx,actor,id);
  }
  preview(token:string,owner:string,kindValue:unknown,targetId:unknown){const kind=parseApplicationKind(kindValue),id=parseListingDraftId(targetId);
-  return this.owner(token,owner,async(tx,actor)=>{
+  return retryApplicationPeerLock(()=>this.owner(token,owner,async(tx,actor)=>{
    const current=await this.current(tx,actor,kind,id),found=(await tx.query<{id:string}>('select id from app.applications where applicant_id=$1 and work_publication_id=$2',[actor,id])).rows[0];
    const existing=found?display(await this.row(tx,actor,found.id),actor):null;await this.window(tx,id,current.specialist.id);return{...current,existing};
-  });
+  }));
  }
- create(token:string,owner:string,value:unknown){const input=parseApplicationCreate(value);return this.owner(token,owner,async(tx,actor)=>{
+ create(token:string,owner:string,value:unknown){const input=parseApplicationCreate(value);return retryApplicationPeerLock(()=>this.owner(token,owner,async(tx,actor)=>{
   const existing=(await tx.query<{id:string}>('select id from app.applications where applicant_id=$1 and creation_key=$2',[actor,input.creationKey])).rows[0];
   if(existing){const row=await this.locate(tx,actor,existing.id);
    if(row.targetId!==input.targetId||row.kind!==input.kind||row.targetRevision!==input.expectedTargetRevision||row.specialistId!==input.specialistId||row.specialistRevision!==input.expectedSpecialistRevision||row.message!==input.message)throw new ApplicationConflictError();
@@ -156,8 +172,11 @@ export class PostgresApplicationStore{
   const {id}=(await tx.query<{id:string}>(`insert into app.applications(applicant_id,work_publication_id,specialist_publication_id,creation_key,target_revision,specialist_revision,snapshot,message)
    values($1,$2,$3,$4,$5::bigint,$6::bigint,$7::jsonb,$8) returning id`,[actor,input.targetId,input.specialistId,input.creationKey,input.expectedTargetRevision,input.expectedSpecialistRevision,JSON.stringify(current.specialist.snapshot),input.message])).rows[0];
   const saved=display(await this.row(tx,actor,id),actor);await this.window(tx,input.targetId,input.specialistId);return saved;
- });}
- read(token:string,owner:string,value:unknown){const id=parseListingDraftId(value);return this.owner(token,owner,async(tx,actor)=>this.disclosed(tx,actor,await this.locate(tx,actor,id)));}
+ }));}
+ read(token:string,owner:string,value:unknown,passive=false){
+  const id=parseListingDraftId(value);
+  return this.owner(token,owner,async(tx,actor)=>this.disclosed(tx,actor,await this.locate(tx,actor,id)),passive);
+ }
  readIntent(token:string,owner:string,value:unknown){const key=parseListingDraftId(value);return this.owner(token,owner,async(tx,actor)=>{
   const row=(await tx.query<{id:string}>('select id from app.applications where applicant_id=$1 and creation_key=$2',[actor,key])).rows[0];return row?display(await this.locate(tx,actor,row.id),actor):null;
  });}
@@ -224,14 +243,33 @@ export class PostgresApplicationStore{
    return this.disclosed(tx,actor,await this.row(tx,actor,id));
   });
  }
- list(token:string,owner:string,mode:unknown,after:unknown):Promise<ApplicationPage>{
+ remove(token:string,owner:string,value:unknown,expected:unknown){
+  const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected);
+  return this.owner(token,owner,async(tx,actor)=>{
+   const row=await this.locate(tx,actor,id);
+   if(row.revision!==revision)throw new ApplicationConflictError();
+   if(row.kind==='workRequest'&&row.status==='selected'&&!['completed','cancelled','not_completed'].includes(row.orderStage??''))throw new ApplicationConflictError();
+   if(!row.sentAt&&!row.withdrawn){
+    if(!this.policy.localActions||row.applicant!==actor)throw new ApplicationAccessError();
+    await this.editable(tx,row);
+    await tx.query("select set_config('blizhniy.application_session',$1,true)",[hashSessionToken(token)]);
+    await tx.query('insert into app.application_withdrawals(application_id,owner_id,withdrawn_revision) values($1,$2,$3::bigint)',[id,actor,revision]);
+   }
+   await tx.query('insert into application_inbox.removed(application_id,participant) values($1,$2) on conflict do nothing',[id,row.applicant===actor?'applicant':'recipient']);
+   return {removed:id};
+  });
+ }
+ list(token:string,owner:string,mode:unknown,after:unknown,passive=false):Promise<ApplicationPage>{
   if(mode!=='applicant'&&mode!=='recipient')throw new ApplicationInputError();const cursor=parseListingDraftCursor(after);
   return this.owner(token,owner,async(tx,actor)=>{
-   const rows=(await tx.query<Omit<ApplicationSummary,'view'>>(`select a.id,a.revision::text as revision,w.id as "targetId",w.kind,w.title as "targetTitle",a.snapshot->>'name' as "specialistName",a.status,a.is_paid as paid,${stamp('a.created_at')} as "createdAt"
+   const removal=(await tx.query("select to_regnamespace('application_inbox') is not null as enabled")).rows[0].enabled;
+   const rows=(await tx.query<Omit<ApplicationSummary,'view'>>(`select a.id,a.revision::text as revision,w.id as "targetId",w.kind,w.title as "targetTitle",a.snapshot->>'name' as "specialistName",a.status,a.is_paid as paid,${stamp('a.created_at')} as "createdAt"${this.stageColumn}
     ${this.policy.localActions?`, exists(select 1 from app.application_withdrawals x where x.application_id=a.id) as withdrawn, (${closure}) as "targetClosed"`:''}
     ${source} where ${mode==='applicant'?'a.applicant_id=$1':`w.author_id=$1 and a.applicant_id<>$1 and ${delivered}`}
+    ${removal?`and (not exists(select from application_inbox.removed r where r.application_id=a.id and r.participant='${mode}')
+      ${this.policy.orderLifecycle?"or (w.kind='workRequest' and a.status='selected' and coalesce(app_owner_lifecycle.order_state(w.id),'in_progress') not in ('completed','cancelled','not_completed'))":''})`:''}
     ${cursor?'and (a.created_at,a.id)<($2::timestamptz,$3::uuid)':''} order by a.created_at desc,a.id desc limit 21`,cursor?[actor,cursor.updatedAt,cursor.id]:[actor])).rows;
    const items=rows.slice(0,20).map<ApplicationSummary>(row=>({...row,view:mode,...(mode==='recipient'&&row.kind==='workRequest'&&row.status!=='selected'?{specialistName:withoutOrderContacts(row.specialistName)}:{})})),last=items.at(-1);return{items,nextCursor:rows.length>20&&last?{id:last.id,updatedAt:last.createdAt}:null};
-  });
+  },passive);
  }
 }

@@ -1,8 +1,35 @@
+import {paymentOfferRequired,paymentOfferHash} from './payment-offer.ts';
 import {createHash} from 'node:crypto';
 import type {PostgresDatabase,PostgresQueries} from './postgres';
 
 export type PaymentIntentBinding={id:string;ownerId:string;targetType:'listing'|'vacancy'|'workRequest'|'specialist'|'application'|'fair_application'|'ad_marquee';targetId:string;targetRevision:string;tariffId:string;amount:string;durationDays:number|null;shopId:string;isTest:boolean};
 export type PaymentIntent=PaymentIntentBinding&{requestBody:string};
+// Display only. The first dispatch is recorded before provider I/O. A missing
+// link can mean the reply was lost. Neither record constitutes settlement.
+// Preparation-only roles may lack both read grants.
+export async function checkoutAttempts(tx:PostgresQueries,ids:string[]){
+ const attempts=new Map<string,'started'|'linked'>();
+ if(!ids.length)return attempts;
+ const {rows:[access]}=await tx.query<{anchors:boolean;links:boolean}>(`select
+  has_column_privilege(to_regclass('app.payment_dispatch_anchors'),'intent_id','SELECT') as anchors,
+  has_column_privilege(to_regclass('app.payment_provider_links'),'intent_id','SELECT') as links`);
+ if(!access?.anchors&&!access?.links)return attempts;
+ const source=access.anchors?'app.payment_dispatch_anchors':'app.payment_provider_links';
+ const linked=access.anchors&&access.links?
+  'exists(select 1 from app.payment_provider_links l where l.intent_id=a.intent_id)':access.links?'true':'false';
+ const result=await tx.query<{intent_id:string;linked:boolean}>(
+  `select a.intent_id,${linked} as linked from ${source} a where a.intent_id=any($1::uuid[])`,[ids]);
+ for(const row of result.rows)attempts.set(row.intent_id,row.linked?'linked':'started');
+ return attempts;
+}
+
+export async function checkoutDisplayOrder<T extends {id:string;status:string}>(tx:PostgresQueries,order:T):Promise<{order:T;dispatchUncertain?:true}>{
+ if(order.status!=='created')return {order};
+ const attempt=(await checkoutAttempts(tx,[order.id])).get(order.id);
+ if(attempt==='linked')return {order:{...order,status:'pending'}};
+ return attempt==='started'?{order,dispatchUncertain:true}:{order};
+}
+
 export class PaymentIntentError extends Error{
  constructor(){super('Payment intent requires verification');this.name='PaymentIntentError';}
 }
@@ -106,7 +133,16 @@ export class PostgresPaymentIntentStore{
  async authorizeInTransaction(tx:PostgresQueries,binding:PaymentIntentBinding):Promise<PaymentDispatch>{
   const dispatch=await this.readDispatchInTransaction(tx,binding);
   if(dispatch.decision==='recover')return dispatch;
-  await tx.query('insert into app.payment_dispatch_anchors(intent_id) values($1) on conflict(intent_id) do nothing',[binding.id]);
+  const anchor=await tx.query('insert into app.payment_dispatch_anchors(intent_id) values($1) on conflict(intent_id) do nothing',[binding.id]);
+  // The anchor and its offer must commit together, before any provider I/O.
+  // Never attribute today's terms to an earlier dispatch or recovery.
+  if(paymentOfferRequired()){
+   if(anchor.rowCount!==0&&anchor.rowCount!==1)fail();
+   if(anchor.rowCount===1){
+    const recorded=await tx.query('insert into app_payment_terms.dispatch_offers(intent_id,offer_sha256) values($1,$2)',[binding.id,paymentOfferHash]);
+    if(recorded.rowCount!==1)fail();
+   }
+  }
   const clock=(await tx.query<{remaining:string}>(`select floor(extract(epoch from (authorized_at+interval '23 hours 55 minutes'-clock_timestamp()))*1000)::text as remaining from app.payment_dispatch_anchors where intent_id=$1`,[binding.id])).rows[0];
   if(!clock||!/^\d+$/.test(clock.remaining)||Number(clock.remaining)<=0)fail();
   return{...dispatch,remainingMs:Number(clock.remaining)};

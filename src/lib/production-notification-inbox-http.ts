@@ -1,16 +1,22 @@
-import {randomUUID} from 'node:crypto';
-import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
+import {createHash,randomUUID} from 'node:crypto';
+import {authJson,inboxRetryAfter,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
 import {readAccountSessionToken} from './account-cookie';
 import {getTrustedProxyIp} from './trusted-proxy-ip';
 import {AppSessionAccessError} from './app-session-transaction';
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftCursor} from './listing-draft-contract.ts';
-import type {PostgresNotificationInbox} from './postgres-notification-inbox';
-type Runtime={store:Pick<PostgresNotificationInbox,'list'|'mark'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
+import type {InboxPage,PostgresNotificationInbox} from './postgres-notification-inbox';
+type Runtime={watch?:Pick<import('./inbox-watch').InboxWatch,'wait'|'changed'>;store:Pick<PostgresNotificationInbox,'list'|'mark'>;limiter:Pick<AuthRateLimiter,'allowProduction'|'allowInboxRefresh'>};
 type Event={event:'notification_inbox_request';requestId:string;operation:string;status:number;durationMs:number;code?:string};
+
+const revisionHeader='X-Blizhniy-Inbox-Revision';
+function pageRevision(page:InboxPage){
+ return createHash('sha256').update(JSON.stringify(page.items.map(({id,read})=>[id,read]))).digest('hex');
+}
 
 export function createProductionNotificationInboxHandler(config:{origin:string},runtime:()=>Runtime|Promise<Runtime>,audit:(event:Event)=>void=event=>console.info(JSON.stringify(event))){
  return async(request:Request)=>{
   const requestId=randomUUID(),start=Date.now();let status=503,code:string|undefined,operation='invalid';
+  let retryAfter='900';
   const reply=(value:unknown,next:number,headers?:Record<string,string>)=>{status=next;return authJson(value,next,{'X-Request-ID':requestId,...headers});};
   try{
    if(!['POST','PUT'].includes(request.method))throw new AuthRequestError(405,'METHOD_NOT_ALLOWED');
@@ -29,14 +35,40 @@ export function createProductionNotificationInboxHandler(config:{origin:string},
    operation=action as string;
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');
    const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');
-   const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
-   if(!writing)return reply(await store.list(token,owner,cursor),200);
-   await store.mark(token,owner,action,ids);return reply({ok:true},200);
+   const {store,limiter,watch}=await runtime();
+   const last=request.headers.get('X-Blizhniy-Inbox-Wait');
+   if(last!==null){
+    if(writing||cursor)throw new AuthRequestError(422,'INVALID_INPUT');
+    if(last!=='initial'&&last!=='none')parseListingDraftId(last);
+   }
+   if(!await (last!==null?limiter.allowInboxRefresh(ip):limiter.allowProduction('session',ip))){
+    if(last!==null)retryAfter=inboxRetryAfter();
+    throw new AuthRequestError(429,'RATE_LIMITED');
+   }
+   if(!writing){
+    // Older clients reject the entire page if any link contains a query.
+    const tabs=request.headers.get('X-Blizhniy-Inbox-Tabs')==='1';
+    const pageReply=(page:InboxPage,revision=pageRevision(page))=>reply(page,200,{[revisionHeader]:revision});
+    if(last!==null){
+     const current=await store.list(token,owner,null,true,true);
+     const revision=pageRevision(current),seen=request.headers.get(revisionHeader);
+     if(last!==(current.items[0]?.id??'none')||!watch||(seen!==null&&seen!==revision))return pageReply(current,revision);
+     // No transaction or database connection is held while waiting.
+     await watch.wait(owner,last,request.signal);
+     if(request.signal.aborted)throw new AuthRequestError(408,'REQUEST_TIMEOUT');
+     return pageReply(await store.list(token,owner,null,true,true));
+    }
+    const page=tabs?await store.list(token,owner,cursor,true):await store.list(token,owner,cursor);
+    return cursor?reply(page,200):pageReply(page);
+   }
+   await store.mark(token,owner,action,ids);
+   watch?.changed(owner);
+   return reply({ok:true},200);
   }catch(error){
    if(error instanceof AppSessionAccessError)error=new AuthRequestError(401,'UNAUTHENTICATED');
    if(error instanceof ListingDraftInputError)error=new AuthRequestError(422,'INVALID_INPUT');
    code=error instanceof AuthRequestError?error.code:'NOTIFICATIONS_UNAVAILABLE';const next=error instanceof AuthRequestError?error.status:503;
-   return reply({error:{code}},next,next===429?{'Retry-After':'900'}:next===405?{Allow:'POST, PUT'}:undefined);
+   return reply({error:{code}},next,next===429?{'Retry-After':retryAfter}:next===405?{Allow:'POST, PUT'}:undefined);
   }finally{audit({event:'notification_inbox_request',requestId,operation,status,durationMs:Date.now()-start,code});}
  };
 }

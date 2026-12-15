@@ -251,6 +251,18 @@ test("verified standalone login returns only to an exact local payment URL", () 
     ProductionLoginForm().props.onLoginVerified("session");
     assert.equal(restored.pop(), base + suffix);
   }
+  for (const suffix of ["?resume=1", "?type=workRequest&resume=1", "?type=vacancy&resume=1", "?type=specialist&resume=1"]) {
+    location.search = new URLSearchParams({ returnTo: base + suffix }).toString();
+    ProductionLoginForm().props.onLoginVerified();
+    assert.equal(visits.pop(), base + suffix);
+    ProductionLoginForm().props.onLoginVerified("session");
+    assert.equal(restored.pop(), base + suffix);
+  }
+  for (const suffix of ["?type=application&resume=1", "?resume=0", "?type=workRequest&resume=1&resume=1", "?resume=1&next=other"]) {
+    location.search = new URLSearchParams({ returnTo: base + suffix }).toString();
+    ProductionLoginForm().props.onLoginVerified();
+    assert.equal(visits.pop(), "/");
+  }
   for (const search of ["", "returnTo=//example.invalid", "returnTo=/oplata/bad",
     new URLSearchParams({ returnTo: base + "?type=other" }).toString(),
     new URLSearchParams([["returnTo", base], ["returnTo", base]]).toString()]) {

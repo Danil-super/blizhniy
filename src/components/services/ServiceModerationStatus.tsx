@@ -10,10 +10,21 @@ type ModerationProps = {owner:string;snapshot:ServicePublicationSnapshot};
 export function ServiceModerationStatus(props:ModerationProps){
  const {owner,snapshot}=props;
  const postmoderation=useListingPostmoderation();
+ if(snapshot.kind==='marquee'&&snapshot.marqueePayment)return <MarqueePayment payment={snapshot.marqueePayment}/>;
  if(postmoderation&&snapshot.kind==='specialist'){
   return snapshot.canRepeat?<RepeatSpecialist key={snapshot.id+':'+snapshot.revision} {...props}/>:null;
  }
  return <RevisionModeration key={`${owner}:${snapshot.kind}:${snapshot.id}:${snapshot.revision}`} {...props}/>;
+}
+function MarqueePayment({payment}:{payment:NonNullable<ServicePublicationSnapshot['marqueePayment']>}){
+ const checkout=useServiceCheckout('marquee'),paid=payment.status==='succeeded';
+ return <div className="mt-4">
+  <p role="status">{paid?'Оплата подтверждена. Ожидаем место или проверку размещения. Оплаченный срок ещё не начался.':
+   payment.status==='pending'?'Платёж обрабатывается.':'Заказ на оплату уже создан.'}</p>
+  {checkout&&<Link prefetch={false} className={draftButton+' mt-3'} href={`/oplata/uslugi/${payment.id}?type=marquee`}>
+   {payment.status==='created'?'Продолжить оплату':'Статус платежа'}
+  </Link>}
+ </div>;
 }
 function RepeatSpecialist({owner,snapshot}:ModerationProps){
  const attempt=useRef<ListingCheckoutAttempt>({input:null,uncertain:false});

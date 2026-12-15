@@ -1,3 +1,7 @@
+import {checkOrderReadback} from './checkout-readback-browser-cases.mjs';
+import {checkCancellationRecovery} from './cancellation-recovery-cases.mjs';
+import {checkQuoteRecovery} from './checkout-quote-recovery.mjs';
+import {checkCheckoutSessionRecovery} from './checkout-session-recovery.mjs';
 // Real compiled Next/Chromium; local isolated transport only, no DB/provider.
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';import {once} from 'node:events';import {createServer} from 'node:net';
 import {request as requestHttp} from 'node:http';
@@ -52,6 +56,7 @@ for(const hosted of [false,true])test((hosted?'hosted TEST marquee':'local servi
    }
    return route.continue();
   });
+  if(!hosted)await checkCheckoutSessionRecovery(context,origin);
   if(hosted){
    const anonymousBody=JSON.stringify({action:'order',expectedOwnerId:actor,paymentId:randomUUID()});
    const anonymous=await new Promise((resolve,reject)=>{
@@ -72,6 +77,10 @@ for(const hosted of [false,true])test((hosted?'hosted TEST marquee':'local servi
    assert.equal(fair.status(),404);
    enrolled=true;
   }
+  await checkQuoteRecovery(context,origin,'marquee');
+  if(hosted)await checkCancellationRecovery(browser,origin,actor,'marquee');
+  if(hosted)await checkOrderReadback(browser,origin,actor,'marquee');
+  if(!hosted)await checkQuoteRecovery(context,origin,'fair');
   for(const kind of hosted?['marquee']:['fair','marquee']){
    const target=randomUUID(),url=origin+`/cabinet/oplata-uslugi?type=${kind}&id=${target}&revision=2`;await page.goto(url,{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Перейти к оплате',exact:true}).waitFor();
    if(kind==='fair')await page.getByText('Ярмарка 29 ноября 2026 г.',{exact:false}).waitFor();else await page.getByText('Оплаченный срок начнётся после появления места.',{exact:false}).waitFor();

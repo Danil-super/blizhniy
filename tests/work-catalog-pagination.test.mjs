@@ -18,6 +18,7 @@ test("profession page reaches matches beyond the first 100 profiles", async () =
   const script = ts.transpileModule(`exports.run = async function(page, listStoredSpecialistProfiles) {
     const pageSize = 24;
     const skip = (page - 1) * pageSize;
+    const city = undefined;
     const profession = { name: "Сантехник" };
 ${scanSource}
     return { ids: storedSpecialists.map((item) => item.id), hasMore: matched.length > skip + pageSize };

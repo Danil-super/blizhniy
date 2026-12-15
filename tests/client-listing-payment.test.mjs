@@ -47,3 +47,16 @@ test('payment client bounds body/chunks, aborts before network and accepts only 
  let calls=0;await assert.rejects(createListingPaymentClient(async()=>{calls++;return Response.json(snapshot);}).read(owner,id,{signal:AbortSignal.abort()}),ListingPaymentClientError);assert.equal(calls,0);
  for(const [status,code,expected] of [[401,'UNAUTHENTICATED','UNAUTHENTICATED'],[503,'CHECKOUT_DISABLED','CHECKOUT_DISABLED'],[429,'RATE_LIMITED','RATE_LIMITED'],[500,'UNAUTHENTICATED','UNKNOWN']])await assert.rejects(createListingPaymentClient(async()=>Response.json({error:{code}},{status})).read(owner,id),error=>error.code===expected);
 });
+test('temporary gateway loss allows only status recovery for placements and specialists',async()=>{
+ for(const action of ['order','specialistOrder']){
+  for(const status of [502,504]){
+   const calls=[];
+   const client=createListingPaymentClient(async(_url,init)=>{
+    calls.push(JSON.parse(init.body).action);
+    return new Response(status===502?'<html>Bad gateway</html>':null,{status});
+   },action);
+   await assert.rejects(client.read(owner,id,{returning:true}),{code:'STATUS_NETWORK_UNAVAILABLE'});
+   assert.deepEqual(calls,[action]);
+  }
+ }
+});

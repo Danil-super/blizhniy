@@ -51,6 +51,12 @@ export function publicProfileNameSql(alias:"l"|"s",enabled?:boolean):string {
   return publicProfileValueSql(alias,'name',"profile.profile->>'name'",'null',enabled);
 }
 
+// The filter must never match a contact hidden in the list projection.
+export function listingSummaryMessengerVisible(enabled: boolean): string {
+  if (contactConsentRequired()) return "false";
+  return enabled ? `l.messenger_url is not null and not exists(${withdrawal("l", "'messenger'")})` : "l.messenger_url is not null";
+}
+
 export function listingContactVisibility(enabled?: boolean, summary = false): string {
   const consent = contactConsentRequired();
   if (!enabled || (consent && summary)) return consent ? ',true as "phoneHidden",true as "messengerHidden"' : "";

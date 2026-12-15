@@ -170,6 +170,18 @@ export async function testPrimaryPaymentDispatch(suite,admin,config,credentials)
      './postgres-listing-form':formModule('postgres-listing-form'),'./postgres-payment-intents.ts':intentModule,'./payment-publication-period.ts':periodModule,
     });
     const fulfill=new PostgresListingPaymentFulfillmentStore(ownerDb,merchant),dispatcher=createPrimaryPaymentDispatcher(db,merchant,fetcher);
+    const lost=new Map();
+    const interrupted=createPrimaryPaymentDispatcher(db,merchant,async(_url,init)=>{
+     lost.set(init.headers['Idempotence-Key'],init.body);
+     throw Error('Synthetic loss after receiving the payment request');
+    });
+    await assert.rejects(interrupted.dispatch(b));
+    assert.deepEqual([...lost],[[order.id,original]]);
+    assert.equal((await admin.query('select intent_id from app.payment_provider_links where intent_id=$1',[order.id])).rowCount,0);
+    const reopened=await http(statusRequest());
+    assert.equal(reopened.status,200);
+    assert.deepEqual(await reopened.json(),{order:{...order,status:'pending'},fulfillment:null});
+    assert.equal((await admin.query('select status from app.payment_orders where id=$1',[order.id])).rows[0].status,'created');
     await dispatcher.dispatch(b);
     assert.equal((await fulfill.fulfill(order.id)).state,'not_ready');
     assert.equal((await admin.query('select status from app.listings where id=$1',[target])).rows[0].status,'draft');

@@ -1,3 +1,4 @@
+import {checkoutAttempts} from './postgres-payment-intents';
 import type {CheckoutCancellationPolicy} from './checkout-cancellation-policy';
 import {withAppSessionTransaction} from './app-session-transaction';
 import {parseWorkPublicationForm,checkWorkPublicationForm,WorkPublicationInputError,type WorkPublicationKind,type WorkPublicationForm} from './work-publication-contract.ts';
@@ -100,6 +101,9 @@ export class PostgresWorkPublicationStore{
     and (o.status in ('created','pending') or o.status='succeeded' and
      not exists(select 1 from app.payment_fulfillments f where f.intent_id=o.id))
    order by o.created_at desc,o.id desc limit 1`,[owner,kind,id,admission.shopId,admission.publicationMode??null])).rows[0];
+  if(activeCheckout?.status==='created'&&(await checkoutAttempts(tx,[activeCheckout.paymentId])).has(activeCheckout.paymentId)){
+   activeCheckout.status='pending';
+  }
   return activeCheckout?{...saved,activeCheckout}:saved;
  });}
  readIntent(token:string,owner:string,kind:WorkPublicationKind,creationKey:unknown){return withAppSessionTransaction(this.db,token,async(tx,user)=>{

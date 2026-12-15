@@ -731,12 +731,12 @@ export async function listStoredListingsForSeller(ownerKey: string) {
 
 export async function listStoredListingsForCategory(
   categorySlug: string,
-  options: { resolvedCategory?: ResolvedListingCategory; subcategoryName?: string; page?: number; pageSize?: number } = {},
+  options: { filters?: import("./postgres-public-listings").CategoryFilters; city?: string; resolvedCategory?: ResolvedListingCategory; subcategoryName?: string; page?: number; pageSize?: number } = {},
 ) {
   if (process.env.BLIZHNIY_AUTH_MODE === 'postgres') {
     const {getProductionPublicListingStore} = await import('./production-public-listing-runtime');
     const page = Math.max(1, Math.min(1000, Math.floor(options.page ?? 1))), pageSize = Math.max(1, Math.min(96, Math.floor(options.pageSize ?? 24)));
-    return (await getProductionPublicListingStore()).list({categorySlug, subcategoryName: options.subcategoryName, limit: pageSize + 1, offset: (page - 1) * pageSize});
+    return (await getProductionPublicListingStore()).list({categorySlug, filters: options.filters, city: options.city, subcategoryName: options.subcategoryName, limit: pageSize + 1, offset: (page - 1) * pageSize});
   }
   if (!isSupabaseRestConfigured()) {
     return [];
@@ -785,8 +785,11 @@ export async function listStoredListingsForCategory(
       return [];
     }
 
+    const cityRow = options.city ? await findCity(options.city) : undefined;
+    if (options.city && !cityRow) return [];
+    const cityFilter = cityRow ? `&city_id=eq.${encodeURIComponent(cityRow.id)}` : "";
     const rows = await fetchListingRows(
-      `&category_id=in.(${categoryIds.join(",")})&status=eq.published&is_paid=eq.true&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=published_at.desc.nullslast,created_at.desc&limit=${pageSize + 1}&offset=${(page - 1) * pageSize}`,
+      `&category_id=in.(${categoryIds.join(",")})${cityFilter}&status=eq.published&is_paid=eq.true&expires_at=gt.${encodeURIComponent(new Date().toISOString())}&order=published_at.desc.nullslast,created_at.desc&limit=${pageSize + 1}&offset=${(page - 1) * pageSize}`,
     );
 
     return rows.map(mapListing).map(publicListing);

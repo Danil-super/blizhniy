@@ -17,6 +17,39 @@ function fixture(family,files=[]){
  return{initial,form,calls,dependencies,make,release:()=>uploadRelease(),remote:value=>{remote=value;},snapshot:(revision,title)=>({...initial,id,revision,form:parse({title})})};
 }
 for(const family of ['listing','work','service']){
+ test(`${family} does not offer a conflict for a lost write when the original version is still current`,async()=>{
+  const f=fixture(family),attempt=f.make(),write=f.dependencies.update;
+  f.dependencies.update=f.dependencies.write=async()=>{throw Error('Network');};
+  await assert.rejects(attempt.save(),/Network/);
+  f.remote(structuredClone(f.initial));
+  await attempt.readback();
+  assert.equal(attempt.uncertain,false);
+  assert.equal(attempt.completed,null);
+  assert.throws(()=>attempt.acceptRemoteRevision());
+  f.dependencies.update=f.dependencies.write=write;
+  await attempt.save();
+  assert.deepEqual(f.calls,[{read:id},{id,revision:'1'}]);
+ });
+ test(`${family} a failed refresh invalidates the previous overwrite choice`,async()=>{
+  const f=fixture(family),attempt=f.make(),write=f.dependencies.update,read=f.dependencies.read;
+  f.dependencies.update=f.dependencies.write=async()=>{throw Error('Lost');};
+  await assert.rejects(attempt.save(),/Lost/);
+  f.remote(f.snapshot('2','Первое изменение'));
+  await attempt.readback();
+  f.dependencies.read=async()=>{throw Error('Offline');};
+  await assert.rejects(attempt.readback(),/Offline/);
+  assert.throws(()=>attempt.acceptRemoteRevision());
+  await assert.rejects(attempt.save());
+  f.dependencies.read=read;
+  f.remote(f.snapshot('3','Второе изменение'));
+  const displayed=await attempt.readback();
+  displayed.revision='99';
+  attempt.acceptRemoteRevision();
+  assert.throws(()=>attempt.acceptRemoteRevision());
+  f.dependencies.update=f.dependencies.write=write;
+  await attempt.save();
+  assert.deepEqual(f.calls,[{read:id},{read:id},{id,revision:'3'}]);
+ });
  test(`${family} edit target and revision are captured before waiting for an upload`,async()=>{
   const f=fixture(family,[new Blob(['synthetic'],{type:'image/png'})]),attempt=f.make(),saving=attempt.save();
   f.initial.id=other;f.initial.revision='99';f.release();await saving;assert.deepEqual(f.calls,[{id,revision:'1'}]);

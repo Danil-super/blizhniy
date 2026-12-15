@@ -32,6 +32,23 @@ pg.Pool=class extends Base{
    else if(sql.includes('where l.id=any($1::uuid[])')){assert.ok(Array.isArray(values[0]));assert.ok(values[0].length<=25);rows=rows.filter(row=>values[0].includes(row.id));}
    else{
     const kinds={sell:'prodam',buy:'kuplyu',free:'otdam-darom',rent:'arenda'};
+    if(values[7]!=null){
+     assert.ok(sql.includes('city.name=$8'));
+     rows=rows.filter(row=>row.form.cityName===values[7]);
+    }
+    let filter=8;
+    if(sql.includes('strpos(lower(')){
+     const needle=values[filter++];
+     rows=rows.filter(({form})=>[form.title,form.description,form.cityName].some(value=>value.toLowerCase().includes(needle)));
+    }
+    if(sql.includes('end)>=$')){
+     const min=values[filter++];
+     rows=rows.filter(({form})=>Number(form.price)>=min);
+    }
+    if(sql.includes('end)<=$')){
+     const max=values[filter++];
+     rows=rows.filter(({form})=>Number(form.price)<=max);
+    }
     rows=rows.filter(row=>(!values[0]||row.form.kind===kinds[values[0]])&&(!values[2]||row.ownerId===values[2])&&(!values[3]||row.form.categorySlug===values[3])&&(!values[4]||row.form.subcategoryName===values[4])).slice(values[6],values[6]+values[5]);
    }
    if(sql.includes('order by p.position limit 1'))rows=rows.map(row=>({...row,mediaIds:row.mediaIds.slice(0,1)}));

@@ -46,9 +46,20 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
     if(url.pathname==='/api/account/applications'){
      const body=request.postDataJSON();assert.equal(request.headers().authorization,undefined);assert.equal(body.expectedOwnerId,state.owner);
      if(state.offline)return route.fulfill({status:503,json:{error:{code:'APPLICATIONS_UNAVAILABLE'}}});
+     if(body.action==='list'&&state.pages){
+      state.pages.push(body.after);
+      if(!body.after){
+       const items=Array.from({length:20},(_,index)=>({...summary(detail),id:id.slice(0,-3)+String(120-index)}));
+       return route.fulfill({json:{items,nextCursor:{id:items.at(-1).id,updatedAt:stamp}}});
+      }
+      const item=summary(state.record);
+      if(item.status==='selected')item.orderStage=stage.state;
+      return route.fulfill({json:{items:[item],nextCursor:null}});
+     }
      if(body.action==='list'){state.reads++;return route.fulfill({json:{items:state.owner===(own&&workflow==='postmoderation'?other:owner)&&body.mode===state.record.view?[summary(state.record)]:[],nextCursor:null}});}
      if(body.action==='read'){state.reads++;assert.equal(body.applicationId,id);return route.fulfill({json:state.record});}
      assert.equal(body.action,'decide');assert.equal(body.applicationId,id);assert.equal(body.expectedRevision,state.record.revision);state.writes.push(body);
+     if(state.pages&&body.state==='selected')state.record.orderStage=stage.state;
      state.record={...state.record,status:body.state,revision:(BigInt(state.record.revision)+BigInt(1)).toString()};if(state.lost){state.lost=false;return route.abort('failed');}return route.fulfill({json:state.record});
     }
     state.legacy.push(url.pathname);return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});
@@ -58,6 +69,164 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
    await panel.getByRole('heading',{name:'Детали отклика',exact:true}).waitFor();return{context,page,state,panel};
   }
   if(workflow==='postmoderation'){
+   await suite.test('removing a response in another tab clears its open detail on refresh without writing again',async()=>{
+    const {context,page,panel}=await fixture();
+    try{
+     await panel.getByText('Просмотрен',{exact:true}).first().waitFor();
+     let writes=0;
+     await page.route('**/api/account/applications',async route=>{
+      const req=route.request();
+      if(req.method()==='PUT')writes++;
+      if(req.postDataJSON().action==='list'){
+       assert.equal(req.headers()['x-blizhniy-refresh'],'1');
+       return route.fulfill({json:{items:[],nextCursor:null}});
+      }
+      return route.fallback();
+     });
+     await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy:inbox-change')));
+     await panel.getByText('Входящих откликов пока нет.').waitFor();
+     assert.equal(await panel.getByRole('heading',{name:'Детали отклика'}).count(),0);
+     assert.equal(writes,0);
+    }finally{await context.close();}
+   });
+   await suite.test('an open response refreshes in place, cancelling removal is safe and deleting removes just its row',async()=>{
+    const {context,page,state,panel}=await fixture();
+    try{
+     await panel.getByText('Просмотрен',{exact:true}).first().waitFor();
+     assert.equal(await panel.locator('li').filter({has:page.getByRole('heading',{name:'Детали отклика'})}).count(),1);
+     const passiveRead=page.waitForRequest(request=>request.url().endsWith('/api/account/applications')&&request.postDataJSON()?.action==='read');
+     state.record.status='rejected';state.record.revision='9007199254740996';
+     await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy:inbox-change')));
+     await panel.getByRole('region',{name:'Детали отклика'}).getByText('Отклонён',{exact:true}).waitFor();
+     assert.equal((await passiveRead).headers()['x-blizhniy-refresh'],'1');
+     let removes=0;
+     await page.route('**/api/account/applications',async route=>{
+      const req=route.request(),body=req.postDataJSON();
+      if(body.action==='remove'){
+       assert.equal(req.method(),'PUT');
+       assert.deepEqual(body,{expectedOwnerId:owner,action:'remove',applicationId:id,expectedRevision:state.record.revision});
+       removes++;return route.fulfill({json:{removed:id}});
+      }
+      if(removes&&body.action==='list')return route.fulfill({json:{items:[],nextCursor:null}});
+      return route.fallback();
+     });
+     const click=name=>panel.getByRole('button',{name,exact:true}).click();
+     await click('Удалить отклик');await click('Отмена');assert.equal(removes,0);
+     await click('Удалить отклик');await click('Подтвердить удаление');
+     await panel.getByText('Входящих откликов пока нет.').waitFor();
+     assert.equal(removes,1);assert.equal(await panel.getByRole('heading',{name:'Детали отклика'}).count(),0);
+    }finally{await context.close();}
+   });
+   await suite.test('choosing a worker on page two keeps the current page and the selected contacts',async()=>{
+    const {panel,state,context}=await fixture();
+    try{
+     await panel.getByText('Просмотрен',{exact:true}).first().waitFor();
+     state.pages=[];
+     const click=name=>panel.getByRole('button',{name,exact:true}).click();
+     await click('Обновить список');
+     await click('Следующая страница');
+     await panel.getByRole('button',{name:'Следующая страница'}).waitFor({state:'hidden'});
+     await click('Подробнее');
+     await click('Выбрать исполнителя');
+     await click('Подтвердить выбор');
+     await panel.getByRole('button',{name:'Обновить список'}).click({trial:true});
+     assert.deepEqual(state.pages,[null,{id:id.slice(0,-3)+'101',updatedAt:stamp},{id:id.slice(0,-3)+'101',updatedAt:stamp}]);
+     await panel.getByText('Контакты исполнителя').waitFor();
+     await panel.getByRole('button',{name:'Отменить заказ'}).waitFor();
+     assert.equal(state.writes.filter(write=>write.state==='selected').length,1);
+    }finally{await context.close();}
+   });
+   await suite.test('a completion between polling the list and the detail updates both even if progress is unavailable',async()=>{
+    const worker=await fixture(true);
+    try{
+     const {panel,page,state}=worker;
+     const progress=panel.getByRole('region',{name:'Выполнение заказа'});
+     await progress.getByRole('button',{name:'Работа выполнена'}).waitFor();
+     const calls=[];
+     await page.route('**/api/account/applications',route=>{
+      const request=route.request(),{action}=request.postDataJSON();
+      assert.equal(request.headers()['x-blizhniy-refresh'],'1');
+      calls.push(action);
+      if(action==='list')return route.fulfill({json:{items:[{...summary(state.record),orderStage:'review'}],nextCursor:null}});
+      assert.equal(action,'read');
+      return route.fulfill({json:{...state.record,orderStage:'completed'}});
+     });
+     await page.route('**/api/account/work-completion',route=>{
+      assert.equal(route.request().postDataJSON().action,null);
+      return route.fulfill({status:503,json:{error:{code:'UNAVAILABLE'}}});
+     });
+     await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy:inbox-change')));
+     await progress.getByRole('alert').waitFor();
+     assert.deepEqual(calls,['list','read']);
+     assert.equal(await panel.getByText('Заказ выполнен',{exact:true}).count(),2);
+     assert.equal(await panel.getByText('На приёмке',{exact:true}).count(),0);
+     assert.equal(await panel.getByText('Вас выбрали',{exact:true}).count(),0);
+     assert.equal(state.writes.length,0);
+     assert.deepEqual(state.errors,[]);
+    }finally{await worker.context.close();}
+   });
+   await suite.test('order acceptance updates both open cabinets without manual status checks',async()=>{
+    const buyer=await fixture();
+    let worker;
+    try{
+     const click=(user,name)=>user.panel.getByRole('button',{name,exact:true}).click();
+     const progress=user=>user.panel.getByRole('region',{name:'Выполнение заказа'});
+     await click(buyer,'Выбрать исполнителя');
+     await click(buyer,'Подтвердить выбор');
+     await progress(buyer).getByText('В работе',{exact:true}).waitFor();
+     worker=await fixture(true);
+     await progress(worker).getByText('В работе',{exact:true}).waitFor();
+     for(const user of [buyer,worker]){
+      await user.page.route('**/api/account/applications',route=>{
+       const request=route.request(),{action}=request.postDataJSON();
+       assert.equal(request.headers()['x-blizhniy-refresh'],'1');
+       const record={...user.state.record,orderStage:stage.state};
+       if(action==='list')return route.fulfill({json:{items:[{...summary(record),orderStage:stage.state}],nextCursor:null}});
+       assert.equal(action,'read');
+       return route.fulfill({json:record});
+      });
+     }
+     const notify=user=>user.page.evaluate(()=>window.dispatchEvent(new Event('blizhniy:inbox-change')));
+     await click(worker,'Работа выполнена');
+     await progress(worker).getByText('На приёмке',{exact:true}).waitFor();
+     await notify(buyer);
+     await progress(buyer).getByText('На приёмке',{exact:true}).waitFor();
+     buyer.page.once('dialog',dialog=>dialog.accept());
+     await click(buyer,'Подтвердить выполнение');
+     await progress(buyer).getByText('Завершён',{exact:true}).waitFor();
+     await notify(worker);
+     await progress(worker).getByText('Завершён',{exact:true}).waitFor();
+     for(const user of [buyer,worker]){
+      assert.equal(await user.panel.getByText('Заказ выполнен',{exact:true}).count(),2);
+      assert.equal(await user.panel.getByText('Вас выбрали',{exact:true}).count(),0);
+      assert.equal(await progress(user).getByRole('button').count(),0);
+      assert.deepEqual(user.state.errors,[]);
+     }
+     assert.equal(stage.revision,2);
+     assert.deepEqual(buyer.state.writes.map(write=>write.state),['viewed','selected']);
+     assert.equal(worker.state.writes.length,0);
+    }finally{
+     await buyer.context.close();await worker?.context.close();
+     Object.assign(stage,{state:'in_progress',revision:0});
+    }
+   });
+   await suite.test('opening the same application again reflects completion in another tab without stale worker actions',async()=>{
+    const worker=await fixture(true);
+    try{
+     const {panel,state}=worker;
+     const progress=panel.getByRole('region',{name:'Выполнение заказа'});
+     await progress.getByRole('button',{name:'Работа выполнена'}).waitFor();
+     Object.assign(stage,{state:'completed',revision:2});
+     state.record={...state.record,orderStage:'completed'};
+     await panel.getByRole('button',{name:'Подробнее',exact:true}).click();
+     await panel.getByText('Заказ выполнен',{exact:true}).first().waitFor();
+     await progress.getByText('Завершён',{exact:true}).waitFor();
+     assert.equal(await panel.getByText('Вас выбрали',{exact:true}).count(),0);
+     assert.equal(await progress.getByRole('button').count(),0);
+     assert.equal(stage.revision,2);
+     assert.equal(state.writes.length,0);
+    }finally{Object.assign(stage,{state:'in_progress',revision:0});await worker.context.close();}
+   });
    await suite.test('before 0109 only supported operations appear, refresh adopts the migrated schema',async()=>{
     stage.outcomesEnabled=false;
     const worker=await fixture(true);
@@ -93,16 +262,21 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
       await user.page.setViewportSize({width:320,height:900});
       assert.equal(await user.page.evaluate(()=>document.body.scrollWidth>innerWidth),false);
      }
+     const progress=user=>user.panel.getByRole('region',{name:'Выполнение заказа'});
      for(const action of ['Вернуть на доработку','Подтвердить выполнение']){
       await click(worker,'Работа выполнена');
-      await worker.panel.getByText('На приёмке',{exact:true}).waitFor();
+      await progress(worker).getByText('На приёмке',{exact:true}).waitFor();
       await click(buyer,'Обновить статус');
       if(action==='Подтвердить выполнение')buyer.page.once('dialog',dialog=>dialog.accept());
       await click(buyer,action);
       const label=action==='Вернуть на доработку'?'На доработке':'Завершён';
-      await buyer.panel.getByText(label,{exact:true}).waitFor();
+      await progress(buyer).getByText(label,{exact:true}).waitFor();
       await click(worker,'Обновить статус');
-      await worker.panel.getByText(label,{exact:true}).waitFor();
+      await progress(worker).getByText(label,{exact:true}).waitFor();
+     }
+     for(const user of [buyer,worker]){
+      assert.equal(await user.panel.getByText('Заказ выполнен',{exact:true}).count(),2);
+      assert.equal(await user.panel.getByText('Вас выбрали',{exact:true}).count(),0);
      }
      assert.equal(stage.revision,4);
      for(const user of [buyer,worker]){
@@ -133,6 +307,31 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
     });
    }
   }else{
+  await suite.test('a refreshed incoming list drops a stale choice after a decision elsewhere',async()=>{
+   const {context,state,panel}=await fixture();try{
+    await panel.getByRole('button',{name:'Выбрать исполнителя',exact:true}).click();
+    const confirm=panel.getByRole('button',{name:'Подтвердить выбор',exact:true});
+    await confirm.waitFor();
+    state.record={...state.record,status:'rejected',revision:'9007199254740994'};
+    await panel.getByRole('button',{name:'Обновить список',exact:true}).click();
+    await panel.getByText('Отклонён',{exact:true}).first().waitFor();
+    assert.equal(await confirm.count(),0);
+    assert.equal(await panel.getByText('Отправлен',{exact:true}).count(),0);
+    assert.equal(state.writes.length,0);
+   }finally{await context.close();}
+  });
+  await suite.test('opening updated application details synchronizes the summary without a second list read',async()=>{
+   const {context,state,panel}=await fixture(true);try{
+    const reads=state.reads;
+    state.record={...detail,view:'applicant',status:'viewed',revision:'9007199254740994'};
+    await panel.getByRole('button',{name:'Подробнее',exact:true}).click();
+    await panel.getByText('Просмотрен',{exact:true}).first().waitFor();
+    assert.equal(await panel.getByText('Ожидает оплаты',{exact:true}).count(),0);
+    assert.equal(await panel.getByText('Просмотрен',{exact:true}).count(),2);
+    assert.equal(state.reads,reads+1);
+    assert.equal(state.writes.length,0);
+   }finally{await context.close();}
+  });
   await suite.test('delivered recipient can explicitly confirm a decision without reloading or issuing legacy requests',async()=>{
    const {context,page,state,panel}=await fixture();try{
     assert.equal(await panel.locator('[href^="tel:"],[href^="mailto:"]').count(),0);
@@ -147,6 +346,7 @@ for(const workflow of ['pre-moderation','postmoderation'])test('production appli
    const {context,page,state,panel}=await fixture();try{
     state.lost=true;await panel.getByRole('button',{name:'Отклонить отклик',exact:true}).click();await panel.getByRole('button',{name:'Подтвердить отказ',exact:true}).click();await panel.getByRole('alert').waitFor();
     assert.equal(state.writes.length,1);assert.equal(await panel.getByRole('button',{name:'Выбрать исполнителя',exact:true}).isDisabled(),true);
+    assert.equal(await panel.getByRole('button',{name:'Обновить список',exact:true}).isDisabled(),true);
     state.offline=true;await panel.getByRole('button',{name:'Проверить отклик',exact:true}).click();await panel.getByRole('alert').waitFor();assert.equal(state.writes.length,1);
     state.offline=false;await panel.getByRole('button',{name:'Проверить отклик',exact:true}).click();await panel.getByText('Актуальное состояние загружено.',{exact:true}).waitFor();
     state.authOffline=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await panel.getByText('Проверяем доступ. Данные временно скрыты.',{exact:true}).waitFor();assert.equal(await panel.getByText(detail.message,{exact:true}).isVisible(),false);

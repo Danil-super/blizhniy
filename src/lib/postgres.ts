@@ -120,13 +120,19 @@ async function query<Row extends QueryResultRow>(
   } catch (error) { throw new PostgresError(error); }
 }
 
+// Several stores can wrap one pool. Its idle connection errors belong to the pool.
+const observedPools = new WeakSet<Pool>();
+
 export class PostgresDatabase implements PostgresQueries {
   private readonly pool: Pool;
 
   constructor(pool: Pool) {
     assertServer();
     this.pool = pool;
-    pool.on("error", () => { console.error("PostgreSQL idle connection failed"); });
+    if (!observedPools.has(pool)) {
+      pool.on("error", () => { console.error("PostgreSQL idle connection failed"); });
+      observedPools.add(pool);
+    }
   }
 
   query<Row extends QueryResultRow = QueryResultRow>(text: string, values: unknown[] = [], mode?: "bounded-read"): Promise<QueryResult<Row>> {

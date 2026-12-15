@@ -107,6 +107,42 @@ test('unknown tariff outcome is recovered or explicitly replayed with exactly th
  h.requests[1].resolve({tariffs:[row],receipt:null,history:[]});await flush();tree=h.render();assert.equal(h.requests.length,2);
  nodes(tree).find(node=>node.type==='button'&&text(node)==='Повторить исходное сохранение').props.onClick();assert.deepEqual(h.requests[2].command,request.command);h.requests[2].resolve(applied(request));await flush();assert.equal(h.changed(),1);h.stop();
 });
+test('a denied save removes the entire list until another authorized read',async()=>{
+ const h=harness(),props={actor,visible:true,editable:true,hosted:true};
+ h.list(props);
+ h.requests[0].resolve({tariffs:[row],receipt:null,history:[]});await flush();
+ nodes(h.list(props)).find(node=>node.props?.id==='tariff-'+row.id).props.onClick();
+ const editor=nodes(h.list(props)).find(node=>node.type?.name==='TariffEditor');
+ editor.props.onDenied('Доступ администратора не подтверждён.');
+ const denied=h.list(props);
+ assert.ok(!text(denied).includes(row.name));
+ assert.ok(!nodes(denied).some(node=>node.type?.name==='TariffEditor'));
+ assert.equal(h.requests.length,1);
+ nodes(denied).find(node=>node.type==='button'&&text(node)==='Повторить загрузку').props.onClick();
+ h.list(props);assert.equal(h.requests.length,2);
+ assert.equal(h.requests[1].command.action,'list');
+ h.stop();
+});
+test('a read-only refusal of the first tariff save releases the editor without replaying the change',async()=>{
+ const h=harness();submit(decision(h));
+ h.requests[0].reject(new contract.AdminTariffError('READ_ONLY'));await flush();
+ const tree=h.render();
+ assert.ok(text(tree).includes('Доступен просмотр тарифов.'));
+ assert.ok(text(tree).includes('Загрузить актуальный тариф'));
+ assert.equal(nodes(tree).find(node=>node.type==='button'&&text(node)==='Закрыть').props.disabled,false);
+ assert.ok(!text(tree).includes('Повторить исходное сохранение'));
+ submit(tree);assert.equal(h.requests.length,1);h.stop();
+});
+test('a read-only refusal while checking a lost tariff reply preserves its original operation',async()=>{
+ const h=harness();submit(decision(h));
+ h.requests[0].reject(new contract.AdminTariffError('TARIFF_UNAVAILABLE'));await flush();
+ const check=()=>nodes(h.render()).find(node=>node.type==='button'&&text(node)==='Проверить сохранение').props.onClick();
+ check();
+ h.requests[1].reject(new contract.AdminTariffError('READ_ONLY'));await flush();
+ check();assert.deepEqual(h.requests[2].command,h.requests[1].command);
+ assert.equal(h.requests[2].command.id,h.requests[0].command.input.id);
+ assert.equal(h.requests.filter(request=>request.command.action==='change').length,1);h.stop();
+});
 test('stale and unauthorized tariff decisions cannot be resubmitted; authorization clears private controls',async()=>{
  for(const code of['STALE_TARIFF','ADMIN_REQUIRED']){const h=harness();submit(decision(h));h.requests[0].reject(new contract.AdminTariffError(code));await flush();const tree=h.render();if(code==='STALE_TARIFF'){submit(tree);assert.ok(text(tree).includes('Загрузить актуальный тариф'));}else{assert.equal(nodes(tree).some(node=>node.type==='form'),false);assert.equal(h.authChanges(),1);}assert.equal(h.requests.length,1);h.stop();}
 });
@@ -123,3 +159,14 @@ test('same-actor session recheck hides editor without losing original recovery i
 });
 
 test('session recheck of an idle editor returns to editable ready state',()=>{const h=harness();h.render();h.render({visible:false});let tree=h.render({visible:true});assert.equal(nodes(tree).find(node=>node.type==='fieldset').props.disabled,false);h.stop();});
+test('a read fallback in editable mode shows real prices but cannot submit changes',async()=>{
+ const h=harness(),props={actor,visible:true,editable:true,hosted:true};
+ h.list(props);
+ h.requests[0].resolve({tariffs:[row],receipt:null,history:[],viewOnly:true});
+ await flush();
+ const tree=h.list(props);
+ assert.ok(text(tree).includes('199.00'));
+ assert.ok(text(tree).includes('Редактирование временно недоступно'));
+ assert.equal(nodes(tree).some(node=>node.props?.id?.startsWith('tariff-')),false);
+ h.stop();
+});

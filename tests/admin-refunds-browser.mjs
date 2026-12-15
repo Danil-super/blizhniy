@@ -1,3 +1,4 @@
+import {useSyntheticAdmin} from './admin-browser-session.mjs';
 // Actual Next production UI with isolated session/provider transport. Never reads dotenv or a real DB/provider.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
@@ -49,16 +50,31 @@ test('local refund admin UI preserves uncertain IDs, scopes private data to curr
    if(url.pathname.startsWith('/api/admin/')){legacy.push(url.pathname);return route.fulfill({status:503,json:{error:{code:'FORBIDDEN_LEGACY'}}});}
    return route.continue();
   });
+  await useSyntheticAdmin(context,origin);
   await page.goto(origin+'/admin/payments',{waitUntil:'domcontentloaded'});const region=()=>page.getByRole('region',{name:'Локальный журнал возвратов',exact:true});
   await region().getByRole('button',{name:'Вернуть плату',exact:true}).waitFor();
   await region().getByRole('button',{name:'Вернуть плату',exact:true}).click();const form=page.getByRole('form',{name:'Решение о полном возврате',exact:true});
+  await form.getByRole('textbox',{name:'Причина',exact:true}).fill('Проверка обновления без отправки.');
+  await form.getByRole('checkbox').check();
+  rows.shift();
+  await region().getByRole('button',{name:'Обновить журнал',exact:true}).click();
+  await region().getByRole('button',{name:'Сверить по номеру ЮKassa'}).waitFor();
+  assert.equal(await form.count(),0,'refresh clears stale refund selection');
+  assert.equal(calls.some(command=>command.action!=='list'),false);
+  rows.unshift(row);
+  await region().getByRole('button',{name:'Обновить журнал',exact:true}).click();
+  await region().getByRole('button',{name:'Вернуть плату',exact:true}).click();
+  assert.ok((await form.innerText()).includes(row.id));
   await form.getByRole('textbox',{name:'Причина',exact:true}).fill('Возврат по обращению владельца.');await form.getByRole('checkbox').check();await form.getByRole('button',{name:'Подтвердить возврат',exact:true}).click();
   await region().getByText('Результат операции не подтверждён.',{exact:false}).waitFor();
   await region().getByRole('alert').waitFor();assert.equal(calls.filter(c=>c.action==='approve').length,1);const original=calls.find(c=>c.action==='approve');await region().getByText(original.input.id,{exact:true}).waitFor();
   await page.reload({waitUntil:'domcontentloaded'});await region().getByRole('button',{name:'Проверить сохранённое решение',exact:true}).waitFor();assert.equal(calls.filter(c=>c.action==='approve').length,1);
   await region().getByRole('button',{name:'Проверить сохранённое решение',exact:true}).click();await region().getByText('Решение о возврате сохранено. Обработчик выполнит возврат отдельно.',{exact:true}).waitFor();assert.equal(calls.find(c=>c.action==='read').input,original.input.id);
   await region().getByRole('button',{name:'Сверить по номеру ЮKassa',exact:true}).click();const recover=page.getByRole('form',{name:'Сверка возврата',exact:true});
+  assert.ok((await recover.innerText()).includes(unknown.id));
   await recover.getByRole('textbox',{name:/Номер возврата в ЮKassa/}).fill(providerId);await recover.getByRole('textbox',{name:'Причина',exact:true}).fill('Сверка известного возврата после потери ответа.');await recover.getByRole('button',{name:'Сверить возврат',exact:true}).click();
+  await region().getByText('Возврат выполнен',{exact:true}).waitFor();
+  assert.equal(await region().getByRole('button',{name:'Сверить по номеру ЮKassa',exact:true}).count(),0);
   await region().getByText('Результат возврата проверен. Обновите журнал для текущего состояния.',{exact:true}).waitFor();await region().getByRole('button',{name:'Обновить журнал',exact:true}).click();await region().getByText('Возврат выполнен',{exact:true}).waitFor();assert.equal(calls.filter(c=>c.action==='recover').length,1);
   rows.push(stale);await region().getByRole('button',{name:'Обновить журнал',exact:true}).click();await region().getByRole('button',{name:'Вернуть плату',exact:true}).click();
   await form.getByRole('textbox',{name:'Причина',exact:true}).fill('Возврат более ранней покупки.');await form.getByRole('checkbox').check();await form.getByRole('button',{name:'Подтвердить возврат',exact:true}).click();

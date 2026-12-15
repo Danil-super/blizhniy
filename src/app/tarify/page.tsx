@@ -31,7 +31,7 @@ function specialistCheckoutNotice(): string | undefined {
     const specialist = readSpecialistAccountTest();
     if (specialist) {
       return specialist.merchant.registeredAccounts
-        ? "Оплата анкеты доступна после одобрения."
+        ? "Оплата анкеты доступна после одобрения. При первом размещении оплатить анкету можно и во время проверки, если доступна кнопка «К оплате»."
         : "Оплата анкеты доступна пользователям с допуском.";
     }
     if (readSpecialistCheckoutEnabled()) {

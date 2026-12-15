@@ -98,6 +98,12 @@ test('publication expiry: real owner DTOs and public readers agree without chang
     assert.equal((await store.readIntent(token,principal,kind,key)).status,'published');
     assert.equal((await store.list(token,principal,kind,null)).items.find(row=>row.id===id)?.status,'published');
     if(isWork)assert.equal((await cabinet.list(token,principal,kind,null)).items.find(row=>row.id===id)?.status,'published');
+    if(isWork){
+     const current=new PostgresWorkCabinetStore(runtime,false,false,true);
+     const data=await current.list(token,principal,kind,null);
+     assert.equal(data.nextExpiryMs,Date.parse(before.expires_at));
+     assert.equal(Object.hasOwn(data.items.find(item=>item.id===id),'nextExpiryMs'),false);
+    }
     assert.equal((await pub.read(kind,id))?.id,id);
     assert.ok((await pub.list(kind)).some(row=>row.id===id));
     assert.deepEqual(await persisted(fixture),before);

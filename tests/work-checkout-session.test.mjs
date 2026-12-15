@@ -23,9 +23,10 @@ test('work checkout display uses the existing publication merchant and enrolled 
 
 test('production session transports the work capability privately and clears it on revocation or account switch',async t=>{
   const {createProductionAccountHandler}=load('production-account-http');
+  let withdrawalsDisabled=false;
   let user={id:owner,role:'user',email:'fixture@example.invalid',isBlocked:false},paymentEnv={...env};
   const handle=createProductionAccountHandler({origin,rateSecret:'s'.repeat(64)},()=>({
-    identity:{resolveSession:async()=>user},limiter:{allowProduction:async()=>true}
+    withdrawalsDisabled,identity:{resolveSession:async()=>user},limiter:{allowProduction:async()=>true}
   }),()=>{},undefined,id=>config.canShowWorkPublicationTest(id,paymentEnv));
   t.mock.method(globalThis,'fetch',async(path,init)=>{
     const headers=new Headers(init.headers);
@@ -38,6 +39,10 @@ test('production session transports the work capability privately and clears it 
   const state=createAccountSessionState(productionAccount.session);
   await state.refresh();
   assert.deepEqual(state.read(),{state:'signed-in',userId:owner,workPublicationTest:true});
+  withdrawalsDisabled=true;await state.refresh(true);
+  assert.deepEqual(state.read(),{state:'signed-in',userId:owner,workPublicationTest:true,withdrawalsDisabled:true});
+  withdrawalsDisabled=false;await state.refresh(true);
+  assert.equal(state.read().withdrawalsDisabled,undefined);
   paymentEnv={...env,BLIZHNIY_LISTING_PAYMENT:'disabled'};
   await state.refresh(true);
   assert.deepEqual(state.read(),{state:'signed-in',userId:owner});

@@ -2,13 +2,20 @@
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
 import {parseApplicationKind,parseApplicationCreate,parseApplicationEdit,type ApplicationCreateInput,type ApplicationEditInput,type ApplicationKind} from './application-contract.ts';
 import type {ApplicationPage,ApplicationSnapshot,ApplicationSummary,ApplicationProfileSnapshot} from './postgres-applications';
-type Options={signal?:AbortSignal};type Mode='applicant'|'recipient';type Decision='viewed'|'selected'|'rejected';
+import {workCompletionLabels,type WorkCompletionState} from './work-completion-contract.ts';
+function orderStage(row:Record<string,unknown>,kind:unknown){
+ if(row.orderStage===undefined||row.orderStage===null)return {};
+ if(kind!=='workRequest'||row.status!=='selected'||row.paid!==true||typeof row.orderStage!=='string'||!Object.hasOwn(workCompletionLabels,row.orderStage))throw Error();
+ return {orderStage:row.orderStage as WorkCompletionState};
+}
+type Options={signal?:AbortSignal;passive?:boolean};type Mode='applicant'|'recipient';type Decision='viewed'|'selected'|'rejected';
 export type ApplicationPreview={target:{id:string;kind:ApplicationKind;title:string;revision:string};specialist:{id:string;revision:string;snapshot:ApplicationProfileSnapshot};existing:ApplicationSnapshot|null};
 export class ApplicationClientError extends Error{
  readonly code:string;
- constructor(code:string){super(code==='RESPONSE_PAYMENT_PENDING'?'Оплата отклика ещё обрабатывается. После её завершения повторите выбор исполнителя.':code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':code==='RATE_LIMITED'?'Слишком много запросов. Попробуйте позже.':
+ readonly retryAfter:string|null;
+ constructor(code:string,retryAfter:string|null=null){super(code==='RESPONSE_PAYMENT_PENDING'?'Оплата отклика ещё обрабатывается. После её завершения повторите выбор исполнителя.':code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':code==='RATE_LIMITED'?'Слишком много запросов. Попробуйте позже.':
   code==='APPLICATION_NOT_FOUND'?'Отклик недоступен. Обновите список.':code==='APPLICATION_BUSY'?'Данные сейчас изменяются. Проверьте отклик и повторите действие.':
-  code==='APPLICATION_CHANGED'?'Отклик или публикация уже изменились. Обновите данные перед отправкой.':code==='SPECIALIST_REQUIRED'?'Для отклика заполните и сохраните анкету специалиста. Модерация анкеты не требуется.':code==='INVALID_INPUT'?'Проверьте сообщение: не более 500 символов, без управляющих знаков.':'Не удалось подтвердить результат. Проверьте отклик перед повторным действием.');this.code=code;}
+  code==='APPLICATION_CHANGED'?'Отклик или публикация уже изменились. Обновите данные перед отправкой.':code==='SPECIALIST_REQUIRED'?'Для отклика заполните и сохраните анкету специалиста. Модерация анкеты не требуется.':code==='INVALID_INPUT'?'Проверьте сообщение: не более 500 символов, без управляющих знаков.':'Не удалось подтвердить результат. Проверьте отклик перед повторным действием.');this.code=code;this.retryAfter=retryAfter;}
 }
 function exact(value:unknown,keys:string[]):Record<string,unknown>{
  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join()!==[...keys].sort().join())throw Error();return value as Record<string,unknown>;
@@ -32,9 +39,10 @@ function snapshot(value:unknown):ApplicationProfileSnapshot{
 }
 function detail(value:unknown,id:string):ApplicationSnapshot{
  const optional=!!value&&typeof value==='object'&&Object.hasOwn(value,'withdrawn');
+ const staged=!!value&&typeof value==='object'&&Object.hasOwn(value,'orderStage');
  const closed=!!value&&typeof value==='object'&&Object.hasOwn(value,'targetClosed');
  const contact=!!value&&typeof value==='object'&&Object.hasOwn(value,'customerContact');
- const row=exact(value,[...(contact?['customerContact']:[]),'id','revision','view','target','specialistId','snapshot','message','status','paid','sentAt','createdAt','updatedAt',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[])]);
+ const row=exact(value,[...(contact?['customerContact']:[]),'id','revision','view','target','specialistId','snapshot','message','status','paid','sentAt','createdAt','updatedAt',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[]),...(staged?['orderStage']:[])]);
  if(closed&&typeof row.targetClosed!=='boolean')throw Error();
  if(optional&&(typeof row.withdrawn!=='boolean'||row.withdrawn&&(row.status!=='pending_payment'||row.paid||row.sentAt!==null)))throw Error();
  if(parseListingDraftId(row.id)!==id)throw Error();const delivered=state(row),target=exact(row.target,['id','kind','title']);
@@ -45,33 +53,34 @@ function detail(value:unknown,id:string):ApplicationSnapshot{
   const data=exact(row.customerContact,['phone','messengerUrl']);
   customerContact={phone:data.phone===null?null:text(data.phone,40),messengerUrl:data.messengerUrl===null?null:text(data.messengerUrl,500)};
  }
- return{...(customerContact?{customerContact}:{}),id,revision:parseListingDraftRevision(row.revision),view:row.view as Mode,target:{id:parseListingDraftId(target.id),kind:parseApplicationKind(target.kind),title:text(target.title,160)},
+ return{...orderStage(row,target.kind),...(customerContact?{customerContact}:{}),id,revision:parseListingDraftRevision(row.revision),view:row.view as Mode,target:{id:parseListingDraftId(target.id),kind:parseApplicationKind(target.kind),title:text(target.title,160)},
   specialistId:row.specialistId===null?null:parseListingDraftId(row.specialistId),snapshot:snapshot(row.snapshot),message:text(row.message,3000,true,true),status:row.status as ApplicationSnapshot['status'],paid:row.paid as boolean,
   sentAt:row.sentAt===null?null:stamp(id,row.sentAt),createdAt:stamp(id,row.createdAt),updatedAt:stamp(id,row.updatedAt),...(optional?{withdrawn:row.withdrawn as boolean}:{}),...(closed?{targetClosed:row.targetClosed as boolean}:{})};
 }
 function summary(value:unknown,mode:Mode):ApplicationSummary{
  const optional=!!value&&typeof value==='object'&&Object.hasOwn(value,'withdrawn');
+ const staged=!!value&&typeof value==='object'&&Object.hasOwn(value,'orderStage');
  const closed=!!value&&typeof value==='object'&&Object.hasOwn(value,'targetClosed');
- const row=exact(value,['id','revision','view','status','paid','createdAt','targetId','kind','targetTitle','specialistName',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[])]);state(row);if(row.view!==mode||closed&&typeof row.targetClosed!=='boolean'||optional&&(typeof row.withdrawn!=='boolean'||row.withdrawn&&(row.status!=='pending_payment'||row.paid)))throw Error();const id=parseListingDraftId(row.id);
- return{id,revision:parseListingDraftRevision(row.revision),view:mode,status:row.status as ApplicationSummary['status'],paid:row.paid as boolean,createdAt:stamp(id,row.createdAt),
+ const row=exact(value,['id','revision','view','status','paid','createdAt','targetId','kind','targetTitle','specialistName',...(optional?['withdrawn']:[]),...(closed?['targetClosed']:[]),...(staged?['orderStage']:[])]);state(row);if(row.view!==mode||closed&&typeof row.targetClosed!=='boolean'||optional&&(typeof row.withdrawn!=='boolean'||row.withdrawn&&(row.status!=='pending_payment'||row.paid)))throw Error();const id=parseListingDraftId(row.id);
+ return{...orderStage(row,row.kind),id,revision:parseListingDraftRevision(row.revision),view:mode,status:row.status as ApplicationSummary['status'],paid:row.paid as boolean,createdAt:stamp(id,row.createdAt),
   targetId:parseListingDraftId(row.targetId),kind:parseApplicationKind(row.kind),targetTitle:text(row.targetTitle,160),specialistName:text(row.specialistName,160),...(optional?{withdrawn:row.withdrawn as boolean}:{}),...(closed?{targetClosed:row.targetClosed as boolean}:{})};
 }
 export function applicationMatchesInput(saved:ApplicationSnapshot,input:ApplicationCreateInput){
  return saved.view==='applicant'&&saved.target.id===input.targetId&&saved.target.kind===input.kind&&saved.specialistId===input.specialistId&&saved.message===input.message;
 }
 export function createApplicationsClient(transport:typeof fetch){
- async function send(owner:string,action:'list'|'read'|'decide'|'preview'|'create'|'update'|'withdraw'|'intent',input:Record<string,unknown>,options:Options={}):Promise<unknown>{
+ async function send(owner:string,action:'list'|'read'|'decide'|'preview'|'create'|'update'|'withdraw'|'remove'|'intent',input:Record<string,unknown>,options:Options={}):Promise<unknown>{
   try{
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
-   const response=await transport('/api/account/applications',{method:['decide','create','update','withdraw'].includes(action)?'PUT':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1'},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
+   const response=await transport('/api/account/applications',{method:['decide','create','update','withdraw','remove'].includes(action)?'PUT':'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
+    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(options.passive&&(action==='list'||action==='read')?{'X-Blizhniy-Refresh':'1'}:{})},body:JSON.stringify({action,expectedOwnerId:parseListingDraftId(owner),...input})});
    if(!response.body)throw Error();const reader=response.body.getReader(),chunks:Uint8Array[]=[],decoder=new TextDecoder('utf-8',{fatal:true});let length=0,complete=false;
    try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;break;}length+=part.value.byteLength;
     if(length>524288||chunks.length>=2048)throw Error();chunks.push(part.value);}}
    finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
    const bytes=new Uint8Array(length);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}const value=JSON.parse(decoder.decode(bytes));
    if(response.status!==200){const codes:Record<string,number>={RESPONSE_PAYMENT_PENDING:409,UNAUTHENTICATED:401,INVALID_INPUT:422,RATE_LIMITED:429,APPLICATION_NOT_FOUND:404,APPLICATION_CHANGED:409,APPLICATION_BUSY:409,SPECIALIST_REQUIRED:409},code=value?.error?.code;
-    throw new ApplicationClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN');}return value;
+    throw new ApplicationClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN',response.status===429?response.headers.get('Retry-After'):null);}return value;
   }catch(error){if(error instanceof ApplicationClientError)throw error;throw new ApplicationClientError('UNKNOWN');}
  }
  const checked=async<T>(work:()=>Promise<T>):Promise<T>=>{try{return await work();}catch(error){if(error instanceof ApplicationClientError)throw error;throw new ApplicationClientError('UNKNOWN');}};
@@ -106,6 +115,11 @@ export function createApplicationsClient(transport:typeof fetch){
    if(next&&(items.length!==20||next.id!==previous?.id||next.updatedAt!==previous.updatedAt))throw Error();return{items,nextCursor:next};
   }),
   read:(owner:string,value:string,options?:Options):Promise<ApplicationSnapshot>=>checked(async()=>{const id=parseListingDraftId(value);return detail(await send(owner,'read',{applicationId:id},options),id);}),
+  remove:(owner:string,value:string,expected:string,options?:Options):Promise<void>=>checked(async()=>{
+   const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected);
+   const row=exact(await send(owner,'remove',{applicationId:id,expectedRevision:revision},options),['removed']);
+   if(row.removed!==id)throw Error();
+  }),
   withdraw:(owner:string,value:string,expected:string,options?:Options):Promise<ApplicationSnapshot>=>checked(async()=>{
    const id=parseListingDraftId(value),revision=parseListingDraftRevision(expected),saved=detail(await send(owner,'withdraw',{applicationId:id,expectedRevision:revision},options),id);
    if(saved.view!=='applicant'||saved.withdrawn!==true||saved.revision!==revision)throw Error();return saved;

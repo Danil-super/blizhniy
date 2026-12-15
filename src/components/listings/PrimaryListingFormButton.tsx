@@ -5,7 +5,7 @@ import {productionDrafts} from '@/lib/client-listing-drafts';
 import {productionListingMedia,ListingMediaClientError} from '@/lib/client-listing-media';
 import {productionListingForm,ListingFormClientError} from '@/lib/client-listing-form';
 import {createListingFormSave,getListingEditor} from '@/lib/listing-form-save';
-import {createListingFormModeration} from '@/lib/listing-form-moderation';
+import {createListingFormModeration,ListingReviewRejected} from '@/lib/listing-form-moderation';
 import {listingModeration} from '@/lib/client-listing-moderation';
 import {checkListingFormContent} from '@/lib/listing-publication-check';
 import {bookingTodayKey} from '@/lib/booking-availability';
@@ -20,13 +20,14 @@ import {ListingPaymentClientError} from '@/lib/client-listing-payment';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import {ComplimentaryPlacement,publishComplimentaryPlacement} from './ComplimentaryPlacement';
-import {startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
+import {placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
 const citySelectionRequired = Symbol('city selection required');
 
 function paymentIssue(form:HTMLFormElement,complimentary=false):string|typeof citySelectionRequired|null {
  if(form.querySelector<HTMLInputElement>('[data-city-selection]')?.validity.valid===false)return citySelectionRequired;
  try{
+  if(form.querySelector('.listing-subcategory-field input:invalid'))return 'Выберите подкатегорию.';
   const data=new FormData(form),value=readListingFormData(data,true);
   const issue=checkListingFormContent(value,true,bookingTodayKey())[0];
   if(issue)return issue.field==='contact'&&!form.elements.namedItem('messengerUrl')
@@ -59,17 +60,19 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   return()=>{epoch.current=generation+1;scope.abort();};
  },[]);
  useEffect(()=>{
-  if(draft||!postmoderation||active)return;
+  if(draft||active)return;
   const form=controlsRef.current?.form;if(!form)return;
   let frame=0;
   const update=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>setValidation(paymentIssue(form)));};
-  const edited=()=>{setRejectedInput(false);update();};
+  const edited=()=>{setRejectedInput(false);if(postmoderation)update();};
   form.addEventListener('input',edited);form.addEventListener('change',edited);
   const observer=new MutationObserver(records=>{
    if(records.some(record=>record.target instanceof Element&&!controlsRef.current?.contains(record.target)))update();
   });
-  observer.observe(form,{childList:true,subtree:true,attributes:true,attributeFilter:['value','data-photo-preparing']});
-  update();
+  if(postmoderation){
+   observer.observe(form,{childList:true,subtree:true,attributes:true,attributeFilter:['value','data-photo-preparing']});
+   update();
+  }
   return()=>{cancelAnimationFrame(frame);observer.disconnect();form.removeEventListener('input',edited);form.removeEventListener('change',edited);};
  },[draft,postmoderation,active]);
  useEffect(()=>{
@@ -83,7 +86,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
  useEffect(()=>{
   if(!done)return;
   formRef.current?.dispatchEvent(new Event(listingFormSaveConfirmed));
-  window.location.assign(paymentId.current?`/oplata/${paymentId.current}`:returnHref);
+  window.location.assign(paymentId.current?placementPaymentPath(paymentId.current,'listing',checkout.current.completedStatus):returnHref);
  },[done,returnHref]);
  async function finish(){
   if(complimentaryDay.current){
@@ -127,13 +130,13 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
     if(error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
     if(error.code==='CHECKOUT_ACTIVE')setCheckoutBlocked(true);
    }
-   if(error instanceof ListingPaymentClientError){
-    if(error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
+   if(error instanceof ListingPaymentClientError||error instanceof ListingReviewRejected){
+    if(error instanceof ListingPaymentClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
     const saved=attempt.current?.completed;
     if(saved&&formRef.current&&owner&&!checkout.current.uncertain){
      const editor=getListingEditor(formRef.current,owner,existing);
      editor.baseline=saved;editor.retryTarget=undefined;
-     checkout.current={input:null,uncertain:false};
+     moderation.current=null;checkout.current={input:null,uncertain:false};
      attempt.current=null;setActive(false);setRemote(null);
      delete formRef.current.dataset.primaryIntent;
     }
@@ -191,20 +194,21 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   {message&&<p className="break-words text-sm font-semibold text-rose-700 md:col-span-full" role="alert">{message}</p>}
   {checkoutBlocked&&<a href={returnHref} className="text-sm font-semibold inline-action md:col-span-full">К начатой оплате в личном кабинете</a>}
   {paymentUncertain&&<button type="button" className={draftButton} disabled={busy||!owner} onClick={()=>void run(async()=>{
-   if(!checkout.current.input)return;const order=await accountTestPayment.recover(owner!,checkout.current.input.creationKey,{signal:controller.current?.signal});
+   if(!checkout.current.input)return;const order=await accountTestPayment.recover(owner!,checkout.current.input.creationKey,{expected:checkout.current.input,signal:controller.current?.signal});
    if(controller.current?.signal.aborted)return;
    checkout.current.uncertain=false;setPaymentUncertain(false);
-   if(order){paymentId.current=order.id;setDone(true);}else setMessage('Заказ не найден. Нажмите «К оплате» ещё раз: исходный ключ сохранён, повторного заказа не будет.');
+   if(order){paymentId.current=order.id;checkout.current.completedStatus=order.status;setDone(true);}else setMessage('Заказ не найден. Нажмите «К оплате» ещё раз: исходный ключ сохранён, повторного заказа не будет.');
   })}>Проверить сохранённый заказ</button>}
   {(attempt.current?.uncertain||moderation.current?.uncertain)&&<button type="button" data-primary-control="readback" className={draftButton} disabled={busy} onClick={()=>void run(async()=>{
    if(moderation.current?.uncertain){await moderation.current.readback({signal:controller.current?.signal});if(moderation.current.completed)setDone(true);else setMessage('Отправка не подтверждена. Нажмите «На модерацию», чтобы отправить сохранённую версию.');}
-   else{const value=await attempt.current!.readback({signal:controller.current?.signal});if(attempt.current!.completed){if(draft||complimentaryDay.current)await finish();else setMessage(`Форма сохранена. Нажмите «${submitLabel}», чтобы продолжить.`);}
+   else{setRemote(null);
+    const value=await attempt.current!.readback({signal:controller.current?.signal});if(attempt.current!.completed){if(draft||complimentaryDay.current)await finish();else setMessage(`Форма сохранена. Нажмите «${submitLabel}», чтобы продолжить.`);}
     else if(attempt.current!.uncertain)setRemote(value);
     else{setRemote(null);setMessage('На сервере прежняя версия. Ваши правки остались в форме. Повторите сохранение.');}
    }
   })}>{moderation.current?.uncertain?'Проверить отправку':'Проверить сохранённую форму'}</button>}
   {remote&&<section className="min-w-0 rounded-lg border border-amber-400 bg-amber-50 p-4 md:col-span-full" aria-label="Сохранённая форма">
-   <p>В БД сохранена другая версия. Ниже все её поля; ваши исходные данные сохранены в памяти этой вкладки.</p>
+   <p>На сервере сохранена другая версия. Сравните её с вашими правками в этой вкладке.</p>
    <pre tabIndex={0} aria-label="Поля сохранённой версии" className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">{JSON.stringify(remote.form,null,2)}</pre>
    <button type="button" data-primary-control="resolve" className={`${draftButton} mt-3`} disabled={busy} onClick={()=>{attempt.current!.acceptRemoteRevision();setRemote(null);void run(async()=>{await attempt.current!.save({signal:controller.current?.signal});await finish();});}}>{draft?'Сохранить мою исходную форму вместо показанной':complimentaryDay.current?'Сохранить мою форму и опубликовать без оплаты':postmoderation?'Сохранить мою форму вместо показанной и перейти к оплате':'Сохранить мою форму вместо показанной и отправить на модерацию'}</button>
   </section>}

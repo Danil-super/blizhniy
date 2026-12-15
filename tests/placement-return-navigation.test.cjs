@@ -13,6 +13,13 @@ function mount(options={},onTimer=()=>{}){
  const read=async(...args)=>{reads.push(args);await Promise.resolve();return readOverride?readOverride(...args):structuredClone(result);};
  const exports={};new Function('require','exports','setTimeout','clearTimeout',ts.transpileModule(fs.readFileSync(path.join(__dirname,'../src/components/payments/PrimaryPaymentReturnClient.tsx'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText)(name=>{
   if(name==='react')return react;if(name==='react/jsx-runtime')return{jsx,jsxs:jsx};
+  if(name==='@/lib/schedule-payment-read'){
+   const scheduler={};
+   const source=fs.readFileSync(path.join(__dirname,'../src/lib/schedule-payment-read.ts'),'utf8');
+   new Function('exports','setTimeout','clearTimeout',ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(
+    scheduler,(callback,ms)=>{timers.set(++timerId,()=>{onTimer(ms);callback();});return timerId;},id=>timers.delete(id));
+   return scheduler;
+  }
   if(name==='next/navigation')return{useRouter:()=>router};if(name==='next/link')return{__esModule:true,default:props=>jsx('a',props)};
   if(name==='@/components/auth/AccountAuthProvider')return{usePrimaryAccountAuth:()=>auth};
   if(name==='@/lib/client-listing-payment')return{listingPayment:{read},ListingPaymentClientError:class extends Error{}};

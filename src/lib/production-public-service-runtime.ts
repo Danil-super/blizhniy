@@ -4,6 +4,16 @@ import {PostgresPublicServiceStore,hasSpecialistPendingPublication} from './post
 import {createProductionPublicWorkPhotoHandler} from './production-public-work-photo-http';
 import {hasPublicationRestrictionSchema} from './publication-restriction-eligibility';
 import {hasLocationWithdrawalSchema} from './publication-location-withdrawal';
+import {readEditorialVersion} from './postgres-editorial-marquee';
+import {editorialSlots,initialMarquee} from './editorial-marquee';
+
+export async function getPublicEditorialMessages(){
+ const config=readProductionAuthConfig();
+ if(!config)throw Error('Public services unavailable');
+ const {db}=await getProductionAccountDatabase(config);
+ return editorialSlots(await readEditorialVersion(db)??initialMarquee,0);
+}
+
 export async function getProductionPublicServiceStore(){
  const config=readProductionAuthConfig();if(!config)throw Error('Public services unavailable');const {db}=await getProductionAccountDatabase(config);
  return new PostgresPublicServiceStore(db,{specialistProfileIdentity:true,testPublicationLabels:true,specialistPostmoderation:readPostmoderationEnabled(),specialistPendingPublication:await hasSpecialistPendingPublication(db),

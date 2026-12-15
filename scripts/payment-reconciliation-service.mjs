@@ -59,7 +59,7 @@ export async function runPaymentReconciliationService({mode,createRuntime,signal
      });
      if(signal.aborted)break;
      stage='wait';
-     try {await wait(result.state==='idle'?5000:250,signal);}
+     try {await wait(result.state==='idle'?(runtime.registeredAccounts===true?1000:5000):250,signal);}
      catch(error) {if(!(signal.aborted&&error?.name==='AbortError'))throw error;}
     }
    }

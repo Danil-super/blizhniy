@@ -5,7 +5,7 @@ import {AppSessionAccessError} from './app-session-transaction';
 import {ListingDraftInputError,parseListingDraftCursor,parseListingDraftId} from './listing-draft-contract.ts';
 import {listingCabinetPlacementHeader,listingCabinetRenewalHeader} from './listing-cabinet-contract.ts';
 import type {PostgresListingCabinetStore} from './postgres-listing-cabinet';
-import {cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
+import {cabinetExpiryHeaders,cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
 type Runtime={store:Pick<PostgresListingCabinetStore,'list'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
 export function createListingCabinetHandler(config:{origin:string},runtime:()=>Promise<Runtime>){return async(request:Request)=>{
  try{
@@ -22,7 +22,10 @@ export function createListingCabinetHandler(config:{origin:string},runtime:()=>P
   const renewals=placement&&request.headers.get(listingCabinetRenewalHeader)==='1';
   const page=folder?await state.store.list(token,owner,cursor,renewals,folder):renewals
    ?await state.store.list(token,owner,cursor,true):await state.store.list(token,owner,cursor);
-  if(placement)return authJson(page,200);
+  if(placement){
+   const deadlines=page.items.flatMap(({card})=>card.placement?.active?[Date.parse(card.placement.expiresAt)]:[]);
+   return authJson(page,200,cabinetExpiryHeaders(Math.min(...deadlines)));
+  }
   const items=page.items.map(item=>{
    const card={...item.card};
    delete card.placement;

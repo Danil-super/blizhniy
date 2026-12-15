@@ -16,7 +16,7 @@ export type CabinetProfileData = {
   profile: CabinetProfile | null;
   profileError?: string;
   loading: boolean;
-  saveProfile?: (profile: CabinetProfile) => Promise<CabinetProfile>;
+  saveProfile?: (profile: CabinetProfile, source?: "settings" | "organization") => Promise<CabinetProfile>;
   reloadProfile?: () => void;
 };
 

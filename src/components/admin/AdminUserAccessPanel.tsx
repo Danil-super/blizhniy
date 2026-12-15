@@ -106,4 +106,7 @@ function AccessDetails({actor,targetId,targetLabel,unblock=false,onClose,onChang
     </details>}
   </section>;
 }
-export function AdminUserAccessPanel(props:Props){return <AccessDetails key={`${props.actor}:${props.targetId}`} {...props}/>;}
+export function AdminUserAccessPanel(props:Props){
+  const mode=props.unblock?'unblock':'manage';
+  return <AccessDetails key={`${props.actor}:${props.targetId}:${mode}`} {...props}/>;
+}

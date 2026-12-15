@@ -52,3 +52,27 @@ test('only transport failures of a status read are retryable',async()=>{
  const invalid=createApplicationPaymentClient(async()=>new Response('invalid json'));
  await assert.rejects(invalid.read(owner,paymentId),{code:'UNKNOWN'});
 });
+test('a payment gateway outage must not replay application preparation or dispatch',async()=>{
+ for(const status of [502,504]){
+  let attempts=0;
+  const client=createApplicationPaymentClient(async()=>{
+   attempts++;
+   return new Response(status===502?'Bad gateway':null,{status});
+  });
+  await assert.rejects(client.read(owner,paymentId),{code:'STATUS_NETWORK_UNAVAILABLE'});
+  await assert.rejects(client.prepare(owner,input),{code:'UNKNOWN'});
+  await assert.rejects(client.dispatch(owner,paymentId),{code:'UNKNOWN'});
+  assert.equal(attempts,3);
+ }
+});
+test('application status uses the short placement deadline but sending still waits for the provider',async t=>{
+ const deadlines=[];
+ t.mock.method(AbortSignal,'timeout',ms=>{
+  deadlines.push(ms);
+  return new AbortController().signal;
+ });
+ const client=createApplicationPaymentClient(async()=>{throw new TypeError('offline');});
+ await assert.rejects(client.read(owner,paymentId),{code:'STATUS_NETWORK_UNAVAILABLE'});
+ await assert.rejects(client.dispatch(owner,paymentId),{code:'UNKNOWN'});
+ assert.deepEqual(deadlines,[15000,50000]);
+});

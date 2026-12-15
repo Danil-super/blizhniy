@@ -49,3 +49,40 @@ test('advertising dispatch returns only a validated TEST bank redirect',async()=
   }
  }finally{globalThis.fetch=original;}
 });
+
+test('service intent recovery checks the key even after reload and the original terms while in the tab',async t=>{
+ const expected={publicationId:target,expectedRevision:'1',creationKey:key,expectedTariffId:fair.tariffId,expectedAmount:fair.amount,expectedDurationDays:null,expectedFairDate:fair.fairEvent.date};
+ let response={...fair,creationKey:id};
+ const reads=[];
+ t.mock.method(globalThis,'fetch',async(_path,init)=>{
+  reads.push(JSON.parse(init.body));
+  return Response.json(response);
+ });
+ await assert.rejects(serviceCheckout.recover('fair',target,key));
+ for(const change of [{targetId:id},{targetRevision:'2'},{amount:'1100.00'},{fairEvent:{date:'2026-12-27',endsAt:'2026-12-27T21:00:00.000000Z'}}]){
+  response={...fair,...change};
+  await assert.rejects(serviceCheckout.recover('fair',target,key,{expected}));
+ }
+ response=null;
+ assert.equal(await serviceCheckout.recover('fair',target,key,{expected}),null);
+ response=fair;
+ assert.deepEqual(await serviceCheckout.recover('fair',target,key,{expected}),fair);
+ assert.deepEqual(reads,Array(7).fill({expectedOwnerId:target,action:'intent',creationKey:key}));
+});
+
+test('service checkout reports throttling distinctly without repeating requests or exposing server text',async t=>{
+ const calls=[];
+ t.mock.method(globalThis,'fetch',async(_path,init)=>{
+  calls.push(JSON.parse(init.body).action);
+  return new Response('untrusted upstream text',{status:429,headers:{'Retry-After':'900'}});
+ });
+ for(const kind of ['marquee','fair']){
+  for(const request of [
+   ()=>serviceCheckout.preview(kind,target,id,'1'),
+   ()=>serviceCheckout.order(kind,target,id),
+   ()=>serviceCheckout.dispatch(kind,target,id),
+   ()=>serviceCheckout.recover(kind,target,key),
+  ])await assert.rejects(request,error=>error.message==='Слишком много запросов. Повторите проверку позже.');
+ }
+ assert.deepEqual(calls,['preview','order','dispatch','intent','preview','order','dispatch','intent']);
+});

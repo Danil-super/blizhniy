@@ -54,6 +54,7 @@ export async function testAdminOverviewBrowser({context, page, origin}) {
     await overview.getByRole('button', {name: 'Обновить обзор', exact: true}).click();
     await started;
     role = 'user';
+    await page.evaluate(()=>{const now=Date.now.bind(Date);Date.now=()=>now()+61000;});
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await page.getByText('У этого аккаунта нет роли администратора.', {exact: true}).waitFor();
     release(); pending = null;

@@ -180,3 +180,19 @@ test("only explicitly bounded reads receive the driver response timeout", async 
     { text: "select $1::int", values: [9], queryMode: "extended" },
   ]);
 });
+
+test("shared pools register one redacted idle error handler per pool", t => {
+  const logged = [];
+  t.mock.method(console, "error", (...args) => logged.push(args));
+  for (let n = 0; n < 2; n++) {
+    const handlers = [];
+    const pool = { on(event, handler) {
+      assert.equal(event, "error");
+      handlers.push(handler);
+    }};
+    for (let index = 0; index < 12; index++) new PostgresDatabase(pool);
+    assert.equal(handlers.length, 1);
+    handlers[0](new Error("private driver message"));
+  }
+  assert.deepEqual(logged, [["PostgreSQL idle connection failed"], ["PostgreSQL idle connection failed"]]);
+});

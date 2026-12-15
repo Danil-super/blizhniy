@@ -1,3 +1,5 @@
+import { ListingCitySync } from "@/components/listings/useListingCity";
+import { readListingCity } from "@/lib/listing-city";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -25,15 +27,16 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 export const dynamic = "force-dynamic";
 
 export default async function Page({ searchParams }: PageProps) {
+  const city = await readListingCity();
   const page = parseListingPage((await searchParams)?.page);
   const pageSize = 24;
   const [storedSpecialists, professions] = await Promise.all([
-    listStoredSpecialistProfiles(pageSize + 1, (page - 1) * pageSize),
+    listStoredSpecialistProfiles(pageSize + 1, (page - 1) * pageSize, city),
     getPublicProfessions(),
   ]);
   if (page > 1 && !storedSpecialists.length) notFound();
   const specialists = listSpecialistsWithStored(storedSpecialists, page === 1 && shouldShowFallbackContent() ? listSpecialists() : [])
-    .filter((specialist) => specialist.status === "published").slice(0, pageSize);
+    .filter((specialist) => specialist.status === "published" && (!city || specialist.city === city)).slice(0, pageSize);
 
   return (
     <>
@@ -63,6 +66,7 @@ export default async function Page({ searchParams }: PageProps) {
         </div>
         <ListingPagination baseHref="/rabota/specialisty" hasMore={storedSpecialists.length > pageSize} page={page} label="Страницы специалистов" />
       </main>
+      <ListingCitySync city={city} />
     </>
   );
 }

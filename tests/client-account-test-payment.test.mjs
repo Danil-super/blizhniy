@@ -16,3 +16,22 @@ test('account TEST client rejects forged URLs, LIVE, extra data, oversized repli
  await assert.rejects(createAccountTestPaymentClient(async()=>Response.json({...order,amount:'200.00'})).prepare(owner,input));
  assert.deepEqual(await createAccountTestPaymentClient(async()=>Response.json(null)).recover(owner,key),null);
 });
+
+test('in-tab checkout recovery verifies all original terms after an uncertain write',async()=>{
+ const reads=[];
+ let response=order;
+ const client=createAccountTestPaymentClient(async(_path,init)=>{
+  reads.push(JSON.parse(init.body));
+  return Response.json(response);
+ });
+ const options={expected:input};
+ for(const change of [{targetId:owner},{targetRevision:'2'},{creationKey:id},{tariffId:'other'},{amount:'299.00'},{durationDays:10}]){
+  response={...order,...change};
+  await assert.rejects(client.recover(owner,key,options),{code:'UNKNOWN'});
+ }
+ response=null;
+ assert.equal(await client.recover(owner,key,options),null);
+ response=order;
+ assert.deepEqual(await client.recover(owner,key,options),order);
+ assert.deepEqual(reads,Array(8).fill({expectedOwnerId:owner,action:'intent',creationKey:key}));
+});

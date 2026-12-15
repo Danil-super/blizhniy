@@ -1,7 +1,12 @@
+import {useSyntheticAdmin} from './admin-browser-session.mjs';
 // Compiled Next UI on loopback with synthetic session and operator replies. No production traffic.
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {rootCertificates} from 'node:tls';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import {once} from 'node:events';
 import {createRequire} from 'node:module';
 import {createServer} from 'node:net';
@@ -11,6 +16,10 @@ import {chromium} from 'playwright';
 const url='/admin/publication-restrictions',api='/api/admin/publication-restriction';
 
 async function withNext(enabled,check){
+ const dir=await mkdtemp(join(tmpdir(),'admin-restrictions-'));
+ const ca=join(dir,'ca'),key=join(dir,'key');
+ await writeFile(ca,rootCertificates[0],{mode:0o600});
+ await writeFile(key,randomBytes(32),{mode:0o600});
  const probe=createServer().listen(0,'127.0.0.1');
  await once(probe,'listening');
  const port=probe.address().port;
@@ -21,6 +30,11 @@ async function withNext(enabled,check){
   env:{PATH:process.env.PATH,LANG:'C.UTF-8',NODE_ENV:'production',__NEXT_PROCESSED_ENV:'true',NEXT_TELEMETRY_DISABLED:'1',
    BLIZHNIY_AUTH_MODE:'postgres',BLIZHNIY_AUTH_ORIGIN:'https://xn----9sbphbgks4a4a.xn--p1ai',
    BLIZHNIY_DB_PLACEMENT:'same-host',BLIZHNIY_DB_HOST:'127.0.0.1',BLIZHNIY_DB_PASSWORD:'synthetic-ui-db-password',
+   BLIZHNIY_DB_PORT:'5432',BLIZHNIY_DB_NAME:'blizhniy_prod',BLIZHNIY_DB_USER:'blizhniy_runtime',
+   BLIZHNIY_DB_SSL_MODE:'verify-full',BLIZHNIY_DB_CA_FILE:ca,BLIZHNIY_AUTH_MAIL_KEY_FILE:key,
+   BLIZHNIY_AUTH_RATE_SECRET:'synthetic-ui-only-rate-secret-not-used-by-api',BLIZHNIY_MAIL_MODE:'timeweb',
+   BLIZHNIY_SMTP_USER:'notifications@ближний-ру.рф',BLIZHNIY_SMTP_PASSWORD:'synthetic-ui-smtp-password',
+   TURNSTILE_SECRET_KEY:'synthetic-ui-captcha-secret',
    ...(enabled?{BLIZHNIY_PUBLICATION_RESTRICTION_OPERATOR:'hosted-v1'}:{})},
   stdio:['ignore','pipe','pipe'],detached:true,
  });
@@ -37,6 +51,7 @@ async function withNext(enabled,check){
   return await check(origin);
  }finally{
   if(app.exitCode===null){process.kill(-app.pid,'SIGTERM');await once(app,'exit');}
+  await rm(dir,{recursive:true});
  }
 }
 
@@ -80,6 +95,7 @@ test('admin confirms the inspected revision, repeats the same decision after los
     return route.fulfill({json:{kind:command.kind,publicationId:command.publicationId,revision:command.expectedRevision,
      caseId:command.caseId,restrictedAt:'2026-11-28T10:00:00.123456Z'}});
    });
+   await useSyntheticAdmin(context,origin);
    await page.goto(origin+'/admin',{waitUntil:'domcontentloaded'});
    await page.getByRole('link',{name:'Жалобы на публикации',exact:true}).click();
    const region=page.getByRole('region',{name:'Решение по публикации'});

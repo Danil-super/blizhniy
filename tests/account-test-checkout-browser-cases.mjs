@@ -28,6 +28,27 @@ export async function testAccountCheckoutBrowser({context,page,origin,owner,id,r
  // Synthetic approved external destination only. No real provider traffic from this regression test.
  await context.route('https://yoomoney.ru/checkout',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="ru"><title>TEST checkout</title><body><h1>Изолированный TEST checkout</h1></body></html>'}));
  const card=page.getByRole('link',{name:title,exact:true}).locator('xpath=ancestor::li[1]');
+ await checkMissingPayment(context,origin,id,revision,title);
+ const old=await context.newPage();
+ try{
+  old.setDefaultTimeout(7500);
+  await old.route(origin+'/api/account/listing-checkout',route=>{
+   const body=route.request().postDataJSON();
+   assert.equal(body.action,'testPreview');
+   assert.equal(body.listingId,id);
+   return route.fulfill({json:{listingId:id,revision,
+    tariff:{id:'listing-standard',name:'Размещение',amount:'399.00',currency:'RUB',durationDays:30},
+    activePayment:{id:paymentId,creationKey:owner,targetId:id,targetRevision:revision,tariffId:'listing-standard',
+     amount:'149.50',durationDays:14,status:'pending',createdAt:'2026-10-20T12:00:00.123456Z'}}});
+  });
+  await old.goto(origin+'/cabinet/obyavleniya');
+  await old.getByRole('link',{name:title,exact:true}).locator('xpath=ancestor::li[1]').getByRole('button',{name:'Статус и оплата'}).click();
+  await old.getByRole('button',{name:'Оплатить размещение'}).click();
+  const panel=old.getByRole('region',{name:'Оплата объявления'});
+  await panel.getByRole('link',{name:'Открыть существующий заказ'}).waitFor();
+  assert.match(await panel.innerText(),/149,50 ₽ за 14 дн\./);
+  assert.doesNotMatch(await panel.innerText(),/399,00|30 дн\./);
+ }finally{await old.close();}
  await card.getByRole('button',{name:'Статус и оплата',exact:true}).click();await page.getByText('Одобрено модератором',{exact:true}).waitFor();assert.equal(calls.length,0);
  await page.getByRole('button',{name:'Оплатить размещение',exact:true}).click();await page.getByRole('region',{name:'Оплата объявления',exact:true}).getByRole('alert').waitFor();
  assert.equal(await page.getByRole('button',{name:'К оплате',exact:true}).count(),0);assert.equal(calls.filter(call=>call.method==='PUT').length,0);
@@ -77,4 +98,44 @@ export async function testAccountCheckoutBrowser({context,page,origin,owner,id,r
  status='succeeded';await page.goto(origin+'/oplata/'+paymentId);await page.getByRole('heading',{name:'Оплата подтверждена',exact:true}).waitFor();
  await page.getByText('Объявление останется без публикации. Деньги не списались.',{exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'Перейти в ЮKassa',exact:true}).count(),0);assert.equal(calls.filter(call=>call.body.action==='dispatch').length,2);
+}
+
+async function checkMissingPayment(context,origin,id,revision,title){
+ const page=await context.newPage(),writes=[];
+ page.setDefaultTimeout(7500);
+ let previews=0,reads=0;
+ try{
+  await page.route(origin+'/api/account/listing-checkout',route=>{
+   const request=route.request(),body=request.postDataJSON();
+   if(request.method()==='PUT'){writes.push(body);return route.abort();}
+   if(body.action==='intent'){
+    assert.equal(body.creationKey,writes[0].creationKey);
+    reads++;
+    return route.fulfill({json:null});
+   }
+   assert.equal(body.action,'testPreview');
+   return route.fulfill({json:{listingId:id,revision,activePayment:null,
+    tariff:{id:'listing-standard',name:'Размещение',currency:'RUB',amount:++previews===1?'149.50':'399.00',durationDays:previews===1?14:30}}});
+  });
+  await page.goto(origin+'/cabinet/obyavleniya');
+  await page.getByRole('link',{name:title,exact:true}).locator('xpath=ancestor::li[1]').getByRole('button',{name:'Статус и оплата'}).click();
+  const panel=page.getByRole('region',{name:'Оплата объявления'});
+  const button=name=>panel.getByRole('button',{name,exact:true});
+  await button('Оплатить размещение').click();
+  await button('К оплате').click();
+  await button('Проверить сохранённый заказ').click();
+  await panel.getByText(/Заказ пока не найден/).waitFor();
+  assert.equal(await button('К оплате').count(),0,'do not retry with obsolete terms');
+  assert.equal(writes.length,1);
+  assert.equal(reads,1);
+  await button('Оплатить размещение').click();
+  await panel.getByText(/399,00 ₽ за 30 дн/).waitFor();
+  assert.equal(writes.length,1);
+  await button('К оплате').click();
+  await button('Проверить сохранённый заказ').waitFor();
+  assert.equal(writes.length,2);
+  assert.equal(writes[1].creationKey,writes[0].creationKey);
+  assert.equal(writes[1].expectedAmount,'399.00');
+  assert.equal(writes[1].expectedDurationDays,30);
+ }finally{await page.close();}
 }

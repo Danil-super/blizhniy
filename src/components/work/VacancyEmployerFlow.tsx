@@ -45,7 +45,7 @@ export function VacancyEmployerFlow({defaults,prefill,preferred,saveOrganization
       inputMode="numeric" pattern={item.id==='ip'?'[0-9]{15}':'[0-9]{13}'} maxLength={item.id==='ip'?15:13}/>
      <VacancyEmployerField name="contactPerson" label="Контактное лицо" defaultValue={d?.contactPerson} profileValue={saved?.contactPerson} minLength={2} maxLength={80} required/>
     </>}
-    <VacancyEmployerField name="phone" label="Телефон" defaultValue={d?.phone} profileValue={saved?.phone} required/>
+    <VacancyEmployerField name="phone" type="tel" label="Телефон" defaultValue={d?.phone} profileValue={saved?.phone} required/>
     {item.id==='person'?
      (defaults&&<Field name="messengerUrl" label="WhatsApp / Telegram (необязательно)" defaultValue={d?.messengerUrl} placeholder="@username или https://…" maxLength={500}/>)
      :<VacancyEmployerField name="emailOrMessenger" label={defaults?'Email / мессенджер':'Email'} type={defaults?'text':'email'} defaultValue={d?.email||d?.messengerUrl} profileValue={saved?.email} required maxLength={254}/>}

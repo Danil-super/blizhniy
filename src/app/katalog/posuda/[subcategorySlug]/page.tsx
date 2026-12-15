@@ -1,3 +1,5 @@
+import { categoryFilters, type CategoryParams } from "@/lib/listing-filters";
+import { readListingCity } from "@/lib/listing-city";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
@@ -16,7 +18,7 @@ import { shouldShowFallbackContent } from "@/lib/runtime-mode";
 
 type PageProps = {
   params: Promise<{ subcategorySlug: string }>;
-  searchParams?: Promise<{ page?: string }>;
+  searchParams?: Promise<CategoryParams>;
 };
 
 function posudaListing(subcategory: (typeof posudaSubcategories)[number], index: number): DemoListing {
@@ -49,7 +51,8 @@ function posudaListing(subcategory: (typeof posudaSubcategories)[number], index:
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
-  const page = parseListingPage((await searchParams)?.page);
+  const query = await searchParams;
+  const page = parseListingPage(query?.page);
   const { subcategorySlug } = await params;
   const subcategory = posudaSubcategories.find((item) => item.slug === subcategorySlug);
 
@@ -59,7 +62,7 @@ export async function generateMetadata({ params, searchParams }: PageProps): Pro
     alternates: {
       canonical: `/katalog/posuda/${subcategorySlug}`,
     },
-    robots: subcategory ? (page > 1 ? { index: false, follow: true } : undefined) : { index: false, follow: false },
+    robots: subcategory ? (categoryFilters(query).filtered || page > 1 ? { index: false, follow: true } : undefined) : { index: false, follow: false },
   };
 }
 
@@ -72,9 +75,13 @@ export default async function PosudaSubcategoryPage({ params, searchParams }: Pa
     notFound();
   }
 
-  const page = parseListingPage((await searchParams)?.page);
+  const query = await searchParams;
+  const page = parseListingPage(query?.page);
   const pageSize = 24;
-  const storedListings = await listStoredListingsForCategory("posuda", { subcategoryName: subcategory.name, page, pageSize });
+  const city = await readListingCity();
+  const { filters, criteria } = categoryFilters(query);
+  const serverFilters = process.env.BLIZHNIY_AUTH_MODE === "postgres" ? filters : undefined;
+  const storedListings = await listStoredListingsForCategory("posuda", { filters: criteria, city, subcategoryName: subcategory.name, page, pageSize });
   const listings = [
     ...storedListings.slice(0, pageSize).map(toDemoListing),
     ...(page === 1 && shouldShowFallbackContent() ? [posudaListing(subcategory, subcategoryIndex)] : []),
@@ -109,8 +116,8 @@ export default async function PosudaSubcategoryPage({ params, searchParams }: Pa
               title={subcategory.name}
             />
             <section id="listings" aria-label="Объявления подкатегории">
-              <ListingResultsPanel categorySlug="posuda" listings={listings} subcategorySlug={subcategory.slug} />
-              <ListingPagination baseHref={`/katalog/posuda/${subcategory.slug}`} hasMore={storedListings.length > pageSize} page={page} />
+              <ListingResultsPanel key={JSON.stringify([serverFilters, page])} serverFilters={serverFilters} city={city} categorySlug="posuda" listings={listings} subcategorySlug={subcategory.slug} />
+              <ListingPagination filters={serverFilters} baseHref={`/katalog/posuda/${subcategory.slug}`} hasMore={storedListings.length > pageSize} page={page} />
             </section>
             <CatalogSeoContent categoryName="Посуда" categoryPath="/katalog/posuda" description={subcategory.description} sectionName={subcategory.name} sectionPath={`/katalog/posuda/${subcategory.slug}`} relatedSections={posudaSubcategories.filter((item) => item.slug !== subcategory.slug).map((item) => ({ href: `/katalog/posuda/${item.slug}`, label: item.name }))} />
           </div>

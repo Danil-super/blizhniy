@@ -53,7 +53,7 @@ try{
   assert.equal(await profession.inputValue(),'Сантехник');assert.equal(await page.getByRole('listbox',{name:'Профессии',exact:true}).count(),0);
   await profession.press('ArrowDown');const dropdown=page.getByRole('listbox',{name:'Профессии',exact:true});assert.ok((await dropdown.boundingBox()).height<=240);
   await profession.press('Escape');assert.equal(await profession.inputValue(),'Сантехник');
-  await field('district').fill('Центральный');await field('salary').fill(variant.type==='person'?'45000,50':'45000');await page.locator('select[name=schedule]').selectOption('5/2');await page.locator('select[name=workFormat]').selectOption('На месте');
+  await field('district').fill('Центральный');await field('salary').fill(variant.type==='person'?'45000,50':'45000');await page.getByRole('button',{name:/^График /}).click();await page.getByRole('option',{name:'5/2',exact:true}).click();await page.getByRole('button',{name:/^Формат работы /}).click();await page.getByRole('option',{name:'На месте',exact:true}).click();
   for(const name of ['description','responsibilities','requirements','conditions'])await page.locator(`textarea[name=${name}]`).fill('Синтетические данные для проверки сохранности формы: '+name+'.');
   await page.locator('input[name=photos]').setInputFiles({name:'vacancy.png',mimeType:'image/png',buffer:pixels});
   for(const checkbox of await page.locator('form input[type=checkbox]:visible').all())await checkbox.check();

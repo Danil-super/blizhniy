@@ -40,13 +40,44 @@ try{
  await page.goto(state.origin+'/cabinet/zakazy');await page.getByText('Проверка заказчика',{exact:true}).waitFor();
  const card=page.getByRole('article').filter({has:page.getByRole('heading',{name:title,exact:true})});await card.waitFor();
  artifacts=await mkdtemp(join(tmpdir(),'blizhniy-work-owner-ui-'));
- await card.getByRole('button',{name:'Действия: '+title,exact:true}).click();const dialog=page.getByRole('dialog');await dialog.waitFor();
- await dialog.getByLabel('Причина',{exact:true}).fill('Локальная проверка снятия заказа.');await page.screenshot({path:join(artifacts,'desktop-dialog.png'),fullPage:true});
- let response=page.waitForResponse(response=>response.url().endsWith('/api/account/work-actions'));await dialog.getByRole('button',{name:'Подтвердить',exact:true}).click();assert.equal((await response).status(),200);await card.getByText('Архив',{exact:true}).waitFor();assert.equal(await publicStatus(),404);
- await card.getByRole('button',{name:'Действия: '+title,exact:true}).click();response=page.waitForResponse(response=>response.url().endsWith('/api/account/work-actions'));await dialog.getByRole('button',{name:'Подтвердить',exact:true}).click();assert.equal((await response).status(),200);await card.getByText('Опубликовано',{exact:true}).waitFor();assert.equal(await publicStatus(),200);
- await page.setViewportSize({width:390,height:844});await card.getByRole('button',{name:'Действия: '+title,exact:true}).click();await dialog.getByRole('button',{name:'Удалить',exact:true}).click();await dialog.getByLabel('Причина',{exact:true}).fill('Локальная проверка удаления заказа.');
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:join(artifacts,'mobile-dialog.png'),fullPage:true});
- response=page.waitForResponse(response=>response.url().endsWith('/api/account/work-actions'));await dialog.getByRole('button',{name:'Подтвердить',exact:true}).click();assert.equal((await response).status(),200);await card.waitFor({state:'detached'});assert.equal(await publicStatus(),404);
+ const expiresAt=new Date(before.expires_at).toISOString();
+ const dialog=page.getByRole('dialog',{name:title,exact:true});
+ async function checkPeriod(){
+  const time=card.locator('time');
+  assert.equal(await time.count(),1,'One placement deadline on the order card');
+  assert.equal(new Date(await time.getAttribute('datetime')).toISOString(),expiresAt);
+  assert.equal(await time.innerText(),load('publication-time').formatPublicationDateTime(expiresAt));
+ }
+ async function act(label,shot){
+  const menu=card.locator('details');
+  if(!await menu.evaluate(node=>node.open))await menu.locator('summary').click();
+  await menu.getByRole('button',{name:label,exact:true}).click();
+  await dialog.waitFor();
+  assert.equal(await dialog.getByLabel('Причина',{exact:true}).count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(shot)await page.screenshot({path:join(artifacts,shot),fullPage:true});
+  const [response]=await Promise.all([
+   page.waitForResponse(response=>response.url().endsWith('/api/account/work-actions')),
+   dialog.getByRole('button',{name:'Подтвердить',exact:true}).click()
+  ]);
+  assert.equal(response.status(),200);
+  await dialog.waitFor({state:'hidden'});
+ }
+ await checkPeriod();
+ await act('Снять с публикации','desktop-dialog.png');
+ await card.getByText('Снято с публикации',{exact:true}).waitFor();assert.equal(await publicStatus(),404);
+ await checkPeriod();
+ await act('Опубликовать снова');
+ await card.getByText('Опубликовано',{exact:true}).waitFor();assert.equal(await publicStatus(),200);
+ await checkPeriod();
+ await page.setViewportSize({width:390,height:844});
+ await act('Удалить','mobile-dialog.png');
+ await card.waitFor({state:'detached'});assert.equal(await publicStatus(),404);
+ await page.reload();await page.getByText('Проверка заказчика',{exact:true}).waitFor();
+ assert.equal(await card.count(),0);
+ assert.deepEqual((await db.query('select action,reason from app.work_owner_actions where publication_id=$1 order by resulting_revision',[workId])).rows,[
+  {action:'withdraw',reason:'Снято владельцем'},{action:'restore',reason:null},{action:'remove',reason:'Удалено владельцем'}
+ ]);
  const after=(await db.query('select form,is_paid,published_at::text,expires_at::text from app.work_publications where id=$1',[workId])).rows[0];assert.deepEqual(after,before);
  assert.equal((await db.query('select count(*)::int as n from app.work_owner_actions where publication_id=$1',[workId])).rows[0].n,3);assert.deepEqual(errors,[]);
  console.log(JSON.stringify({passed:true,compiledHttp:true,browser:true,publicVisibility:true,originalPeriodPreserved:true,historyEvents:3,providerCalls:false,productionTouched:false,artifacts}));await context.close();

@@ -28,6 +28,7 @@ function load(file,renewals=false){
   if(name.endsWith('/client-work-cabinet'))return {workCabinet:{}};
   if(name.endsWith('/client-work-owner-actions'))return {workOwnerActions:{}};
   if(name.endsWith('/work-completion-contract'))return require('../src/lib/work-completion-contract.ts');
+  if(name.endsWith('/publication-time'))return require('../src/lib/publication-time.ts');
   if(name.endsWith('/work-cabinet-contract'))return {parseWorkCabinetStatus:value=>value};
   if(name==='./WorkPublicationForm')return {WorkPublicationForm:()=>null};
   if(name==='./PrimaryWorkPublicationEditor')return {PrimaryWorkPublicationEditor:()=>null};
@@ -91,4 +92,36 @@ test('successful initial work cabinet does not show a redundant Refresh button',
  const {WorkPublicationsPanel}=load('WorkPublicationsPanel');
  const html=renderToStaticMarkup(React.createElement(WorkPublicationsPanel,{kind:'vacancy'}));
  assert.match(html,/Создать вакансию/);assert.doesNotMatch(html,/Обновить список|Повторить загрузку/);
+});
+test('pending orders reopen only their own checkout, failed orders allow correction and removal',()=>{
+ const {WorkCabinetCard}=load('WorkCabinetCard');
+ const render=(paymentStatus,paymentId)=>renderToStaticMarkup(React.createElement(WorkCabinetCard,{
+  owner,item:{...item,kind:'workRequest',status:'pending_payment',paid:false,paymentId,paymentStatus},
+  disabled:false,showDetails:false,onEdit(){},ownerActions:'Удалить'
+ }));
+ const original='22222222-2222-4222-8222-222222222222';
+ const pending=render('pending',original);
+ assert.ok(pending.includes('/oplata/'+original+'?type=workRequest&amp;resume=1'));
+ assert.match(pending,/Продолжить оплату/);
+ assert.doesNotMatch(pending,/Редактировать|Удалить|Отменить подготовку|\/edit/);
+ assert.match(render('created',original),/Отменить подготовку оплаты/);
+ const failed=render('failed',null);
+ assert.match(failed,/Изменить и оплатить/);
+ assert.match(failed,/Удалить/);
+ assert.doesNotMatch(failed,/\/oplata\/|\/edit/);
+});
+test('work placement deadline survives withdrawal and renders in Moscow time without renewals',()=>{
+ const {WorkCabinetCard}=load('WorkCabinetCard');
+ const expiresAt='2027-01-03T22:17:00.000000Z';
+ for(const kind of ['workRequest','vacancy']){
+  const render=changes=>renderToStaticMarkup(React.createElement(WorkCabinetCard,{owner,item:{...item,kind,...changes},onDetails(){},disabled:false}));
+  for(const status of ['published','archived']){
+   const html=render({status,expiresAt});
+   assert.match(html,/Окончание размещения/);
+   assert.match(html,/4 января 2027.*01:17/);
+   assert.doesNotMatch(html,/Продлить/);
+  }
+  assert.doesNotMatch(render({status:'draft',paid:false}),/<time/);
+  if(kind==='workRequest')assert.doesNotMatch(render({status:'assigned',expiresAt}),/<time/);
+ }
 });

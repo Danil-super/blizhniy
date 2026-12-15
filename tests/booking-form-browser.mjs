@@ -80,6 +80,62 @@ test('primary booking form validates, previews, submits and recovers exactly one
     await panel.getByRole('button',{name:'Повторить ту же отправку',exact:true}).click();await panel.getByText('Заявка отправлена владельцу.',{exact:true}).waitFor();assert.equal(state.writes.length,2);assert.deepEqual(state.writes[0].input,state.writes[1].input);assert.deepEqual(state.errors,[]);assert.deepEqual(state.foreign,[]);
    }finally{await context.close();}
   });
+  await suite.test('recovery shows the actual decision and never sends another request',async()=>{
+   for(const [status,label] of Object.entries({accepted:'Подтверждено',declined:'Отклонено',cancelled:'Отменено',expired:'Срок ожидания истёк'})){
+    const {context,panel,state}=await setup();try{
+     await choose(panel);
+     await panel.getByRole('button',{name:'Рассчитать стоимость',exact:true}).click();
+     state.lost=true;
+     await panel.getByRole('button',{name:'Отправить заявку владельцу',exact:true}).click();
+     await panel.getByRole('alert').waitFor();
+     const cancelled=status==='cancelled';
+     const lifecycle={startsAt:'2026-10-20T11:00:00.000000Z',expiresAt:'2026-10-19T18:00:00.123456Z',
+      canCancel:status==='accepted',cancelledBy:cancelled?'host':null,cancellationReason:cancelled?'Изменились планы':null};
+     const decidedAt=status==='expired'?lifecycle.expiresAt:stamp;
+     state.saved={...state.saved,revision:'2',status,decidedAt,updatedAt:decidedAt,lifecycle};
+     await panel.getByRole('button',{name:'Проверить отправку',exact:true}).click();
+     await panel.getByRole('heading',{name:label,exact:true}).waitFor({timeout:4000});
+     assert.equal(await panel.getByText(/Ожидайте ответа/).count(),0);
+     assert.equal(state.writes.length,1);
+    }finally{await context.close();}
+   }
+  });
+  await suite.test('an unexpected create total requires readback before acknowledging the booking',async()=>{
+   const {context,panel,state}=await setup();try{
+    await choose(panel);
+    await panel.getByRole('button',{name:'Рассчитать стоимость',exact:true}).click();
+    const submit=panel.getByRole('button',{name:'Отправить заявку владельцу',exact:true});
+    await submit.waitFor();
+    const original=state.inventory.booking;
+    state.inventory={...state.inventory,booking:{...original,priceWeekday:321}};
+    await submit.click();
+    await panel.getByRole('alert').waitFor();
+    assert.equal(await panel.getByText('Заявка отправлена владельцу.',{exact:true}).count(),0);
+    assert.equal(await submit.count(),0);
+    state.saved={...state.saved,booking:original,total:'200.00'};
+    await panel.getByRole('button',{name:'Проверить отправку',exact:true}).click();
+    await panel.getByText('Заявка отправлена владельцу.',{exact:true}).waitFor();
+    assert.equal(state.writes.length,1);
+   }finally{await context.close();}
+  });
+  await suite.test('a different total cannot confirm the quote even for the same dates',async()=>{
+   const {context,panel,state}=await setup();try{
+    await choose(panel);
+    await panel.getByRole('button',{name:'Рассчитать стоимость',exact:true}).click();
+    state.lost=true;
+    await panel.getByRole('button',{name:'Отправить заявку владельцу',exact:true}).click();
+    await panel.getByRole('alert').waitFor();
+    const original=state.saved;
+    state.saved={...original,total:'99999.00'};
+    const check=panel.getByRole('button',{name:'Проверить отправку',exact:true});
+    await check.click();
+    await panel.getByRole('alert').waitFor({timeout:3000});
+    state.saved=original;
+    await check.click();
+    await panel.getByText('Заявка отправлена владельцу.',{exact:true}).waitFor();
+    assert.equal(state.writes.length,1);
+   }finally{await context.close();}
+  });
   await suite.test('a foreign readback cannot acknowledge the original intent, and the listing owner cannot book their own offer',async()=>{
    const {context,page,panel,state}=await setup();try{await choose(panel);await panel.getByRole('button',{name:'Рассчитать стоимость',exact:true}).click();state.lost=true;await panel.getByRole('button',{name:'Отправить заявку владельцу',exact:true}).click();await panel.getByRole('button',{name:'Проверить отправку',exact:true}).waitFor();const original=state.saved;state.saved={...original,listing:{id:other,title:listing.title}};
     await panel.getByRole('button',{name:'Проверить отправку',exact:true}).click();assert.equal(await panel.getByText('Заявка отправлена владельцу.',{exact:true}).count(),0);state.saved=original;await panel.getByRole('button',{name:'Проверить отправку',exact:true}).click();await panel.getByText('Заявка отправлена владельцу.',{exact:true}).waitFor();assert.equal(state.writes.length,1);

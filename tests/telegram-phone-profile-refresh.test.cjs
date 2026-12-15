@@ -47,6 +47,34 @@ test('a same-owner session recheck keeps the draft tied to its original revision
  assert.equal(recovered.settingsDraft,null);
  assert.equal(recovered.profile.city,'Армавир');
 });
+test('a same-tab organization save updates only the saved part of an unfinished settings form',async()=>{
+ const f=fixture();f.render();await tick();
+ f.render().setSettingsDraft({...initial,name:'Local name',notifyBookings:false});
+ const pending=f.render();
+ const company={...initial,organizationName:'Local company',organizationPhone:'+79990000001'};
+ await pending.saveProfile(company,'organization');
+ const result=f.render();
+ assert.equal(result.conflict,false);
+ assert.deepEqual(result.settingsDraft,{...company,name:'Local name',notifyBookings:false});
+ assert.equal(f.writes[0].profile.name,initial.name);
+ await result.saveProfile(result.settingsDraft);
+ assert.equal(f.writes[1].revision,'r3');
+ assert.equal(f.writes[1].profile.organizationName,'Local company');
+});
+test('edits made during the same owner save survive without restoring old avatar or phone verification',async()=>{
+ const f=fixture();f.render();await tick();
+ const sent={...initial,name:'First edit',avatarDataUrl:'old'};
+ f.render().setSettingsDraft(sent);
+ const value=f.render();
+ const saving=value.saveProfile({...sent,avatarDataUrl:'new'});
+ value.setSettingsDraft({...sent,name:'Second edit',phone:'+79990000002',phoneVerified:true,verifiedPhone:'+79990000002'});
+ await saving;value.clearSavedSettings(sent);
+ const result=f.render();
+ assert.equal(result.conflict,false);
+ assert.deepEqual(result.settingsDraft,{...sent,name:'Second edit',avatarDataUrl:'new',phone:'+79990000002'});
+ await result.saveProfile(result.settingsDraft);
+ assert.equal(f.writes[1].revision,'r3');
+});
 test('a completed settings write only clears the draft that was submitted',async()=>{
  const f=fixture();f.render();await tick();
  const value=f.render(),first={...initial,name:'First edit'},later={...initial,name:'Further edit'};

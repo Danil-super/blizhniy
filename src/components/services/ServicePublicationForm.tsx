@@ -3,6 +3,7 @@ import {useRef,useState} from 'react';import {Field,PhotoField,TextAreaField} fr
 import {ListingLocationFields} from '@/components/listings/ListingFormControls';import {LegalConsentCheckbox,LegalLink} from '@/components/LegalConsentCheckbox';
 import {useCookieCabinetProfile} from '@/components/cabinet/CookieCabinetProfileProvider';import {fairCategories} from '@/lib/data';
 import {PrimaryProfessionSelect} from '@/components/work/PrimaryProfessionSelect';import {CabinetFormValidation} from '@/components/CabinetFormValidation';
+import {PlacementSelect} from '@/components/DropdownSelect';
 import {StoredMediaImage} from '@/components/StoredMedia';
 import {specialistAbout} from '@/lib/specialist-application-profile';
 import type {ServicePublicationKind} from '@/lib/service-publication-contract';import type {ServicePublicationSnapshot} from '@/lib/postgres-service-publications';
@@ -27,10 +28,10 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
     <input type="hidden" name="title" value={profile?.name??''}/>
    </section>:<Field name="title" label={kind==='fair'?'Название мастерской или ФИО':'Текст рекламы'} defaultValue={form?.title??''} minLength={kind==='marquee'?10:2} maxLength={kind==='marquee'?140:160} required/>}
    {kind==='marquee'?<Field name="href" label="Ссылка (необязательно)" type="url" maxLength={500} defaultValue={form?.kind==='marquee'?form.href??'':''} placeholder="https://..."/>:<>
-    {kind==='specialist'?<><PrimaryProfessionSelect defaultValue={specialist?.professionName??''} defaultId={initial?.professionId} required/>
+    {kind==='specialist'?<div className="grid min-w-0 items-start gap-4 md:grid-cols-2"><PrimaryProfessionSelect defaultValue={specialist?.professionName??''} defaultId={initial?.professionId} required/>
      <Field name="price" label="Стоимость работ, ₽" defaultValue={specialist?.price?.replace(/\.00$/,'').replace('.',',')??''} inputMode="decimal" maxLength={13} pattern="[0-9]+([.,][0-9]{1,2})?" title="Сумма цифрами; допускается до двух знаков после запятой." placeholder="Например, 1500" required/>
-     </>:
-     <label className="grid gap-2 text-sm font-bold text-slate-700">Категория ярмарки<select name="category" defaultValue={fair?.category??''} required className="min-h-11 min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-base font-normal"><option value="" disabled>Выберите категорию</option>{fairCategories.map(item=><option key={item} value={item}>{item}</option>)}</select></label>}
+     </div>:
+     <PlacementSelect name="category" label="Категория ярмарки" placeholder="Выберите категорию" values={fairCategories} defaultValue={fair?.category} required/>}
     <ListingLocationFields cityFieldName="city" defaultCity={details?.cityName??profile?.city??'Краснодар'} defaultAddress={details?.address??undefined}
      defaultLat={details?.latitude??undefined} defaultLng={details?.longitude??undefined} defaultExact={details?.showExactAddress}/>
     {kind==='fair'&&<input type="hidden" name="district" value={fair?.district??''}/>}
@@ -54,12 +55,12 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
   </fieldset>
   <CabinetFormValidation/>
   <div className="flex flex-wrap gap-3">
-   {kind!=='specialist'&&<button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'В черновики'}</button>}
-   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||kind==='specialist'&&!profile}>{save.busy?'Сохраняем…':kind==='specialist'?(directCheckout?'К оплате':'Сохранить'):'На модерацию'}</button>}
+   {kind!=='specialist'&&<button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain||save.lockedAction==='submit'} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'В черновики'}</button>}
+   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||kind==='specialist'&&!profile}>{save.busy?'Сохраняем…':kind==='specialist'?(directCheckout?'К оплате':'Сохранить'):'На модерацию'}</button>}
   </div>
   {save.message&&<p role="alert" className="break-words text-sm font-semibold text-rose-700">{save.message}</p>}
   {save.uncertain&&<button type="button" className={draftButton} disabled={save.busy} onClick={()=>void save.readback()}>{save.paymentUncertain?'Проверить сохранённый заказ':'Проверить сохранённую форму'}</button>}
-  {save.remote&&<section aria-label="Сохранённая версия" className="min-w-0 rounded-lg border border-amber-400 bg-amber-50 p-4"><p>В БД другая версия. Ваши правки сохранены в этой вкладке.</p>
+  {save.remote&&<section aria-label="Сохранённая версия" className="min-w-0 rounded-lg border border-amber-400 bg-amber-50 p-4"><p>На сервере сохранена другая версия. Сравните её с вашими правками в этой вкладке.</p>
    <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(save.remote.form,null,2)}</pre><button type="button" className={`${draftButton} mt-3`} disabled={save.busy} onClick={save.acceptRemote}>Оставить мои правки вместо показанной версии</button></section>}
  </form>;
 }

@@ -11,7 +11,7 @@ const liveSession = `token_hash=$1 and user_id=$2 and auth_version=$3 and scope=
 /** User -> session -> resource lock order. Policy is trusted server code, never request fields. */
 export async function withAppSessionTransaction<T>(
   db: Pick<PostgresDatabase, "transaction">, token: string, work: (tx: PostgresQueries, user: AppPrincipal) => Promise<T>,
-  policy: { requireAdmin?: boolean; denied?: () => Error } = {},
+  policy: { passive?: boolean; requireAdmin?: boolean; denied?: () => Error } = {},
 ): Promise<T> {
   if (typeof window !== "undefined") throw new Error("App session authorization is server-only");
   const denied = policy.denied ?? (() => new AppSessionAccessError());
@@ -27,7 +27,9 @@ export async function withAppSessionTransaction<T>(
     if (session.rowCount !== 1) throw denied();
     const result = await work(tx, user);
     // Waiting on a resource lock may outlive the session. Do not commit that work.
-    const refreshed = await tx.query(`update app.sessions set last_seen_at=least(clock_timestamp(),expires_at)
+    const refreshed = policy.passive
+      ? await tx.query(`select token_hash from app.sessions where ${liveSession}`, values)
+      : await tx.query(`update app.sessions set last_seen_at=least(clock_timestamp(),expires_at)
       where ${liveSession}`, values);
     if (refreshed.rowCount !== 1) throw denied();
     return result;

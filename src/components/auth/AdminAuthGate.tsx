@@ -1,8 +1,31 @@
 "use client";
 
 import Link from "next/link";
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import { useAdminAccess } from "@/components/auth/useAdminAccess";
+
+// Preserve a mounted editor during a session change, but never show its data
+// or multiple competing sign-in prompts while the account is unresolved.
+export function AdminSessionBoundary({ children }: { children: ReactNode }) {
+  const {state} = useAdminAccess();
+  const [delayed, setDelayed] = useState(false);
+  useEffect(() => {
+    if (state !== "loading") {
+      setDelayed(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setDelayed(true), 800);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  if (state !== "loading" && state !== "admin") {
+    return <main data-admin-workspace className="page-container py-8"><AdminAuthGate>{null}</AdminAuthGate></main>;
+  }
+  // Show one notice only for a slow check. Never expose a previous actor's work.
+  return <>
+    {delayed && state === "loading" && <p className="page-container py-8" role="status">Проверяем права. Данные модерации временно скрыты.</p>}
+    <div hidden={state === "loading"} inert={state === "loading"} aria-busy={state === "loading"}>{children}</div>
+  </>;
+}
 
 export function AdminAuthGate({ children }: { children: ReactNode }) {
   const { state, message } = useAdminAccess();
@@ -14,12 +37,12 @@ export function AdminAuthGate({ children }: { children: ReactNode }) {
   if (state === "loading") {
     return (
       <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-600 shadow-card">
-        Проверяем права администратора...
+        Загрузка…
       </div>
     );
   }
 
-  const title = state === "error" ? "Проверка сессии недоступна" : state === "signed-out" ? "Нужно войти" : "Доступ закрыт";
+  const title = state === "error" ? "Проверка сессии недоступна" : state === "signed-out" ? "Нужно войти" : "Доступ администратора не подтверждён.";
   const text =
     state === "signed-out"
       ? "Админка доступна только авторизованным администраторам."

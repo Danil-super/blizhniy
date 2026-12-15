@@ -3,6 +3,7 @@ import {getProductionAccountDatabase} from './production-auth-runtime';import {P
 import {createProductionApplicationHandler} from './production-application-http';
 import {readPostmoderationEnabled} from './listing-workflow-config';
 import {readApplicationContactViewsMode} from './application-contact-views-config';
+import {ownerLifecycleAvailable} from './owner-lifecycle-schema';
 export {readApplicationContactViewsMode};
 export async function handleProductionApplicationRequest(request:Request){
  try{
@@ -11,7 +12,7 @@ export async function handleProductionApplicationRequest(request:Request){
   return await createProductionApplicationHandler(config,async()=>{
    const {db,limiter}=await getProductionAccountDatabase(config);
    await db.query('select id,applicant_id,work_publication_id,specialist_publication_id,creation_key,target_revision,specialist_revision,snapshot,message,revision,status,is_paid,sent_at,created_at,updated_at from app.applications limit 0');
-   return{store:new PostgresApplicationStore(db,{vacancyPostmoderation:readPostmoderationEnabled(),specialistApplicationReady:true,localActions:readPostmoderationEnabled(),contactViews}),limiter};
+   return{store:new PostgresApplicationStore(db,{orderLifecycle:readPostmoderationEnabled()&&await ownerLifecycleAvailable(db),vacancyPostmoderation:readPostmoderationEnabled(),specialistApplicationReady:true,localActions:readPostmoderationEnabled(),contactViews}),limiter};
   })(request);
  }catch{return authJson({error:{code:'APPLICATIONS_UNAVAILABLE'}},503);}
 }

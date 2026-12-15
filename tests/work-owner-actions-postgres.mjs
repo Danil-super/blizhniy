@@ -48,7 +48,7 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
   const input=(item,action,revision='1')=>({operationId:randomUUID(),publicationId:item.id,kind:item.kind,expectedRevision:revision,action,reason:action==='restore'?null:'Работы больше не требуются.'});
   const snapshot=async item=>(await admin.query('select form,is_paid,published_at::text,expires_at::text,deleted_at::text,status,revision::text from app.work_publications where id=$1',[item.id])).rows[0];
   async function response(item,{captured=false,delivered=false}={}){
-   const id=(await admin.query("insert into app.applications(applicant_id,work_publication_id,creation_key,target_revision,specialist_revision,snapshot) values($1,$2,$3,1,1,'{}') returning id",[other.id,item.id,randomUUID()])).rows[0].id;
+   const id=(await admin.query("insert into app.applications(applicant_id,work_publication_id,creation_key,target_revision,specialist_revision,snapshot) values($1,$2,$3,1,1,jsonb_build_object('name','Специалист')) returning id",[other.id,item.id,randomUUID()])).rows[0].id;
    const paymentId=randomUUID(),provider=randomUUID();await ownerDb.transaction(async tx=>{
     const body=JSON.stringify({amount:{value:'99.00',currency:'RUB'},capture:true,confirmation:{type:'redirect',return_url:'https://fixture.example.invalid/return'},metadata:{localPaymentId:paymentId,targetId:id,targetType:'application',tariffId:'job-response'}});
     await new PostgresPaymentIntentStore(ownerDb).persistInTransaction(tx,{id:paymentId,ownerId:other.id,targetType:'application',targetId:id,targetRevision:'1',tariffId:'job-response',amount:'99.00',durationDays:null,shopId:'local-fixture-shop',isTest:true,requestBody:body});
@@ -187,6 +187,12 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
     await admin.query(await readFile(new URL('../database/candidates/0109-order-outcomes.sql',import.meta.url),'utf8'));
     assert.equal(await orderOutcomesAvailable(limited),true);
     assert.equal((await advance(other,null,null)).state,'completed');
+    const {PostgresApplicationStore}=load('postgres-applications');
+    const responses=new PostgresApplicationStore(ownerDb,{orderLifecycle:true});
+    for(const [actor,view] of [[other,'applicant'],[author,'recipient']]){
+     const page=await responses.list(actor.token,actor.id,view,null);
+     assert.equal(page.items.find(row=>row.id===reply.id)?.orderStage,'completed');
+    }
     await assert.rejects(advance(author,4,'fail'),{code:'PWA02'});
     for(const [command,end] of [['cancel','cancelled'],['decline','not_completed'],['fail','not_completed']]){
      const order=await publication(),chosen=await response(order,{captured:true,delivered:true});
@@ -245,6 +251,52 @@ test('work owner lifecycle preserves purchases and records authentic customer cl
     has_table_privilege('blizhniy_placement_expiry','app.notifications','INSERT') as direct,
     has_function_privilege('blizhniy_runtime','app_owner_lifecycle.enqueue_expiry_notices()','EXECUTE') as web`)).rows[0];
    assert.deepEqual(privileges,{direct:false,web:false});
+  });
+  await suite.test('overview counts each owner removal once while keeping the paid listing record',async()=>{
+   const reviewer=await user();
+   await admin.query("update app.users set role='admin' where id=$1",[reviewer.id]);
+   await admin.query(await readFile(new URL('../database/candidates/0070-unpaid-draft-removal.sql',import.meta.url),'utf8'));
+   await admin.query(await readFile(new URL('../database/permissions/unpaid-draft-removal.sql',import.meta.url),'utf8'));
+   await admin.query(`grant select(id,status) on app.listings to blizhniy_runtime;
+    grant select on app.work_moderation,app.service_publications,app.service_moderation,app.tariffs to blizhniy_runtime`);
+   const limited=new PostgresDatabase(new pg.Pool({...config,user:'blizhniy_runtime',max:2}));
+   try{
+    const {PostgresAdminOverviewStore}=load('postgres-admin-overview');
+    const {ownerLifecycleAvailable}=load('owner-lifecycle-schema');
+    const overview=new PostgresAdminOverviewStore(limited,{postmoderation:true,archiveRemoval:await ownerLifecycleAvailable(limited)});
+    const totals=async()=>{
+     const {publications,adMarquee}=await overview.read(reviewer.token,reviewer.id);
+     return [publications.total,adMarquee.total];
+    };
+    const [base,ads]=await totals();
+    for(const kind of ['workRequest','vacancy']){
+     const item=await publication({kind,paid:false}),decision=input(item,'remove');
+     assert.deepEqual(await totals(),[base+1,ads]);
+     const removed=await store.change(author.token,author.id,decision);
+     assert.deepEqual(await store.change(author.token,author.id,decision),removed);
+     assert.deepEqual(await totals(),[base,ads]);
+    }
+    const listing=randomUUID(),marquee=randomUUID(),hash=hashSessionToken(author.token);
+    await admin.query("insert into app.listings(id,author_id,listing_type,title) values($1,$2,'sell','Синтетический черновик')",[listing,author.id]);
+    await admin.query("insert into app.service_publications(id,author_id,kind,creation_key,form) values($1,$2,'marquee',$3,$4)",
+     [marquee,author.id,randomUUID(),{kind:'marquee',title:'Синтетическая реклама'}]);
+    assert.deepEqual(await totals(),[base+1,ads+1]);
+    for(const [kind,id,remaining] of [['listing',listing,ads+1],['marquee',marquee,ads]]){
+     for(let attempt=0;attempt<2;attempt++){
+      await limited.query('select app.remove_unpaid_draft($1,$2,$3,$4,1,true)',[hash,author.id,kind,id]);
+      assert.deepEqual(await totals(),[base,remaining]);
+     }
+    }
+    const {id}=(await admin.query(`insert into app.listings(author_id,listing_type,title,description,status,is_paid,published_at,expires_at)
+     values($1,'sell','Синтетическое объявление','Проверка счётчика.','archived',true,clock_timestamp()-interval '1 day',clock_timestamp()+interval '1 day')
+     returning id`,[author.id])).rows[0];
+    assert.deepEqual(await totals(),[base+1,ads]);
+    for(let attempt=0;attempt<2;attempt++){
+     await limited.query('select app_owner_lifecycle.remove_archived_listing($1,$2,$3,1,true)',[hash,author.id,id]);
+     assert.deepEqual(await totals(),[base,ads]);
+    }
+    assert.deepEqual((await admin.query('select status,is_paid from app.listings where id=$1',[id])).rows,[{status:'archived',is_paid:true}]);
+   }finally{await limited.close();}
   });
  }finally{await db?.close();await ownerDb?.close();await admin?.end();if(container){const meta=JSON.parse(await docker(['inspect',container]))[0];assert.equal(meta.Id,container);assert.equal(meta.Config.Labels['blizhniy.work-actions'],name);await docker(['rm','--force','--volumes',container]);}}
 });

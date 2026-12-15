@@ -5,12 +5,12 @@ import { createDefaultCabinetProfile } from "../src/lib/cabinet-profile.ts";
 const identity = second => ({ id: second ? "22345678-1234-4321-8765-123456789abc" : "12345678-1234-4321-8765-123456789abc",
   email: second ? "second@example.invalid" : "first@example.invalid", role: "user", isBlocked: false });
 const render = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-const focus = page => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+const reconnect = page => page.evaluate(() => window.dispatchEvent(new Event("online")));
 const credentialMutations = calls => calls.filter(call => ["login", "logout", "register", "resend", "recover", "confirm", "reset"].includes(call.action));
 
 async function checkSession(page, origin) {
   const response = page.waitForResponse(item => item.url() === origin + "/api/account/session");
-  await focus(page);
+  await reconnect(page);
   await response;
   await render(page);
 }
@@ -31,7 +31,7 @@ async function interruptSessionRead(page, origin, state) {
     return route.abort("internetdisconnected");
   };
   const failed = page.waitForEvent("requestfailed", { predicate: request => request.url() === origin + "/api/account/session" });
-  await focus(page);
+  await reconnect(page);
   await failed;
   await render(page);
 }

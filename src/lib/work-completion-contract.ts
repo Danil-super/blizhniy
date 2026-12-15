@@ -4,6 +4,10 @@ export const workCompletionLabels={
 } as const;
 export type WorkCompletionState=keyof typeof workCompletionLabels;
 export type WorkCompletionAction='submit'|'accept'|'revise'|'cancel'|'fail'|'decline';
+export function completionNotificationKey(action:WorkCompletionAction,applicationId:string,revision:number){
+ const recipient=action==='submit'||action==='decline'?'customer':'contractor';
+ return `work_completion_${recipient}:${applicationId}:${revision}`;
+}
 export function orderFinished(state?:WorkCompletionState|null){
  return state==='completed'||state==='cancelled'||state==='not_completed';
 }

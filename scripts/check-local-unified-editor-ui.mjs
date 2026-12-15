@@ -90,8 +90,8 @@ try{
   if(kind!=='marquee')assert.equal(await page.locator('textarea[name=description]').inputValue(),form.description);
   if(kind==='vacancy'){
    assert.equal(await page.locator('input[name=salary]').inputValue(),'65000.50');
-   assert.equal(await page.locator('select[name=schedule]').inputValue(),'5/2');
-   assert.equal(await page.locator('select[name=workFormat]').inputValue(),'На месте');
+   assert.equal(await page.locator('input[type=hidden][name=schedule]').inputValue(),'5/2');
+   assert.equal(await page.locator('input[type=hidden][name=workFormat]').inputValue(),'На месте');
   }
   if(kind==='fair')assert.equal(await page.locator('textarea[name=comment]').inputValue(),form.comment);
   if(kind==='specialist')assert.equal(await page.locator('textarea[name=skills]').inputValue(),form.skills);

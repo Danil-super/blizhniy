@@ -174,3 +174,14 @@ test('cabinet HTTP rate limit stops storage; wrong/expired session is generic 40
   const failed = server({failure: Error('synthetic-private SQL detail')}), failedResponse = await failed.handle(failed.request());
   assert.equal(failedResponse.status, 503); assert.deepEqual(await failedResponse.json(), {error: {code: 'LISTINGS_UNAVAILABLE'}});
 });
+
+test('listing cabinet recommends one refresh for the nearest active deadline only',async()=>{
+ const item=(n,active=true)=>({...summary,card:{...summary.card,placement:{active,
+  expiresAt:new Date(Date.now()+n).toISOString().replace('Z','000Z')}}});
+ const f=server({payload:{...page,items:[item(90000),item(1000,false),item(60000)]}});
+ const response=await f.handle(f.request({headers:{[cabinet.listingCabinetPlacementHeader]:'1'}}));
+ const delay=Number(response.headers.get('x-blizhniy-cabinet-refresh-ms'));
+ assert.ok(delay>55000&&delay<=60000);
+ const plain=await f.handle(f.request());
+ assert.equal(plain.headers.has('x-blizhniy-cabinet-refresh-ms'),false);
+});

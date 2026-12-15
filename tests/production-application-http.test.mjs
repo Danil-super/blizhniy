@@ -48,3 +48,12 @@ test('pending response payment maps to a private conflict without retrying the d
  const result=await f.handler(f.request({...base,action:'decide',applicationId:id,expectedRevision:'1',state:'selected'},{},'PUT'));
  assert.equal(result.status,409);assert.deepEqual(await result.json(),{error:{code:'RESPONSE_PAYMENT_PENDING'}});assert.equal(f.calls.length,1);
 });
+
+test('a passive list resumes at the next inbox quota window, without spending session quota',async t=>{
+ const {request}=fixture();
+ const handler=createProductionApplicationHandler({origin},()=>({limiter:{allowInboxRefresh:async()=>false}}),()=>{});
+ t.mock.method(Date,'now',()=>1795180);
+ const response=await handler(request({...base,action:'list',mode:'applicant',after:null},{'x-blizhniy-refresh':'1'}));
+ assert.equal(response.status,429);
+ assert.equal(response.headers.get('retry-after'),'5');
+});

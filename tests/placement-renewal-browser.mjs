@@ -1,3 +1,4 @@
+import {checkQuoteRecovery} from './checkout-quote-recovery.mjs';
 // Real compiled Next/Chromium; local isolated transport only, no DB/provider.
 import assert from 'node:assert/strict';import {test} from 'node:test';import {spawn} from 'node:child_process';import {once} from 'node:events';import {createServer} from 'node:net';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';import {tmpdir} from 'node:os';import {join} from 'node:path';import {randomBytes,randomUUID} from 'node:crypto';import {rootCertificates} from 'node:tls';import {createRequire} from 'node:module';import {chromium} from 'playwright';
@@ -67,10 +68,11 @@ for(const hosted of [false,true])test((hosted?'hosted TEST':'local simulator')+'
   });
   if(hosted){
    await page.goto(origin+`/cabinet/prodlit?type=listing&id=${randomUUID()}&revision=2`,{waitUntil:'domcontentloaded'});
-   await page.getByText('TEST-продление недоступно этому аккаунту.',{exact:true}).waitFor();
+   await page.getByText('Продление недоступно этому аккаунту.',{exact:true}).waitFor();
    assert.equal(await page.getByRole('button',{name:'Оплатить продление',exact:true}).count(),0);
    enrolled=true;
   }
+  await checkQuoteRecovery(context,origin,'listing');
   for(const kind of ['listing','vacancy','workRequest']){
    const id=randomUUID(),url=origin+`/cabinet/prodlit?type=${kind}&id=${id}&revision=2`;await page.goto(url,{waitUntil:'domcontentloaded'});await page.getByRole('button',{name:'Оплатить продление',exact:true}).waitFor();await page.getByText('Оставшееся оплаченное время сохранится.',{exact:false}).waitFor();
    if(hosted)await page.getByText('Без списания денег',{exact:true}).waitFor();

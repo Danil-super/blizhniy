@@ -22,5 +22,8 @@ export const parseApplicationEdit=(value:unknown)=>parse(value,false) as Applica
 
 // A message or a legacy profile can contain a pasted contact even without a contact field.
 export function withoutOrderContacts(text:string):string {
- return text.replace(/(?:https?:\/\/|(?:t\.me|wa\.me)\/)\S+|[\w.+-]{0,64}@[\w.-]+|(?:\+?[78][\s().-]*)?(?:\d[\s().-]*){9}\d/gi,'…');
+ return text
+  .replace(/(?:https?:\/\/|(?:t\.me|wa\.me)\/)\S+/gi,'…')
+  .replace(/[\p{L}\p{M}\p{N}_.+-]{0,64}@[\p{L}\p{M}\p{N}_-]+(?:\.[\p{L}\p{M}\p{N}_-]+)*/gu,'…')
+  .replace(/(?:\+?[78][\s().\p{Pd}−]*)?(?:\p{Nd}[\s().\p{Pd}−]*){9}\p{Nd}/gu,'…');
 }

@@ -2,7 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {withAppSessionTransaction,AppSessionAccessError} from './app-session-transaction';
 import {ListingDraftAccessError} from './postgres-listing-drafts';
 import {PostgresListingFormStore} from './postgres-listing-form';
-import {PostgresPaymentIntentStore,parsePaymentIntent,type PaymentDispatch,type PaymentDispatchAttempt,type PaymentIntent,type PaymentIntentBinding} from './postgres-payment-intents';
+import {checkoutDisplayOrder,PostgresPaymentIntentStore,parsePaymentIntent,type PaymentDispatch,type PaymentDispatchAttempt,type PaymentIntent,type PaymentIntentBinding} from './postgres-payment-intents';
 import {parseListingDraftId,parseListingDraftRevision} from './listing-draft-contract.ts';
 import {parseListingCheckout,ListingCheckoutConflictError,ListingCheckoutUnavailableError,type ListingCheckoutInput} from './listing-checkout-contract.ts';
 import type {PostgresDatabase,PostgresQueries} from './postgres';
@@ -17,7 +17,7 @@ import {hashSessionToken} from './identity';
 
 export type ListingCheckoutConfig={shopId:string;isTest:boolean;siteOrigin:string;receiptVatCode:number|null};
 export type ListingPaymentOrder={id:string;creationKey:string;targetId:string;targetRevision:string;tariffId:string;amount:string;durationDays:number;status:'created'|'pending'|'succeeded'|'failed'|'refunded';createdAt:string};
-export type ListingPaymentSnapshot={order:ListingPaymentOrder;fulfillment:{publishedAt:string;expiresAt:string}|null;testPublication?:true;testOnly?:true;canResumeSpecialist?:true};
+export type ListingPaymentSnapshot={dispatchUncertain?:true;order:ListingPaymentOrder;fulfillment:{publishedAt:string;expiresAt:string}|null;testPublication?:true;testOnly?:true;canResumeSpecialist?:true};
 type OrderRow=ListingPaymentOrder&{targetType:string};
 const columns=`o.id,o.creation_key as "creationKey",o.target_type as "targetType",o.target_id as "targetId",o.target_revision::text as "targetRevision",o.status,
  i.tariff_id as "tariffId",i.amount::text,i.duration_days as "durationDays",to_char(o.created_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "createdAt"`;
@@ -60,7 +60,7 @@ export async function readPlacementOrder(tx:PostgresQueries,owner:string,id:stri
   if(capability?.followup)await tx.query('select app_test_payment_return.prioritize($1,$2)',[owner,id]);
   else if(capability?.enabled)await tx.query('select app.prioritize_test_placement_return($1,$2)',[owner,id]);
  }
- return{order:display(row,target),fulfillment:row.publishedAt&&row.expiresAt?{publishedAt:row.publishedAt,expiresAt:row.expiresAt}:null,
+ return{...await checkoutDisplayOrder(tx,display(row,target)),fulfillment:row.publishedAt&&row.expiresAt?{publishedAt:row.publishedAt,expiresAt:row.expiresAt}:null,
   ...(options.specialistShop&&row.testPublication&&row.storedShop===options.specialistShop&&row.publicationMode==='specialist-account-test-v1'&&['created','pending'].includes(row.status)?{canResumeSpecialist:true as const}:{}),
   ...(row.testPublication?{testPublication:true as const}:{}),...(options.includeTestFlag&&row.testOnly?{testOnly:true as const}:{})};
 }

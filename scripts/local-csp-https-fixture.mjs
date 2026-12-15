@@ -22,7 +22,7 @@ export async function startReportTestTls(upstreamPort, upstreamHeaders={}) {
     });
     server.listen(0,'127.0.0.1');
     await once(server,'listening');
-    return {origin:'https://127.0.0.1:'+server.address().port,close:()=>{server.closeAllConnections();server.close();}};
+    return {certificate:readFileSync(cert),origin:'https://127.0.0.1:'+server.address().port,close:()=>{server.closeAllConnections();server.close();}};
   } catch (error) {
     server?.close();throw error;
   } finally {

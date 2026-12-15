@@ -7,16 +7,21 @@ import { shouldShowClientFallbackContent } from "@/lib/client-runtime-mode";
 import { readStoredDemoPublications, isDemoPublicationPubliclyVisible, type DemoPublication } from "@/lib/demo-publications";
 import {
   emptyListingFilters,
+  listingFilterError,
+  listingFilterParams,
   listingFiltersEqual,
   matchesDemoListingFilters,
   matchesDemoPublicationFilters,
   matchesListingScope,
   type ListingFilterCriteria,
 } from "@/lib/listing-filters";
+import { useListingCity } from "./useListingCity";
 import { DemoListing, ListingGridCard, ListingKind } from "./ListingCard";
 
 type ListingResultsPanelProps = {
+  serverFilters?: ListingFilterCriteria;
   categorySlug?: string;
+  city?: string;
   emptyText?: string;
   kind?: ListingKind | ListingKind[];
   listings: DemoListing[];
@@ -68,9 +73,11 @@ function formatCount(count: number) {
   return `${count} объявлений`;
 }
 
-export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, subcategorySlug }: ListingResultsPanelProps) {
-  const [draftFilters, setDraftFilters] = useState<ListingFilterCriteria>(emptyListingFilters);
-  const [appliedFilters, setAppliedFilters] = useState<ListingFilterCriteria>(emptyListingFilters);
+export function ListingResultsPanel({ serverFilters, categorySlug, city, emptyText, kind, listings: items, subcategorySlug }: ListingResultsPanelProps) {
+  useListingCity(city, Boolean(categorySlug));
+  const listings = useMemo(() => city ? items.filter(item => item.city === city) : items, [items, city]);
+  const [draftFilters, setDraftFilters] = useState<ListingFilterCriteria>(serverFilters ?? emptyListingFilters);
+  const [appliedFilters, setAppliedFilters] = useState<ListingFilterCriteria>(serverFilters ?? emptyListingFilters);
   const [storedItems, setStoredItems] = useState<DemoPublication[]>([]);
 
   useEffect(() => {
@@ -96,9 +103,9 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
   const scopedStoredItems = useMemo(
     () =>
       storedItems.filter(
-        (item) => isLocalOnlyPublication(item) && isDemoPublicationPubliclyVisible(item) && matchesListingScope(item, { categorySlug, kind, subcategorySlug }),
+        (item) => (!city || item.city === city) && isLocalOnlyPublication(item) && isDemoPublicationPubliclyVisible(item) && matchesListingScope(item, { categorySlug, kind, subcategorySlug }),
       ),
-    [categorySlug, kind, storedItems, subcategorySlug],
+    [categorySlug, city, kind, storedItems, subcategorySlug],
   );
 
   const liveCount = useMemo(() => {
@@ -108,7 +115,7 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
     return listingCount + storedCount;
   }, [draftFilters, listings, scopedStoredItems]);
 
-  const visibleListings = useMemo(() => listings.filter((listing) => matchesDemoListingFilters(listing, appliedFilters)), [appliedFilters, listings]);
+  const visibleListings = useMemo(() => serverFilters ? listings : listings.filter((listing) => matchesDemoListingFilters(listing, appliedFilters)), [serverFilters, appliedFilters, listings]);
   const visibleStoredCount = useMemo(
     () => scopedStoredItems.filter((item) => matchesDemoPublicationFilters(item, appliedFilters)).length,
     [appliedFilters, scopedStoredItems],
@@ -116,12 +123,25 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
   const visibleTotal = visibleListings.length + visibleStoredCount;
   const filtersChanged = !listingFiltersEqual(draftFilters, appliedFilters);
 
+  const error = listingFilterError(draftFilters);
+  const count = serverFilters ? visibleTotal : liveCount;
+
+  function navigate(filters: ListingFilterCriteria) {
+    const url = new URL(window.location.href);
+    url.search = listingFilterParams(filters).toString();
+    url.hash = "listings";
+    window.location.assign(url.href);
+  }
+
   function applyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (error) return;
+    if (serverFilters) return navigate(draftFilters);
     setAppliedFilters(draftFilters);
   }
 
   function resetFilters() {
+    if (serverFilters) return navigate(emptyListingFilters);
     setDraftFilters(emptyListingFilters);
     setAppliedFilters(emptyListingFilters);
   }
@@ -137,7 +157,7 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
             <span className="min-w-0">Фильтры</span>
           </span>
           <span className="ml-auto inline-flex shrink-0 items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">
-            {formatCount(liveCount)}
+            {formatCount(count)}
           </span>
           <ChevronRight className="h-4 w-4 shrink-0 text-slate-500 transition group-open:rotate-90" />
         </summary>
@@ -150,6 +170,7 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
                 <Search className="h-4 w-4" />
                 <input
                   className="min-w-0 w-full bg-transparent outline-none"
+                  maxLength={200}
                   value={draftFilters.query}
                   onChange={(event) => setDraftFilters((current) => ({ ...current, query: event.target.value }))}
                   placeholder="Название или описание"
@@ -162,7 +183,8 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
                 <span className="text-xs font-bold text-slate-700 sm:text-sm">Цена от</span>
                 <input
                   className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-[#0875d1] sm:h-11"
-                  inputMode="numeric"
+                  inputMode="decimal"
+                  maxLength={16}
                   value={draftFilters.priceFrom}
                   onChange={(event) => setDraftFilters((current) => ({ ...current, priceFrom: event.target.value }))}
                   placeholder="0 ₽"
@@ -172,7 +194,8 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
                 <span className="text-xs font-bold text-slate-700 sm:text-sm">Цена до</span>
                 <input
                   className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-[#0875d1] sm:h-11"
-                  inputMode="numeric"
+                  inputMode="decimal"
+                  maxLength={16}
                   value={draftFilters.priceTo}
                   onChange={(event) => setDraftFilters((current) => ({ ...current, priceTo: event.target.value }))}
                   placeholder="50 000 ₽"
@@ -192,7 +215,7 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
 
             <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-center">
               <p className="text-xs font-semibold text-slate-500 sm:text-sm">
-                Подходит под фильтры: <span className="font-bold text-[#060b27]">{formatCount(liveCount)}</span>
+                {serverFilters ? "На странице:" : "Подходит под фильтры:"} <span className="font-bold text-[#060b27]">{formatCount(count)}</span>
               </p>
               <div className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
                 <button type="button" onClick={resetFilters} className="inline-flex h-10 items-center justify-center rounded-lg border border-slate-300 px-3 text-sm font-bold text-slate-700 transition hover:border-blue-200 hover:text-[#0875d1]">
@@ -204,7 +227,7 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
               </div>
             </div>
 
-            {filtersChanged ? <p className="text-xs font-semibold text-amber-700">Список обновится после нажатия «Применить».</p> : null}
+            {error ? <p role="alert" className="text-sm font-semibold text-red-700">{error}</p> : filtersChanged ? <p className="text-xs font-semibold text-amber-700">Список обновится после нажатия «Применить».</p> : null}
           </div>
         </form>
       </details>
@@ -217,7 +240,7 @@ export function ListingResultsPanel({ categorySlug, emptyText, kind, listings, s
         </div>
         {visibleTotal ? (
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-4">
-            {clientFallbackContentEnabled ? <DemoListingFeed categorySlug={categorySlug} filters={appliedFilters} kind={kind} subcategorySlug={subcategorySlug} variant="grid" /> : null}
+            {clientFallbackContentEnabled ? <DemoListingFeed city={city} categorySlug={categorySlug} filters={appliedFilters} kind={kind} subcategorySlug={subcategorySlug} variant="grid" /> : null}
             {visibleListings.map((listing) => (
               <ListingGridCard key={listing.slug} listing={listing} />
             ))}

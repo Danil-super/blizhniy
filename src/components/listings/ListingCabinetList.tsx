@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {useEffect,useRef,useState} from 'react';
 import {productionDrafts} from '@/lib/client-listing-drafts';
 import type {ListingDraftPage,ListingDraftSummary} from '@/lib/listing-draft-contract';
-import {listingCabinet,ListingCabinetClientError} from '@/lib/client-listing-cabinet';
+import {listingCabinet} from '@/lib/client-listing-cabinet';
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import type {ListingCabinetPage} from '@/lib/listing-cabinet-contract';
 import {PrivateDraftModeration} from './PrivateDraftModeration';
@@ -42,27 +42,54 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
   if(id&&page.items.some(item=>item.id===id))setSelected(id);
  },[enriched,page]);
  for(const item of page?.items??[])if(!checkouts.current.has(item.id))checkouts.current.set(item.id,{input:null,uncertain:false});
+ const rechecked=useRef(false),pages=useRef(1);
+ // When a paid period ends the old actions are stale, even if the new read fails.
+ function onExpiry(){
+  setPage(null);
+  setRefresh(n=>n+1);
+ }
+ function denied(failure:unknown){
+  if(!(failure instanceof Error)||!('code' in failure)||(failure.code!=='UNAUTHENTICATED'&&failure.code!=='SESSION_CHANGED'))return false;
+  setPage(null);setSelected(null);checkouts.current.clear();pages.current=1;failedStage.current='initial';
+  if(!rechecked.current){
+   rechecked.current=true;notifyAccountSessionChange(true);notifyAccountSessionChange(false);
+  }
+  return true;
+ }
  useEffect(()=>{
+  if(!visible)return;
   const controller=new AbortController();scope.current=controller;const generation=++epoch.current;pending.current=true;failedStage.current='initial';setBusy(true);setError(null);
-  if(visible)void (enriched?listingCabinet:productionDrafts).list(owner,null,{signal:controller.signal}).then(result=>{if(generation===epoch.current)setPage(result);})
-   .catch(failure=>{if(generation===epoch.current){
-    if(enriched&&failure instanceof ListingCabinetClientError&&['UNAUTHENTICATED','SESSION_CHANGED'].includes(failure.code)){
-     setPage(null);setSelected(null);checkouts.current.clear();notifyAccountSessionChange(true);notifyAccountSessionChange(false);
-    }
-    setError('Не удалось загрузить объявления. Попробуйте ещё раз — сохранённые данные не потеряны.');
-   }})
-   .finally(()=>{if(generation===epoch.current){pending.current=false;setBusy(false);}});
+  async function reload(){
+   const client=enriched?listingCabinet:productionDrafts;
+   const options={signal:controller.signal,onExpiry};
+   let result=await client.list(owner,null,options),count=1;
+   while(result.nextCursor&&count<pages.current&&!controller.signal.aborted){
+    const more=await client.list(owner,result.nextCursor,options);
+    result={...result,items:[...result.items,...more.items.filter(item=>!result.items.some(prev=>prev.id===item.id))],nextCursor:more.nextCursor} as ListingDraftPage|ListingCabinetPage;
+    count++;
+   }
+   if(generation!==epoch.current)return;
+   pages.current=count;rechecked.current=false;setPage(result);
+   setSelected(id=>result.items.some(item=>item.id===id)?id:null);
+  }
+  void reload().catch(failure=>{if(generation===epoch.current){
+   denied(failure);
+   setError('Не удалось загрузить объявления. Попробуйте ещё раз — сохранённые данные не потеряны.');
+  }}).finally(()=>{if(generation===epoch.current){pending.current=false;setBusy(false);}});
   return()=>{epoch.current=generation+1;controller.abort();};
  },[owner,visible,enriched,refresh]);
+ useEffect(()=>{
+  if(!visible||typeof window==='undefined'||!window.addEventListener)return;
+  const reconnect=()=>setRefresh(value=>value+1);
+  window.addEventListener('online',reconnect);
+  return()=>window.removeEventListener('online',reconnect);
+ },[visible]);
  if(!visible)return null;
  async function next(){
   if(!visible||pending.current||!page?.nextCursor)return;pending.current=true;failedStage.current='next';setBusy(true);setError(null);const generation=epoch.current;
-  try{const result=await (enriched?listingCabinet:productionDrafts).list(owner,page.nextCursor,{signal:scope.current?.signal});if(generation===epoch.current)setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor} as ListingDraftPage|ListingCabinetPage:result);}
+  try{const result=await (enriched?listingCabinet:productionDrafts).list(owner,page.nextCursor,{signal:scope.current?.signal,onExpiry});if(generation===epoch.current){pages.current++;setPage(current=>current?{...current,items:[...current.items,...result.items.filter(item=>!current.items.some(existing=>existing.id===item.id))],nextCursor:result.nextCursor} as ListingDraftPage|ListingCabinetPage:result);}}
   catch(failure){if(generation===epoch.current){
-   if(enriched&&failure instanceof ListingCabinetClientError&&['UNAUTHENTICATED','SESSION_CHANGED'].includes(failure.code)){
-    setPage(null);setSelected(null);checkouts.current.clear();notifyAccountSessionChange(true);notifyAccountSessionChange(false);
-   }
-   setError('Не удалось загрузить следующую страницу. Повторите попытку.');
+   setError(denied(failure)?'Не удалось загрузить объявления. Повторите попытку.':'Не удалось загрузить следующую страницу. Повторите попытку.');
   }}
   finally{if(generation===epoch.current){pending.current=false;setBusy(false);}}
  }

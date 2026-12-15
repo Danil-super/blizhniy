@@ -101,10 +101,20 @@ try {
     grant insert(application_id,recipient_id) on app.application_contact_views to contact_views_runtime`);
   database = new PostgresDatabase(new pg.Pool({...config, user: 'contact_views_runtime', application_name: name + '-runtime', max: 4}));
   const store = new (load('postgres-applications').PostgresApplicationStore)(database, policy);
-  await check('authorized recipient detail read durably records contact disclosure before returning snapshot', async () => {
-    const item = await application(recipient, applicant); assert.deepEqual(await evidence(item.id), []);
-    const result = await store.read(recipient.token, recipient.id, item.id);
-    assert.equal(result.view, 'recipient'); assert.equal(result.snapshot.phone, snapshot.phone); assert.equal(result.snapshot.email, snapshot.email);
+  function verifyContacts(detail, visible) {
+    assert.equal(detail.view, 'recipient');
+    for (const key of ['phone', 'email', 'messengerUrl']) {
+      assert.equal(detail.snapshot[key], visible ? snapshot[key] : null);
+      if (!visible) assert.equal(JSON.stringify(detail).includes(snapshot[key]), false);
+    }
+    if (!visible) assert.equal(detail.specialistId, null);
+  }
+  for (const kind of ['workRequest', 'vacancy']) await check(kind + ': initial read records receipt and applies the correct contact policy', async () => {
+    const item = await application(recipient, applicant, 'sent', await target(recipient, kind));
+    assert.deepEqual(await evidence(item.id), []);
+    const response = await http(store, recipient, item.id);
+    assert.equal(response.status, 200);
+    verifyContacts(await response.json(), kind === 'vacancy');
     const rows = await evidence(item.id); assert.equal(rows.length, 1); assert.equal(rows[0].evidence, 'recipient_read'); assert.equal(rows[0].recipient_id, recipient.id);
   });
   await check('migration preserves existing delivery as legacy unknown, never proof of unseen contacts', async () => {
@@ -112,7 +122,7 @@ try {
     await store.read(recipient.token, recipient.id, legacy.id);
     const after = await evidence(legacy.id); assert.equal(after.length, 2); assert.deepEqual(after.find(row => row.evidence === 'legacy_unknown'), rows[0]);
   });
-  await check('repeat and concurrent recipient reads preserve one immutable first disclosure timestamp', async () => {
+  await check('repeat and concurrent recipient reads preserve one immutable first read timestamp', async () => {
     const item = await application(recipient, applicant); await store.read(recipient.token, recipient.id, item.id); const first = await evidence(item.id);
     await Promise.all(Array.from({length: 4}, () => store.read(recipient.token, recipient.id, item.id)));
     assert.deepEqual(await evidence(item.id), first);
@@ -206,34 +216,38 @@ try {
     const response = await http(new (load('postgres-applications').PostgresApplicationStore)(failing, policy), recipient, item.id);
     assert.equal(response.status, 503); assert.deepEqual(await response.json(), {error: {code: 'APPLICATIONS_UNAVAILABLE'}}); assert.deepEqual(await evidence(item.id), []);
   });
-  await check('lost COMMIT acknowledgement returns no contacts but preserves durable possible disclosure evidence', async () => {
-    const item = await application(recipient, applicant); let attempts = 0;
-    const uncertain = {transaction: async work => { attempts++; await database.transaction(work); throw Error('Synthetic lost COMMIT acknowledgement'); }};
-    const response = await http(new (load('postgres-applications').PostgresApplicationStore)(uncertain, policy), recipient, item.id);
-    assert.equal(response.status, 503); assert.deepEqual(await response.json(), {error: {code: 'APPLICATIONS_UNAVAILABLE'}}); assert.equal(attempts, 1);
-    const first = await evidence(item.id); assert.equal(first.length, 1); assert.equal(first[0].evidence, 'recipient_read');
-    assert.equal((await store.read(recipient.token, recipient.id, item.id)).snapshot.phone, snapshot.phone); assert.deepEqual(await evidence(item.id), first);
-  });
-  for (const decision of ['viewed', 'selected', 'rejected']) await check(`${decision} decision records disclosed contacts, including the idempotent return`, async () => {
-    const item = await application(recipient, applicant);
-    const result = await store.decide(recipient.token, recipient.id, item.id, '1', decision);
-    assert.equal(result.status, decision); assert.equal(result.snapshot.phone, snapshot.phone);
-    const first = await evidence(item.id); assert.equal(first.length, 1); assert.equal(first[0].evidence, 'recipient_read');
-    assert.equal((await store.decide(recipient.token, recipient.id, item.id, '1', decision)).revision, result.revision); assert.deepEqual(await evidence(item.id), first);
-  });
-  await check('previously stored decision without a marker logs before an idempotent contact-bearing response', async () => {
-    for (const state of ['viewed', 'selected', 'rejected']) {
-      const item = await application(recipient, applicant, state);
-      await admin.query('update app.applications set revision=2 where id=$1', [item.id]); assert.deepEqual(await evidence(item.id), []);
-      const response = await store.decide(recipient.token, recipient.id, item.id, '1', state);
-      assert.equal(response.revision, '2'); assert.equal(response.snapshot.phone, snapshot.phone); assert.equal((await evidence(item.id))[0].evidence, 'recipient_read');
-    }
-  });
-  await check('same-state viewed decision without status change still logs its returned contacts', async () => {
-    const item = await application(recipient, applicant, 'viewed'); assert.deepEqual(await evidence(item.id), []);
-    const response = await store.decide(recipient.token, recipient.id, item.id, '1', 'viewed');
-    assert.equal(response.revision, '1'); assert.equal(response.snapshot.email, snapshot.email); assert.equal((await evidence(item.id))[0].evidence, 'recipient_read');
-  });
+  for (const kind of ['workRequest', 'vacancy']) {
+    const delivered = async (state = 'sent') => application(recipient, applicant, state, await target(recipient, kind));
+    await check(kind + ': lost COMMIT acknowledgement returns no contacts but preserves durable read evidence', async () => {
+      const item = await delivered(); let attempts = 0;
+      const uncertain = {transaction: async work => { attempts++; await database.transaction(work); throw Error('Synthetic lost COMMIT acknowledgement'); }};
+      const response = await http(new (load('postgres-applications').PostgresApplicationStore)(uncertain, policy), recipient, item.id);
+      assert.equal(response.status, 503); assert.deepEqual(await response.json(), {error: {code: 'APPLICATIONS_UNAVAILABLE'}}); assert.equal(attempts, 1);
+      const first = await evidence(item.id); assert.equal(first.length, 1); assert.equal(first[0].evidence, 'recipient_read');
+      verifyContacts(await store.read(recipient.token, recipient.id, item.id), kind === 'vacancy'); assert.deepEqual(await evidence(item.id), first);
+    });
+    for (const decision of ['viewed', 'selected', 'rejected']) await check(`${decision} decision records the read and gates contacts on replay for ${kind}`, async () => {
+      const item = await delivered();
+      const result = await store.decide(recipient.token, recipient.id, item.id, '1', decision);
+      assert.equal(result.status, decision); verifyContacts(result, kind === 'vacancy' || decision === 'selected');
+      const first = await evidence(item.id); assert.equal(first.length, 1); assert.equal(first[0].evidence, 'recipient_read');
+      const replay = await store.decide(recipient.token, recipient.id, item.id, '1', decision);
+      assert.equal(replay.revision, result.revision); verifyContacts(replay, kind === 'vacancy' || decision === 'selected'); assert.deepEqual(await evidence(item.id), first);
+    });
+    await check(kind + ': previously stored decision records the first idempotent read', async () => {
+      for (const state of ['viewed', 'selected', 'rejected']) {
+        const item = await delivered(state);
+        await admin.query('update app.applications set revision=2 where id=$1', [item.id]); assert.deepEqual(await evidence(item.id), []);
+        const response = await store.decide(recipient.token, recipient.id, item.id, '1', state);
+        assert.equal(response.revision, '2'); verifyContacts(response, kind === 'vacancy' || state === 'selected'); assert.equal((await evidence(item.id))[0].evidence, 'recipient_read');
+      }
+    });
+    await check(kind + ': same-state viewed decision still logs its read', async () => {
+      const item = await delivered('viewed'); assert.deepEqual(await evidence(item.id), []);
+      const response = await store.decide(recipient.token, recipient.id, item.id, '1', 'viewed');
+      assert.equal(response.revision, '1'); verifyContacts(response, kind === 'vacancy'); assert.equal((await evidence(item.id))[0].evidence, 'recipient_read');
+    });
+  }
   await check('same-state decision return and old client viewed or selected updates preserve evidence too', async () => {
     for (const state of ['viewed', 'selected']) {
       const item = await application(recipient, applicant);
@@ -247,7 +261,11 @@ try {
     const second = await account(), third = await account(), work = await target(recipient);
     const seen = await application(recipient, applicant, 'sent', work), chosen = await application(recipient, second, 'sent', work), unseen = await application(recipient, third, 'sent', work);
     await store.read(recipient.token, recipient.id, seen.id); const first = await evidence(seen.id);
-    await store.decide(recipient.token, recipient.id, chosen.id, '1', 'selected');
+    const selection = await store.decide(recipient.token, recipient.id, chosen.id, '1', 'selected');
+    verifyContacts(selection, true);
+    verifyContacts(await store.read(recipient.token, recipient.id, seen.id), false);
+    assert.equal((await store.read(applicant.token, applicant.id, seen.id)).customerContact, undefined);
+    assert.equal((await store.read(second.token, second.id, chosen.id)).customerContact.phone, '+79990000000');
     assert.deepEqual(await evidence(seen.id), first); assert.deepEqual(await evidence(unseen.id), []);
     assert.equal((await admin.query('select status from app.applications where id=$1', [seen.id])).rows[0].status, 'rejected');
   });

@@ -49,6 +49,7 @@ function AdminNavPills({ activeHref, showPublicationComplaints }: Pick<ShellProp
             className={`inline-flex min-h-10 w-[9.25rem] max-w-full items-center justify-start gap-2 rounded-lg border px-3 py-2 text-xs font-bold leading-snug transition sm:min-h-11 sm:w-auto sm:min-w-[9.5rem] sm:flex-none sm:px-4 sm:text-sm ${
               active ? "border-blue-200 bg-blue-50 text-blue-800 ring-1 ring-blue-100" : "border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:text-[#0875d1]"
             }`}
+            prefetch={false}
             href={item.href}
             key={item.href}
           >

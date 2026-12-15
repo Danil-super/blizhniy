@@ -8,7 +8,7 @@ import {ListingDraftInputError,parseListingDraftId} from '@/lib/listing-draft-co
 import {hashSessionToken} from '@/lib/identity';
 import {ownerLifecycleAvailable,orderOutcomesAvailable} from '@/lib/owner-lifecycle-schema';
 import {enqueueNotificationInTransaction} from '@/lib/postgres-notification-inbox';
-import type {WorkCompletionSnapshot} from '@/lib/work-completion-contract';
+import {completionNotificationKey,type WorkCompletionSnapshot} from '@/lib/work-completion-contract';
 
 export const runtime='nodejs';
 const notices={
@@ -42,9 +42,10 @@ export async function POST(request:Request){
     'select state,revision,peer_id from app_owner_lifecycle.complete_order($1,$2,$3,$4,$5)',[hash,owner,id,revision,action])).rows[0];
    if(!row)throw Error('Missing order completion result');
    if(row.peer_id&&action!==null){
+    const decision=action as keyof typeof notices;
     await enqueueNotificationInTransaction(tx,row.peer_id,{
-     eventKey:`work_completion:${id}:${row.revision}`,category:'message',tone:action==='accept'?'success':'info',
-     ...notices[action as keyof typeof notices],actionHref:'/cabinet/otkliki',bookingRequestId:null,
+     eventKey:completionNotificationKey(decision,id,row.revision),category:'message',tone:decision==='accept'?'success':'info',
+     ...notices[decision],actionHref:'/cabinet/otkliki',bookingRequestId:null,
     });
    }
    return {state:row.state,revision:row.revision,outcomesEnabled};

@@ -275,6 +275,7 @@ test("work landing secondary fallback removes contacts before client serializati
   // empty static demo catalog, rather than stubbing either fallback function.
   runtime.load("src/lib/mock-store.ts").getMockStore().workRequests = [privateValue];
   runtime.load("src/lib/data.ts").workRequests.splice(0, Infinity);
+  runtime.load("src/lib/listing-city.ts").readListingCity = async () => undefined;
   const page = runtime.load("src/app/rabota/page.tsx");
   const tree = await page.default();
   const client = tree.props.children[2].props.children;

@@ -28,7 +28,9 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
    const page=await servicePublications.list(owner,'specialist',null,{signal:controller.signal});
    if(controller.signal.aborted)return;
    if(page.items.length>1||page.nextCursor)throw Error('Не удалось однозначно определить вашу анкету. Повторите загрузку.');
-   const value=page.items[0]?await servicePublications.read(owner,'specialist',page.items[0].id,{signal:controller.signal}):null;
+   const value=page.items[0]?await servicePublications.read(owner,'specialist',page.items[0].id,{
+    signal:controller.signal,onExpiry:()=>setRetry(n=>n+1),
+   }):null;
    if(value&&value.form.kind!=='specialist')throw Error('Не удалось открыть анкету специалиста.');
    if(!controller.signal.aborted){setSnapshot(value);setLoaded(true);}
   })().catch(cause=>{
