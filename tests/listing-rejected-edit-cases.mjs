@@ -50,6 +50,10 @@ export async function checkListingRejectedEdit({browser,origin,owner,id,other,re
   await page.goto(origin+'/razmestit/obyavlenie');
   const form=page.locator('form.placement-form'),title=form.locator('input[name=title]');
   const submit=form.getByRole('button',{name:'На модерацию',exact:true});
+  await form.locator('.listing-category-field button').click();
+  await form.getByRole('option',{name:'Для дома и дачи',exact:true}).click();
+  await form.locator('.listing-subcategory-field button').click();
+  await form.getByRole('option',{name:'Мебель для дома и дачи',exact:true}).click();
   await title.fill('Продам стол');
   await form.locator('input[name=price]').fill('1200');
   await form.locator('[data-city-selection]').fill('Краснодар');
