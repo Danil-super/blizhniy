@@ -2,6 +2,7 @@ const assert=require('node:assert/strict'),test=require('node:test'),fs=require(
 const {loadLocalPrimaryModule}=require('../scripts/local-primary-modules.cjs');
 function tree(kind,profile,initial){
  const jsx=(type,props)=>({type,props}),out={},deps={react:{useId:()=>'',useRef:()=>({current:null}),useState:x=>[x,()=>{}]},'react/jsx-runtime':{jsx,jsxs:jsx},
+  '@/components/DropdownSelect':{PlacementSelect:'placement-select'},
   '@/components/FormPanel':{Field:'field',PhotoField:'photos',TextAreaField:'textarea'},'@/components/listings/ListingFormControls':{ListingLocationFields:'location'},
   '@/components/LegalConsentCheckbox':{LegalConsentCheckbox:'legal',LegalLink:'link'},'@/components/cabinet/CookieCabinetProfileProvider':{useCookieCabinetProfile:()=>({ownerId:'owner',profile})},
   '@/lib/data':{professions:[],fairCategories:[]},'@/components/listings/PrivateDraftEditor':{draftButton:''},'@/components/PublicationPhotoEditor':{PublicationPhotoEditor:'savedPhotos'},'@/components/StoredMedia':{StoredMediaImage:'img'},

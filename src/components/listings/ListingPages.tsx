@@ -48,6 +48,7 @@ import type { BookingAvailability } from "@/lib/booking-availability";
 import type { BookingDetails, DeliveryOptions, DeliveryServiceId } from "@/lib/types";
 import { BookingCalculator } from "./BookingCalculator";
 import { DemoListingEditClient } from "./DemoListingEditClient";
+import { Field as PlacementField } from "@/components/FormPanel";
 import { ListingKindAndCategoryFields, ListingLocationFields, ListingPhotoUploader } from "./ListingFormControls";
 import { DemoListing, ListingKind, ListingKindBadge, StatusBadge } from "./ListingCard";
 import { CategoryHeaderBand, SubcategoryCard, subcategoryGridClassName } from "./CategoryPageDesign";
@@ -432,17 +433,16 @@ function normalizeListingKind(value?: string): ListingKind | undefined {
 }
 
 function getListingFormDefaults(defaults?: ListingFormDefaults) {
-  const category = fallbackCategories.find((item) => item.slug === defaults?.categorySlug) ?? fallbackCategories.find((item) => item.slug === "dlya-doma-i-dachi") ?? fallbackCategories[0];
+  const category = fallbackCategories.find((item) => item.slug === defaults?.categorySlug && item.slug !== "rabota");
   const categoryChildren = category ? getCategoryChildren(category.children) : [];
-  const fallbackSubcategorySlug = categoryChildren[0] ? slugifySubcategory(categoryChildren[0]) : "";
   const subcategorySlug =
     defaults?.subcategorySlug && categoryChildren.some((child) => slugifySubcategory(child) === defaults.subcategorySlug)
       ? defaults.subcategorySlug
-      : fallbackSubcategorySlug;
+      : "";
   const kind = normalizeListingKind(defaults?.kind) ?? inferListingKind(category?.slug ?? "dlya-doma-i-dachi", subcategorySlug);
 
   return {
-    categorySlug: category?.slug ?? "dlya-doma-i-dachi",
+    categorySlug: category?.slug ?? "",
     kind,
     subcategorySlug,
   };
@@ -1852,7 +1852,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
             <CabinetFormValidation/>
             {process.env.BLIZHNIY_AUTH_MODE === "postgres" && <ListingFormLeaveGuard/>}
             {savedDraft&&<input type="hidden" name="district" value={savedDraft.snapshot.form.district??''}/>}
-            <div className="listing-create-primary-grid adaptive-field-grid">
+            <div className="listing-create-primary-grid grid grid-cols-1 items-start gap-4">
               <ListingKindAndCategoryFields
                 preserveEmpty={!!savedDraft}
                 savedSubcategoryName={savedDraft?.snapshot.form.subcategoryName??undefined}
@@ -1892,15 +1892,8 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
 
             {showDeliveryUi ? <ListingDeliveryFields delivery={listing&&'delivery' in listing?listing.delivery:undefined} defaultCity={listing?.city ?? "Краснодар"} /> : null}
 
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-center gap-2 text-lg font-bold text-[#060b27]">
-                <Phone className="h-5 w-5 text-[#0aa337]" />
-                Контакты
-              </div>
-              <div className="adaptive-field-grid mt-4 gap-2 sm:gap-4">
-                <Field label="Телефон" compact size="sm">
-                  <TextInput name="phone" defaultValue={listing?.phone} placeholder="+7..." validation="phone" compact />
-                </Field>
+            <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
+              <PlacementField name="phone" label="Телефон" type="tel" defaultValue={listing?.phone} required={!editing}/>
                 {editing && <>
                   <Field label="Основной способ связи" compact size="md">
                     <SelectInput
@@ -1917,7 +1910,6 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
                     <TextInput name="messengerUrl" defaultValue={listing?.messengerUrl} placeholder="@username или ссылка" validation="messenger" compact />
                   </Field>
                 </>}
-              </div>
             </div>
 
             {savedDraft?<PublicationPhotoEditor owner={savedDraft.owner} photos={savedDraft.snapshot.photos} maxPhotos={20} savedFieldName="savedPhotoIds"/>:<ListingPhotoUploader/>}

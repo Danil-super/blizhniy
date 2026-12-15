@@ -36,8 +36,12 @@ async function fillWorkForm(page,kind,pixels){
   await page.getByRole('button',{name:/Частное лицо/}).click();
   await page.getByRole('button',{name:'Продолжить',exact:true}).click();
   await page.locator('input[name="organization"]').fill('Синтетический');
-  await page.locator('input[name="schedule"]').fill('5/2');
-  await page.locator('input[name="workFormat"]').fill('На месте');
+  await page.getByRole('button',{name:/^График /}).click();
+  await page.getByRole('option',{name:'5/2',exact:true}).click();
+  assert.equal(await page.locator('input[name="schedule"]').inputValue(),'5/2');
+  await page.getByRole('button',{name:/^Формат работы /}).click();
+  await page.getByRole('option',{name:'На месте',exact:true}).click();
+  assert.equal(await page.locator('input[name="workFormat"]').inputValue(),'На месте');
   await page.locator('input[name="salary"]').fill('12000');
   await page.locator('textarea[name="responsibilities"]').fill('Выполнение синтетических задач по согласованному графику.');
   await page.locator('textarea[name="requirements"]').fill('Опыт работы и аккуратность при выполнении задания.');

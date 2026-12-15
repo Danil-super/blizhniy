@@ -106,7 +106,9 @@ test('service production pages use Russian cookie forms, preserve unknown result
      assert.equal(state.writes,0);
     }
     if(kind==='fair'){
-     await form.locator('select[name="category"]').selectOption('Посуда');
+     await form.getByRole('button',{name:/^Категория ярмарки /}).click();
+     await form.getByRole('option',{name:'Посуда',exact:true}).click();
+     assert.equal(await form.locator('input[name="category"]').inputValue(),'Посуда');
      await form.locator('input[name="photos"]').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:png});
     }
     for(const checkbox of await form.locator('input[type="checkbox"]').all())await checkbox.check();

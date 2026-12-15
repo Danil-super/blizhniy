@@ -128,17 +128,15 @@ try{
   await profession.fill('Сантехник');
   await vacancy.getByRole('option').filter({hasText:'Сантехник'}).first().click();
   await field(vacancy,'salary').fill('45000');
-  await field(vacancy,'schedule').selectOption('5/2');
-  await field(vacancy,'workFormat').selectOption('На месте');
+  await vacancy.getByRole('button',{name:/^График /}).click();await vacancy.getByRole('option',{name:'5/2',exact:true}).click();
+  await vacancy.getByRole('button',{name:/^Формат работы /}).click();await vacancy.getByRole('option',{name:'На месте',exact:true}).click();
   for(const name of ['description','responsibilities','requirements','conditions'])await field(vacancy,name).fill('Локальная проверка вакансии мастера.');
   for(const name of ['placementRightConfirmed','workLegalAccepted','publicOfferAccepted'])await field(vacancy,name).check();
-  const [write]=await Promise.all([
-    vacancy.waitForResponse(r=>r.url()===origin+'/api/account/work-publications'&&r.request().method()==='PUT'),
+  const [saved]=await Promise.all([
+    vacancy.waitForResponse(r=>r.url()===origin+'/api/account/work-publications'&&r.request().method()==='PUT').then(async response=>{assert.equal(response.status(),200);return response.json();}),
     vacancy.waitForResponse(r=>r.url()===origin+'/api/account/vacancy-checkout'&&r.request().method()==='PUT'&&r.status()===503),
     button(vacancy,'К оплате').click()
   ]);
-  assert.equal(write.status(),200);
-  const saved=await write.json();
   assert.equal(saved.form.organization,oldName);
   assert.equal(saved.form.employerType,'organization');
   await vacancy.close();

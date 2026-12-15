@@ -19,6 +19,7 @@ export function DropdownSelect({
   labelledBy,
   buttonClassName = "",
   required = false,
+  disabled = false,
 }: {
   name?: string;
   options: DropdownOption[];
@@ -29,6 +30,7 @@ export function DropdownSelect({
   labelledBy?: string;
   buttonClassName?: string;
   required?: boolean;
+  disabled?: boolean;
 }) {
   const [internalValue, setInternalValue] = useState(defaultValue ?? "");
   const [open, setOpen] = useState(false);
@@ -135,6 +137,7 @@ export function DropdownSelect({
         type="button"
         id={id}
         ref={buttonRef}
+        disabled={disabled}
         onClick={() => {if (open) setOpen(false); else reveal();}}
         className={`flex h-12 w-full min-w-0 max-w-full items-center justify-between gap-3 rounded-lg border border-slate-300 bg-white px-4 text-left text-sm font-semibold text-slate-950 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-100 sm:text-base ${buttonClassName}`}
         aria-expanded={open}
@@ -187,6 +190,29 @@ export function DropdownSelect({
         </div>
       ) : null}
       {invalid ? <p id={errorId} role="alert" className="mt-1 text-sm font-semibold text-rose-700">Выберите значение из списка.</p> : null}
+    </div>
+  );
+}
+
+export function PlacementSelect({ name, label, placeholder, values, defaultValue, required }: {
+  name: string;
+  label: string;
+  placeholder: string;
+  values: readonly string[];
+  defaultValue?: string | null;
+  required?: boolean;
+}) {
+  const labelId = useId();
+  // Older vacancies may contain a custom schedule or work format.
+  const choices = defaultValue && !values.includes(defaultValue) ? [defaultValue, ...values] : values;
+  const options = choices.map(value => ({ value, label: value }));
+  if (!required) options.unshift({ value: "", label: placeholder });
+  return (
+    <div className="grid min-w-0 content-start gap-2">
+      <span id={labelId} className="placement-select-label text-sm font-bold text-slate-700">{label}</span>
+      <DropdownSelect name={name} labelledBy={labelId} placeholder={placeholder} required={required}
+        defaultValue={defaultValue ?? ""} options={options}
+        buttonClassName="!h-auto min-h-12 !rounded-xl py-2" />
     </div>
   );
 }

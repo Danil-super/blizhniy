@@ -143,6 +143,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
    const editor=await context.newPage(),target=origin+'/razmestit/obyavlenie';
    try{
     await editor.goto(target);
+    await editor.locator('form.listing-create-form input[name=title]').waitFor();
     await editor.evaluate(()=>history.pushState(history.state,'',location.pathname+'?from=leave-test'));
     const title=editor.locator('input[name="title"]');
     await title.click();
@@ -175,6 +176,22 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
    assert.equal(await page.locator('main').getByText(copy,{exact:true}).count(),0);
   }
   assert.equal(await page.getByRole('heading',{name:'Создать объявление',exact:true}).count(),1);
+  const categories=placementForm.locator('.listing-category-field button');
+  const subcategories=placementForm.locator('.listing-subcategory-field button');
+  async function selectAnimalCategory(){
+   await categories.click();
+   await placementForm.getByRole('option',{name:'Животные',exact:true}).click();
+   await subcategories.click();
+   await placementForm.getByRole('option').first().click();
+  }
+  assert.equal(await categories.innerText(),'Выберите категорию');
+  assert.equal(await subcategories.isDisabled(),true);
+  await categories.click();
+  await placementForm.getByRole('option',{name:'Животные',exact:true}).click();
+  assert.equal(await subcategories.innerText(),'Выберите подкатегорию');
+  await subcategories.click();
+  await placementForm.getByRole('option').first().click();
+  assert.ok(await placementForm.locator('input[name="subcategoryName"]').inputValue());
   await page.locator('input[name="title"]').fill('Полная форма');await page.locator('textarea[name="description"]').fill('Не потерять описание');await page.locator('input[name="price"]').fill('1234');
   await page.locator('form.listing-create-form [data-city-selection]').fill('Краснодар');await page.getByRole('option',{name:'Краснодар, Краснодарский край',exact:true}).click();
   await page.locator('input[name="phone"]').fill('+79990000000');assert.equal(await page.locator('[name="messengerUrl"],[name="contactMethod"]').count(),0);
@@ -366,6 +383,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.getByRole('button',{name:'На модерацию',exact:true}).click();
   await page.getByRole('alert').filter({hasText:'Название для публикации'}).waitFor();
   assert.equal(writes.length,beforeInitialWrites);assert.equal(submissions,beforeInitialSubmissions);
+  await selectAnimalCategory();
   await page.locator('input[name="title"]').fill('Сразу на модерацию');
   await page.locator('textarea[name="description"]').fill('Описание для модератора');
   await page.locator('form.listing-create-form [data-city-selection]').fill('Краснодар');
@@ -403,6 +421,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   // A readback of a lost form save never implicitly submits it for moderation.
   saved=null;moderation={id:null,revision:null,state:'not_submitted',note:null};lose=true;
   await page.goto(origin+'/razmestit/obyavlenie');
+  await selectAnimalCategory();
   await page.locator('input[name="title"]').fill('Проверка сохранения перед отправкой');
   await page.locator('textarea[name="description"]').fill('Форма сохраняется без дубликатов');
   await page.locator('form.listing-create-form [data-city-selection]').fill('Краснодар');

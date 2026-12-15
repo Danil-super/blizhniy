@@ -194,7 +194,7 @@ export function ListingLocationFields({
     (Boolean(defaultAddress) || hasMapCoordinates(defaultLat, defaultLng));
 
   return (
-    <fieldset className={`listing-location-fields grid min-w-0 gap-4 ${className}`}>
+    <fieldset className={`listing-location-fields grid min-w-0 items-start gap-4 md:grid-cols-2 ${className}`}>
       <legend className="sr-only">Место размещения</legend>
       <CitySelectField name={cityFieldName} label="Город и регион" defaultValue={defaultCity} required withRegion onValueChange={setCity} />
       <label className="block min-w-0">
@@ -461,7 +461,7 @@ export function ListingBookingFields({ booking, mode }: { booking?: BookingDetai
 export function ListingKindAndCategoryFields({
   categories = fallbackCategories,
   defaultPrice,
-  defaultCategorySlug = "dlya-doma-i-dachi",
+  defaultCategorySlug = "",
   defaultKind = "prodam",
   defaultSubcategorySlug,
   booking,
@@ -480,44 +480,31 @@ export function ListingKindAndCategoryFields({
   const storedCategory=preserveEmpty&&defaultCategorySlug&&!categories.some(item=>item.slug===defaultCategorySlug)?{id:defaultCategorySlug,slug:defaultCategorySlug,name:`Сохранённая категория: ${defaultCategorySlug}`,children:savedSubcategoryName?[savedSubcategoryName]:[]}:null;
   const availableCategories=storedCategory?[storedCategory,...categories]:categories;
   const listingCategoryOptions = buildListingCategoryOptions(availableCategories);
-  const rentalCategories = categories.filter((category) => isRentalCategorySlug(category.slug));
-  const fallbackCategory = availableCategories.find((category) => category.slug === defaultCategorySlug) ?? categories[0];
-  const fallbackRentalCategory = rentalCategories[0] ?? fallbackCategory;
-  const initialCategory = preserveEmpty?availableCategories.find(category=>category.slug===defaultCategorySlug):defaultKind === "arenda" ? (isRentalCategorySlug(fallbackCategory?.slug ?? "") ? fallbackCategory : fallbackRentalCategory) : fallbackCategory;
+  const initialCategory = availableCategories.find(category => category.slug === defaultCategorySlug);
   const initialCategoryOption = getCategoryOptionForDefaults(listingCategoryOptions, initialCategory?.slug ?? "", defaultSubcategorySlug);
   const [categorySlug, setCategorySlug] = useState(initialCategory?.slug ?? "");
   const [categoryOptionValue, setCategoryOptionValue] = useState(initialCategoryOption?.value ?? initialCategory?.slug ?? "");
-  const selectedCategory = availableCategories.find((category) => category.slug === categorySlug) ?? (preserveEmpty&&!categorySlug?undefined:fallbackCategory);
+  const selectedCategory = availableCategories.find((category) => category.slug === categorySlug);
   const [kind, setKind] = useState<ListingKind>(preserveEmpty?defaultKind:initialCategoryOption?.preferredKind === "arenda" || defaultKind === "arenda" ? "arenda" : defaultKind);
   const sourceSubcategories=selectedCategory?.children??[];
   const allSubcategories = orderSubcategoriesLikeCatalog(preserveEmpty&&categorySlug===defaultCategorySlug&&savedSubcategoryName&&!sourceSubcategories.includes(savedSubcategoryName)?[savedSubcategoryName,...sourceSubcategories]:sourceSubcategories);
   const rentalSubcategories=kind==='arenda'?getRentalSubcategories(categorySlug,allSubcategories):allSubcategories;
   const subcategories = preserveEmpty&&categorySlug===defaultCategorySlug&&savedSubcategoryName&&!rentalSubcategories.includes(savedSubcategoryName)?[savedSubcategoryName,...rentalSubcategories]:rentalSubcategories;
-  const fallbackSubcategory = subcategories[0] ? slugifySubcategoryValue(subcategories[0]) : "";
-  const initialSubcategory =
-    defaultSubcategorySlug && subcategories.some((child) => slugifySubcategoryValue(child) === defaultSubcategorySlug)
-      ? defaultSubcategorySlug
-      : initialCategoryOption?.subcategorySlug && subcategories.some((child) => slugifySubcategoryValue(child) === initialCategoryOption.subcategorySlug)
-        ? initialCategoryOption.subcategorySlug
-      : preserveEmpty&&!defaultSubcategorySlug?'':fallbackSubcategory;
+  const initialSubcategory = defaultSubcategorySlug && subcategories.some(child => slugifySubcategoryValue(child) === defaultSubcategorySlug) ? defaultSubcategorySlug : "";
   const [subcategorySlug, setSubcategorySlug] = useState(initialSubcategory);
   const isRental = kind === "arenda" && (isRentalCategorySlug(categorySlug)||preserveEmpty&&!!booking);
-  const selectedSubcategoryName = subcategories.find((child) => slugifySubcategoryValue(child) === subcategorySlug) ?? (preserveEmpty&&!subcategorySlug?'':subcategories[0]) ?? "";
+  const selectedSubcategoryName = subcategories.find((child) => slugifySubcategoryValue(child) === subcategorySlug) ?? "";
   const bookingMode: BookingDetails["mode"] = selectedSubcategoryName === "Походы" ? "tour" : "stay";
 
   function setCategoryWithSubcategory(nextOption: ListingCategoryOption, nextKind = kind) {
-    const nextCategory = categories.find((category) => category.slug === nextOption.categorySlug);
-    const orderedSubcategories = orderSubcategoriesLikeCatalog(nextCategory?.children ?? []);
-    const nextSubcategories = nextKind === "arenda" ? getRentalSubcategories(nextOption.categorySlug, orderedSubcategories) : orderedSubcategories;
-    const nextSubcategory = nextOption.subcategorySlug && nextSubcategories.some((child) => slugifySubcategoryValue(child) === nextOption.subcategorySlug)
-      ? nextOption.subcategorySlug
-      : nextSubcategories[0]
-        ? slugifySubcategoryValue(nextSubcategories[0])
-        : "";
+    const nextCategory = categories.find(category => category.slug === nextOption.categorySlug);
+    const children = nextCategory?.children ?? [];
+    const choices = nextKind === "arenda" ? getRentalSubcategories(nextOption.categorySlug, children) : children;
+    const keep = categorySlug === nextOption.categorySlug && choices.some(child => slugifySubcategoryValue(child) === subcategorySlug);
 
     setCategoryOptionValue(nextOption.value);
     setCategorySlug(nextOption.categorySlug);
-    setSubcategorySlug(nextSubcategory);
+    setSubcategorySlug(keep ? subcategorySlug : "");
   }
 
   function handleKindChange(nextKind: string) {
@@ -525,25 +512,14 @@ export function ListingKindAndCategoryFields({
 
     setKind(safeKind);
 
-    if (safeKind === "arenda") {
-      const rentalCategorySlug = isRentalCategorySlug(categorySlug) ? categorySlug : fallbackRentalCategory.slug;
-      const rentalOption = getCategoryOptionByCategorySlug(listingCategoryOptions, rentalCategorySlug);
-
-      if (rentalOption) {
-        setCategoryWithSubcategory(rentalOption, safeKind);
-      }
+    if (safeKind === "arenda" && !isRentalCategorySlug(categorySlug)) {
+      setCategorySlug("");
+      setCategoryOptionValue("");
+      setSubcategorySlug("");
       return;
     }
-
-    const currentOption = listingCategoryOptions.find((option) => option.value === categoryOptionValue);
-
-    if (currentOption?.preferredKind === "arenda") {
-      const baseOption = getCategoryOptionByCategorySlug(listingCategoryOptions, categorySlug);
-
-      if (baseOption) {
-        setCategoryWithSubcategory(baseOption, safeKind);
-      }
-    }
+    const current = listingCategoryOptions.find(option => option.value === categoryOptionValue);
+    if (current) setCategoryWithSubcategory(current, safeKind);
   }
 
   function handleCategoryChange(nextOptionValue: string) {
@@ -589,6 +565,7 @@ export function ListingKindAndCategoryFields({
           <input type="hidden" name="category" value={categorySlug} />
           <input type="hidden" name="subcategoryName" value={selectedSubcategoryName} />
           <DropdownSelect
+            placeholder="Выберите категорию"
             value={categoryOptionValue}
             onValueChange={handleCategoryChange}
             buttonClassName="min-h-10 !h-auto gap-1 px-2 py-2 text-xs sm:min-h-12 sm:gap-3 sm:px-4 sm:text-sm"
@@ -603,13 +580,16 @@ export function ListingKindAndCategoryFields({
           <DropdownSelect
             key={categorySlug}
             name="subcategory"
+            required={subcategories.length > 0}
+            disabled={!categorySlug || !subcategories.length}
+            placeholder="Выберите подкатегорию"
             value={subcategorySlug}
             onValueChange={handleSubcategoryChange}
             buttonClassName="min-h-10 !h-auto gap-1 px-2 py-2 text-xs sm:min-h-12 sm:gap-3 sm:px-4 sm:text-sm"
             options={
               subcategories.length
                 ? subcategories.map((child) => ({ value: slugifySubcategoryValue(child), label: child }))
-                : [{ value: "", label: "Без подкатегории" }]
+                : categorySlug ? [{ value: "", label: "Без подкатегории" }] : []
             }
           />
         </span>

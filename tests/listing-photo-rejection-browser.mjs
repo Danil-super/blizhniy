@@ -32,6 +32,10 @@ async function prepareCheckout(page,origin,owner,id,listing,readSaved){
  await page.locator('input[name=phone]').fill('+79990000000');
  if(listing){
   await page.locator('input[name=price]').fill('1200');
+  await page.locator('.listing-category-field button').click();
+  await page.getByRole('option',{name:'Животные',exact:true}).click();
+  await page.locator('.listing-subcategory-field button').click();
+  await page.getByRole('option').first().click();
   await page.locator('form.placement-form [data-city-selection]').fill('Краснодар');
   await page.getByRole('option',{name:'Краснодар, Краснодарский край',exact:true}).click();
  }else{

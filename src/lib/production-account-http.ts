@@ -35,14 +35,14 @@ const inputKeys = {
 };
 type Action = keyof typeof inputKeys;
 
-function parseBody(action: Action, input: unknown, remembered = false): Record<string, unknown> {
+function parseBody(action: Action, input: unknown, allowEmptyCaptcha = false): Record<string, unknown> {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new AuthRequestError(422, "INVALID_INPUT");
   const row = input as Record<string, unknown>;
   const keys: readonly string[] = action === "register" && Object.hasOwn(row, "name") ? [...inputKeys.register, "name"]
     : action === "login" && Object.hasOwn(row, "captchaToken") ? [...inputKeys.login, "captchaToken"] : inputKeys[action];
   if (Object.keys(row).length !== keys.length || keys.some(key => !Object.hasOwn(row, key))) throw new AuthRequestError(422, "INVALID_INPUT");
   if (keys.includes("captchaToken") && (typeof row.captchaToken !== "string" ||
-      (action !== "login" && !remembered && !row.captchaToken.trim()) || row.captchaToken.length > 2048)) {
+      (action !== "login" && !allowEmptyCaptcha && !row.captchaToken.trim()) || row.captchaToken.length > 2048)) {
     throw new AuthRequestError(422, "INVALID_INPUT");
   }
   if (keys.includes("password") && (typeof row.password !== "string" || row.password.length > 256)) throw new AuthRequestError(422, "INVALID_INPUT");
@@ -97,7 +97,8 @@ export function createProductionAccountHandler(config: ProductionAuthConfig, get
     try {
       if (!Object.hasOwn(inputKeys, operation)) return respond({ error: { code: "NOT_FOUND" } }, 404);
       const action = operation as Action;
-      const input = parseBody(action, await readAuthJson(request, config), config.rememberedCaptcha);
+      const registrationWithoutCaptcha = config.registrationCaptchaDisabled === true && (action === "register" || action === "resend");
+      const input = parseBody(action, await readAuthJson(request, config), registrationWithoutCaptcha || config.rememberedCaptcha);
       const ip = getTrustedProxyIp(request.headers);
       if (!ip) throw new AuthRequestError(403, "UNTRUSTED_INGRESS");
       const presented = readAccountSessionToken(request);
@@ -119,7 +120,7 @@ export function createProductionAccountHandler(config: ProductionAuthConfig, get
         return respond({ status: "logged_out" }, 200, { "Set-Cookie": createAccountSessionCookie("", 0) });
       }
       const email = typeof input.email === "string" ? input.email : undefined;
-      const credential = action !== "login" && Object.hasOwn(input, "captchaToken");
+      const credential = !registrationWithoutCaptcha && action !== "login" && Object.hasOwn(input, "captchaToken");
       proofBoundary = Boolean(config.rememberedCaptcha && credential);
       const allowed = action === "login" || proofBoundary
         ? await state.limiter.allowProductionAttempt(action as CredentialAction, ip)

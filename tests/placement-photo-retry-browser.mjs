@@ -111,6 +111,10 @@ test('photo correction before checkout',{timeout:90000},async t=>{
      await chooseKind('Продам');
      assert.equal(await price.inputValue(),'1200');
      assert.equal(creates,0);
+     await page.locator('.listing-category-field button').click();
+     await page.getByRole('option',{name:'Животные',exact:true}).click();
+     await page.locator('.listing-subcategory-field button').click();
+     await page.getByRole('option').first().click();
      await page.locator('form.placement-form [data-city-selection]').fill('Краснодар');
      await page.getByRole('option',{name:'Краснодар, Краснодарский край',exact:true}).click();
     }else{

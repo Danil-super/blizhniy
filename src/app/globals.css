@@ -356,9 +356,9 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
 
   .responsive-form-panel input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .responsive-form-panel select,
-  .listing-create-form input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
+  .listing-create-form input:not([type="checkbox"], [type="tel"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .listing-create-form select,
-  .vacancy-create-form input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
+  .vacancy-create-form input:not([type="checkbox"], [type="tel"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .vacancy-create-form select {
     min-height: 2.45rem;
     height: 2.45rem;
@@ -604,47 +604,17 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
 
 @container (min-width: 42rem) {
   .listing-create-primary-grid {
-    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .listing-create-primary-grid > .listing-category-field,
-  .listing-create-primary-grid > .listing-subcategory-field {
-    grid-column: span 3;
-  }
-
-  .listing-create-primary-grid > .listing-title-field {
-    grid-column: span 3;
-  }
-
-  .listing-create-primary-grid > .listing-price-field {
+  .listing-create-primary-grid > .form-field {
     grid-column: span 1;
   }
 
-  .listing-create-primary-grid > .listing-booking-fields {
+  .listing-create-primary-grid > .listing-kind-field,
+  .listing-create-primary-grid > .listing-booking-fields,
+  .listing-create-primary-grid:not(:has(> .listing-price-field)) > .listing-title-field {
     grid-column: 1 / -1;
-  }
-
-  .listing-create-primary-grid:has(> .listing-booking-fields) > .listing-title-field {
-    grid-column: span 4;
-  }
-}
-
-@container (min-width: 64rem) {
-  .listing-create-primary-grid > .listing-category-field,
-  .listing-create-primary-grid > .listing-subcategory-field {
-    grid-column: span 2;
-  }
-
-  .listing-create-primary-grid > .listing-title-field {
-    grid-column: span 4;
-  }
-
-  .listing-create-primary-grid > .listing-price-field {
-    grid-column: span 2;
-  }
-
-  .listing-create-primary-grid:has(> .listing-booking-fields) > .listing-title-field {
-    grid-column: span 6;
   }
 }
 
@@ -680,10 +650,6 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
   .listing-create-form {
     gap: 0.75rem;
     padding: 0.75rem;
-  }
-
-  .listing-create-primary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .listing-booking-card {
@@ -803,9 +769,9 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
 
   .responsive-form-panel input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .responsive-form-panel select,
-  .listing-create-form input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
+  .listing-create-form input:not([type="checkbox"], [type="tel"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .listing-create-form select,
-  .vacancy-create-form input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
+  .vacancy-create-form input:not([type="checkbox"], [type="tel"], [type="radio"], [type="file"], [type="hidden"], [aria-hidden="true"]),
   .vacancy-create-form select {
     min-height: 2.45rem;
     height: 2.45rem;
@@ -929,7 +895,7 @@ main:has(.placement-form) h1 {
   line-height: 1.2;
 }
 
-.placement-form :is(label, legend, label > span.text-sm:first-child, .booking-field > span:first-child, .listing-booking-card label > span:first-child) {
+.placement-form :is(label, legend, .placement-select-label, label > span.text-sm:first-child, .booking-field > span:first-child, .listing-booking-card label > span:first-child) {
   font-size: var(--placement-label-size);
   line-height: 1.4;
 }

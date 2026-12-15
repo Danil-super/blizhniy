@@ -32,17 +32,19 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
     contactPerson:vacancy.contactPerson??undefined,website:vacancy.website??undefined,messengerUrl:vacancy.messengerUrl??undefined,phone:vacancy.contactPhone??undefined}:undefined;
  const prefill=initial?undefined:employerPrefill;
  const body=<>
+   <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
    <Field name="title" label={kind==='vacancy'?'Название':'Название заказа'} defaultValue={form?.title} minLength={3} maxLength={120} placeholder={kind==='vacancy'?'Мастер по ремонту':'Нужен ремонт ванной'} required/>
    <PrimaryProfessionSelect defaultValue={form?.professionName??''} defaultId={initial?.professionId} required/>
+   </div>
    <ListingLocationFields cityFieldName={kind==='vacancy'?'location':'city'} defaultCity={form?.cityName??'Краснодар'} defaultAddress={form?.address??undefined}
     defaultLat={form?.latitude??undefined} defaultLng={form?.longitude??undefined} defaultExact={form?.showExactAddress}/>
     {kind==='vacancy'?<Field name="district" label="Район" defaultValue={form?.district??''} maxLength={200}/>:<input type="hidden" name="district" value={form?.district??''}/>}
-   {localPayment&&kind==='vacancy'?<VacancyTermsFields salary={amountInput} schedule={vacancy?.schedule} workFormat={vacancy?.workFormat}/>:<>
-    <WorkAmountField kind={kind} value={amountInput}/>
-    {kind==='vacancy'?<div className="grid gap-4 sm:grid-cols-2"><Field name="schedule" label="График" defaultValue={vacancy?.schedule??''} maxLength={160}/>
-    <Field name="workFormat" label="Формат работы" defaultValue={vacancy?.workFormat??''} maxLength={160}/></div>:<div className="grid gap-4 sm:grid-cols-2">
-    <Field name="phone" label="Телефон" defaultValue={form?.contactPhone??''} type="tel" required={!initial}/>
-    {initial&&<Field name="messengerUrl" label="WhatsApp / Telegram" defaultValue={form?.messengerUrl??''}/>}</div>}
+   {kind==='vacancy'?<VacancyTermsFields salary={amountInput} schedule={vacancy?.schedule} workFormat={vacancy?.workFormat}/>:<>
+    <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
+     <WorkAmountField kind={kind} value={amountInput}/>
+     <Field name="phone" label="Телефон" defaultValue={form?.contactPhone??''} type="tel" required={!initial}/>
+    </div>
+    {initial&&<Field name="messengerUrl" label="WhatsApp / Telegram" defaultValue={form?.messengerUrl??''}/>}
    </>}
    <p className="text-sm text-slate-600">Контакты не показываются в публичной карточке.</p>
    <TextAreaField name="description" label="Описание" defaultValue={form?.description} maxLength={3000} required/>
@@ -60,7 +62,7 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
  const actions=<>
   <div className="flex flex-wrap gap-3">
    {paidEdit&&<button type="button" className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'Сохранить'}</button>}
-   {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||save.lockedAction==='complimentary'||localPayment&&(!canPay||!save.active&&!save.checkoutReady)}>{save.busy?'Сохраняем…':localPayment?'К оплате':'На модерацию'}</button>}
+   {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white disabled:border-slate-300 disabled:bg-slate-300 disabled:!opacity-100`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||save.lockedAction==='complimentary'||localPayment&&(!canPay||!save.active&&!save.checkoutReady)}>{save.busy?'Сохраняем…':localPayment?'К оплате':'На модерацию'}</button>}
   </div>
   {localPayment&&(!initial||initial.status==='draft')&&<ComplimentaryPlacement owner={owner} locked={save.active}
    disabled={save.busy||save.uncertain||save.active&&save.lockedAction!=='complimentary'} onPublish={day=>void save.start(false,day)}/>}

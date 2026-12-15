@@ -27,6 +27,7 @@ const citySelectionRequired = Symbol('city selection required');
 function paymentIssue(form:HTMLFormElement,complimentary=false):string|typeof citySelectionRequired|null {
  if(form.querySelector<HTMLInputElement>('[data-city-selection]')?.validity.valid===false)return citySelectionRequired;
  try{
+  if(form.querySelector('.listing-subcategory-field input:invalid'))return 'Выберите подкатегорию.';
   const data=new FormData(form),value=readListingFormData(data,true);
   const issue=checkListingFormContent(value,true,bookingTodayKey())[0];
   if(issue)return issue.field==='contact'&&!form.elements.namedItem('messengerUrl')

@@ -3,6 +3,7 @@ import {useRef,useState} from 'react';import {Field,PhotoField,TextAreaField} fr
 import {ListingLocationFields} from '@/components/listings/ListingFormControls';import {LegalConsentCheckbox,LegalLink} from '@/components/LegalConsentCheckbox';
 import {useCookieCabinetProfile} from '@/components/cabinet/CookieCabinetProfileProvider';import {fairCategories} from '@/lib/data';
 import {PrimaryProfessionSelect} from '@/components/work/PrimaryProfessionSelect';import {CabinetFormValidation} from '@/components/CabinetFormValidation';
+import {PlacementSelect} from '@/components/DropdownSelect';
 import {StoredMediaImage} from '@/components/StoredMedia';
 import {specialistAbout} from '@/lib/specialist-application-profile';
 import type {ServicePublicationKind} from '@/lib/service-publication-contract';import type {ServicePublicationSnapshot} from '@/lib/postgres-service-publications';
@@ -27,10 +28,10 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
     <input type="hidden" name="title" value={profile?.name??''}/>
    </section>:<Field name="title" label={kind==='fair'?'Название мастерской или ФИО':'Текст рекламы'} defaultValue={form?.title??''} minLength={kind==='marquee'?10:2} maxLength={kind==='marquee'?140:160} required/>}
    {kind==='marquee'?<Field name="href" label="Ссылка (необязательно)" type="url" maxLength={500} defaultValue={form?.kind==='marquee'?form.href??'':''} placeholder="https://..."/>:<>
-    {kind==='specialist'?<><PrimaryProfessionSelect defaultValue={specialist?.professionName??''} defaultId={initial?.professionId} required/>
+    {kind==='specialist'?<div className="grid min-w-0 items-start gap-4 md:grid-cols-2"><PrimaryProfessionSelect defaultValue={specialist?.professionName??''} defaultId={initial?.professionId} required/>
      <Field name="price" label="Стоимость работ, ₽" defaultValue={specialist?.price?.replace(/\.00$/,'').replace('.',',')??''} inputMode="decimal" maxLength={13} pattern="[0-9]+([.,][0-9]{1,2})?" title="Сумма цифрами; допускается до двух знаков после запятой." placeholder="Например, 1500" required/>
-     </>:
-     <label className="grid gap-2 text-sm font-bold text-slate-700">Категория ярмарки<select name="category" defaultValue={fair?.category??''} required className="min-h-11 min-w-0 rounded-xl border border-slate-300 bg-white px-3 text-base font-normal"><option value="" disabled>Выберите категорию</option>{fairCategories.map(item=><option key={item} value={item}>{item}</option>)}</select></label>}
+     </div>:
+     <PlacementSelect name="category" label="Категория ярмарки" placeholder="Выберите категорию" values={fairCategories} defaultValue={fair?.category} required/>}
     <ListingLocationFields cityFieldName="city" defaultCity={details?.cityName??profile?.city??'Краснодар'} defaultAddress={details?.address??undefined}
      defaultLat={details?.latitude??undefined} defaultLng={details?.longitude??undefined} defaultExact={details?.showExactAddress}/>
     {kind==='fair'&&<input type="hidden" name="district" value={fair?.district??''}/>}
