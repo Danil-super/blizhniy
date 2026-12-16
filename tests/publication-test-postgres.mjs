@@ -183,6 +183,66 @@ test('production-shaped TEST admission: new marked payments publish each placeme
    }
   });
 
+  await suite.test('registered TEST recovery is bounded by the previous outcome and attempt under restricted grants',async()=>{
+   const d=await draft('workRequest'),s=store(d.kind),{tariff}=await s.preview(d.token,d.owner,d.id,d.revision);
+   const order=await s.prepare(d.token,d.owner,{listingId:d.id,expectedRevision:d.revision,creationKey:randomUUID(),
+    expectedTariffId:tariff.id,expectedAmount:tariff.amount,expectedDurationDays:tariff.durationDays});
+   const sent=posts;
+   await load('account-test-listing-payment').createAccountTestListingPayment(db,s,{...merchant,ownerId:d.owner},fetcher)
+    .dispatch(d.token,d.owner,order.id);
+   await admin.query('insert into app.payment_reconciliation_jobs(intent_id) values($1) on conflict do nothing',[order.id]);
+   const queue=new(load('postgres-payment-reconciliation').PostgresPaymentReconciliationQueue)({
+    transaction:work=>db.transaction(async tx=>{await tx.query('set local role fixture_reconciler');return work(tx);}),
+   },{...merchant,publicationTestOwner:current.owner,registeredAccounts:true});
+   for(const [attempt,previous,seconds] of [[4,'provider_pending',10],[5,'processing_unavailable',480],
+    [6,'provider_pending',10],[7,'provider_pending',1920]]){
+    await admin.query(`update app.payment_reconciliation_jobs set state='queued',claim_id=null,lease_until=null,
+     next_attempt_at=clock_timestamp(),attempts=$2,last_code=$3 where intent_id=$1`,[order.id,attempt-1,previous]);
+    const claim=await queue.claim();
+    assert.equal(claim.intentId,order.id);
+    assert.equal(await queue.finish(claim,'retry','processing_unavailable','network'),true);
+    const {remaining}=(await admin.query('select extract(epoch from (next_attempt_at-clock_timestamp()))::float as remaining from app.payment_reconciliation_jobs where intent_id=$1',[order.id])).rows[0];
+    assert.ok(remaining>seconds-2&&remaining<=seconds,`attempt ${attempt} after ${previous} expected ${seconds}s, got ${remaining}s`);
+   }
+   await admin.query('update app.payment_reconciliation_jobs set next_attempt_at=clock_timestamp() where intent_id=$1',[order.id]);
+   assert.deepEqual(await worker.tick(),{state:'completed'});
+   assert.equal(posts,sent+1);
+  });
+
+  await suite.test('a dropped GET after pending does not strand a registered TEST order or repeat dispatch',async()=>{
+   const d=await draft('workRequest'),s=store(d.kind),{tariff}=await s.preview(d.token,d.owner,d.id,d.revision);
+   const order=await s.prepare(d.token,d.owner,{listingId:d.id,expectedRevision:d.revision,creationKey:randomUUID(),
+    expectedTariffId:tariff.id,expectedAmount:tariff.amount,expectedDurationDays:tariff.durationDays});
+   const sent=posts;
+   await load('account-test-listing-payment').createAccountTestListingPayment(db,s,{...merchant,ownerId:d.owner},fetcher)
+    .dispatch(d.token,d.owner,order.id);
+   const [providerId,entry]=[...provider.entries()].at(-1);
+   let failures=0;
+   const recovering=load('payment-reconciliation-worker').createPaymentReconciliationWorker(db,merchant,async(url,request)=>{
+    assert.equal(request.method,'GET');assert.equal(url,'https://api.yookassa.ru/v3/payments/'+providerId);
+    if(entry.status==='offline'){failures++;throw new Error('simulated connection loss');}
+    if(entry.status==='limited')return new Response('{}',{status:429});
+    return fetcher(url,request);
+   },d.owner,undefined,undefined,undefined,true);
+   const due=()=>admin.query("update app.payment_reconciliation_jobs set next_attempt_at=clock_timestamp() where intent_id=$1",[order.id]);
+   for(const [status,seconds] of [['pending',5],['pending',5],['pending',10],['offline',10],['pending',20],['limited',960]]){
+    entry.status=status;
+    assert.deepEqual(await recovering.tick(),{state:'deferred',code:status==='pending'?'provider_pending':'processing_unavailable'});
+    const {remaining}=(await admin.query('select extract(epoch from (next_attempt_at-clock_timestamp()))::float as remaining from app.payment_reconciliation_jobs where intent_id=$1',[order.id])).rows[0];
+    assert.ok(remaining>seconds-3&&remaining<=seconds,`${status} expected about ${seconds}s, got ${remaining}s`);
+    const snapshot=await s.readOrder(d.token,d.owner,order.id);
+    assert.equal(snapshot.order.status,'pending');assert.equal(snapshot.fulfillment,null);
+    assert.deepEqual(await recovering.tick(),{state:'idle'});
+    await due();
+   }
+   assert.equal(failures,3);
+   entry.status='succeeded';
+   assert.deepEqual(await recovering.tick(),{state:'completed'});
+   assert.deepEqual(await recovering.tick(),{state:'idle'});
+   assert.equal(posts,sent+1);
+   assert.equal((await admin.query('select count(*)::int as n from app.payment_fulfillments where intent_id=$1',[order.id])).rows[0].n,1);
+  });
+
  }finally{
   for(const key of variables){if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key];}globalThis.fetch=originalFetch;
   await db?.close();await admin?.end();if(container){const metadata=JSON.parse(await docker(['inspect',container]))[0];assert.equal(metadata.Id,container);assert.equal(metadata.Config.Labels[label],name);await docker(['rm','--force','--volumes',container]);}

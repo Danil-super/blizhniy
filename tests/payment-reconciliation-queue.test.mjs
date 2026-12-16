@@ -45,6 +45,23 @@ test('only registered TEST placements get shorter consecutive pending retries',a
  for(const sql of queries.slice(3))assert.doesNotMatch(sql,/q\.attempts between 2 and 10/);
 });
 
+test('only registered TEST jobs can take the bounded network recovery path',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const merchant={shopId:'92037',isTest:true,publicationTestOwner:id,registeredAccounts:true};
+ for(const [scope,enabled] of [[merchant,true],[{...merchant,registeredAccounts:undefined},false],
+  [{shopId:merchant.shopId,isTest:false},false]]){
+  let query;
+  const queue=new PostgresPaymentReconciliationQueue({transaction:async work=>work({
+   query:async sql=>{query=sql;return {rowCount:1};},
+  })},scope);
+  const claim={intentId:id,claimId:id,attempts:4,targetType:'listing'};
+  await queue.finish(claim,'retry','processing_unavailable','network');
+  assert.equal(query.includes("q.attempts between 4 and 6"),enabled);
+  await queue.finish(claim,'retry','processing_unavailable');
+  assert.doesNotMatch(query,/q\.attempts between 4 and 6/);
+ }
+});
+
 test('enabled registered TEST products retry the first pending GET after five seconds',async()=>{
  const id='11111111-1111-4111-8111-111111111111';
  const merchant={shopId:'92037',isTest:true,publicationTestOwner:id,registeredAccounts:true};

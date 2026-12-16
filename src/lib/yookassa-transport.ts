@@ -2,6 +2,10 @@ import {YooKassaBoundaryError} from "./yookassa-payment-contract.ts";
 const YOOKASSA_REQUEST_BUDGET_MS = 35_000;
 const YOOKASSA_MAX_RESPONSE_BYTES = 64 * 1024;
 const YOOKASSA_MAX_ATTEMPTS = 3;
+// Distinguish a missing response from a provider rejection without logging its contents.
+class YooKassaNetworkError extends YooKassaBoundaryError {
+  readonly code = 'YOOKASSA_NETWORK';
+}
 export type YooKassaRequestBudget = {
   attempts: number;
   controller: AbortController;
@@ -27,7 +31,7 @@ async function withYooKassaRequestBudget<T>(request: (budget: YooKassaRequestBud
     if (candidate >= deadlineAt) return; // Never extend an existing budget.
     deadlineAt = candidate;
     clearTimeout(deadline);
-    deadline = setTimeout(() => controller.abort(new YooKassaBoundaryError("YooKassa request timed out")), remainingMs);
+    deadline = setTimeout(() => controller.abort(new YooKassaNetworkError("YooKassa request timed out")), remainingMs);
   }
   const expired = new Promise<never>((_, reject) => {
     controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true });
@@ -42,7 +46,7 @@ async function withYooKassaRequestBudget<T>(request: (budget: YooKassaRequestBud
     check: () => {
       const now = monotonicNow();
       if (!Number.isFinite(now) || now >= deadlineAt) {
-        controller.abort(new YooKassaBoundaryError("YooKassa request timed out"));
+        controller.abort(new YooKassaNetworkError("YooKassa request timed out"));
       }
       controller.signal.throwIfAborted();
     },
@@ -127,7 +131,7 @@ async function fetchYooKassaJson(
     } catch (error) {
       if (error instanceof YooKassaBoundaryError) throw error;
       if (budget.controller.signal.aborted) throw budget.controller.signal.reason;
-      if (budget.attempts === YOOKASSA_MAX_ATTEMPTS) throw new YooKassaBoundaryError("YooKassa request failed");
+      if (budget.attempts === YOOKASSA_MAX_ATTEMPTS) throw new YooKassaNetworkError("YooKassa request failed");
     }
     let backoff: ReturnType<typeof setTimeout> | undefined;
     try {

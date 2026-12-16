@@ -30,6 +30,7 @@ export function createPaymentReconciliationWorker(db:Pick<PostgresDatabase,'tran
   const claim=await queue.claim();if(!claim)return{state:'idle'};if('exhausted' in claim)return{state:'blocked',code:'attempts_exhausted'};
   let state:'completed'|'retry'|'blocked'|'waiting_phone'='retry',code:Code|null='processing_unavailable';
   let stage:ProcessingStage='claim_ownership',failureStage:ProcessingStage|undefined;
+  let networkFailure=false;
   try{
    if(!await queue.owns(claim))return{state:'lost'};
    const verified=await verification.reconcile(claim.intentId,value=>{stage=value;});
@@ -60,15 +61,18 @@ export function createPaymentReconciliationWorker(db:Pick<PostgresDatabase,'tran
     else code='capture_required';
    }
   }catch(error){
-   const sql=error&&typeof error==='object'&&'code'in error?error.code:null;
-   if(sql==='P7601'){state='waiting_phone';code='phone_required';}
+   const errorCode=error&&typeof error==='object'&&'code'in error?error.code:null;
+   if(errorCode==='P7601'){state='waiting_phone';code='phone_required';}
    // A reserved refund is a durable publication fence, not a transient provider failure.
-   else if(sql==='P7602'||sql==='PBR01'||(publication&&sql==='PRN01')||(claim.targetType==='specialist'&&sql==='PSP03')){state='blocked';code='publication_blocked';}
-   else{state='retry';code='processing_unavailable';failureStage=stage;}
+   else if(errorCode==='P7602'||errorCode==='PBR01'||(publication&&errorCode==='PRN01')||(claim.targetType==='specialist'&&errorCode==='PSP03')){state='blocked';code='publication_blocked';}
+   else{state='retry';code='processing_unavailable';failureStage=stage;networkFailure=errorCode==='YOOKASSA_NETWORK';}
   }
   if(state==='retry'&&claim.attempts>=12){state='blocked';code='attempts_exhausted';}
   // Outside the catch: never replay acknowledgement after an unknown finish COMMIT.
-  if(!await queue.finish(claim,state,code))return{state:'lost'};
+  const finished=networkFailure&&failureStage==='provider_get'
+   ? await queue.finish(claim,state,code,'network')
+   : await queue.finish(claim,state,code);
+  if(!finished)return{state:'lost'};
   if(failureStage)onProcessingFailure?.(failureStage);
   return state==='completed'?{state:'completed'}:{state:state==='retry'||state==='waiting_phone'?'deferred':'blocked',code:code!};
  }};
