@@ -179,6 +179,18 @@ test('service production pages use Russian cookie forms, preserve unknown result
      await page.reload();
      const counter=record(initialTitle).locator('[data-owner-views]');
      await counter.filter({hasText:'Просмотры: 0'}).waitFor();
+     const panel=record(initialTitle);
+     for(const width of [320,390,1440]){
+      await page.setViewportSize({width,height:820});
+      const name=await panel.getByRole('heading',{name:initialTitle,exact:true}).boundingBox();
+      const edit=await panel.getByRole('link',{name:'Редактировать',exact:true}).boundingBox();
+      const views=await counter.boundingBox();
+      for(const item of [name,views]){
+       assert.ok(item.x+item.width<=edit.x || item.y+item.height<=edit.y,'name and views clear the edit button at '+width);
+      }
+      assert.equal(await panel.evaluate(el=>el.scrollWidth>el.clientWidth),false);
+     }
+     await page.setViewportSize({width:1440,height:1000});
      state.views=7;
      await page.evaluate(()=>window.dispatchEvent(new Event('online')));
      await counter.filter({hasText:'Просмотры: 7'}).waitFor({timeout:3000});
