@@ -52,3 +52,13 @@ test('callback ingress does not canonicalize arbitrary URLs, forged host, forwar
   const request=new Request(url,{method,headers:{...headers,...patch}});assert.equal(canonicalTelegramCallback(request,origin),request);
  }
 });
+
+test('phone throttling returns the wait and a request ID without opening a verification attempt',async()=>{
+ const f=fixture({allow:false});
+ const response=await f.handle(request('start',{expectedOwnerId:owner,returnTo:'/cabinet'}),'start');
+ assert.equal(response.status,429);
+ assert.ok(response.headers.get('x-request-id'));
+ const seconds=Number(response.headers.get('retry-after'));
+ assert.ok(Number.isInteger(seconds)&&seconds>=1&&seconds<=900);
+ assert.equal(f.calls.length,0);
+});
