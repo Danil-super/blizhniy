@@ -1,4 +1,4 @@
-import {CalendarDays, Eye, Gift, ShoppingBag, Tags} from 'lucide-react';
+import {CalendarDays, Eye, Gift, MapPin, ShoppingBag, Tags} from 'lucide-react';
 
 export function OwnerViewCount({count}:{count?:number}) {
   if (count === undefined) return null;
@@ -6,6 +6,16 @@ export function OwnerViewCount({count}:{count?:number}) {
     <Eye aria-hidden="true" className="h-4 w-4" />
     <span><span className="sr-only">Просмотры: </span>{count.toLocaleString('ru-RU')}</span>
   </span>;
+}
+
+export function CabinetLocation({place,count}:{place:string;count?:number}) {
+  return <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-600">
+    <span className="inline-flex min-w-0 items-center gap-1">
+      <MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true"/>
+      <span className="truncate">{place||'Город не указан'}</span>
+    </span>
+    <OwnerViewCount count={count}/>
+  </p>;
 }
 
 export type ListingKind = 'prodam' | 'kuplyu' | 'otdam-darom' | 'arenda';
