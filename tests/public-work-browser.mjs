@@ -151,6 +151,7 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
     if(url.pathname===`/api/work-publications/${row.id}/photos/${photo}`)return route.fulfill({contentType:'image/webp',body:pixels});
     if(url.pathname==='/api/account/applications'){
      const body=request.postDataJSON();assert.equal(body.expectedOwnerId,state.owner);assert.equal(request.headers().authorization,undefined);
+     if(body.action==='preview'&&state.focusPhoto)await page.getByRole('button',{name:/^Открыть фото:/}).first().focus();
      if(body.action==='preview'&&state.ownPublication){
       assert.equal(request.headers()['x-blizhniy-owner-preview'],'1');
       return route.fulfill({json:{ownPublication:true}});
@@ -262,6 +263,31 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
     await panel.getByLabel('Сообщение',{exact:true}).press('Enter');
     assert.deepEqual(state.writes,[]);
     assert.deepEqual(state.checkoutReads,[]);
+   }finally{await context.close();}
+  });
+  await suite.test('background response preview leaves keyboard focus on the order gallery',async()=>{
+   const {context,page,panel,state}=await composer('workRequest',{previewError:true,focusPhoto:true});try{
+    const open=page.getByRole('button',{name:/^Открыть фото:/}).first();
+    const checkGallery=async()=>{
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+     assert.equal(await open.evaluate(node=>document.activeElement===node),true,'photo opener keeps focus');
+     await page.keyboard.press('Enter');
+     await page.getByRole('dialog').getByRole('button',{name:'Закрыть фото'}).waitFor();
+     await page.keyboard.press('Escape');
+    };
+    await checkGallery();
+    state.previewError=false;
+    await panel.getByRole('button',{name:'Обновить данные отклика'}).click();
+    await panel.getByLabel('Сообщение',{exact:true}).fill('Проверка возврата фокуса');
+    await panel.getByRole('button',{name:'Оплатить и отправить'}).click();
+    const saved=panel.getByText('Отклик сохранён. Ожидает оплаты.',{exact:true});
+    await saved.waitFor();
+    await page.waitForFunction(()=>document.activeElement?.textContent==='Отклик сохранён. Ожидает оплаты.');
+    await page.reload();
+    await saved.waitFor();
+    await checkGallery();
+    assert.equal(state.writes.length,1);
+    assert.deepEqual(state.errors,[]);
    }finally{await context.close();}
   });
   await suite.test('missing specialist is an explicit recoverable prerequisite rather than a silent empty form',async()=>{

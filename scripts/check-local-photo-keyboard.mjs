@@ -46,10 +46,12 @@ try{
  await photoInput.waitFor({state:'attached'});
  const uploadError=photoPicker.locator(':scope > [role=alert]');
  const invalidPhoto={name:'keyboard-damaged.png',mimeType:'image/png',buffer:Buffer.from('invalid image')};
+ const damageMessage='keyboard-damaged.png: Не удалось открыть фотографию. Проверьте, открывается ли она на устройстве.';
  assert.equal(await uploadError.count(),1,'the photo error announcement is present before selection');
  assert.equal(await uploadError.textContent(),'');
  await photoInput.setInputFiles(invalidPhoto);
- await uploadError.filter({hasText:/keyboard-damaged\.png: Не удалось обработать фото/}).waitFor();
+ await uploadError.filter({hasText:damageMessage}).waitFor();
+ assert.equal(await photoPicker.getByText(damageMessage,{exact:true}).count(),1,'one damaged photo message in photoPicker');
  await photoInput.setInputFiles({name:'keyboard-portrait.png',mimeType:'image/png',buffer:png});
  for(const [width,height]of[[320,568],[768,700],[1440,900]]){
   phase='listing-'+width;await page.setViewportSize({width,height});
@@ -70,7 +72,8 @@ try{
  assert.equal(await libraryError.count(),1,'the media library has its own error announcement');
  assert.equal(await cropStatus.textContent(),'','the crop announcement is mounted before editing');
  await photoInput.setInputFiles(invalidPhoto);
- await libraryError.filter({hasText:/keyboard-damaged\.png: Не удалось обработать фото/}).waitFor();
+ await libraryError.filter({hasText:damageMessage}).waitFor();
+ assert.equal(await editorLibrary.getByText(damageMessage,{exact:true}).count(),1,'one damaged photo message in editorLibrary');
  const libraryCrop=editorLibrary.getByRole('button',{name:'Кадр',exact:true});await libraryCrop.click();
  const crop=page.getByRole('dialog',{name:'Кадр для карточки',exact:true});await moveAndReset(crop);
  await page.evaluate(()=>{const OriginalImage=window.Image;window.__cropApply={pending:false,release:null};window.Image=function(...args){window.Image=OriginalImage;const image=new OriginalImage(...args);Object.defineProperty(image,'onload',{set(listener){image.addEventListener('load',event=>{window.__cropApply.pending=true;window.__cropApply.release=()=>listener.call(image,event);},{once:true});}});return image;};});
