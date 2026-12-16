@@ -26,6 +26,12 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
     });
     const refresh = () => { void store.refresh(); };
     const revalidate = (event: Event) => {
+      // Another tab may have switched accounts. Hide the previous reply before
+      // focus returns, keeping its keyed workspace until the owner is known.
+      if (document.querySelector('[data-application-reply]')) {
+        flushSync(refresh);
+        return;
+      }
       // Moderation editors can hide private material and retain the same moderator's unsaved note.
       const strict = document.querySelector('[data-recheck-moderator]') !== null;
       if (document.querySelector('[data-admin-workspace]')) {

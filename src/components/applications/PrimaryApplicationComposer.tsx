@@ -55,7 +55,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
    <Link href="/cabinet/otkliki" className={`${applicationButton} mt-3`}>Мои отклики</Link></div>:<>
    {needsProfile&&<Link href="/cabinet/specialist" className={`${applicationButton} mb-3`}>Заполнить анкету</Link>}
    {!fresh&&!busy&&<button type="button" className={`${applicationButton} mb-3`} disabled={!!intent} onClick={()=>{if(visible&&!intent)void run(load);}}>Обновить данные отклика</button>}
-   {review&&<form noValidate className="grid min-w-0 gap-3" onSubmit={event=>{event.preventDefault();submit();}}>
+   {review&&<form data-application-reply="" noValidate className="grid min-w-0 gap-3" onSubmit={event=>{event.preventDefault();submit();}}>
     <p className="break-words text-sm text-slate-800">В отклик попадёт ваша сохранённая анкета: <strong>{review.specialist.snapshot.name}</strong>, {review.specialist.snapshot.profession}.</p>
      <p className="text-sm text-slate-700">{canPay
       ? 'После подтверждения оплаты автор публикации получит ваш отклик и анкету.'
