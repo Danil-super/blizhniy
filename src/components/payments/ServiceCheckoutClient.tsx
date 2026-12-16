@@ -14,7 +14,7 @@ import type {PaidServiceKind,ServiceCheckoutInput} from '@/lib/service-checkout-
 import type {ServicePaymentSnapshot} from '@/lib/postgres-service-checkout';
 import {parseListingDraftId} from '@/lib/listing-draft-contract';
 import {ensurePhoneForPlacement,getCheckoutPhoneError} from '@/lib/phone-placement';
-const button='inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
+const button='inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-blue-800 disabled:opacity-50 aria-disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600';
 const money=(value:string)=>new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(value));
 const date=(value:string)=>new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeZone:'Europe/Moscow'}).format(new Date(value));
 const returnPath=(kind:PaidServiceKind)=>kind==='fair'?'/cabinet/fair-applications':'/reklama/begushchaya-stroka?view=list';
@@ -70,7 +70,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
  },[kind,owner,publicationId,revision,paymentId,ready,visible,pending,cancelPending,retry]);
  function open(id:string,signal:AbortSignal){if(live.current&&!signal.aborted)window.location.assign(`/oplata/uslugi/${id}?type=${kind}`);}
  async function perform(action:'prepare'|'recover'|'dispatch'){
-  const controller=scope.current;if(!visible||!ready||working.current||!controller||controller.signal.aborted)return;
+  const controller=scope.current;if(busy||cancelPending||!visible||!ready||working.current||!controller||controller.signal.aborted)return;
   working.current=true;setBusy(true);setError('');
   try{
    if(action==='recover'){
@@ -122,7 +122,7 @@ function Workspace({owner,visible,...props}:Props&{owner:string;visible:boolean}
   <div className="mt-4 text-sm text-slate-600">{canDispatch?<PaymentOfferNotice/>:<>Без списания денег</>}</div>
   <CheckoutCancellationFeedback focusOnConfirmation={cancellationFocus}/>
   <div className="mt-5 flex flex-wrap gap-2">
-   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{canDispatch&&<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>void perform('dispatch')}>{hosted?(order.status==='pending'?'Восстановить переход':'Перейти в ЮKassa'):'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={busy||cancelPending} onClick={()=>setRetry(n=>n+1)}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
+   {pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform('recover')}>Проверить начатую оплату</button>:paymentId?<>{canDispatch&&<button type="button" className={button} disabled={cancelPending} aria-disabled={busy||undefined} onClick={()=>void perform('dispatch')}>{hosted?(order.status==='pending'?'Восстановить переход':'Перейти в ЮKassa'):'Открыть локальный симулятор'}</button>}<button type="button" className={button} disabled={cancelPending} aria-disabled={busy||undefined} onClick={()=>{if(!busy&&!cancelPending)setRetry(n=>n+1);}}>Проверить статус</button></>:quote?<button type="button" className={button} disabled={busy} onClick={()=>void perform('prepare')}>{quote.activePayment?'Открыть начатую оплату':'Перейти к оплате'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(n=>n+1)}>Проверить условия</button>}
    <Link href={returnPath(kind)} className={button}>Мои публикации</Link>
   </div>
   {cancellationEnabled&&paymentId&&order?.status==='created'&&<CheckoutCancellation service checkingOrder={busy} owner={owner} paymentId={paymentId} targetType={kind==='fair'?'fair_application':'ad_marquee'} visible={visible} onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setRetry(n=>n+1);}} onPendingChange={setCancelPending}/>}

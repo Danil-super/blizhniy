@@ -16,7 +16,7 @@ export function TestPaymentLaunch({owner,paymentId,prepared,visible,busy,setBusy
  const allowed=useRef(visible),locked=useRef(false),scope=useRef<AbortController|null>(null);allowed.current=visible;
  useEffect(()=>{const controller=new AbortController();scope.current=controller;locked.current=false;return()=>{controller.abort();setBusy(false);};},[visible,setBusy]);
  async function launch(){
-  if(disabled||!allowed.current||locked.current)return;locked.current=true;setBusy(true);setUncertain(true);setMessage(null);const controller=scope.current;
+  if(busy||disabled||!allowed.current||locked.current)return;locked.current=true;setBusy(true);setUncertain(true);setMessage(null);const controller=scope.current;
   try{
    const result=await (specialist?specialistPayment:workRequest?workRequestPayment:vacancy?vacancyPayment:accountTestPayment).dispatch(owner,paymentId,{signal:controller?.signal});
    if(!allowed.current||controller?.signal.aborted)return;
@@ -47,7 +47,7 @@ export function TestPaymentLaunch({owner,paymentId,prepared,visible,busy,setBusy
    Тариф изменился. Отмените подготовку оплаты и проверьте новые условия в кабинете. Если отмена недоступна, обратитесь в поддержку.
   </p>:<>
   <PaymentOfferNotice/>
-  <button type="button" disabled={busy||disabled} onClick={()=>void launch()} className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60">{busy?'Получаем ссылку…':uncertain||resuming?'Восстановить переход к оплате':localPreview?'Открыть локальный симулятор':'Перейти в ЮKassa'}</button>
+  <button type="button" disabled={busy} aria-disabled={disabled||undefined} onClick={()=>void launch()} className="mt-3 inline-flex min-h-11 items-center justify-center rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:opacity-60 aria-disabled:opacity-60">{busy?'Получаем ссылку…':uncertain||resuming?'Восстановить переход к оплате':localPreview?'Открыть локальный симулятор':'Перейти в ЮKassa'}</button>
   {message&&<p role="alert" className="mt-3 text-sm leading-6 text-slate-800">{message}</p>}
   </>}
  </section>;
