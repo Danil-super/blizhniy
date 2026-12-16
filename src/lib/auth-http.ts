@@ -36,8 +36,12 @@ export class AuthRequestError extends Error {
 }
 
 export function authJson(body: unknown, status: number, headers?: Record<string, string>): Response {
-  return Response.json(body, { status, headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
+  const response = Response.json(body, { status, headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer",
     "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'", ...headers } });
+  if (status === 429 && !response.headers.has("Retry-After")) {
+    response.headers.set("Retry-After", inboxRetryAfter());
+  }
+  return response;
 }
 
 /** Reject simple/cross-origin requests before reading the bounded body. No Referer fallback. */

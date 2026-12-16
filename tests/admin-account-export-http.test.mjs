@@ -94,3 +94,15 @@ test('archive options and preparation have separate input and response contracts
   assert.equal(calls[1][2].id, credential.id);
   assert.equal(calls[1][2].response.signature, credential.response.signature);
 });
+
+test('a throttled export gives a retry window before any access to the case', async () => {
+  const handle = createAdminAccountExportHandler({ origin }, () => ({
+    allow: async () => false,
+    resolve: async () => assert.fail('Unexpected session lookup'),
+  }), async () => assert.fail('Unexpected export'));
+  const response = await handle(request());
+  assert.equal(response.status, 429);
+  assert.deepEqual(await response.json(), { error: { code: 'RATE_LIMITED' } });
+  const seconds = Number(response.headers.get('retry-after'));
+  assert.ok(Number.isInteger(seconds) && seconds >= 1 && seconds <= 900);
+});

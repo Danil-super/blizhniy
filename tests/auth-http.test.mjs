@@ -81,3 +81,16 @@ test("limiter fails closed on database outage; email keys are hashed and do not 
   await assert.rejects(absent.allow("test@example.invalid"), /database unavailable/);
   await assert.rejects(limiter.allow("a".repeat(255)), /Invalid rate limit key/);
 });
+
+test("rate limited replies specify the wait and retain endpoint-specific retry instructions", () => {
+  const reply = authJson({ error: "RATE_LIMITED" }, 429, { "X-Request-ID": "test" });
+  const seconds = Number(reply.headers.get("retry-after"));
+  assert.ok(Number.isInteger(seconds) && seconds >= 1 && seconds <= 900);
+  assert.equal(reply.headers.get("x-request-id"), "test");
+  assert.equal(reply.headers.get("cache-control"), "no-store");
+  assert.equal(authJson({}, 429, { "retry-after": "13" }).headers.get("retry-after"), "13");
+  assert.equal(authJson({}, 429, { "Retry-After": "42" }).headers.get("retry-after"), "42");
+  for (const status of [200, 401, 403, 422, 503]) {
+    assert.equal(authJson({}, status).headers.get("retry-after"), null);
+  }
+});
