@@ -122,6 +122,51 @@ export async function testNotificationInbox(suite,admin,config,credentials){
    assert.equal((await handler(request({action:'list',expectedOwnerId:other.id,after:null}))).status,401);
    assert.equal(JSON.stringify(events).includes(owner.token),false);
   });
+  await suite.test('a notification committed behind an already visible newer row wakes the open inbox',async()=>{
+   const {InboxWatch}=await import('../src/lib/inbox-watch.ts');
+   const {createProductionNotificationInboxHandler}=workPublicationModule('production-notification-inbox-http',{
+    'node:crypto':createRequire(import.meta.url)('node:crypto'),'./auth-http':http,'./account-cookie':cookie,'./trusted-proxy-ip':proxy,
+    './app-session-transaction':loadAdminModule('app-session-transaction'),'./listing-draft-contract.ts':drafts});
+   const origin='https://owned-inbox.example.invalid',controller=new AbortController();
+   let checked,timeout,pending,committed=false;
+   const firstCheck=new Promise(resolve=>{checked=resolve;});
+   const watch=new InboxWatch({query:async(sql,params)=>{
+    const result=await db.query(sql,params);checked();return result;
+   }});
+   const handler=createProductionNotificationInboxHandler({origin},()=>({store,watch,limiter:{allowInboxRefresh:async()=>true}}),()=>{});
+   await admin.query('begin');
+   try{
+    const late=await enqueueNotificationInTransaction(admin,owner.id,event('synthetic:delayed_commit'));
+    const top=await enqueue(owner.id,event('synthetic:first_commit'));
+    const request=new Request(origin+'/api/account/notifications',{method:'POST',signal:controller.signal,
+     headers:{host:'owned-inbox.example.invalid',origin,'x-real-ip':'192.0.2.5','x-blizhniy-request':'1','content-type':'application/json',
+      cookie:'__Host-blizhniy_session='+owner.token,'x-blizhniy-inbox-wait':top},
+     body:JSON.stringify({action:'list',expectedOwnerId:owner.id,after:null})});
+    let woke=false;
+    pending=handler(request).then(result=>{woke=true;return result;});
+    const limit=new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('inbox missed the late commit')),5000);});
+    await Promise.race([firstCheck,limit,pending.then(response=>assert.fail('Inbox closed before its first check with HTTP '+response.status))]);
+    assert.equal(woke,false);
+    await admin.query('commit');committed=true;
+    const response=await Promise.race([pending,limit]);
+    assert.equal(response.status,200);
+    const page=await response.json();
+    assert.deepEqual(page.items.slice(0,2).map(item=>item.id),[top,late]);
+    assert.equal(page.items.length,20);
+   }finally{
+    clearTimeout(timeout);controller.abort();await pending;
+    if(!committed)await admin.query('rollback');
+   }
+  });
+  await suite.test('passive inbox reads can overlap but still lock both identity and session against revocation',async()=>{
+   const {withAppSessionTransaction}=loadAdminModule('app-session-transaction');
+   await withAppSessionTransaction(db,owner.token,async()=>{
+    const page=await store.list(owner.token,owner.id,null,true,true);
+    assert.equal(page.items.length,20);
+    await assert.rejects(admin.query('select id from app.users where id=$1 for no key update nowait',[owner.id]),{code:'55P03'});
+    await assert.rejects(admin.query('select token_hash from app.sessions where token_hash=$1 for no key update nowait',[hashSessionToken(owner.token)]),{code:'55P03'});
+   },{passive:true});
+  });
   await suite.test('incoming response links use the event kind and clarify when contacts are available without rewriting the event',async()=>{
    const body='На ваш заказ поступил отклик. Анкета и контакты доступны в кабинете.';
    const row={...event('application_paid:'+randomUUID(),'Новый отклик'),body,category:'message',actionHref:'/cabinet/otkliki'};

@@ -2,14 +2,14 @@ import type {PostgresQueries} from './postgres';
 
 // One indexed lookup per connected account per second, in a single database round trip.
 // Only wake the HTTP reader. Never pass a different account's data to a subscriber.
-type Waiting = { last: string; done: () => void };
+type Waiting = { last: string; page?: string; done: () => void };
 export class InboxWatch {
  private readonly waiting = new Map<string, Set<Waiting>>();
  private scheduled = false;
  private readonly db: PostgresQueries;
  constructor(db: PostgresQueries) {this.db=db;}
 
- wait(owner: string, last: string, signal: AbortSignal): Promise<void> {
+ wait(owner: string, last: string, signal: AbortSignal, visibleIds?: string[]): Promise<void> {
   if (signal.aborted) return Promise.resolve();
   return new Promise(resolve => {
    const group = this.waiting.get(owner) ?? new Set<Waiting>();
@@ -20,7 +20,7 @@ export class InboxWatch {
     if (!group.size) this.waiting.delete(owner);
     resolve();
    };
-   const entry = {last, done}, deadline = setTimeout(done, 20000);
+   const entry = {last, page:visibleIds?.join(','), done}, deadline = setTimeout(done, 20000);
    group.add(entry);
    this.waiting.set(owner, group);
    signal.addEventListener('abort', done, {once:true});
@@ -42,12 +42,17 @@ export class InboxWatch {
  private async check() {
   try {
    if (!this.waiting.size) return;
-   const {rows} = await this.db.query<{owner:string;latest:string}>(`select u.owner,
-    coalesce((select id::text from app.notifications where user_id=u.owner and dismissed_at is null
-      order by created_at desc,id desc limit 1),'none') as latest
+   // Concurrent transactions can commit out of creation order. Check the same
+   // bounded page as the bell, using only keys from notification_owner_idx.
+   const {rows} = await this.db.query<{owner:string;ids:string[]}>(`select u.owner,
+    array(select id from app.notifications where user_id=u.owner and dismissed_at is null
+      order by created_at desc,id desc limit 20) as ids
     from unnest($1::uuid[]) u(owner)`, [[...this.waiting.keys()]]);
-   for (const {owner,latest} of rows) {
-    for (const entry of this.waiting.get(owner) ?? []) if (entry.last !== latest) entry.done();
+   for (const {owner,ids} of rows) {
+    const page=ids.join(',');
+    for (const entry of this.waiting.get(owner) ?? []) {
+     if (entry.last !== (ids[0]??'none') || (entry.page!==undefined && entry.page!==page)) entry.done();
+    }
    }
   } catch {
    // A normal authorized read at the deadline handles an unavailable database.

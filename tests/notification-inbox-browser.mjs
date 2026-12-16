@@ -191,6 +191,24 @@ test('primary notification inbox renders real production components with isolate
     assert.equal(manual,0);
    }finally{await context.close();}
   });
+  await suite.test('a new second row refreshes cabinet listeners once, even if the latest ID stays the same',async()=>{
+   const {context,page,state,panel}=await fixture();
+   try{
+    await page.evaluate(()=>{
+     window.changes=0;
+     window.addEventListener('blizhniy:inbox-change',()=>window.changes++);
+    });
+    state.items.push({...item(other,'Запоздалый отклик'),createdAt:'2026-10-18T12:00:00.123455Z'});
+    const refresh=panel.getByRole('button',{name:'Обновить',exact:true});
+    await refresh.click();
+    await panel.getByText('Запоздалый отклик',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.changes),1);
+    state.items[1].read=true;
+    await refresh.click();
+    await panel.getByText('Прочитано',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.changes),1);
+   }finally{await context.close();}
+  });
   await suite.test('a closed bell requests notifications on sign-in and displays a committed event before the first click',async()=>{
    const context=await browser.newContext(),page=await context.newPage();
    try{

@@ -54,7 +54,7 @@ export function createProductionNotificationInboxHandler(config:{origin:string},
      const revision=pageRevision(current),seen=request.headers.get(revisionHeader);
      if(last!==(current.items[0]?.id??'none')||!watch||(seen!==null&&seen!==revision))return pageReply(current,revision);
      // No transaction or database connection is held while waiting.
-     await watch.wait(owner,last,request.signal);
+     await watch.wait(owner,last,request.signal,current.items.map(item=>item.id));
      if(request.signal.aborted)throw new AuthRequestError(408,'REQUEST_TIMEOUT');
      return pageReply(await store.list(token,owner,null,true,true));
     }
