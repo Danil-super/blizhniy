@@ -154,6 +154,10 @@ export async function testApplications(suite,admin,config,credentials){
    await assert.rejects(store.read(applicant.token,foreign.id,created.id),{name:'AppSessionAccessError'});
    assert.deepEqual((await store.list(employer.token,employer.id,'recipient',null)).items,[]);assert.equal((await store.list(applicant.token,applicant.id,'applicant',null)).items[0].id,created.id);
    await assert.rejects(store.decide(employer.token,employer.id,created.id,'1','selected'),{name:'ApplicationAccessError'});
+   for(const {kind,id} of targets){
+    await assert.rejects(store.preview(employer.token,employer.id,kind,id),{name:'ApplicationAccessError',ownPublication:true});
+    await assert.rejects(store.preview(employer.token,employer.id,kind,randomUUID()),{name:'ApplicationAccessError',ownPublication:false});
+   }
    await assert.rejects(store.preview(employer.token,employer.id,targets[0].kind,targets[0].id),{name:'ApplicationAccessError'});
    await assert.rejects(store.preview(foreign.token,foreign.id,targets[0].kind,targets[0].id),{name:'ApplicationEligibilityError'});
   });

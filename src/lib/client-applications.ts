@@ -85,8 +85,10 @@ export function createApplicationsClient(transport:typeof fetch){
  }
  const checked=async<T>(work:()=>Promise<T>):Promise<T>=>{try{return await work();}catch(error){if(error instanceof ApplicationClientError)throw error;throw new ApplicationClientError('UNKNOWN');}};
  return{
-  preview:(owner:string,kindValue:ApplicationKind,value:string,options?:Options):Promise<ApplicationPreview>=>checked(async()=>{
-   const kind=parseApplicationKind(kindValue),id=parseListingDraftId(value),row=exact(await send(owner,'preview',{kind,targetId:id},options),['target','specialist','existing']);
+  preview:(owner:string,kindValue:ApplicationKind,value:string,options?:Options):Promise<ApplicationPreview|null>=>checked(async()=>{
+   const kind=parseApplicationKind(kindValue),id=parseListingDraftId(value),payload=await send(owner,'preview',{kind,targetId:id},options);
+   if(payload&&typeof payload==='object'&&'ownPublication' in payload&&exact(payload,['ownPublication']).ownPublication===true)return null;
+   const row=exact(payload,['target','specialist','existing']);
    const target=exact(row.target,['id','kind','title','revision']),specialist=exact(row.specialist,['id','revision','snapshot']);
    if(parseListingDraftId(target.id)!==id||parseApplicationKind(target.kind)!==kind)throw Error();
    const existing=row.existing===null?null:detail(row.existing,parseListingDraftId((row.existing as Record<string,unknown>)?.id));

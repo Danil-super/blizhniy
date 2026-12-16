@@ -76,3 +76,11 @@ test('the list refreshes deletion availability without changing any response dat
  unavailable=false;
  assert.deepEqual(await client.list(owner,'applicant',null,{passive:true}),page);
 });
+
+test('only an exact self-publication preview skips the application form',async()=>{
+ const preview=value=>createApplicationsClient(async()=>Response.json(value)).preview(owner,'workRequest',targetId);
+ assert.equal(await preview({ownPublication:true}),null);
+ for(const invalid of [{ownPublication:false},{ownPublication:1},{ownPublication:true,targetId},null]){
+  await assert.rejects(preview(invalid),{code:'UNKNOWN'});
+ }
+});

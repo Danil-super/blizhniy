@@ -21,7 +21,7 @@ export function ApplicationMessageEditor({owner,value,visible,onSaved,onUnknownC
  },[]);
  const load=useCallback(async(candidate:ApplicationSnapshot,signal:AbortSignal)=>{
   setReview(null);const result=await productionApplications.preview(owner,candidate.target.kind,candidate.target.id,{signal});if(signal.aborted)return;
-  const existing=result.existing;
+  const existing=result?.existing??null;
   if(!existing||!sameTarget(existing,candidate)||existing.revision!==candidate.revision||!editable(existing)){
    setRemote(existing);setError('Отклик уже изменился или недоступен для редактирования. Ваш текст сохранён в форме.');return;
   }

@@ -70,3 +70,16 @@ test('a missing inbox extension keeps old list responses readable and signals un
   assert.equal(response.headers.get('X-Blizhniy-Removal'),unavailable?'unavailable':null);
  }
 });
+
+test('own work preview returns only a private marker, never an application or a write capability',async()=>{
+ for(const kind of ['workRequest','vacancy']){
+  const f=fixture(new ApplicationAccessError(true));
+  const result=await f.handler(f.request({...base,action:'preview',kind,targetId:id}));
+  assert.equal(result.status,200);
+  assert.match(result.headers.get('cache-control'),/no-store/);
+  assert.deepEqual(await result.json(),{ownPublication:true});
+  assert.equal((await f.handler(f.request())).status,404);
+  const missing=fixture(new ApplicationAccessError());
+  assert.equal((await missing.handler(missing.request({...base,action:'preview',kind,targetId:id}))).status,404);
+ }
+});
