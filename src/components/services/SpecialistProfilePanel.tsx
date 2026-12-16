@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {servicePublications} from '@/lib/client-service-publications';
 import type {ServicePublicationSnapshot} from '@/lib/postgres-service-publications';
 import {notifyAccountSessionChange} from '@/lib/local-account';
@@ -22,6 +22,19 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
  const [snapshot,setSnapshot]=useState<(ServicePublicationSnapshot & {viewCount?:number})|null>(null),[loaded,setLoaded]=useState(false);
  const [error,setError]=useState<string|null>(null),[retry,setRetry]=useState(0),[busy,setBusy]=useState(true);
  const context=useCookieCabinetProfile(),profile=context?.ownerId===owner?context.profile:null;
+ const wasVisible=useRef(visible);
+ useEffect(()=>{
+  const restored=visible&&!wasVisible.current;
+  wasVisible.current=visible;
+  // Only refresh a saved, published profile. Remounting the embedded editor
+  // would discard unsaved text, and a repeat checkout owns its own attempt.
+  if(!visible||busy||error||snapshot?.status!=='published')return;
+  const refresh=()=>setRetry(n=>n+1);
+  if(restored)refresh();
+  if(typeof window==='undefined')return;
+  window.addEventListener('online',refresh);
+  return()=>window.removeEventListener('online',refresh);
+ },[visible,busy,error,snapshot?.status]);
  useEffect(()=>{
   const controller=new AbortController();setBusy(true);setError(null);
   void(async()=>{
@@ -55,7 +68,7 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="break-words text-xl font-bold text-slate-950">{profile.name}</h2>
       {snapshot.status!=='draft'&&<><StatusBadge status={snapshot.status}/><OwnerViewCount count={snapshot.viewCount}/></>}
      </div><p className="mt-1 break-words text-sm text-slate-700">{form.professionName||'Профессия пока не указана'}</p></div>
-     <Link href={`/rabota/specialisty/anketa?draft=${snapshot.id}`} prefetch={false} className={draftButton}>Редактировать</Link>
+     <Link href={`/rabota/specialisty/anketa?draft=${snapshot.id}`} prefetch={false} className={`${draftButton} max-sm:w-full max-sm:text-center`}>Редактировать</Link>
     </header>
     <dl className="mt-5 grid min-w-0 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
      {([['Город',form.cityName||'Не указан'],['Стоимость работ',form.price?`${new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(form.price))} ₽`:'Не указана'],

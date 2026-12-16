@@ -14,6 +14,7 @@ export async function checkCabinetAvailability(browser, origin, kind) {
   let failDeadlineRead = false;
   let autoExpiry = false, expiryReads = 0, ownerMismatch = false, mismatchedReads = 0;
   const actions = [];
+  let views = 0;
   try {
     await context.route('**/*', route => {
       const request = route.request(), url = new URL(request.url());
@@ -39,6 +40,7 @@ export async function checkCabinetAvailability(browser, origin, kind) {
           status,occurredAt:'2026-10-19T13:00:00.123456Z'}});
       }
       if (url.pathname !== (listing ? '/api/account/listings' : '/api/account/work-cabinet')) return route.abort();
+      assert.equal(request.headers()['x-blizhniy-owner-views'], '1');
       assert.equal(request.postDataJSON().expectedOwnerId, owner);
       if (!listing) assert.equal(request.postDataJSON().kind, kind);
       if (status === 'denied') {
@@ -48,6 +50,7 @@ export async function checkCabinetAvailability(browser, origin, kind) {
       }
       const common = {id,title:revision>2?title+' (изменено)':title,revision:String(revision)};
       const card = {status, city:'Крымск', district:null, coverPhotoId:null};
+      if (views !== undefined) card.viewCount = views;
       const item = listing ? {...common,kind:'prodam',price:'100.00',card:{...card,blockReason:null}}
         : {...common,...card,kind,paid:true,updatedAt:'2026-10-19T12:00:00.123456Z',
           amount:'100.00',organization:null,profession:'Сварщик',schedule:null,workFormat:null};
@@ -72,12 +75,21 @@ export async function checkCabinetAvailability(browser, origin, kind) {
     await page.goto(origin+'/cabinet/'+path, {waitUntil:'domcontentloaded'});
     await visible(title);
     await visible('Опубликовано');
+    const counter = page.locator('[data-owner-views]');
+    assert.equal(await counter.textContent(), 'Просмотры: 0');
+    views = 17;
     status = 'archived';
     await signal('blizhniy-account-changed');
     await visible('Снято с публикации');
+    assert.equal(await counter.textContent(), 'Просмотры: 17');
+    views = undefined;
     status = 'published';
     await signal('online');
     await visible('Опубликовано');
+    assert.equal(await counter.count(), 0, 'unavailable statistics must not retain an old total');
+    views = 20;
+    await signal('online');
+    await counter.filter({hasText:'Просмотры: 20'}).waitFor();
     if (!listing) {
       const card = page.locator('article').filter({hasText:title});
       if (kind === 'workRequest') {
@@ -117,6 +129,7 @@ export async function checkCabinetAvailability(browser, origin, kind) {
     await retry.waitFor();
     await page.waitForLoadState('networkidle');
     assert.equal(denials,2);
+    assert.equal(await counter.count(), 0);
     assert.equal(await page.getByText(currentTitle,{exact:true}).count(),0);
     status = 'published';
     await retry.click();
