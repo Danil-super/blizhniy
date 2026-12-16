@@ -67,7 +67,32 @@ export async function testExtensionRestore({admin,source,sourceDb,docker,contain
   }
  }
  await save(source,before);
+ // View counting can ship independently of the other pending extensions.
+ // Rehearse that path both alone and with account erasure still deferred.
+ const views='/tmp/fixture-with-work-views.dump';
+ async function checkViews(db){
+  const {rows:[rights]}=await db.query(`select
+   has_schema_privilege('blizhniy_runtime','app_work_views','USAGE') as access,
+   has_function_privilege('blizhniy_runtime','app_work_views.record_view(text,uuid,bytea,uuid)','EXECUTE') as record,
+   has_function_privilege('blizhniy_runtime','app_work_views.owner_total(text,uuid,uuid)','EXECUTE') as total,
+   has_any_column_privilege('blizhniy_runtime','app_work_views.visits','SELECT,INSERT,UPDATE') as direct,
+   to_regnamespace('app_erasure') is not null as erasure`);
+  assert.deepEqual(rights,{access:true,record:true,total:true,direct:false,erasure:false});
+  assert.deepEqual(await fingerprint(db),expected);
+  await checks(upgraded);
+ }
  await withRestore(before,async db=>{
+  await db.query(await readFile(new URL('../database/candidates/0115-work-publication-views.sql',import.meta.url),'utf8'));
+  await checkViews(db);
+  for(const [file,schema] of extensions){
+   if(schema!=='app_erasure')await db.query(await readFile(new URL('../database/candidates/'+file+'.sql',import.meta.url),'utf8'));
+  }
+  await checkViews(db);
+  await save(upgraded,views);
+ });
+ await withRestore(views,checkViews);
+ await withRestore(before,async db=>{
+  assert.equal((await db.query("select to_regnamespace('app_work_views') as views")).rows[0].views,null);
   await checkStage(db,0,expected);
   await checks(upgraded);
   for(const [index,[file]] of extensions.entries()) {

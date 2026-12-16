@@ -74,6 +74,11 @@ export async function testPublicListingStore(suite,admin,config,credentials){
     };
     await count('__Host-blizhniy_session='+tokens[0]);
     assert.equal(await total(),0);
+    const missingId=randomUUID();
+    const missing=await handlePrimaryListingView(new Request(origin+'/api/listings/'+missingId+'/views',{method:'POST',
+     headers:{origin,host:'example.invalid','Content-Type':'application/json','X-Real-IP':'127.0.0.1','X-Blizhniy-Request':'1'},body:'{}'}),missingId);
+    assert.equal(missing.status,404);
+    assert.equal(missing.headers.has('set-cookie'),false);
     const guest=await visit('');
     assert.equal(guest.status,202);
     const cookie=guest.headers.get('set-cookie').split(';')[0];
