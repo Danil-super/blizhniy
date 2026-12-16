@@ -58,6 +58,64 @@ export async function testApplications(suite,admin,config,credentials){
     }
    }finally{await admin.query('drop schema app_work_views cascade');}
   });
+  await suite.test('work detail HTTP visits count only public pages, deduplicate across login and hide totals',async t=>{
+   const {loadLocalPrimaryModule}=await import('../scripts/local-primary-modules.cjs');
+   const {readFile}=await import('node:fs/promises');
+   const {PostgresWorkCabinetStore}=loadLocalPrimaryModule('postgres-work-cabinet');
+   const {PostgresServicePublicationStore}=loadLocalPrimaryModule('postgres-service-publications');
+   const work=new PostgresWorkCabinetStore(db),services=new PostgresServicePublicationStore(db);
+   const {handlePrimaryListingView}=loadLocalPrimaryModule('primary-listing-view');
+   const origin='https://example.invalid',previous=process.env.BLIZHNIY_LISTING_VIEWS;
+   t.mock.method(loadLocalPrimaryModule('production-auth-config'),'readProductionAuthConfig',()=>({origin,rateSecret:'a'.repeat(64)}));
+   t.mock.method(loadLocalPrimaryModule('production-auth-runtime'),'getProductionAccountDatabase',async()=>({db,limiter:{allowListingView:async()=>true}}));
+   await admin.query('insert into app.cabinet_profiles(user_id,profile) values($1,$2)',[applicant.id,{name:'Тестовый специалист'}]);
+   try{
+    process.env.BLIZHNIY_LISTING_VIEWS='enabled';
+    const visit=(kind,target,cookie='')=>handlePrimaryListingView(new Request(origin+'/api/listings/'+target+'/views',{method:'POST',
+     headers:{origin,host:'example.invalid','Content-Type':'application/json','X-Real-IP':'127.0.0.1','X-Blizhniy-Request':'1',cookie},
+     body:JSON.stringify({kind})}),target);
+    const disabled=await visit('vacancy',targets[0].id);
+    assert.equal(disabled.headers.has('set-cookie'),false,'no tracking cookie without the extension');
+    assert.equal(disabled.status,200);
+    assert.deepEqual(await disabled.json(),{ok:true});
+    await admin.query(await readFile(new URL('../database/candidates/0115-work-publication-views.sql',import.meta.url),'utf8'));
+    for(const {kind,id} of [...targets,{kind:'specialist',id:specialist}]){
+     const owner=kind==='specialist'?applicant:employer;
+     const total=async()=>{
+      const page=kind==='specialist'?await services.list(owner.token,owner.id,kind,null,false,true)
+       :await work.list(owner.token,owner.id,kind,null,false,undefined,false,true);
+      return page.items.find(item=>item.id===id).viewCount;
+     };
+     assert.equal(await total(),0);
+     const missing=await visit(kind,randomUUID());
+     assert.equal(missing.status,404);
+     assert.equal(missing.headers.has('set-cookie'),false);
+     const own=await visit(kind,id,'__Host-blizhniy_session='+owner.token);
+     assert.equal(own.status,200);
+     assert.equal(own.headers.has('set-cookie'),false);
+     assert.deepEqual(await own.json(),{ok:true});
+     const first=await visit(kind,id);
+     assert.equal(first.status,202);
+     const visitor=first.headers.get('set-cookie').split(';')[0];
+     const record=async cookie=>{
+      const response=await visit(kind,id,cookie);
+      assert.equal(response.status,200,kind);
+      assert.equal(response.headers.get('cache-control'),'no-store');
+      assert.deepEqual(await response.json(),{ok:true});
+     };
+     await record(visitor+'; __Host-blizhniy_session='+owner.token);
+     assert.equal(await total(),0);
+     await record(visitor);
+     await record(visitor+'; __Host-blizhniy_session='+foreign.token);
+     assert.equal(await total(),1);
+     assert.equal((await visit(kind,randomUUID(),visitor)).status,404);
+    }
+   }finally{
+    if(previous===undefined)delete process.env.BLIZHNIY_LISTING_VIEWS;else process.env.BLIZHNIY_LISTING_VIEWS=previous;
+    await admin.query('drop schema if exists app_work_views cascade');
+    await admin.query('delete from app.cabinet_profiles where user_id=$1',[applicant.id]);
+   }
+  });
   await suite.test('application preview and create snapshot the current own eligible specialist for either work kind without publishing, paying or delivering',async()=>{
    for(const target of targets){const preview=await store.preview(applicant.token,applicant.id,target.kind,target.id);assert.equal(preview.target.id,target.id);assert.equal(preview.specialist.snapshot.name,form.title);assert.equal(preview.specialist.snapshot.phone,form.contactPhone);assert.equal(preview.existing,null);}
    const data=createInput(targets[0]);created=await store.create(applicant.token,applicant.id,data);assert.equal(created.status,'pending_payment');assert.equal(created.paid,false);assert.equal(created.sentAt,null);assert.equal(created.revision,'1');assert.equal(created.snapshot.email,form.email);
