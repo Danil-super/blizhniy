@@ -151,3 +151,32 @@ test('a provider return reads back the bounded 15-second follow-up promptly and 
   }finally{h.stop();}
  }
 });
+
+test('a bank app can stay open beyond the polling window without consuming checks in the background',async t=>{
+ const original=Object.getOwnPropertyDescriptor(globalThis,'document');
+ const tab=Object.assign(new EventTarget(),{visibilityState:'visible'});
+ Object.defineProperty(globalThis,'document',{configurable:true,value:tab});
+ t.after(()=>{if(original)Object.defineProperty(globalThis,'document',original);else delete globalThis.document;});
+ const change=value=>{tab.visibilityState=value;tab.dispatchEvent(new Event('visibilitychange'));};
+ const h=mount();
+ try{
+  h.setResult({order:{id:payment,status:'pending'},fulfillment:null});
+  await h.settle();
+  change('hidden');
+  while(h.timerCount&&h.reads.length<=11)await h.tick();
+  assert.equal(h.reads.length,1,'background timers must preserve the read budget');
+  assert.equal(h.timerCount,0);
+  assert.deepEqual(h.navigation,[]);
+  change('visible');change('visible');
+  await h.settle();
+  assert.equal(h.reads.length,2,'exactly one overdue check on return');
+  assert.equal(h.timerCount,1);
+  change('hidden');
+  await h.tick();
+  h.stop();
+  change('visible');
+  await h.settle();
+  assert.equal(h.reads.length,2,'leaving checkout cancels the deferred read');
+  assert.equal(h.timerCount,0);
+ }finally{h.stop();}
+});

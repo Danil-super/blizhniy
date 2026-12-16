@@ -2,7 +2,13 @@
 // Consume the scheduled read early without starting another polling chain.
 export function schedulePaymentRead(read: () => void, delay: number) {
   const started = performance.now();
-  const timer = setTimeout(run, delay);
+  let due = false;
+  const timer = setTimeout(() => {
+    // Keep this check for the return from the bank, even if the tab stays
+    // hidden longer than the entire polling window.
+    due = true;
+    if (globalThis.document?.visibilityState !== 'hidden') run();
+  }, delay);
   function cancel() {
     clearTimeout(timer);
     globalThis.document?.removeEventListener('visibilitychange', onVisibility);
@@ -12,7 +18,7 @@ export function schedulePaymentRead(read: () => void, delay: number) {
     read();
   }
   function onVisibility() {
-    if (document.visibilityState === 'visible' && performance.now() - started >= 1000) run();
+    if (document.visibilityState === 'visible' && (due || performance.now() - started >= 1000)) run();
   }
   globalThis.document?.addEventListener('visibilitychange', onVisibility);
   return cancel;
