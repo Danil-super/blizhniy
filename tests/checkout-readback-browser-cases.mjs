@@ -63,6 +63,34 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   // trigger an authoritative read without waiting for the next timer.
   await page.clock.install({time:new Date('2026-11-14T01:00:00Z')});
   await page.clock.pauseAt(new Date('2026-11-14T01:01:00Z'));
+  // Background reads must not drop keyboard focus or accept a payment action.
+  await page.goto(url);
+  const resume=page.getByRole('button',{name:/Восстановить переход|Перейти в ЮKassa/});
+  await resume.waitFor();
+  await resume.focus();
+  assert.ok(await resume.evaluate(button=>button===document.activeElement));
+  let releaseRead;
+  const gate=new Promise(resolve=>{releaseRead=resolve;});
+  await page.route(endpoint,async route=>{
+   assert.equal(route.request().postDataJSON().action,'order');
+   await gate;
+   return route.fulfill({json:application?{order,deliveredAt:null,targetClosed:false}:
+    service?{order,eventEnded:false,fulfillment}:{order,testPublication:true,fulfillment:null}});
+  },{times:1});
+  try{
+   if(application)await page.getByRole('button',{name:'Проверить статус'}).evaluate(button=>button.click());
+   else await page.clock.fastForward(5000);
+   await page.locator('[aria-busy="true"]').filter({has:resume}).first().waitFor();
+   assert.ok(await resume.evaluate(button=>button===document.activeElement),kind+' checkout lost focus during polling');
+   assert.equal(await resume.isDisabled(),true);
+   await page.keyboard.press('Enter');
+   await page.keyboard.press('Space');
+  }finally{releaseRead();}
+  await page.locator('[aria-busy="true"]').filter({has:resume}).first().waitFor({state:'hidden'});
+  assert.equal(await resume.isEnabled(),true);
+  assert.ok(await resume.evaluate(button=>button===document.activeElement));
+  assert.equal(launches,0);
+  assert.deepEqual(unexpected,[]);
   offline=true;
   await page.goto(url);
   const failure=service?'Не удалось проверить размещение':application?'Связь прервалась':'Не удалось получить актуальный статус';

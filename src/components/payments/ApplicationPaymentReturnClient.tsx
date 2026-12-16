@@ -118,7 +118,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
      Отклик или условия оплаты изменились. {cancellationEnabled?'Отмените подготовку оплаты и проверьте условия в разделе «Мои отклики». Если отмена недоступна, обратитесь в поддержку.':'Проверьте раздел «Мои отклики» или обратитесь в поддержку.'}
     </p>:<>
     <PaymentOfferNotice/>
-    <button type="button" className={`${button} mt-3`} disabled={busy||launchBusy||cancellationPending} onClick={()=>void launch()}>{launchBusy?'Получаем переход…':uncertain||hosted&&snapshot.order.status==='pending'?'Восстановить переход':hosted?'Перейти в ЮKassa':'Открыть симулятор'}</button>
+    <button type="button" className={`${button} mt-3 aria-disabled:opacity-60`} disabled={launchBusy||cancellationPending} aria-disabled={busy||undefined} onClick={()=>void launch()}>{launchBusy?'Получаем переход…':uncertain||hosted&&snapshot.order.status==='pending'?'Восстановить переход':hosted?'Перейти в ЮKassa':'Открыть симулятор'}</button>
     {launchError&&<p role="alert" className="mt-3 break-words text-sm text-slate-800">{launchError}</p>}
     </>}
    </section>}
