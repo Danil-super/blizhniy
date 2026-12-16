@@ -182,9 +182,9 @@ test('service production pages use Russian cookie forms, preserve unknown result
      const panel=record(initialTitle);
      for(const width of [320,390,1440]){
       await page.setViewportSize({width,height:820});
-      const name=await panel.getByRole('heading',{name:initialTitle,exact:true}).boundingBox();
-      const edit=await panel.getByRole('link',{name:'Редактировать',exact:true}).boundingBox();
-      const views=await counter.boundingBox();
+      // A resize can scroll the page between asynchronous reads. Sample all three in one frame.
+      const [name,edit,views]=await panel.locator('header').evaluate(header=>
+       ['h2','a','[data-owner-views]'].map(selector=>header.querySelector(selector).getBoundingClientRect().toJSON()));
       for(const item of [name,views]){
        assert.ok(item.x+item.width<=edit.x || item.y+item.height<=edit.y,'name and views clear the edit button at '+width);
       }
