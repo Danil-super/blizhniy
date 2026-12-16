@@ -76,7 +76,7 @@ export class PostgresPaymentReconciliationQueue{
   return this.db.transaction(async tx=>(await tx.query(`select q.intent_id from app.payment_reconciliation_jobs q join app.payment_checkout_intents i on i.id=q.intent_id
    where ${this.scoped(5)} and q.intent_id=$3 and q.claim_id=$4 and q.state='processing' and q.lease_until>clock_timestamp()`,this.values(id,token))).rowCount===1);
  }
- async finish(claim:ReconciliationClaim,state:'completed'|'retry'|'blocked'|'waiting_phone',code:Code|null=null):Promise<boolean>{
+ async finish(claim:ReconciliationClaim,state:'completed'|'retry'|'blocked'|'waiting_phone',code:Code|null=null,failure?:'network'):Promise<boolean>{
   const id=parseListingDraftId(claim.intentId),token=parseListingDraftId(claim.claimId);
   if(!['completed','retry','blocked','waiting_phone'].includes(state)||(state==='completed'?code!==null:!['provider_pending','capture_required','processing_unavailable','publication_blocked','attempts_exhausted','phone_required'].includes(code??'')))throw new Error('Invalid reconciliation outcome');
   const registeredPlacementRetry=state==='retry'&&this.merchant.isTest&&this.merchant.registeredAccounts&&
@@ -88,14 +88,20 @@ export class PostgresPaymentReconciliationQueue{
   // After consecutive pending responses, keep checking quickly while the customer returns.
   // A queued job is always due before its lease starts. A newer due time means
   // a callback arrived during the GET, so recheck once when releasing the lease.
+  // Only one prompt recovery from a lost GET after pending. Repeated outages,
+  // invalid responses and HTTP errors keep the normal backoff.
+  const networkRetry=failure==='network'&&code==='processing_unavailable'
+   ? "when q.attempts between 4 and 6 and q.last_code='provider_pending' then 10" : '';
   const retryDelay=registeredPlacementRetry?
    `case when q.next_attempt_at>q.lease_until-${claimLease}
     and $6 in ('provider_pending','capture_required','processing_unavailable') then 0
     when q.attempts=1 and $6='provider_pending' then 5
     when q.attempts<=3 and ($6='processing_unavailable' or
     ($6='provider_pending' and q.last_code='processing_unavailable')) then 10
-    when $6 in ('provider_pending','capture_required')
-    and q.last_code in ('provider_pending','capture_required') and q.attempts between 2 and 10
+    ${networkRetry}
+    when q.attempts between 2 and 10 and (
+     ($6='provider_pending' and q.last_code='processing_unavailable') or
+     ($6 in ('provider_pending','capture_required') and q.last_code in ('provider_pending','capture_required')))
     then (array[5,10,15,20,30,60,120,240,900])[q.attempts-1]
     else ${normalDelay} end`:normalDelay;
   return this.db.transaction(async tx=>{
