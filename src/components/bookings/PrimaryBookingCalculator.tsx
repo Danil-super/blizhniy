@@ -17,16 +17,18 @@ function Workspace({owner,listingId,visible,renderCalendar}:{owner:string;listin
  const [confirmation,setConfirmation]=useState<Confirmation|null>(null),[saved,setSaved]=useState<BookingSnapshot|null>(null),[issues,setIssues]=useState<BookingSelectionIssues>({}),[message,setMessage]=useState<string|null>(null),[busy,setBusy]=useState(false);
  const controller=useRef<AbortController|null>(null),pending=useRef<object|null>(null),start=useRef<HTMLInputElement>(null),end=useRef<HTMLInputElement>(null),people=useRef<HTMLInputElement>(null),alert=useRef<HTMLParagraphElement>(null),success=useRef<HTMLHeadingElement>(null),prefix=useId();
  const quoteTotal=useRef<HTMLParagraphElement>(null);
- const run=useCallback(async(work:(signal:AbortSignal)=>Promise<void>)=>{
-  const current=controller.current;if(!current||current.signal.aborted||pending.current)return;const attempt={};pending.current=attempt;setBusy(true);setMessage(null);
+ // The first availability check runs while the visitor may be reading the listing.
+ const focusResult=useRef(false);
+ const run=useCallback(async(work:(signal:AbortSignal)=>Promise<void>,origin:'action'|'background'='action')=>{
+  const current=controller.current;if(!current||current.signal.aborted||pending.current)return;const attempt={};pending.current=attempt;focusResult.current=origin==='action';setBusy(true);setMessage(null);
   try{await work(current.signal);}catch(error){if(!current.signal.aborted){setMessage(error instanceof Error?error.message:'Не удалось выполнить действие.');if(error instanceof BookingClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);}}
   finally{if(pending.current===attempt){pending.current=null;if(!current.signal.aborted)setBusy(false);}}
  },[]);
  const load=useCallback(async(signal:AbortSignal)=>{
   setFresh(false);const value=await productionBookings.inventory(listingId,{signal});if(signal.aborted)return;setInventory(value);setFresh(true);setConfirmation(null);if(value.booking.mode==='tour')setStartDate(value.booking.tourDate!);
  },[listingId]);
- useEffect(()=>{const current=new AbortController();controller.current=current;void run(load);return()=>{current.abort();pending.current=null;};},[load,run]);
- useEffect(()=>{if(message)alert.current?.focus();},[message]);useEffect(()=>{if(saved)success.current?.focus();},[saved]);
+ useEffect(()=>{const current=new AbortController();controller.current=current;void run(load,'background');return()=>{current.abort();pending.current=null;};},[load,run]);
+ useEffect(()=>{if(message&&focusResult.current)alert.current?.focus();},[message]);useEffect(()=>{if(saved)success.current?.focus();},[saved]);
  useEffect(()=>{
   if(visible&&confirmation?.phase==='quoted'&&document.activeElement===document.body)quoteTotal.current?.focus();
  },[confirmation,visible]);

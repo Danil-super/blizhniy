@@ -23,6 +23,7 @@ test('primary booking form validates, previews, submits and recovers exactly one
    await context.route('**/*',async route=>{const request=route.request(),url=new URL(request.url());if(url.origin!==origin){state.foreign.push(url.host);return route.abort();}if(!url.pathname.startsWith('/api/'))return route.continue();
     if(url.pathname==='/api/account/session')return route.fulfill(state.authOffline?{status:503,json:{error:{code:'AUTH_UNAVAILABLE'}}}:!state.owner?{status:401,json:{error:{code:'UNAUTHENTICATED'}}}:{json:{user:{id:state.owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
     if(url.pathname===`/api/listings/${id}/views`)return route.fulfill({json:{views:0}});
+    if(url.pathname===`/api/listings/${id}/bookings`&&state.focusPrice)await state.focusPrice.focus();
     if(url.pathname===`/api/listings/${id}/bookings`)return route.fulfill(state.offline?{status:503,json:{error:{code:'BOOKINGS_UNAVAILABLE'}}}:{json:state.inventory});
     assert.equal(url.pathname,'/api/account/bookings');const body=request.postDataJSON();assert.equal(request.headers().authorization,undefined);assert.equal(body.expectedOwnerId,state.owner);
     if(state.offline)return route.fulfill({status:503,json:{error:{code:'BOOKINGS_UNAVAILABLE'}}});
@@ -37,6 +38,29 @@ test('primary booking form validates, previews, submits and recovers exactly one
   await suite.test('mobile price anchor reaches the existing calculator target and the whole preview/confirm action stays usable above fixed navigation',async()=>{
    const {context,page,panel,state}=await setup();try{await page.setViewportSize({width:320,height:900});assert.equal(await panel.getAttribute('id'),'booking-calculator');await page.getByRole('link',{name:'Рассчитать',exact:true}).click();await page.waitForFunction(()=>{const top=document.getElementById('booking-calculator')?.getBoundingClientRect().top;return top!==undefined&&top>=0&&top<innerHeight;});assert.equal(await panel.evaluate(node=>{const top=node.getBoundingClientRect().top;return top>=0&&top<innerHeight;}),true);
     await choose(panel);await panel.getByRole('button',{name:'Рассчитать стоимость',exact:true}).click();await panel.getByRole('button',{name:'Отправить заявку владельцу',exact:true}).click();await panel.getByText('Заявка отправлена владельцу.',{exact:true}).waitFor();assert.equal(state.writes.length,1);assert.deepEqual(state.errors,[]);assert.deepEqual(state.foreign,[]);
+   }finally{await context.close();}
+  });
+  await suite.test('availability failure preserves listing focus until the visitor retries',async()=>{
+   const {context,page,panel,state}=await setup();
+   try{
+    const link=page.getByRole('link',{name:'Рассчитать',exact:true});
+    const retry=panel.getByRole('button',{name:'Обновить доступность',exact:true});
+    state.offline=true;
+    await page.setViewportSize({width:320,height:900});
+    state.focusPrice=link;
+    await page.reload();
+    await retry.waitFor();
+    state.focusPrice=null;
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    assert.equal(await link.evaluate(node=>node===document.activeElement),true,'background inventory failure must not move focus');
+    await retry.click();
+    await page.waitForFunction(()=>document.activeElement?.getAttribute('role')==='alert');
+    state.offline=false;
+    await retry.click();
+    await panel.getByLabel('Дата заезда',{exact:true}).waitFor();
+    assert.equal(await panel.getByRole('alert').count(),0);
+    assert.deepEqual(state.writes,[]);
+    assert.deepEqual(state.errors,[]);
    }finally{await context.close();}
   });
   await suite.test('keyboard focus reaches the server quote, then moves to confirmation',async()=>{
