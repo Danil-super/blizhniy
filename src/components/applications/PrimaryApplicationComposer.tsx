@@ -17,6 +17,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
  const [review,setReview]=useState<ApplicationPreview|null>(null),[fresh,setFresh]=useState(false),[text,setText]=useState(''),[issue,setIssue]=useState<string|null>(null);
   const [saved,setSaved]=useState<ApplicationSnapshot|null>(null),[intent,setIntent]=useState<Intent|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[needsProfile,setNeedsProfile]=useState(false);
   const [payAfterSave,setPayAfterSave]=useState(false);
+ const [ownPublication,setOwnPublication]=useState(false);
  const controller=useRef<AbortController|null>(null),pending=useRef<object|null>(null),message=useRef<HTMLTextAreaElement>(null),alert=useRef<HTMLParagraphElement>(null),success=useRef<HTMLHeadingElement>(null),prefix=useId();
  const run=useCallback(async(work:(signal:AbortSignal)=>Promise<void>)=>{
   const current=controller.current;if(!current||current.signal.aborted||pending.current)return;const attempt={};pending.current=attempt;setBusy(true);setError(null);
@@ -27,6 +28,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
  },[]);
  const load=useCallback(async(signal:AbortSignal)=>{
   setFresh(false);const value=await productionApplications.preview(owner,kind,targetId,{signal});if(signal.aborted)return;
+  if(!value){setOwnPublication(true);return;}
   setReview(value);setFresh(true);setNeedsProfile(false);if(value.existing)setSaved(value.existing);
  },[owner,kind,targetId]);
  useEffect(()=>{const current=new AbortController();controller.current=current;void run(load);return()=>{current.abort();pending.current=null;};},[load,run]);
@@ -46,7 +48,12 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
    if(value){if(!applicationMatchesInput(value,original.input))throw new ApplicationClientError('UNKNOWN');setSaved(value);setIntent(null);}
    else{setIntent({...original,phase:'retry'});setError('Отклик пока не найден. Можно повторить только исходное сохранение; сообщение и ключ сохранены.');}});
  }
- return <div hidden={!visible} inert={!visible} className="mt-3 min-w-0" aria-busy={busy}>
+ if(ownPublication)return visible?<div className="grid gap-3">
+  <h2 className="text-lg font-bold text-slate-950">{kind==='vacancy'?'Ваша вакансия':'Ваш заказ'}</h2>
+  <Link className={applicationButton} href={kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy'}>{kind==='vacancy'?'Мои вакансии':'Мои заказы'}</Link>
+ </div>:null;
+ return <div hidden={!visible} inert={!visible} className="min-w-0" aria-busy={busy}>
+  {(review||saved||error)&&<h2 className="mb-3 text-lg font-bold text-slate-950">Откликнуться</h2>}
   {busy&&<p role="status" className="mb-3 text-sm text-slate-700">Проверяем отклик…</p>}
   {error&&<p ref={alert} tabIndex={-1} role="alert" className="mb-3 break-words rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
   {saved?<div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><h3 ref={success} tabIndex={-1} className="font-semibold text-slate-950">{saved.withdrawn?'Отклик отозван':saved.targetClosed&&!saved.sentAt?'Заказ закрыт':saved.status==='pending_payment'?'Отклик сохранён. Ожидает оплаты.':`Ваш отклик: ${applicationStatus(saved.status,saved.view,saved.orderStage)}.`}</h3>
@@ -71,7 +78,8 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
 export function PrimaryApplicationComposer({auth,kind,targetId}:{auth:AccountAuthSnapshot;kind:ApplicationKind;targetId:string}){
  const owner=auth.state==='signed-in'||auth.state==='admin'?auth.userId:null,[scope,setScope]=useState(owner);
  if(owner&&owner!==scope)setScope(owner);if(auth.state==='signed-out'&&scope)setScope(null);const visible=!!owner&&owner===scope;
- return <section aria-label="Отклик на публикацию" className="min-w-0 rounded-xl border border-slate-200 bg-white p-4"><h2 className="text-lg font-bold text-slate-950">Откликнуться</h2>
+ return <section aria-label="Отклик на публикацию" className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
+  {!visible&&<h2 className="text-lg font-bold text-slate-950">Откликнуться</h2>}
   {!visible&&<div role="status" className="mt-3 text-sm text-slate-700">{auth.state==='signed-out'?<><p>Войдите, чтобы откликнуться своей анкетой специалиста.</p><Link href={`/auth?returnTo=${encodeURIComponent(applicationTargetHref(kind,targetId))}`} className={`${applicationButton} mt-3`}>Войти и откликнуться</Link></>:<><p>Проверяем доступ. Сообщение временно скрыто.</p>{auth.state==='unavailable'&&<button type="button" className={`${applicationButton} mt-3`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>}</>}</div>}
   {scope&&<Workspace key={`${kind}:${targetId}:${scope}`} owner={scope} kind={kind} targetId={targetId} visible={visible} hosted={visible&&auth?.applicationTest===true}/>}
  </section>;

@@ -13,7 +13,12 @@ import {hasLocationWithdrawalSchema,publicationWithdrawalEligibility} from './pu
 import {readApplicationContactViewsMode} from './application-contact-views-config';
 import {PostgresPublicWorkStore} from './postgres-public-work';import {PostgresPublicServiceStore} from './postgres-public-service';
 import {enqueueNotificationInTransaction} from './postgres-notification-inbox';import type {PostgresDatabase,PostgresQueries} from './postgres';
-export class ApplicationAccessError extends Error{constructor(){super('Application unavailable');this.name='ApplicationAccessError';}}
+export class ApplicationAccessError extends Error{
+ readonly ownPublication:boolean;
+ constructor(ownPublication=false){
+  super('Application unavailable');this.name='ApplicationAccessError';this.ownPublication=ownPublication;
+ }
+}
 export class ApplicationConflictError extends Error{constructor(){super('Application changed');this.name='ApplicationConflictError';}}
 export class ApplicationEligibilityError extends Error{constructor(){super('Active specialist required');this.name='ApplicationEligibilityError';}}
 export class ApplicationBusyError extends Error{constructor(){super('Application participant is busy');this.name='ApplicationBusyError';}}
@@ -119,7 +124,9 @@ export class PostgresApplicationStore{
  }
  private async current(tx:PostgresQueries,actor:string,kind:ApplicationKind,id:string){
   const initial=(await tx.query<{author:string}>('select author_id as author from app.work_publications where id=$1 and kind=$2',[id,kind])).rows[0];
-  if(!initial||initial.author===actor)throw new ApplicationAccessError();await this.peer(tx,initial.author,true);
+  if(!initial)throw new ApplicationAccessError();
+  if(initial.author===actor)throw new ApplicationAccessError(true);
+  await this.peer(tx,initial.author,true);
   const target=(await tx.query<{author:string;revision:string}>('select author_id as author,revision::text as revision from app.work_publications where id=$1 and kind=$2 for update',[id,kind])).rows[0];
   if(!target||target.author!==initial.author)throw new ApplicationAccessError();
   const specialist=(await tx.query<{id:string;revision:string;form:unknown}>(`select id,revision::text as revision,${professionFormSql()} as form from app.service_publications where author_id=$1 and kind='specialist' and deleted_at is null for update`,[actor])).rows[0];
