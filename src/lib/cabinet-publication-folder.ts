@@ -1,5 +1,18 @@
 import {ListingDraftInputError} from './listing-draft-contract.ts';
 
+export const cabinetViewsHeader = 'X-Blizhniy-Owner-Views';
+
+export function viewCountKeys(value: unknown) {
+ return value && typeof value === 'object' && Object.hasOwn(value, 'viewCount') ? ['viewCount'] : [];
+}
+
+export function ownerViews(row: Record<string, unknown>) {
+ if (!Object.hasOwn(row, 'viewCount')) return {};
+ const count = row.viewCount;
+ if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) throw new ListingDraftInputError();
+ return {viewCount: count};
+}
+
 export type CabinetPublicationFolder = 'active' | 'archive';
 export const cabinetPublicationFolderHeader = 'X-Blizhniy-Cabinet-Folder';
 

@@ -24,3 +24,9 @@ test('cabinet round-trips optional paid periods with exact UTC precision',()=>{
   assert.throws(()=>parseListingCabinetPage(page(bad)));
  }
 });
+
+test('only a safe nonnegative total can be added to a private listing card',()=>{
+ const read=viewCount=>parseListingCabinetPage({items:[{...item,card:{...item.card,viewCount}}],nextCursor:null,workflow:'postmoderation'}).items[0].card;
+ for(const n of [0,1,1432])assert.equal(read(n).viewCount,n);
+ for(const n of [-1,0.5,NaN,null,'4',Number.MAX_SAFE_INTEGER+1])assert.throws(()=>read(n));
+});

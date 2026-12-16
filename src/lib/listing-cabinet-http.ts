@@ -5,7 +5,7 @@ import {AppSessionAccessError} from './app-session-transaction';
 import {ListingDraftInputError,parseListingDraftCursor,parseListingDraftId} from './listing-draft-contract.ts';
 import {listingCabinetPlacementHeader,listingCabinetRenewalHeader} from './listing-cabinet-contract.ts';
 import type {PostgresListingCabinetStore} from './postgres-listing-cabinet';
-import {cabinetExpiryHeaders,cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
+import {cabinetViewsHeader,cabinetExpiryHeaders,cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
 type Runtime={store:Pick<PostgresListingCabinetStore,'list'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
 export function createListingCabinetHandler(config:{origin:string},runtime:()=>Promise<Runtime>){return async(request:Request)=>{
  try{
@@ -20,7 +20,8 @@ export function createListingCabinetHandler(config:{origin:string},runtime:()=>P
   if(!await state.limiter.allowProduction('session',ip))return authJson({error:{code:'RATE_LIMITED'}},429,{'Retry-After':'900'});
   const placement=request.headers.get(listingCabinetPlacementHeader)==='1';
   const renewals=placement&&request.headers.get(listingCabinetRenewalHeader)==='1';
-  const page=folder?await state.store.list(token,owner,cursor,renewals,folder):renewals
+  const views=request.headers.get(cabinetViewsHeader)==='1'&&process.env.BLIZHNIY_LISTING_VIEWS==='enabled';
+  const page=views?await state.store.list(token,owner,cursor,renewals,folder,true):folder?await state.store.list(token,owner,cursor,renewals,folder):renewals
    ?await state.store.list(token,owner,cursor,true):await state.store.list(token,owner,cursor);
   if(placement){
    const deadlines=page.items.flatMap(({card})=>card.placement?.active?[Date.parse(card.placement.expiresAt)]:[]);

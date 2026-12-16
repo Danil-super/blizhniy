@@ -39,6 +39,59 @@ export async function testPublicListingStore(suite,admin,config,credentials){
    assert.deepEqual((await store.list({ownerId:owner})).map(item=>item.kind).sort(),['arenda','kuplyu','otdam-darom','prodam']);assert.equal((await store.read(ids[0])).isSubcategory,false);assert.equal((await store.read(ids[1])).isSubcategory,true);
    assert.equal((await store.read(ids[0])).price,'1 234,50 ₽');assert.equal((await store.read(ids[3])).price,'от 100 ₽/сутки');
   });
+  await suite.test('visitor acknowledgements reveal no totals and the listing owner sees deduplicated views only',async t=>{
+   const {loadLocalPrimaryModule:load}=await import('../scripts/local-primary-modules.cjs');
+   const {readFile}=await import('node:fs/promises');
+   const {randomBytes}=await import('node:crypto');
+   const {hashSessionToken}=await import('../src/lib/identity.ts');
+   const {PostgresListingCabinetStore}=load('postgres-listing-cabinet');
+   const cabinet=new PostgresListingCabinetStore(db);
+   const {handlePrimaryListingView}=load('primary-listing-view');
+   const origin='https://example.invalid',id=ids[0],previous=process.env.BLIZHNIY_LISTING_VIEWS;
+   t.mock.method(load('production-auth-config'),'readProductionAuthConfig',()=>({origin,rateSecret:'a'.repeat(64)}));
+   t.mock.method(load('production-auth-runtime'),'getProductionAccountDatabase',async()=>({db,limiter:{allowListingView:async()=>true}}));
+   const tokens=[randomBytes(32).toString('hex'),randomBytes(32).toString('hex')];
+   for(const [index,user] of [owner,foreign].entries())await admin.query("insert into app.sessions(token_hash,user_id,scope,auth_version,expires_at) values($1,$2,'app',0,clock_timestamp()+interval '1 hour')",[hashSessionToken(tokens[index]),user]);
+   // This suite starts at 0018. Install only the dependencies of the owner
+   // projection and record function, then restore the empty schema in reverse.
+   const migrations=['0019-payment-intents','0020-payment-orders','0026-listing-blocks'];
+   const apply=async name=>admin.query(await readFile(new URL('../database/migrations/'+name+'.sql',import.meta.url),'utf8'));
+   for(const name of migrations)await apply(name);
+   await admin.query('grant select(owner_id,target_type,target_id,status) on app.payment_orders to blizhniy_runtime');
+   await admin.query('grant select(listing_id) on app.listing_blocks to blizhniy_runtime');
+   await admin.query(await readFile(new URL('../database/candidates/0066-listing-views.sql',import.meta.url),'utf8'));
+   try{
+    await admin.query(await readFile(new URL('../database/permissions/listing-views.sql',import.meta.url),'utf8'));
+    process.env.BLIZHNIY_LISTING_VIEWS='enabled';
+    const visit=cookie=>handlePrimaryListingView(new Request(origin+'/api/listings/'+id+'/views',{method:'POST',
+     headers:{origin,host:'example.invalid','Content-Type':'application/json','X-Real-IP':'127.0.0.1','X-Blizhniy-Request':'1',cookie},body:'{}'}),id);
+    const total=async()=>(await cabinet.list(tokens[0],owner,null,false,undefined,true)).items.find(item=>item.id===id).card.viewCount;
+    const count=async cookie=>{
+     const response=await visit(cookie);
+     assert.equal(response.status,200);
+     assert.equal(response.headers.get('cache-control'),'no-store');
+     assert.deepEqual(await response.json(),{ok:true});
+    };
+    await count('__Host-blizhniy_session='+tokens[0]);
+    assert.equal(await total(),0);
+    const guest=await visit('');
+    assert.equal(guest.status,202);
+    const cookie=guest.headers.get('set-cookie').split(';')[0];
+    await count(cookie);await count(cookie);
+    assert.equal(await total(),1);
+    await count('__Host-blizhniy_session='+tokens[1]);
+    assert.equal(await total(),2);
+    assert.equal(Object.hasOwn(await store.read(id),'viewCount'),false);
+    assert.ok((await store.list({ownerId:owner})).every(item=>!Object.hasOwn(item,'viewCount')));
+    await assert.rejects(cabinet.list(tokens[1],owner,null,false,undefined,true));
+    assert.deepEqual((await cabinet.list(tokens[1],foreign,null,false,undefined,true)).items,[]);
+   }finally{
+    if(previous===undefined)delete process.env.BLIZHNIY_LISTING_VIEWS;else process.env.BLIZHNIY_LISTING_VIEWS=previous;
+    await admin.query('drop schema app_stats cascade');
+    for(const name of migrations.reverse())await apply(name+'.down');
+    await admin.query('delete from app.sessions where user_id=any($1::uuid[])',[[owner,foreign]]);
+   }
+  });
   await suite.test('filter public fields and displayed sale, gift and rental prices before offset and limit',async()=>{
    const list=async(filters,offset=0)=> (await store.list({ownerId:owner,categorySlug:'sad-i-rasteniya',filters,offset,limit:1})).map(row=>row.id);
    assert.deepEqual(await list({max:0}),[ids[2]]);

@@ -53,3 +53,10 @@ test('a withdrawn address stays hidden without changing the public listing',()=>
  assert.equal(visible.hasMapPoint,false);
  for(const key of ['address','lat','lng','locationWithdrawn'])assert.equal(Object.hasOwn(visible,key),false);
 });
+
+test('public publication data never includes the owner view total',()=>{
+ const listing=mapPublicListing({...row(),viewCount:98765},now);
+ assert.ok(listing);
+ assert.equal(Object.hasOwn(listing,'viewCount'),false);
+ assert.doesNotMatch(JSON.stringify(listing),/98765/);
+});

@@ -16,6 +16,8 @@ export async function testCabinetCardBrowser({context, page, origin}) {
       status, blockReason: status === 'blocked' ? 'Фотография нарушает правила публикации.' : null,
       ...(deadlines[status]?{placement:{expiresAt:deadlines[status],active:status==='archived'}}:{})}}));
   const pixels = await sharp({create: {width: 480, height: 320, channels: 3, background: '#a05a2c'}}).webp().toBuffer();
+  items[3].card.viewCount = 98765;
+  items[5].card.viewCount = 0;
   const errors = [], consoleErrors = [], writes = [], foreign = [];
   let holdSession = null, mediaReads = 0, listReads = 0;
   let enrolled = true;
@@ -192,6 +194,8 @@ export async function testCabinetCardBrowser({context, page, origin}) {
     await cards.getByText(text, {exact: true}).waitFor();
   }
   assert.equal(await cards.locator('article').count(), 8);
+  const views = cards.locator('[data-owner-views]');
+  assert.deepEqual((await views.allTextContents()).map(text=>text.replace(/\s/g,'')),['Просмотры:98765','Просмотры:0']);
   const draft = cards.locator('article').filter({has: page.getByRole('heading', {name: 'Комод — draft', exact: true})});
   await draft.locator('summary').filter({hasText:'Действия'}).click();
   assert.equal(await cards.getByRole('link', {name: 'Редактировать', exact: true}).count(), 1);

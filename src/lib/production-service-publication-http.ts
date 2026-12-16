@@ -1,4 +1,4 @@
-import {cabinetExpiryHeaders} from './cabinet-publication-folder.ts';
+import {cabinetViewsHeader,cabinetExpiryHeaders} from './cabinet-publication-folder.ts';
 import {professionWireView} from './profession-catalog-contract.ts';
 import {randomUUID} from 'node:crypto';
 import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
@@ -28,7 +28,11 @@ export function createProductionServicePublicationHandler(config:{origin:string}
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
    const payment=kind==='marquee'&&request.headers.get('x-blizhniy-marquee-payment')==='1';
    switch(chosen){
-    case 'list':return reply(await (payment?store.list(token,owner,kind,cursor,true):store.list(token,owner,kind,cursor)),200);
+    case 'list':{
+     if(kind==='specialist'&&request.headers.get(cabinetViewsHeader)==='1'&&process.env.BLIZHNIY_LISTING_VIEWS==='enabled')
+      return reply(await store.list(token,owner,kind,cursor,false,true),200);
+     return reply(await (payment?store.list(token,owner,kind,cursor,true):store.list(token,owner,kind,cursor)),200);
+    }
     case 'read':{
      const snapshot=await (payment?store.read(token,owner,kind,id,false,true):request.headers.get('x-blizhniy-specialist-repeat')==='1'?
       store.read(token,owner,kind,id,true):store.read(token,owner,kind,id));

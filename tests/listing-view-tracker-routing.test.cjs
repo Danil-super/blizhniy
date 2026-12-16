@@ -150,3 +150,17 @@ test('the views route admits UUIDv8 for Postgres and rejects malformed and legac
     assert.equal((await POST(new Request('https://example.invalid'), { params: Promise.resolve({ listingId: id }) })).status, expected);
   }
 });
+
+test('production work details record a typed view through the UUID route without local totals',async()=>{
+ for(const [key,kind] of [['vacancy','vacancy'],['request','workRequest'],['specialist','specialist']]){
+  const h=harness({backend:'postgres',enabled:true,storedViews:undefined,statuses:[202,204]});
+  await h.mount('work-'+key+'-'+uuidV8);
+  assert.equal(h.calls.length,2);
+  for(const {url,request} of h.calls){
+   assert.equal(url,'/api/listings/'+uuidV8+'/views');
+   assert.deepEqual(JSON.parse(request.body),{kind});
+  }
+  assert.equal(h.authReads(),0);
+  assert.deepEqual(h.events,[]);
+ }
+});

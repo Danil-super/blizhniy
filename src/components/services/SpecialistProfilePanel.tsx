@@ -8,7 +8,7 @@ import {specialistAbout} from '@/lib/specialist-application-profile';
 import {normalizeMessengerHref} from '@/lib/messenger-url';
 import {useCookieCabinetProfile,CabinetProfileFailure} from '@/components/cabinet/CookieCabinetProfileProvider';
 import {StoredMediaImage} from '@/components/StoredMedia';
-import {StatusBadge} from '@/components/listings/ListingBadges';
+import {OwnerViewCount, StatusBadge} from '@/components/listings/ListingBadges';
 import {draftButton} from '@/components/listings/PrivateDraftEditor';
 import {PrimaryServicePublicationEditor} from './PrimaryServicePublicationEditor';
 import {SpecialistApplicationStatus} from './SpecialistApplicationStatus';
@@ -19,7 +19,7 @@ import {PublicationPlacementPeriod} from '@/components/PublicationPlacementPerio
 /** The parent keys this workspace by owner; an uncertain read must never open a create form. */
 export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boolean}){
  const checkout=useSpecialistCheckout();
- const [snapshot,setSnapshot]=useState<ServicePublicationSnapshot|null>(null),[loaded,setLoaded]=useState(false);
+ const [snapshot,setSnapshot]=useState<(ServicePublicationSnapshot & {viewCount?:number})|null>(null),[loaded,setLoaded]=useState(false);
  const [error,setError]=useState<string|null>(null),[retry,setRetry]=useState(0),[busy,setBusy]=useState(true);
  const context=useCookieCabinetProfile(),profile=context?.ownerId===owner?context.profile:null;
  useEffect(()=>{
@@ -32,7 +32,7 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
     signal:controller.signal,onExpiry:()=>setRetry(n=>n+1),
    }):null;
    if(value&&value.form.kind!=='specialist')throw Error('Не удалось открыть анкету специалиста.');
-   if(!controller.signal.aborted){setSnapshot(value);setLoaded(true);}
+   if(!controller.signal.aborted){setSnapshot(value?{...value,viewCount:page.items[0].viewCount}:null);setLoaded(true);}
   })().catch(cause=>{
    if(controller.signal.aborted)return;setError(cause instanceof Error?cause.message:'Не удалось загрузить анкету.');
    if(cause&&typeof cause==='object'&&'code'in cause&&cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
@@ -53,7 +53,7 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
       {profile.avatarDataUrl?<StoredMediaImage src={profile.avatarDataUrl} alt="Фото из профиля" width={64} height={64} className="h-full w-full object-cover"/>:<span aria-hidden="true">{profile.name.slice(0,1)}</span>}
      </div>
      <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="break-words text-xl font-bold text-slate-950">{profile.name}</h2>
-      {snapshot.status!=='draft'&&<StatusBadge status={snapshot.status}/> }
+      {snapshot.status!=='draft'&&<><StatusBadge status={snapshot.status}/><OwnerViewCount count={snapshot.viewCount}/></>}
      </div><p className="mt-1 break-words text-sm text-slate-700">{form.professionName||'Профессия пока не указана'}</p></div>
      <Link href={`/rabota/specialisty/anketa?draft=${snapshot.id}`} prefetch={false} className={draftButton}>Редактировать</Link>
     </header>

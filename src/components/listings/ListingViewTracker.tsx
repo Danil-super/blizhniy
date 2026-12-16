@@ -19,9 +19,10 @@ export function ListingViewTracker({ initialViews, listingId }: { initialViews?:
     let cancelled = false;
 
     async function trackView() {
-      // Vacancy/request/specialist and demo keys have no listing-table row.
-      // Keep their existing browser-local counts without a doomed API request.
-      const primary = hasPrimaryListingCount(listingId);
+      const work = /^work-(vacancy|request|specialist)-([a-f0-9-]+)$/i.exec(listingId);
+      const target = work?.[2] ?? listingId;
+      const kind = work?.[1] === "request" ? "workRequest" : work?.[1];
+      const primary = hasPrimaryListingCount(target);
       if (!primary && !isStoredListingViewId(listingId)) {
         emitListingViewsUpdated(listingId, incrementListingViews(listingId, initialViews));
         return;
@@ -29,8 +30,8 @@ export function ListingViewTracker({ initialViews, listingId }: { initialViews?:
 
       if (primary) {
         if (document.querySelector('meta[name="blizhniy-listing-views"]')?.getAttribute("content") !== "enabled") return;
-        const send = (signal: AbortSignal) => fetch(`/api/listings/${encodeURIComponent(listingId)}/views`, {
-          method: "POST", credentials: "same-origin", signal, headers: { "Content-Type": "application/json", "X-Blizhniy-Request": "1" }, body: "{}",
+        const send = (signal: AbortSignal) => fetch(`/api/listings/${encodeURIComponent(target)}/views`, {
+          method: "POST", credentials: "same-origin", signal, headers: { "Content-Type": "application/json", "X-Blizhniy-Request": "1" }, body: kind ? JSON.stringify({ kind }) : "{}",
         });
         const count = async () => {
           if (cancelled) return;
@@ -60,7 +61,9 @@ export function ListingViewTracker({ initialViews, listingId }: { initialViews?:
         });
 
         if (response.ok) {
+          if (response.status === 204) return;
           const payload = (await response.json().catch(() => null)) as { views?: unknown } | null;
+          if (payload && "ok" in payload) return;
           const views = Number(payload?.views);
 
           if (!cancelled && Number.isFinite(views)) {
