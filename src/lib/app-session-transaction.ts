@@ -18,12 +18,15 @@ export async function withAppSessionTransaction<T>(
   const hash = hashSessionToken(token);
   if (!hash) throw denied();
   return db.transaction(async tx => {
+    // Passive refreshes never update last_seen_at. Shared locks still block
+    // revocation and account changes, but allow concurrent notification inserts.
+    const lock = policy.passive ? "for share" : "for update";
     const { rows: [user] } = await tx.query<AppPrincipal>(`select u.id,u.role,u.is_blocked as "isBlocked",
       u.email_verified_at is not null as verified,u.auth_version::text as "authVersion"
-      from app.users u where u.id=(select user_id from app.sessions where token_hash=$1) for update of u`, [hash]);
+      from app.users u where u.id=(select user_id from app.sessions where token_hash=$1) ${lock} of u`, [hash]);
     if (!user || (policy.requireAdmin && user.role !== "admin") || user.isBlocked || !user.verified) throw denied();
     const values = [hash, user.id, user.authVersion];
-    const session = await tx.query(`select token_hash from app.sessions where ${liveSession} for update`, values);
+    const session = await tx.query(`select token_hash from app.sessions where ${liveSession} ${lock}`, values);
     if (session.rowCount !== 1) throw denied();
     const result = await work(tx, user);
     // Waiting on a resource lock may outlive the session. Do not commit that work.

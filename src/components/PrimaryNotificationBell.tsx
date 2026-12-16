@@ -32,7 +32,7 @@ function useBellDismiss(active:boolean,setOpen:(open:boolean)=>void){
 function InboxWorkspace({owner,visible,open,setOpen}:{owner:string;visible:boolean;open:boolean;setOpen:(open:boolean)=>void}){
  const [recent,setRecent]=useState<InboxPage|null>(null),[busy,setBusy]=useState(false),[unknown,setUnknown]=useState(false),[message,setMessage]=useState<string|null>(null);
  const watch=usePrimaryAccountAuth()?.inboxWatch;
- const latest=useRef<string>("initial"),revision=useRef<string|undefined>(undefined);
+ const snapshot=useRef<InboxSnapshot|null>(null);
  const [historyPage,setHistoryPage]=useState<InboxPage|null>(null);
  const page=historyPage??recent;
  const unread=recent?.items.some(item=>!item.read);
@@ -40,17 +40,19 @@ function InboxWorkspace({owner,visible,open,setOpen}:{owner:string;visible:boole
  const {root,toggle}=useBellDismiss(visible&&open,setOpen);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[owner]);
  const updateRecent=useCallback((result:InboxSnapshot)=>{
-  const id=result.items[0]?.id??'none';
-  if(latest.current!=='initial'&&latest.current!==id)window.dispatchEvent(new Event('blizhniy:inbox-change'));
-  latest.current=id;
-  revision.current=result.revision;
+  const previous=snapshot.current?.items;
+  snapshot.current=result;
+  if(previous&&(previous.length!==result.items.length||previous.some((item,index)=>item.id!==result.items[index].id))){
+   window.dispatchEvent(new Event('blizhniy:inbox-change'));
+  }
   setRecent(result);
  },[]);
  const observe=useCallback(async(signal:AbortSignal)=>{
   try{
    // A mark can succeed without changing the newest ID. Read immediately
    // after a lost reply instead of waiting for a different notification.
-   const result=await notificationInbox.list(owner,null,{signal,waitForChange:unknown?'initial':latest.current,revision:unknown?undefined:revision.current});
+   const current=unknown?null:snapshot.current;
+   const result=await notificationInbox.list(owner,null,{signal,waitForChange:current?(current.items[0]?.id??'none'):'initial',revision:current?.revision});
    if(signal.aborted||pending.current)return;
    updateRecent(result);
    if(unknown){setHistoryPage(null);setMessage(null);setUnknown(false);}

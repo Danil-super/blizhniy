@@ -181,6 +181,26 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
     state.foreignIntent=false;state.nullIntent=true;await panel.getByRole('button',{name:'Проверить сохранение',exact:true}).click();await panel.getByRole('button',{name:'Повторить то же сохранение',exact:true}).click();await panel.getByText('Отклик сохранён. Ожидает оплаты.',{exact:true}).waitFor();assert.equal(state.writes.length,2);assert.deepEqual(state.writes[0],state.writes[1]);assert.deepEqual(state.unexpected,[]);assert.deepEqual(state.errors,[]);
    }finally{await context.close();}
   });
+  await suite.test('a pending focus check hides an order reply before the new account is known',async()=>{
+   const {context,page,panel,state}=await composer('workRequest');
+   const gate=Promise.withResolvers();
+   try{
+    const message=panel.getByLabel('Сообщение',{exact:true});
+    await message.fill('Текст первого пользователя');
+    await page.route('**/api/account/session',async route=>{await gate.promise;await route.fallback();});
+    state.owner='10000000-0000-4000-8000-000000000008';
+    const request=page.waitForRequest('**/api/account/session');
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+    await request;
+    assert.equal(await message.isVisible(),false);
+    assert.equal(await panel.getByRole('button',{name:'Оплатить и отправить'}).count(),0);
+    gate.resolve();
+    await message.waitFor();
+    assert.equal(await message.inputValue(),'');
+    assert.deepEqual(state.writes,[]);
+    assert.deepEqual(state.errors,[]);
+   }finally{gate.resolve();await context.close();}
+  });
   await suite.test('same-account auth outage keeps message hidden and intact; changing account or logging out destroys it',async()=>{
    const {context,page,panel,state}=await composer();try{
     await panel.getByLabel('Сообщение',{exact:true}).fill('Сохранить при сбое');state.authOffline=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await panel.getByText('Проверяем доступ. Сообщение временно скрыто.',{exact:true}).waitFor();assert.equal(await panel.getByLabel('Сообщение',{exact:true}).isVisible(),false);
