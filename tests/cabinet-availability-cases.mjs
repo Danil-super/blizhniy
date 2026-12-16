@@ -90,6 +90,22 @@ export async function checkCabinetAvailability(browser, origin, kind) {
     views = 20;
     await signal('online');
     await counter.filter({hasText:'Просмотры: 20'}).waitFor();
+    // A large private total must not squeeze the city out of a two-column card.
+    const desktop = page.viewportSize();
+    views = 1234567;
+    await signal('online');
+    await counter.filter({hasText:/1\s234\s567/}).waitFor();
+    for (const width of [320, 390]) {
+      await page.setViewportSize({width, height:800});
+      const city = page.locator('article').getByText('Крымск',{exact:true});
+      assert.ok(await city.evaluate(node => node.clientWidth >= node.scrollWidth), kind+' city clipped at '+width);
+      assert.ok(await counter.evaluate(node => {
+        const card = node.closest('article').getBoundingClientRect();
+        const total = node.getBoundingClientRect();
+        return total.left >= card.left && total.right <= card.right && node.scrollWidth <= node.clientWidth;
+      }), kind+' views clipped at '+width);
+    }
+    await page.setViewportSize(desktop);
     if (!listing) {
       const card = page.locator('article').filter({hasText:title});
       if (kind === 'workRequest') {
