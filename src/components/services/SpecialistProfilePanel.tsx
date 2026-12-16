@@ -1,6 +1,6 @@
 "use client";
 import Link from 'next/link';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {servicePublications} from '@/lib/client-service-publications';
 import type {ServicePublicationSnapshot} from '@/lib/postgres-service-publications';
 import {notifyAccountSessionChange} from '@/lib/local-account';
@@ -22,6 +22,19 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
  const [snapshot,setSnapshot]=useState<(ServicePublicationSnapshot & {viewCount?:number})|null>(null),[loaded,setLoaded]=useState(false);
  const [error,setError]=useState<string|null>(null),[retry,setRetry]=useState(0),[busy,setBusy]=useState(true);
  const context=useCookieCabinetProfile(),profile=context?.ownerId===owner?context.profile:null;
+ const wasVisible=useRef(visible);
+ useEffect(()=>{
+  const restored=visible&&!wasVisible.current;
+  wasVisible.current=visible;
+  // Only refresh a saved, published profile. Remounting the embedded editor
+  // would discard unsaved text, and a repeat checkout owns its own attempt.
+  if(!visible||busy||error||snapshot?.status!=='published')return;
+  const refresh=()=>setRetry(n=>n+1);
+  if(restored)refresh();
+  if(typeof window==='undefined')return;
+  window.addEventListener('online',refresh);
+  return()=>window.removeEventListener('online',refresh);
+ },[visible,busy,error,snapshot?.status]);
  useEffect(()=>{
   const controller=new AbortController();setBusy(true);setError(null);
   void(async()=>{

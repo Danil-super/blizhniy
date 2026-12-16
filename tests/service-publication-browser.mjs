@@ -60,6 +60,11 @@ test('service production pages use Russian cookie forms, preserve unknown result
     if(url.pathname==='/api/account/media/read')return route.fulfill({contentType:'image/webp',body:webp});
     if(url.pathname==='/api/account/service-publications'){
      assert.equal(body.expectedOwnerId,state.owner);assert.equal(body.kind,kind);assert.equal(request.headers()['x-blizhniy-request'],'1');
+     if(body.action==='list'&&kind==='specialist'&&state.row?.paid){
+      assert.equal(request.headers()['x-blizhniy-owner-views'],'1');
+      return route.fulfill({json:{items:[{id,kind,title:state.row.form.title,revision:state.row.revision,
+       status:state.row.status,paid:true,updatedAt:stamp,viewCount:state.views}],nextCursor:null}});
+     }
      if(body.action==='list')return route.fulfill({json:{items:state.row?[{id,kind,title:state.row.form.title,revision:state.row.revision,status:'draft',paid:false,updatedAt:stamp}]:[],nextCursor:null}});
      if(body.action==='read'||body.action==='intent'){
       state.reads++;
@@ -170,6 +175,29 @@ test('service production pages use Russian cookie forms, preserve unknown result
       return route.fulfill({json:{listingId:id,revision:state.row.revision,activePayment:null,
        tariff:{id:'specialist-publication',name:'Публикация анкеты',amount:'199.00',currency:'RUB',durationDays:30}}});
      });
+     state.views=0;
+     await page.reload();
+     const counter=record(initialTitle).locator('[data-owner-views]');
+     await counter.filter({hasText:'Просмотры: 0'}).waitFor();
+     state.views=7;
+     await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+     await counter.filter({hasText:'Просмотры: 7'}).waitFor({timeout:3000});
+     state.views=8;
+     await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
+     await counter.filter({hasText:'Просмотры: 8'}).waitFor({timeout:3000});
+     const savedProfile=state.row;
+     state.owner=other;
+     state.row=null;
+     await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
+     await page.getByRole('form',{name:labels.specialist,exact:true}).waitFor();
+     assert.equal(await page.locator('[data-owner-views]').count(),0);
+     state.owner=owner;
+     state.row=savedProfile;
+     state.views=9;
+     await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
+     await counter.filter({hasText:'Просмотры: 9'}).waitFor({timeout:3000});
+     assert.equal(state.writes,1);
+     assert.deepEqual(checkoutRequests,[]);
      state.expiryRead=1;
      await page.reload();
      const profile=record(initialTitle);
