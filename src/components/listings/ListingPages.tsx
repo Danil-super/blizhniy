@@ -1501,7 +1501,7 @@ export function ListingDetailPage({ bookingRequests = [], slug, listingOverride,
   return (
     <>
       <SiteHeader />
-      <ListingViewTracker initialViews={listing.viewCount} listingId={viewId} />
+      <ListingViewTracker listingId={viewId} />
       <main className="page-container py-6 sm:py-8 lg:py-10">
         <div className="mx-auto max-w-[1120px] min-w-0">
           <Breadcrumbs

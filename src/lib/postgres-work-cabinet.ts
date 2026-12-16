@@ -6,14 +6,14 @@ import {parseWorkCabinetPage,type WorkCabinetItem} from './work-cabinet-contract
 import {readPostmoderationEnabled} from './listing-workflow-config';
 import type {WorkPublicationKind} from './work-publication-contract';
 import type {PostgresDatabase} from './postgres';
-import {effectivePublicationStatusSql} from './publication-effective-status';
+import {effectivePublicationStatusSql,workViewColumn} from './publication-effective-status';
 import {publicationRenewalBlockedSql} from './publication-restriction-eligibility';
 import type {CabinetPublicationFolder} from './cabinet-publication-folder';
 
 /** Separate bounded read model: no changed write contract, new privileges or per-card SQL round trips. */
 export class PostgresWorkCabinetStore{
  constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly renewals=false,private readonly ownerLifecycle=false,private readonly retireExpired=false){if(typeof window!=='undefined')throw Error('Work cabinet storage is server-only');}
- list(token:string,expectedOwner:string,kind:WorkPublicationKind,after:unknown,includeRenewal=false,folder?:CabinetPublicationFolder,includeExpiry=false){
+ list(token:string,expectedOwner:string,kind:WorkPublicationKind,after:unknown,includeRenewal=false,folder?:CabinetPublicationFolder,includeExpiry=false,includeViews=false){
   const owner=parseListingDraftId(expectedOwner),cursor=parseListingDraftCursor(after);
   if(kind!=='vacancy'&&kind!=='workRequest')throw new WorkPublicationAccessError();
   return withAppSessionTransaction(this.db,token,async(tx,user)=>{
@@ -38,7 +38,7 @@ export class PostgresWorkCabinetStore{
     w.form->>(case when w.kind='vacancy' then 'salary' else 'budget' end) as amount,
     w.form->>'organization' as organization,w.form->>'cityName' as city,w.form->>'district' as district,
     coalesce((select name from app.specialist_categories p where p.id=w.profession_id),w.form->>'professionName') as profession,w.form->>'schedule' as schedule,w.form->>'workFormat' as "workFormat",
-    photo.id as "coverPhotoId"${expiry}${postmoderation?`,case when checkout.status in ('created','pending','succeeded')
+    photo.id as "coverPhotoId"${includeViews?await workViewColumn(tx,'w'):''}${expiry}${postmoderation?`,case when checkout.status in ('created','pending','succeeded')
      then checkout.id end as "paymentId",checkout.status as "paymentStatus"`:''}${renewal}${orderStage?`,${orderStage} as "orderStage"`:''} from app.work_publications w
     left join lateral(select m.id from app.work_publication_photos p join app.media_objects m on m.id=p.media_id
      where p.publication_id=w.id and m.owner_id=w.author_id and m.state='ready' order by p.position limit 1) photo on true

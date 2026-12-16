@@ -28,6 +28,36 @@ export async function testApplications(suite,admin,config,credentials){
   await admin.query("insert into app.service_moderation(publication_id,revision,state,decided_at) values($1,1,'approved',clock_timestamp())",[specialist]);
   const input=target=>({...target,targetId:target.id,creationKey:randomUUID(),message:'Готов помочь.',expectedTargetRevision:'1',specialistId:specialist,expectedSpecialistRevision:'1'});
   const createInput=target=>{const value=input(target);delete value.id;return value;};
+  await suite.test('work view totals deduplicate and stay inside their session owner projections',async()=>{
+   const {readFile}=await import('node:fs/promises');
+   const {loadLocalPrimaryModule}=await import('../scripts/local-primary-modules.cjs');
+   const {PostgresWorkCabinetStore}=loadLocalPrimaryModule('postgres-work-cabinet');
+   const {PostgresServicePublicationStore}=loadLocalPrimaryModule('postgres-service-publications');
+   const work=new PostgresWorkCabinetStore(db),services=new PostgresServicePublicationStore(db);
+   const cards=(actor,kind,owner=actor.id)=>kind==='specialist'
+    ?services.list(actor.token,owner,kind,null,false,true)
+    :work.list(actor.token,owner,kind,null,false,undefined,false,true);
+   assert.equal(Object.hasOwn((await cards(employer,'vacancy')).items[0],'viewCount'),false);
+   await admin.query(await readFile(new URL('../database/candidates/0115-work-publication-views.sql',import.meta.url),'utf8'));
+   try{
+    await assert.rejects(db.query('select viewer_digest from app_work_views.visits'),{code:'42501'});
+    for(const {kind,id} of [...targets,{kind:'specialist',id:specialist}]){
+     const owner=kind==='specialist'?applicant:employer;
+     const total=async()=>(await cards(owner,kind)).items.find(item=>item.id===id).viewCount;
+     const visit=(digest,actor)=>db.query('select app_work_views.record_view($1,$2,$3,$4)',[kind,id,digest,actor]);
+     await visit(randomBytes(32),owner.id);
+     assert.equal(await total(),0);
+     const key=randomBytes(32);
+     await Promise.all([visit(key,null),visit(key,foreign.id)]);
+     assert.equal(await total(),1);
+     await visit(randomBytes(32),null);
+     assert.equal(await total(),2);
+     assert.equal((await db.query('select app_work_views.owner_total($1,$2,$3) as n',[kind,id,foreign.id])).rows[0].n,null);
+     await assert.rejects(cards(foreign,kind,owner.id));
+     assert.deepEqual((await cards(foreign,kind)).items,[]);
+    }
+   }finally{await admin.query('drop schema app_work_views cascade');}
+  });
   await suite.test('application preview and create snapshot the current own eligible specialist for either work kind without publishing, paying or delivering',async()=>{
    for(const target of targets){const preview=await store.preview(applicant.token,applicant.id,target.kind,target.id);assert.equal(preview.target.id,target.id);assert.equal(preview.specialist.snapshot.name,form.title);assert.equal(preview.specialist.snapshot.phone,form.contactPhone);assert.equal(preview.existing,null);}
    const data=createInput(targets[0]);created=await store.create(applicant.token,applicant.id,data);assert.equal(created.status,'pending_payment');assert.equal(created.paid,false);assert.equal(created.sentAt,null);assert.equal(created.revision,'1');assert.equal(created.snapshot.email,form.email);

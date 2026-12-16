@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import {formatPublicationDateTime} from '@/lib/publication-time';
 import {BriefcaseBusiness,Building2,MapPin} from 'lucide-react';
-import {StatusBadge} from '@/components/listings/ListingBadges';
+import {OwnerViewCount, StatusBadge} from '@/components/listings/ListingBadges';
 import type {WorkCabinetItem} from '@/lib/work-cabinet-contract';
 import {WorkCabinetPhoto} from './WorkCabinetPhoto';
 import type {ReactNode} from 'react';
@@ -44,7 +44,7 @@ export function WorkCabinetCard({owner,item,onEdit,onDetails,disabled,showDetail
     className="line-clamp-2 break-words text-left hover:text-[#0875d1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">{title}</button>:<Link href={item.status==='assigned'?'/cabinet/otkliki?incoming=1':item.status==='published'?href:paymentHref??editHref} prefetch={false} className="line-clamp-2 break-words hover:text-[#0875d1]">{title}</Link>}</h3>
    <p className="mt-1 break-words text-sm font-bold text-[#060b27] sm:text-base">{amount}</p>
    <p className="mt-1 flex items-start gap-1 text-xs text-slate-600"><Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true"/><span className="truncate">{item.organization||item.profession||'Специализация не указана'}</span></p>
-   <p className="mt-1 flex items-start gap-1 text-xs text-slate-600"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true"/><span className="truncate">{place}</span></p>
+   <p className="mt-1 flex flex-wrap items-center gap-1 text-xs text-slate-600"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true"/><span className="min-w-0 flex-1 truncate">{place}</span><OwnerViewCount count={item.viewCount}/></p>
    {detail&&<p className="mt-1.5 line-clamp-2 text-xs leading-4 text-slate-500">{detail}</p>}
    {item.expiresAt&&item.status!=='assigned'&&<p className="mt-1.5 text-xs leading-4 text-slate-700">Окончание размещения <time className="font-semibold" dateTime={item.expiresAt}>{formatPublicationDateTime(item.expiresAt)}</time></p>}
    <div className="mt-auto flex min-w-0 flex-wrap gap-1.5 pt-2 sm:gap-2">

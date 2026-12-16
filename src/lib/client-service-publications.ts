@@ -1,5 +1,5 @@
 "use client";
-import {scheduleCabinetRead} from './cabinet-publication-folder.ts';
+import {cabinetViewsHeader,ownerViews,viewCountKeys,scheduleCabinetRead} from './cabinet-publication-folder.ts';
 import {parseServicePublicationForm,servicePublicationStatuses,type ServicePublicationKind,type ServicePublicationForm} from './service-publication-contract.ts';
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor,type ListingDraftCursor} from './listing-draft-contract.ts';
 import {parseUploadedImage} from './media-upload-contract.ts';
@@ -7,7 +7,7 @@ import type {ServicePublicationSnapshot} from './postgres-service-publications';
 import {maxActiveAdMarqueePlacements} from './ad-marquee.ts';
 type Options={signal?:AbortSignal};
 type RequestOptions=Options & {onHeaders?:(headers:Headers)=>void};
-export type ServiceSummary=Pick<ServicePublicationSnapshot,'id'|'kind'|'revision'|'status'|'paid'|'updatedAt'|'marqueePayment'>&{title:string};
+export type ServiceSummary=Pick<ServicePublicationSnapshot,'id'|'kind'|'revision'|'status'|'paid'|'updatedAt'|'marqueePayment'>&{title:string;viewCount?:number};
 export type ServicePage={items:ServiceSummary[];nextCursor:ListingDraftCursor|null};
 export type ServiceReviewItem={id:string;publicationId:string;kind:ServicePublicationKind;revision:string;title:string;updatedAt:string};
 export type ServiceReviewQueue={items:ServiceReviewItem[];nextCursor:ListingDraftCursor|null;currentMarquee?:string[]|null};
@@ -66,7 +66,7 @@ function transportRequest(transport:typeof fetch){
  return async(path:string,method:'POST'|'PUT',body:unknown,options:RequestOptions={},image=false):Promise<unknown>=>{
   try{
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
-   const response=await transport(path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1','X-Blizhniy-Profession-Refs':'1','X-Blizhniy-Specialist-Repeat':'1','X-Blizhniy-Marquee-Payment':'1'},body:JSON.stringify(body)});
+   const response=await transport(path,{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',[cabinetViewsHeader]:'1','X-Blizhniy-Profession-Refs':'1','X-Blizhniy-Specialist-Repeat':'1','X-Blizhniy-Marquee-Payment':'1'},body:JSON.stringify(body)});
    if(!response.body)throw Error();const reader=response.body.getReader(),chunks:Uint8Array[]=[],limit=image&&response.status===200?2097152:262144;let length=0,complete=false;
    try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;break;}length+=part.value.byteLength;if(length>limit||chunks.length>=2048)throw Error();chunks.push(part.value);}}
    finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
@@ -101,8 +101,8 @@ export function createServicePublicationClient(transport:typeof fetch){
   async intent(owner:string,chosen:ServicePublicationKind,key:string,options?:Options){const value=await request('intent',owner,chosen,{creationKey:parseListingDraftId(key)},options);return value===null?null:parseServicePublicationSnapshot(value,chosen);},
   async list(owner:string,chosen:ServicePublicationKind,after:ListingDraftCursor|null,options?:Options):Promise<ServicePage>{try{
    const row=exact(await request('list',owner,chosen,{after:parseListingDraftCursor(after)},options),['items','nextCursor']);if(!Array.isArray(row.items)||row.items.length>20)throw Error();
-   const items=row.items.map(value=>{const item=exact(value,['id','kind','revision','status','paid','updatedAt','title',...paymentKeys(value,chosen)]);if(kind(item.kind)!==chosen)throw Error();
-    return{id:parseListingDraftId(item.id),kind:chosen,revision:parseListingDraftRevision(item.revision),title:title(item.title),...financial(item),updatedAt:timestamp(item.updatedAt)};});
+   const items=row.items.map(value=>{const item=exact(value,['id','kind','revision','status','paid','updatedAt','title',...(chosen==='specialist'?viewCountKeys(value):[]),...paymentKeys(value,chosen)]);if(kind(item.kind)!==chosen)throw Error();
+    return{...ownerViews(item),id:parseListingDraftId(item.id),kind:chosen,revision:parseListingDraftRevision(item.revision),title:title(item.title),...financial(item),updatedAt:timestamp(item.updatedAt)};});
    if(new Set(items.map(item=>item.id)).size!==items.length)throw Error();return{items,nextCursor:parseListingDraftCursor(row.nextCursor)};
   }catch(error){if(error instanceof ServiceClientError)throw error;throw new ServiceClientError('UNKNOWN');}},
  };

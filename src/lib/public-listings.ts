@@ -28,6 +28,6 @@ export function mapPublicListing(row:PublicListingRow,now:number,options:{postmo
    price:form.booking?formatBookingPrice(form.booking):money(form.price),images:form.photoIds.map(photo=>`/api/listings/${id}/photos/${photo}`),
    ...(form.booking?{booking:form.booking}:{}),imageTone:'blue',...(form.contactPhone&&row.phoneHidden!==true?{phone:form.contactPhone}:{}),
    ...(form.messengerUrl&&row.messengerHidden!==true?{messengerUrl:form.messengerUrl}:{}),
-   status:'published',paid:true,viewCount:row.viewCount,publishedAt,expiresAt};
+   status:'published',paid:true,publishedAt,expiresAt};
  }catch{return null;}
 }

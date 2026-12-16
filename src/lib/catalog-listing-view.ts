@@ -52,7 +52,6 @@ export function toDemoListing(listing: StoreListing): DemoListing {
     messengerUrl: listing.messengerUrl,
     status: listing.status,
     paid: listing.paid,
-    viewCount: listing.viewCount,
     createdAt: listing.publishedAt,
     publishedAt: listing.publishedAt,
     expiresAt: listing.expiresAt,

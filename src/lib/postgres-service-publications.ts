@@ -7,7 +7,7 @@ import type {PostgresDatabase,PostgresQueries} from './postgres';import type {Li
 import {validProfileName} from './cabinet-field-validation.ts';
 import {specialistAbout,checkSpecialistApplicationForm} from './specialist-application-profile.ts';
 import {specialistTestShop} from './specialist-checkout-config';
-import {effectivePublicationStatusSql} from './publication-effective-status';
+import {effectivePublicationStatusSql,workViewColumn} from './publication-effective-status';
 import {resolveProfession,professionFormSql,ProfessionReferenceError} from './profession-reference';
 import {isPublicationRestricted} from './publication-restriction-eligibility';
 export class ServicePublicationAccessError extends Error{constructor(){super('Service publication not found');}}
@@ -130,10 +130,10 @@ export class PostgresServicePublicationStore{
   const row=(await tx.query<{id:string}>("select id from app.service_publications where author_id=$1 and kind=$2 and (creation_key=$3 or kind='specialist') and deleted_at is null",[owner,kind,parseListingDraftId(creationKey)])).rows[0];
   return row?this.snapshot(tx,owner,kind,row.id):null;
  });}
- list(token:string,owner:string,kind:ServicePublicationKind,after:unknown,includePayment=false){return withAppSessionTransaction(this.db,token,async(tx,user)=>{
+ list(token:string,owner:string,kind:ServicePublicationKind,after:unknown,includePayment=false,includeViews=false){return withAppSessionTransaction(this.db,token,async(tx,user)=>{
   if(user.id!==owner)throw new ServicePublicationAccessError();kindOf(kind);const cursor=parseListingDraftCursor(after);
-  const rows=(await tx.query<{id:string;kind:ServicePublicationKind;title:string;revision:string;status:typeof servicePublicationStatuses[number];paid:boolean;updatedAt:string;marqueePayment?:ServicePublicationSnapshot["marqueePayment"]}>(`select id,kind,title,revision::text as revision,${effectivePublicationStatusSql()} as status,is_paid as paid,
-   to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt"${kind==='marquee'&&includePayment?marqueePaymentColumn:''} from app.service_publications
+  const rows=(await tx.query<{viewCount?:number;id:string;kind:ServicePublicationKind;title:string;revision:string;status:typeof servicePublicationStatuses[number];paid:boolean;updatedAt:string;marqueePayment?:ServicePublicationSnapshot["marqueePayment"]}>(`select id,kind,title,revision::text as revision,${effectivePublicationStatusSql()} as status,is_paid as paid,
+   to_char(updated_at at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "updatedAt"${kind==='specialist'&&includeViews?await workViewColumn(tx,'service_publications'):''}${kind==='marquee'&&includePayment?marqueePaymentColumn:''} from app.service_publications
    where author_id=$1 and kind=$2 and deleted_at is null ${cursor?'and (updated_at,id)<($3::timestamptz,$4::uuid)':''}
    order by updated_at desc,id desc limit 21`,cursor?[owner,kind,cursor.updatedAt,cursor.id]:[owner,kind])).rows;
   const items=rows.slice(0,20),last=items.at(-1);

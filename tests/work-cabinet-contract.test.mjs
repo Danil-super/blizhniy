@@ -50,3 +50,11 @@ test('work deadlines are optional, canonical and scoped to paid placements',()=>
   assert.throws(()=>read({expiresAt:stamp,paid:false}));
  }
 });
+
+test('owner work cards accept zero and preserve totals without accepting viewer data',()=>{
+ for(const kind of ['vacancy','workRequest']){
+  const read=viewCount=>parseWorkCabinetPage({items:[{...item,kind,viewCount}],nextCursor:null},kind).items[0];
+  for(const n of [0,1,98765])assert.equal(read(n).viewCount,n);
+  for(const n of [-1,0.1,null,'3',{id},Infinity])assert.throws(()=>read(n));
+ }
+});

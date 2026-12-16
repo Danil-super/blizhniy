@@ -1,4 +1,12 @@
-import {CalendarDays, Gift, ShoppingBag, Tags} from 'lucide-react';
+import {CalendarDays, Eye, Gift, ShoppingBag, Tags} from 'lucide-react';
+
+export function OwnerViewCount({count}:{count?:number}) {
+  if (count === undefined) return null;
+  return <span data-owner-views className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-slate-700" title="Просмотры">
+    <Eye aria-hidden="true" className="h-4 w-4" />
+    <span><span className="sr-only">Просмотры: </span>{count.toLocaleString('ru-RU')}</span>
+  </span>;
+}
 
 export type ListingKind = 'prodam' | 'kuplyu' | 'otdam-darom' | 'arenda';
 export type ListingStatus = 'draft' | 'pending_payment' | 'paid' | 'published' | 'sold' | 'archived' | 'expired' | 'rejected' | 'blocked' | 'assigned' | 'removed';

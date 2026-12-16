@@ -10,6 +10,10 @@ import { readPostmoderationEnabled } from "./listing-workflow-config";
 import { readListingVisibilityPolicy } from "./listing-public-eligibility";
 import { PostgresPublicListingStore } from "./postgres-public-listings";
 import type { PostgresQueries } from "./postgres";
+import { PostgresPublicWorkStore } from "./postgres-public-work";
+import { PostgresPublicServiceStore, hasSpecialistPendingPublication } from "./postgres-public-service";
+import { hasPublicationRestrictionSchema } from "./publication-restriction-eligibility";
+import { hasLocationWithdrawalSchema } from "./publication-location-withdrawal";
 import { listingViewDigest } from "./listing-view-history";
 
 const guestCookieName = "__Host-blizhniy_listing_viewer";
@@ -29,7 +33,10 @@ export async function handlePrimaryListingView(request: Request, listingId: stri
     const config = readProductionAuthConfig();
     if (!config) throw new AuthRequestError(503, "VIEWS_UNAVAILABLE");
     const body = await readAuthJson(request, config, 2000, "POST", 32);
-    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length) {
+    const kind = body && typeof body === "object" && "kind" in body ? body.kind : undefined;
+    if (!body || typeof body !== "object" || Array.isArray(body) ||
+        (Object.keys(body).length && (Object.keys(body).length !== 1 ||
+          (kind !== "vacancy" && kind !== "workRequest" && kind !== "specialist")))) {
       throw new AuthRequestError(422, "INVALID_INPUT");
     }
 
@@ -42,15 +49,39 @@ export async function handlePrimaryListingView(request: Request, listingId: stri
 
     const token = readAccountSessionToken(request);
     const guest = readGuestId(request);
-    if (!token && !guest) {
+    if (!guest && (!token || kind)) {
       return authJson({ cookieRequired: true }, 202, {
         "Set-Cookie": `${guestCookieName}=${randomUUID()}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000`,
       });
     }
 
     const postmoderation = readPostmoderationEnabled();
-    const record = async (tx: PostgresQueries, viewer: string) => {
-      const digest = listingViewDigest(config.rateSecret, listingId, viewer);
+    const record = async (tx: PostgresQueries, actor: string | null) => {
+      if (kind === "vacancy" || kind === "workRequest" || kind === "specialist") {
+        const installed = await tx.query("select to_regnamespace('app_work_views') is not null as enabled");
+        if (!installed.rows[0]?.enabled) return;
+        const policy = {
+          enforcePublicationRestrictions: await hasPublicationRestrictionSchema(tx),
+          enforceLocationWithdrawals: await hasLocationWithdrawalSchema(tx),
+        };
+        const publication = kind === "specialist"
+          ? await new PostgresPublicServiceStore(tx, {
+              ...policy, specialistProfileIdentity: true, specialistPostmoderation: postmoderation,
+              specialistPendingPublication: await hasSpecialistPendingPublication(tx),
+            }).read(kind, listingId)
+          : await new PostgresPublicWorkStore(tx, { ...policy, vacancyPostmoderation: postmoderation }).read(kind, listingId);
+        if (!publication) throw new AuthRequestError(404, "NOT_FOUND");
+        // Scope the anonymous browser key to this one publication, even for signed-in visitors.
+        const digest = listingViewDigest(config.rateSecret, kind + ":" + listingId, "guest:" + guest);
+        await tx.query("select app_work_views.record_view($1,$2,$3,$4)", [kind, listingId, digest, actor]);
+        return;
+      }
+
+      if (actor) {
+        const own = await tx.query("select 1 from app.listings where id=$1 and author_id=$2", [listingId, actor]);
+        if (own.rows.length) return;
+      }
+      const digest = listingViewDigest(config.rateSecret, listingId, actor ? "user:" + actor : "guest:" + guest);
       const { rows: [row] } = await tx.query<{ views: number | null }>(
         "select app_stats.record_listing_view($1,$2,$3) as views", [listingId, digest, postmoderation],
       );
@@ -58,13 +89,11 @@ export async function handlePrimaryListingView(request: Request, listingId: stri
       // Validate the full public projection under the listing lock. Rejection rolls back the count.
       const store = new PostgresPublicListingStore(tx, await readListingVisibilityPolicy(tx, postmoderation));
       if (!await store.read(listingId)) throw new AuthRequestError(404, "NOT_FOUND");
-      return row.views;
     };
 
-    const views = token
-      ? await withAppSessionTransaction(db, token, (tx, user) => record(tx, "user:" + user.id))
-      : await db.transaction(tx => record(tx, "guest:" + guest));
-    return authJson({ views }, 200);
+    if (token) await withAppSessionTransaction(db, token, (tx, user) => record(tx, user.id), { passive: true });
+    else await db.transaction(tx => record(tx, null));
+    return authJson({ ok: true }, 200);
   } catch (error) {
     if (error instanceof AuthRequestError) return authJson({ error: { code: error.code } }, error.status);
     if (error instanceof AppSessionAccessError) return authJson({ error: { code: "UNAUTHENTICATED" } }, 401);

@@ -46,7 +46,7 @@ export async function POST(request: Request, context: RouteContext) {
       return NextResponse.json({ error: "Listing views are not configured" }, { status: 503, headers: { "Cache-Control": "no-store" } });
     }
 
-    const response = NextResponse.json({ views }, { headers: { "Cache-Control": "no-store" } });
+    const response = NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
 
     if (!auth?.user.id && !cookie) {
       response.cookies.set(listingViewerCookieName, anonymousViewerId, {

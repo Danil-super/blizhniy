@@ -1,7 +1,8 @@
+import {ownerViews,viewCountKeys} from './cabinet-publication-folder.ts';
 import {parseListingDraft,parseListingDraftCursor,parseListingDraftId,parseListingDraftRevision,type ListingDraftCursor,type ListingDraftSummary} from './listing-draft-contract.ts';
 export type ListingCabinetStatus='draft'|'pending_payment'|'paid'|'published'|'sold'|'archived'|'expired'|'blocked';
 type PaidPlacement={expiresAt:string;active:boolean};
-export type ListingCabinetSummary=ListingDraftSummary&{card:{city:string|null;district:string|null;coverPhotoId:string|null;status:ListingCabinetStatus;blockReason:string|null;placement?:PaidPlacement|null;renewalBlocked?:boolean;archiveRemoval?:true}};
+export type ListingCabinetSummary=ListingDraftSummary&{card:{viewCount?:number;city:string|null;district:string|null;coverPhotoId:string|null;status:ListingCabinetStatus;blockReason:string|null;placement?:PaidPlacement|null;renewalBlocked?:boolean;archiveRemoval?:true}};
 export type ListingCabinetPage={items:ListingCabinetSummary[];nextCursor:ListingDraftCursor|null;workflow:'pre-moderation'|'postmoderation'};
 export const listingCabinetPlacementHeader='X-Blizhniy-Listing-Placement';
 export const listingCabinetRenewalHeader='X-Blizhniy-Listing-Renewal';
@@ -29,14 +30,14 @@ export function parseListingCabinetPage(value:unknown):ListingCabinetPage{
   const hasPlacement=!!row.card&&typeof row.card==='object'&&Object.hasOwn(row.card,'placement');
   const hasRenewal=!!row.card&&typeof row.card==='object'&&Object.hasOwn(row.card,'renewalBlocked');
   const hasArchiveRemoval=!!row.card&&typeof row.card==='object'&&Object.hasOwn(row.card,'archiveRemoval');
-  const card=object(row.card,['city','district','coverPhotoId','status','blockReason',...(hasPlacement?['placement']:[]),...(hasRenewal?['renewalBlocked']:[]),...(hasArchiveRemoval?['archiveRemoval']:[])]);
+  const card=object(row.card,[...viewCountKeys(row.card),'city','district','coverPhotoId','status','blockReason',...(hasPlacement?['placement']:[]),...(hasRenewal?['renewalBlocked']:[]),...(hasArchiveRemoval?['archiveRemoval']:[])]);
   const core=parseListingDraft({kind:row.kind,title:row.title,price:row.price}),id=parseListingDraftId(row.id);
   if(core.title!==row.title||core.price!==row.price||id!==row.id||!statuses.includes(card.status as string))throw Error('Invalid cabinet item');
   const blockReason=text(card.blockReason,1000);
   if((card.status==='blocked')!==(blockReason!==null))throw Error('Invalid blocking state');
   if(hasRenewal&&typeof card.renewalBlocked!=='boolean')throw Error('Invalid renewal availability');
   if(hasArchiveRemoval&&(card.archiveRemoval!==true||!['archived','expired','sold'].includes(String(card.status))))throw Error('Invalid archive removal');
-  return{id,revision:parseListingDraftRevision(row.revision),kind:core.kind,title:core.title,price:core.price,card:{city:text(card.city,160),district:text(card.district,160),coverPhotoId:card.coverPhotoId===null?null:parseListingDraftId(card.coverPhotoId),status:card.status as ListingCabinetStatus,blockReason,
+  return{id,revision:parseListingDraftRevision(row.revision),kind:core.kind,title:core.title,price:core.price,card:{...ownerViews(card),city:text(card.city,160),district:text(card.district,160),coverPhotoId:card.coverPhotoId===null?null:parseListingDraftId(card.coverPhotoId),status:card.status as ListingCabinetStatus,blockReason,
    ...(hasPlacement?{placement:paidPlacement(card.placement,id)}:{}),
    ...(typeof card.renewalBlocked==='boolean'?{renewalBlocked:card.renewalBlocked}:{}),...(hasArchiveRemoval?{archiveRemoval:true as const}:{})}};
  });

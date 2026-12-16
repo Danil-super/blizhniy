@@ -7,7 +7,7 @@ import {WorkPublicationAccessError} from './postgres-work-publications';
 import {ListingDraftInputError,parseListingDraftId,parseListingDraftCursor} from './listing-draft-contract.ts';
 import type {PostgresWorkCabinetStore} from './postgres-work-cabinet';
 import {workCabinetExpiryHeader,workCabinetRenewalHeader} from './work-cabinet-contract.ts';
-import {cabinetExpiryHeaders,cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
+import {cabinetViewsHeader,cabinetExpiryHeaders,cabinetPublicationFolderHeader,parseCabinetPublicationFolder} from './cabinet-publication-folder.ts';
 type Runtime={store:Pick<PostgresWorkCabinetStore,'list'>;limiter:Pick<AuthRateLimiter,'allowProduction'>};
 type Event={event:'work_cabinet_read';requestId:string;status:number;durationMs:number;code?:string};
 
@@ -28,7 +28,8 @@ export function createWorkCabinetHandler(config:{origin:string},runtime:()=>Prom
    const {store,limiter}=await runtime();if(!await limiter.allowProduction('session',ip))throw new AuthRequestError(429,'RATE_LIMITED');
    const renewals=request.headers.get(workCabinetRenewalHeader)==='1';
    const expiry=request.headers.get(workCabinetExpiryHeader)==='1';
-   const page=expiry?await store.list(token,owner,row.kind,cursor,renewals,folder,true):folder?await store.list(token,owner,row.kind,cursor,renewals,folder):renewals
+   const views=request.headers.get(cabinetViewsHeader)==='1'&&process.env.BLIZHNIY_LISTING_VIEWS==='enabled';
+   const page=views?await store.list(token,owner,row.kind,cursor,renewals,folder,expiry,true):expiry?await store.list(token,owner,row.kind,cursor,renewals,folder,true):folder?await store.list(token,owner,row.kind,cursor,renewals,folder):renewals
     ?await store.list(token,owner,row.kind,cursor,true):await store.list(token,owner,row.kind,cursor);
    const {nextExpiryMs,...cards}=page;
    return reply(cards,200,cabinetExpiryHeaders(nextExpiryMs));
