@@ -151,7 +151,10 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
     if(url.pathname===`/api/work-publications/${row.id}/photos/${photo}`)return route.fulfill({contentType:'image/webp',body:pixels});
     if(url.pathname==='/api/account/applications'){
      const body=request.postDataJSON();assert.equal(body.expectedOwnerId,state.owner);assert.equal(request.headers().authorization,undefined);
-     if(body.action==='preview'&&state.ownPublication)return route.fulfill({json:{ownPublication:true}});
+     if(body.action==='preview'&&state.ownPublication){
+      assert.equal(request.headers()['x-blizhniy-owner-preview'],'1');
+      return route.fulfill({json:{ownPublication:true}});
+     }
      if(body.action==='preview')return route.fulfill(state.previewError?{status:409,json:{error:{code:'SPECIALIST_REQUIRED'}}}:{json:{target:{id:row.id,kind,title:row.form.title,revision:'9007199254740993'},specialist:{id:specialist,revision:'2',snapshot},existing:state.saved}});
      if(body.action==='intent')return route.fulfill({json:state.nullIntent?null:state.foreignIntent?{...state.saved,message:'Не исходное сообщение'}:state.saved});
      assert.equal(body.action,'create');assert.equal(request.method(),'PUT');state.writes.push(body.input);

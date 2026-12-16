@@ -78,7 +78,10 @@ test('the list refreshes deletion availability without changing any response dat
 });
 
 test('only an exact self-publication preview skips the application form',async()=>{
- const preview=value=>createApplicationsClient(async()=>Response.json(value)).preview(owner,'workRequest',targetId);
+ const preview=value=>createApplicationsClient(async(_,init)=>{
+  assert.equal(new Headers(init.headers).get('X-Blizhniy-Owner-Preview'),'1');
+  return Response.json(value);
+ }).preview(owner,'workRequest',targetId);
  assert.equal(await preview({ownPublication:true}),null);
  for(const invalid of [{ownPublication:false},{ownPublication:1},{ownPublication:true,targetId},null]){
   await assert.rejects(preview(invalid),{code:'UNKNOWN'});

@@ -74,12 +74,18 @@ test('a missing inbox extension keeps old list responses readable and signals un
 test('own work preview returns only a private marker, never an application or a write capability',async()=>{
  for(const kind of ['workRequest','vacancy']){
   const f=fixture(new ApplicationAccessError(true));
-  const result=await f.handler(f.request({...base,action:'preview',kind,targetId:id}));
+  const query={...base,action:'preview',kind,targetId:id};
+  const headers={'X-Blizhniy-Owner-Preview':'1'};
+  const legacy=await f.handler(f.request(query));
+  assert.equal(legacy.status,404);
+  assert.deepEqual(await legacy.json(),{error:{code:'APPLICATION_NOT_FOUND'}});
+  const result=await f.handler(f.request(query,headers));
   assert.equal(result.status,200);
   assert.match(result.headers.get('cache-control'),/no-store/);
   assert.deepEqual(await result.json(),{ownPublication:true});
-  assert.equal((await f.handler(f.request())).status,404);
+  assert.equal((await f.handler(f.request(body,headers))).status,404);
+  assert.equal((await f.handler(f.request({...base,action:'create',input:create},headers,'PUT'))).status,404);
   const missing=fixture(new ApplicationAccessError());
-  assert.equal((await missing.handler(missing.request({...base,action:'preview',kind,targetId:id}))).status,404);
+  assert.equal((await missing.handler(missing.request(query,headers))).status,404);
  }
 });

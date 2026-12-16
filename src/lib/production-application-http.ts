@@ -49,7 +49,9 @@ export function createProductionApplicationHandler(config:{origin:string},runtim
   }catch(error){
    if(error&&typeof error==='object'&&'code'in error&&error.code==='PWR01')error=new AuthRequestError(409,'RESPONSE_PAYMENT_PENDING');
    if(error instanceof AppSessionAccessError)error=new AuthRequestError(401,'UNAUTHENTICATED');
-   if(operation==='preview'&&error instanceof ApplicationAccessError&&error.ownPublication)return reply({ownPublication:true},200);
+   // Older clients expect an unavailable application, never a partial preview.
+   if(operation==='preview'&&error instanceof ApplicationAccessError&&error.ownPublication&&
+      request.headers.get('X-Blizhniy-Owner-Preview')==='1')return reply({ownPublication:true},200);
    if(error instanceof ApplicationAccessError)error=new AuthRequestError(404,'APPLICATION_NOT_FOUND');
    if(error instanceof ApplicationConflictError)error=new AuthRequestError(409,'APPLICATION_CHANGED');
    if(error instanceof ApplicationEligibilityError)error=new AuthRequestError(409,'SPECIALIST_REQUIRED');

@@ -221,6 +221,15 @@ export async function testHostedPaidResponses({admin,config,workerDb,refundDb,co
    {applicationId:response.id,expectedRevision:response.revision,state:'selected'},{method:'PUT',status});
   const vacancy=await work('vacancy'),order=await work('workRequest');
   await app(recipient,'preview',{kind:'vacancy',targetId:vacancy},{status:404});
+  for(const [kind,targetId] of [['vacancy',vacancy],['workRequest',order]]){
+   const own=await handleProductionApplicationRequest(new Request(origin+'/api/account/applications',{
+    method:'POST',headers:{host:new URL(origin).host,origin,'x-real-ip':'192.0.2.10','content-type':'application/json',
+     'x-blizhniy-request':'1','x-blizhniy-owner-preview':'1',cookie:'__Host-blizhniy_session='+recipient.token},
+    body:JSON.stringify({expectedOwnerId:recipient.id,action:'preview',kind,targetId})
+   }));
+   assert.equal(own.status,200);
+   assert.deepEqual(await own.json(),{ownPublication:true});
+  }
   const vacancyResponse=await settle(first,await draft(first,'vacancy',vacancy),'succeeded');
   const selected=await decide(vacancyResponse);
   assert.equal(selected.status,'selected');assert.equal(selected.targetClosed,false);
