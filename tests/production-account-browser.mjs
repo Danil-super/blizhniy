@@ -914,10 +914,27 @@ test("primary account browser forms use the new cookie API without remote traffi
       await page.setViewportSize({ width: 320, height: 900 });
       await page.goto(`${origin}/auth`);
       const navigation = page.getByRole("navigation", { name: "Мобильная навигация" });
+      const axe = await readFile(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+      const checkLabels = async () => {
+        const labels = await navigation.locator("a > span").evaluateAll(items => items.map(label => ({
+          text: label.textContent, width: label.clientWidth, needed: label.scrollWidth,
+          fitsLink: label.getBoundingClientRect().width <= label.parentElement.getBoundingClientRect().width,
+          target: label.parentElement.clientWidth >= 44 && label.parentElement.clientHeight >= 44,
+        })));
+        assert.equal(labels.length, 5);
+        assert.deepEqual(labels.filter(label => !label.fitsLink || !label.target || label.needed > label.width), []);
+        if (!await page.evaluate(() => Boolean(window.axe))) await page.addScriptTag({ content: axe });
+        const issues = await navigation.evaluate(async nav => (await window.axe.run(nav, {
+          runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21aa"] },
+        })).violations.filter(item => ["serious", "critical"].includes(item.impact)).map(item => item.id));
+        assert.deepEqual(issues, []);
+      };
       await navigation.getByRole("link", { name: "Вход", exact: true }).waitFor();
+      await checkLabels();
       await login(page);
       await navigation.getByRole("link", { name: "Профиль", exact: true }).waitFor();
       assert.equal(await navigation.getByRole("link", { name: "Профиль", exact: true }).getAttribute("href"), "/cabinet");
+      await checkLabels();
       const second = await context.newPage(); await second.goto(`${origin}/auth`);
       await second.getByText("owner@example.invalid", { exact: true }).waitFor();
       await second.getByRole("button", { name: "Выйти", exact: true }).click();
