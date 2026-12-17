@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { dismissAccountPushNotices, productionAccount, openAccountAuthChannel } from "@/lib/local-account";
+import { dismissAccountPushNotices, isOwnLoginNotice, loginVerification, productionAccount, openAccountAuthChannel } from "@/lib/local-account";
 import { createAccountSessionState } from "@/lib/account-session-state";
 import type { AccountAuthSnapshot } from "@/lib/account-session-state";
 
@@ -62,10 +62,10 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
       } else refresh();
     };
     const begin = () => store.beginChange();
-    const end = () => { void store.endChange(); };
+    const end = (event: Event) => { void store.endChange(loginVerification(event)); };
     const channel = openAccountAuthChannel();
     if (channel) channel.onmessage = event => {
-      if (event.data && typeof event.data === "object" && event.data.type === "changed") refresh();
+      if (event.data && typeof event.data === "object" && event.data.type === "changed" && !isOwnLoginNotice(event.data)) refresh();
     };
     window.addEventListener("focus", revalidate);
     window.addEventListener("online", revalidate);

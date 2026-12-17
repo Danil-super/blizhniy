@@ -21,6 +21,38 @@ const lifecycle = page => page.evaluate(() => {
 const waitLogin = page => page.getByLabel("Email", { exact: true }).waitFor();
 
 export async function testLoginFocusScenarios({ run, origin, password }) {
+  for (const disconnect of [false, true]) {
+    await run(`a verified login keeps the profile visible without redundant reads (disconnect=${disconnect})`, async ({ page, state, calls }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.goto(origin + "/auth");
+      const nav = page.getByRole("navigation", { name: "Мобильная навигация" });
+      await nav.getByRole("link", { name: "Вход", exact: true }).waitFor();
+      await waitLogin(page);
+      const owner = identity(false);
+      let reads = 0;
+      state.override = (route, action) => {
+        if (action === "login") {
+          state.active = owner;
+          return route.fulfill({ json: { status: "authenticated", user: owner } });
+        }
+        assert.equal(action, "session");
+        if (!state.active) return route.fulfill(anonymous);
+        reads++;
+        if (disconnect && reads === 1) return route.abort();
+        if (reads > 2) return route.fulfill({ status: 503, json: { error: { code: "AUTH_UNAVAILABLE" } } });
+        return route.fulfill({ json: { user: owner } });
+      };
+      await page.getByLabel("Email", { exact: true }).fill(owner.email);
+      await page.getByLabel("Пароль", { exact: true }).fill(password);
+      await page.getByRole("button", { name: "Войти", exact: true }).click();
+      await page.waitForURL(origin + "/");
+      await page.getByRole("heading", { name: /Все нужное рядом/ }).waitFor();
+      await render(page);
+      assert.equal(await nav.getByRole("link", { name: "Профиль", exact: true }).getAttribute("href", {timeout: 2000}), "/cabinet");
+      assert.equal(calls.filter(row => row.action === "login").length, 1);
+      assert.equal(reads, disconnect ? 2 : 1, "only an interrupted session read may be retried");
+    });
+  }
   await run("login from a saved work payment returns to that purchase", async ({ page, calls }) => {
     const payment = "/oplata/12345678-1234-4321-8765-123456789abc?type=vacancy";
     await page.route('**/api/account/payments', route => {

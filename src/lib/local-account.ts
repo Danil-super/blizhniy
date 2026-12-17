@@ -129,15 +129,31 @@ export function openAccountAuthChannel(): BroadcastChannel | null {
   catch { return null; } // Restricted browsers still recheck on focus/visibility/bfcache.
 }
 
+// Share only the pending server read with the same document. Never accept a
+// user from an event payload or keep a verification after synchronous dispatch.
+const verifications = new WeakMap<Event, Promise<LocalAccountUser | null>>();
+let loginSource: string | undefined;
+export function loginVerification(event: Event) { return verifications.get(event); }
+export function isOwnLoginNotice(message: { source?: unknown }) {
+  return loginSource !== undefined && message.source === loginSource;
+}
+
 /** Invalidation only: messages carry no identity and cannot grant access. */
-export function notifyAccountSessionChange(changing: boolean, publisher?: BroadcastChannel | null) {
+export function notifyAccountSessionChange(changing: boolean, publisher?: BroadcastChannel | null, verification?: Promise<LocalAccountUser | null>) {
   if (typeof window === "undefined") return;
-  window.dispatchEvent(new Event(changing ? "blizhniy-account-changing" : "blizhniy-account-changed"));
+  const event = new Event(changing ? "blizhniy-account-changing" : "blizhniy-account-changed");
+  if (verification) verifications.set(event, verification);
+  try { window.dispatchEvent(event); }
+  finally { verifications.delete(event); }
   if (!changing) {
     // Reuse a form's listener for publishing: BroadcastChannel excludes the sending object,
     // whereas a new object would invalidate that same form and erase known login errors.
     const channel = publisher ?? openAccountAuthChannel();
-    try { channel?.postMessage({ type: "changed" }); }
+    try {
+      // The form and header have distinct channel objects in one tab.
+      if (verification && channel) loginSource ??= globalThis.crypto?.randomUUID?.();
+      channel?.postMessage(verification ? { type: "changed", source: loginSource } : { type: "changed" });
+    }
     catch { return; } // Same-tab invalidation above has already happened; focus is the cross-tab fallback.
     finally { if (!publisher) channel?.close(); }
   }
