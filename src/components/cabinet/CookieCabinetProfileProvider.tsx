@@ -46,13 +46,25 @@ function ProfileScope({ auth, children }: { auth: AccountAuthSnapshot; children:
   useEffect(() => {
     const generation = ++version.current;
     const controller = new AbortController(); scope.current = controller;
-    setSnapshot({ ...empty, ownerId: owner });
-    if (owner) void productionProfile.read(owner, { signal: controller.signal }).then(saved => {
-      if (generation === version.current && latestOwner.current === owner) setSnapshot({ ownerId: owner, ...saved, loading: false });
-    }).catch(() => {
-      if (generation === version.current && latestOwner.current === owner) setSnapshot({ ownerId: owner, profile: null,
-        error: "Не удалось загрузить профиль. Проверьте сессию и обновите данные.", loading: false });
-    });
+    const current = () => generation === version.current && latestOwner.current === owner;
+    async function readProfile() {
+      if (!current()) return;
+      setSnapshot({ ...empty, ownerId: owner });
+      if (!owner) return;
+      try {
+        const saved = await productionProfile.read(owner, { signal: controller.signal });
+        if (current()) setSnapshot({ ownerId: owner, ...saved, loading: false });
+      } catch (error) {
+        if (!current()) return;
+        setSnapshot({ ownerId: owner, profile: null,
+          error: "Не удалось загрузить профиль. Проверьте сессию и обновите данные.", loading: false });
+        // Only retry an interrupted read. Never replay a write or an explicit refusal.
+        if (error instanceof CookieProfileError && error.code === "UNKNOWN" && typeof window !== "undefined") {
+          window.addEventListener("online", readProfile, { once: true, signal: controller.signal });
+        }
+      }
+    }
+    void readProfile();
     return () => { version.current = generation+1; controller.abort(); pendingWrite.current = null; };
   }, [owner]);
 

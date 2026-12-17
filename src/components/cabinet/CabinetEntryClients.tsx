@@ -43,12 +43,23 @@ export function CabinetResponsesClient({responses = []}: {responses?: CabinetRes
   return usePrimaryAccountAuth() ? <ApplicationsPanel /> : <LegacyResponses responses={responses} />;
 }
 
+// These panels require the same profile as CabinetProfileBar. The bar already
+// shows the retry action when that shared read fails.
+function useProfileUnavailable() {
+  const profile = useCookieCabinetProfile();
+  return profile && !profile.loading && !profile.profile && !!profile.error;
+}
+
 export function CabinetSpecialistClient() {
-  return usePrimaryAccountAuth() ? <ServicePublicationsPanel kind="specialist" /> : <LegacySpecialist />;
+  const primary = usePrimaryAccountAuth();
+  if (useProfileUnavailable()) return null;
+  return primary ? <ServicePublicationsPanel kind="specialist" /> : <LegacySpecialist />;
 }
 
 export function CabinetOrganizationClient(){
- return usePrimaryAccountAuth()?<CookieCabinetOrganization/>:<LegacyOrganization/>;
+  const primary = usePrimaryAccountAuth();
+  if (useProfileUnavailable()) return null;
+  return primary ? <CookieCabinetOrganization /> : <LegacyOrganization />;
 }
 export function CabinetPaymentsClient(props:{initialPayments?:import("./CabinetClient").CabinetPaymentHistoryItem[]}){
  return usePrimaryAccountAuth()?<PrimaryPaymentHistory/>:<LegacyPayments {...props}/>;

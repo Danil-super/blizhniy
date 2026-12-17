@@ -84,6 +84,8 @@ export async function testAccountCheckoutBrowser({context,page,origin,owner,id,r
   assert.equal(await resume.isDisabled(),true,'a failed status read must not enable another dispatch');
  }finally{releaseStatus();statusBarrier=null;}
  await page.getByRole('button',{name:'Проверить статус',exact:true}).click();
+ // The button keeps keyboard focus during the read and uses aria-disabled until it finishes.
+ await resume.and(page.locator('[aria-disabled="true"]')).waitFor({state:'hidden'});
  await resume.and(page.locator(':enabled')).waitFor();
  assert.equal(await resume.isEnabled(),true);
  assert.equal(calls.filter(call=>call.body.action==='dispatch').length,1);
