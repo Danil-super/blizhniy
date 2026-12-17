@@ -30,7 +30,9 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
     snapshot = { state, userId, ...(user?.inboxWatch?{inboxWatch:true}:{}), ...(withdrawalsDisabled?{withdrawalsDisabled}:{}), ...(marqueeTest?{marqueeTest}:{}), ...(applicationTest?{applicationTest}:{}), ...(specialistTest?{specialistTest}:{}), ...(workPublicationTest?{workPublicationTest}:{}), ...(listingVerificationTest?{listingVerificationTest}:{}) };
     listeners.forEach(listener => listener(snapshot));
   }
-  async function refresh(background = false, retainView?: "editor" | "recent-editor" | "admin") {
+  let verifyingLogin: number | undefined;
+  async function refresh(background = false, retainView?: "editor" | "recent-editor" | "admin", verification?: Promise<LocalAccountUser | null>) {
+    if (background && verifyingLogin === version) return;
     if (retainView && pending === version) return;
     const current = ++version;
     // Anonymous UI holds no private identity. Publishing loading here would
@@ -41,8 +43,9 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
     if (!anonymous && !background) publish("loading");
     if (changing) return;
     pending = current;
+    if (verification) verifyingLogin = current;
     try {
-      const user = await session(retryRead ? () => current === version && changing === 0 : undefined);
+      const user = await (verification ?? session(retryRead ? () => current === version && changing === 0 : undefined));
       if (user && (user.isBlocked !== false || !["user", "admin"].includes(user.role))) throw new Error("Invalid session view");
       if (current === version) {
         verifiedAt = user ? Date.now() : -Infinity;
@@ -56,6 +59,7 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
       if (current === version && !anonymous && !brieflyUnavailable) publish("unavailable");
     } finally {
       if (pending === current) pending = undefined;
+      if (verifyingLogin === current) verifyingLogin = undefined;
     }
   }
   return {
@@ -71,7 +75,7 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
       await refresh(!strict, strict ? undefined : "admin");
     },
     beginChange() { changing++; version++; if (snapshot.state !== "signed-out") publish("loading"); },
-    async endChange() { if (changing) changing--; await refresh(); },
+    async endChange(verification?: Promise<LocalAccountUser | null>) { if (changing) changing--; await refresh(false, undefined, verification); },
     stop() { version++; changing = 0; pending = undefined; verifiedAt = -Infinity; listeners.clear(); snapshot = { state: "loading", userId: null }; },
   };
 }

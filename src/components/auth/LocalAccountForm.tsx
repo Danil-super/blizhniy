@@ -41,7 +41,7 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
   const alert = useRef<HTMLParagraphElement>(null);
   const show = useCallback((next: View) => { viewRef.current = next; setView(next); }, []);
   const clearIdentity = useCallback(() => { show({ kind: "checking" }); setEmail(""); setPassword(""); setIssue(""); }, [show]);
-  const reconcile = useCallback(async (background = false, expectedOwnerId?: string) => {
+  const reconcile = useCallback(async (background = false, expectedOwnerId?: string, verification?: Promise<LocalAccountUser | null>) => {
     // Lifecycle events must not cancel an in-flight credential request. An explicit
     // authority change still invalidates it and hides the previous identity.
     if (busyRef.current) {
@@ -59,7 +59,7 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
     if (preserveForm) backgroundCheck.current = current;
     else clearIdentity();
     try {
-      const user = await account.session();
+      const user = await (verification ?? account.session());
       if (mounted.current && current === version.current) {
         if (expectedOwnerId && user?.id !== expectedOwnerId) {
           show({ kind: "unavailable" });
@@ -126,7 +126,10 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
       }
     } finally {
       // No identity or credential is broadcast or persisted. Unknown commits also invalidate other tabs.
-      if (production) notifyAccountSessionChange(false, channel.current);
+      const verification = production && expectedOwnerId && mounted.current && current === version.current
+        ? account.session(() => mounted.current && verificationCheck.current === version.current)
+        : undefined;
+      if (production) notifyAccountSessionChange(false, channel.current, verification);
       else channel.current?.postMessage({ type: "changed" });
       busyRef.current = false;
       if (mounted.current) {
@@ -136,7 +139,7 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
         const deferredBackgroundCheck = pendingCheck.current && viewRef.current.kind !== "unavailable";
         pendingCheck.current = false;
         if (completed || superseded || deferredBackgroundCheck) {
-          void reconcile(!completed && !superseded, superseded ? undefined : expectedOwnerId);
+          void reconcile(!completed && !superseded, superseded ? undefined : expectedOwnerId, verification);
         }
       }
     }
