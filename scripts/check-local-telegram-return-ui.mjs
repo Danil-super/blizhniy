@@ -39,6 +39,8 @@ try{
  await page.goto('https://oauth.telegram.org/local-return-probe');
  await page.getByRole('link',{name:'Return',exact:true}).click();
  await page.getByRole('alert').filter({hasText:'Подтверждение отменено'}).waitFor();
+ const retry=page.getByRole('button',{name:'Обновить данные попытки',exact:true});
+ assert.equal(await retry.count(),0);
  assert.equal(new URL(page.url()).searchParams.get('error'),'cancelled','Callback passed the exact session/state checks');
  assert.ok(responses.some(row=>row.path==='/api/account/phone/telegram/callback'&&row.status===303));
  assert.ok(responses.some(row=>row.path==='/cabinet/phone'&&row.status===200));
@@ -62,5 +64,34 @@ try{
  assert.equal(await page.getByText('Ваш профиль',{exact:true}).count(),1);
  await page.goto('https://oauth.telegram.org/local-return-probe');await page.getByRole('link',{name:'Return',exact:true}).click();
  await page.getByRole('alert').filter({hasText:'Попытка подтверждения недействительна'}).waitFor();
+ assert.equal(await retry.count(),0);
+ // A transient read failure is retryable. After the retry the real store
+ // rejects this unknown attempt. No confirmation request may be sent.
+ let reads=0,confirms=0;
+ page.on('request',req=>{
+  if(req.url()===origin+'/api/account/phone/review')reads++;
+  if(req.url()===origin+'/api/account/phone/confirm')confirms++;
+ });
+ await page.route('**/api/account/phone/review',route=>route.fulfill({status:503,json:{error:{code:'UNAVAILABLE'}}}),{times:1});
+ await page.goto(origin+'/cabinet/phone?attempt='+randomUUID());
+ await retry.click();
+ await page.getByRole('alert').filter({hasText:'Вернитесь к форме размещения'}).waitFor();
+ assert.equal(await retry.count(),0);
+ assert.equal(reads,2);assert.equal(confirms,0);
+ // Simulate a review rendered just before expiry. The server has no such
+ // attempt, so both confirmation and readback must reject it.
+ const expired=randomUUID();
+ await page.route('**/api/account/phone/review',route=>route.fulfill({json:{
+  id:expired,phone:'+79990000001',currentPhone:'+79990000002',replaceRequired:true,
+  profileRevision:null,confirmed:false,returnTo:'/cabinet',
+ }}),{times:1});
+ await page.goto(origin+'/cabinet/phone?attempt='+expired);
+ const confirm=page.getByRole('button',{name:'Подтвердить этот номер',exact:true});
+ await page.getByRole('checkbox',{name:/Заменить номер в профиле/}).check();
+ await confirm.click();
+ await page.getByRole('alert').filter({hasText:'Вернитесь к форме размещения'}).waitFor();
+ assert.equal(await confirm.count(),0);assert.equal(await retry.count(),0);
+ assert.equal(reads,4);assert.equal(confirms,1);
+ console.log('Retry after 503 and expiry during confirmation passed. No repeated confirmation.');
  console.log(JSON.stringify({passed:true,returnChain:responses,validSessionCallback:true,replayRejected:true,otherCrossSitePagesBlocked:true,compactSettings:true,responsive:[320,390,768,1440],realTelegramExchange:false,productionTouched:false}));
 }finally{await browser.close();}

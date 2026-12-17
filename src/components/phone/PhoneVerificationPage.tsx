@@ -3,6 +3,7 @@ import Link from 'next/link';import {useCallback,useEffect,useState,useRef} from
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {phoneVerification,PhoneClientError,type PhoneReview} from '@/lib/client-phone-verification';
 import {openPhoneVerificationChannel} from '@/lib/phone-verification-window';
+const invalidAttempt='Попытка подтверждения недействительна или истекла. Вернитесь к форме размещения и начните подтверждение заново.';
 export function PhoneVerificationPage(){
  const auth=usePrimaryAccountAuth(),owner=auth&&(auth.state==='signed-in'||auth.state==='admin')?auth.userId:null;
  return <PhoneReviewScope key={owner??auth?.state??'loading'} owner={owner} signedOut={auth?.state==='signed-out'}/>;
@@ -11,10 +12,21 @@ function PhoneReviewScope({owner,signedOut}:{owner:string|null;signedOut:boolean
  const mounted=useRef(true);useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  const [review,setReview]=useState<PhoneReview|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[accepted,setAccepted]=useState(false),[retry,setRetry]=useState(0);
  const [closeBlocked,setCloseBlocked]=useState(false);
+ const [ended,setEnded]=useState(false);
  const autoAttempt=useRef<string|null>(null);
  useEffect(()=>{if(!owner)return;let active=true;setReview(null);setError('');setAccepted(false);const params=new URLSearchParams(location.search),id=params.get('attempt');
-  if(params.has('error')||!id){setError(params.get('error')==='cancelled'?'Подтверждение отменено. Номер не изменён.':'Попытка подтверждения недействительна или истекла. Начните ещё раз в настройках.');return;}
-  void phoneVerification.review(owner,id).then(value=>{if(active)setReview(value);}).catch(e=>{if(active)setError(e instanceof Error?e.message:'Не удалось загрузить подтверждение.');});return()=>{active=false;};
+  if(params.has('error')||!id){
+   setEnded(true);
+   setError(params.get('error')==='cancelled'?'Подтверждение отменено. Номер не изменён. Вернитесь к форме размещения.':invalidAttempt);
+   return;
+  }
+  setEnded(false);
+  void phoneVerification.review(owner,id).then(value=>{if(active)setReview(value);}).catch(e=>{
+   if(!active)return;
+   if(e instanceof PhoneClientError&&e.code==='INVALID_ATTEMPT'){setEnded(true);setError(invalidAttempt);}
+   else setError(e instanceof Error?e.message:'Не удалось загрузить подтверждение.');
+  });
+  return()=>{active=false;};
  },[owner,retry]);
  useEffect(()=>{if(!review?.confirmed)return;
   const message={type:'blizhniy-phone-confirmed',attemptId:review.id};window.opener?.postMessage(message,location.origin);
@@ -32,7 +44,10 @@ function PhoneReviewScope({owner,signedOut}:{owner:string|null;signedOut:boolean
    try{const saved=await phoneVerification.review(owner,review.id);if(saved.confirmed&&mounted.current){setReview(saved);return;}}
    catch(readError){failure=readError;}
   }
-  if(mounted.current)setError(failure instanceof Error?failure.message:'Не удалось подтвердить номер.');
+  if(!mounted.current)return;
+  if(failure instanceof PhoneClientError&&failure.code==='INVALID_ATTEMPT'){
+   setReview(null);setEnded(true);setError(invalidAttempt);
+  }else setError(failure instanceof Error?failure.message:'Не удалось подтвердить номер.');
  }finally{if(mounted.current)setBusy(false);}},[owner,review,accepted]);
  useEffect(()=>{
   if(owner&&review&&!review.confirmed&&!review.replaceRequired&&autoAttempt.current!==review.id){autoAttempt.current=review.id;void confirm();}
@@ -45,7 +60,7 @@ function PhoneReviewScope({owner,signedOut}:{owner:string|null;signedOut:boolean
    <button type="button" disabled={busy||review.replaceRequired&&!accepted} onClick={()=>void confirm()} className="min-h-11 w-full rounded-lg bg-sky-700 px-4 py-3 font-semibold text-white disabled:opacity-50">{busy?'Сохраняем…':'Подтвердить этот номер'}</button></>}
   {owner&&review?.confirmed&&<><p role="status" className="rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-800">Телефон успешно подтверждён</p><p className="text-sm leading-6 text-slate-600">{closeBlocked?'Можно закрыть эту вкладку и вернуться к работе.':'Это окно закроется автоматически.'}</p><button type="button" onClick={()=>window.close()} className="min-h-11 w-full rounded-lg bg-sky-700 px-4 py-3 font-semibold text-white">Закрыть окно</button><Link href={review.returnTo} className="block text-center text-sm font-semibold inline-action">Вернуться к работе</Link></>}
   {error&&<div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-6 text-rose-800">{error}</div>}
-  {error&&owner&&<button type="button" onClick={()=>setRetry(v=>v+1)} className="text-sm font-semibold inline-action">Обновить данные попытки</button>}
+  {error&&owner&&!ended&&<button type="button" onClick={()=>setRetry(v=>v+1)} className="text-sm font-semibold inline-action">Обновить данные попытки</button>}
   {!review?.confirmed&&<Link href="/cabinet" className="block text-sm font-semibold inline-action">Личный кабинет</Link>}
  </section></main>;
 }

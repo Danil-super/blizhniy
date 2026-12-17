@@ -70,12 +70,15 @@ export async function prepareLocalPrimaryFixture(){
  await verifyLocalPrimarySchema(state);
  return state;
 }
+export async function getLocalPrimaryStandMigrations(){
+ return [...await getLocalPrimaryExtraMigrations(),...await getLocalTelegramMigrations(),...await getLocalDeletionMigrations(),...await getLocalCheckoutEditMigrations(),...await getLocalApplicationContactMigrations(),...await getLocalBookingLifecycleMigrations(),...await getLocalWorkOwnerActionsMigrations(),...await getLocalResponseCheckoutMigrations(),...await getLocalCheckoutCancellationMigrations()];
+}
 export async function verifyLocalPrimarySchema(state){
  const owner=new pg.Client(localPrimaryDatabaseConfig(state,'owner'));await owner.connect();
  try{
   await owner.query('begin isolation level repeatable read read only');
   await owner.query("select set_config('statement_timeout','5s',true),set_config('lock_timeout','1s',true)");
-  const extras=[...await getLocalPrimaryExtraMigrations(),...await getLocalTelegramMigrations(),...await getLocalDeletionMigrations(),...await getLocalCheckoutEditMigrations(),...await getLocalApplicationContactMigrations(),...await getLocalBookingLifecycleMigrations(),...await getLocalWorkOwnerActionsMigrations(),...await getLocalResponseCheckoutMigrations(),...await getLocalCheckoutCancellationMigrations()];
+  const extras=await getLocalPrimaryStandMigrations();
   const expected=[...getBootstrapPlan({includeListingContactMethod:true}).map(({name,sha256})=>({name,sha256})),...extras.map(({name,sha256})=>({name,sha256}))];
   const journal=(await owner.query('select name,sha256 from blizhniy_meta.migrations order by name')).rows;
   const local={...process.env,BLIZHNIY_LOCAL_PRIMARY:'enabled',BLIZHNIY_LOCAL_PRIMARY_ORIGIN:state.origin,BLIZHNIY_LISTING_WORKFLOW:'postmoderation'};
@@ -104,7 +107,7 @@ export async function initializeLocalPrimarySchema(state){
   await bootstrapPostgres(owner,`127.0.0.1:${state.database}`,{includeListingContactMethod:true});
   await owner.query('begin');
   try{
-   for(const {name,source,sha256} of [...await getLocalPrimaryExtraMigrations(),...await getLocalTelegramMigrations(),...await getLocalDeletionMigrations(),...await getLocalCheckoutEditMigrations(),...await getLocalApplicationContactMigrations(),...await getLocalBookingLifecycleMigrations(),...await getLocalWorkOwnerActionsMigrations(),...await getLocalResponseCheckoutMigrations(),...await getLocalCheckoutCancellationMigrations()]){
+   for(const {name,source,sha256} of await getLocalPrimaryStandMigrations()){
     await owner.query(source.replace(/^begin;\r?\n/m,'').replace(/commit;\s*$/,''));
     await owner.query('insert into blizhniy_meta.migrations(name,sha256) values($1,$2)',[name,sha256]);
    }
