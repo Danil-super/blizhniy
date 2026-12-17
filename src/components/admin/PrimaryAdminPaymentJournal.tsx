@@ -56,7 +56,8 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
  const [completed, setCompleted] = useState<{ query:AdminPaymentJournalQuery; page?:AdminPaymentJournalPage; error?:string } | null>(null);
  const [showHistory, setShowHistory] = useState(false);
  const results = useRef<HTMLDivElement>(null);
- const view = completed?.query === query ? completed : null;
+ const changingOrder = !!orderError || orderInput.trim().toLowerCase() !== (query.orderId ?? '');
+ const view = !changingOrder && completed?.query === query ? completed : null;
  const rows = view?.page?.items;
  const visibleRows = showHistory || query.orderId ? rows : rows?.filter(row => showInRecentPaymentJournal(row, Date.now()));
  const actions = useAdminRefundActions(actor, refundActions, () => setQuery(current => ({ ...current })), false, refundPasskey);
@@ -92,43 +93,51 @@ function Journal({ actor, refundActions, refundPasskey }: { actor: string; refun
     const orderId = parseListingDraftId(orderInput.trim());
     setOrderError('');
     navigate({expectedAdminId:actor,kind:null,status:null,after:null,orderId});
-   } catch { setOrderError('Вставьте номер заказа из истории платежей или письма.'); }
+   } catch {
+    actions.select(null);
+    setOrderError('Вставьте номер заказа из истории платежей или письма.');
+   }
   }}>
    <div className="flex flex-wrap items-end gap-3">
     <label className="grid w-full max-w-sm gap-1 text-sm font-semibold text-slate-700">Номер заказа
-     <input className={control} value={orderInput} onChange={event => {setOrderInput(event.target.value); setOrderError('');}}
+     <input className={control} value={orderInput} onChange={event => {
+      actions.select(null);
+      actions.clearFeedback();
+      setOrderInput(event.target.value);
+      setOrderError('');
+     }}
       disabled={actions.busy} maxLength={45} autoComplete="off" spellCheck={false}/>
     </label>
     <button type="submit" className={control} disabled={actions.busy}>Найти заказ</button>
-    {query.orderId && <button type="button" className={control} disabled={actions.busy} onClick={() => {
+    {(query.orderId || changingOrder) && <button type="button" className={control} disabled={actions.busy} onClick={() => {
      setOrderInput('');setOrderError('');navigate({expectedAdminId:actor,kind:null,status:null,after:null});
     }}>Все заказы</button>}
    </div>
    {orderError && <p role="alert" className="mt-2 text-sm text-red-800">{orderError}</p>}
   </form>
   <div className="flex flex-wrap gap-3">
-   <label className="grid gap-1 text-sm font-semibold text-slate-700">Тип платежа<select className={control} value={query.kind ?? ''} disabled={actions.busy}
+   <label className="grid gap-1 text-sm font-semibold text-slate-700">Тип платежа<select className={control} value={query.kind ?? ''} disabled={actions.busy || changingOrder}
     onChange={event => navigate({ ...query, kind:(event.target.value || null) as AdminPaymentJournalQuery['kind'], after:null })}>
     <option value="">Все виды</option>{journalTargetTypes.map(kind => <option key={kind} value={kind}>{kinds[kind]}</option>)}
    </select></label>
-   <label className="grid gap-1 text-sm font-semibold text-slate-700">Статус заказа<select className={control} value={query.status ?? ''} disabled={actions.busy}
+   <label className="grid gap-1 text-sm font-semibold text-slate-700">Статус заказа<select className={control} value={query.status ?? ''} disabled={actions.busy || changingOrder}
     onChange={event => navigate({ ...query, status:(event.target.value || null) as AdminPaymentJournalQuery['status'], after:null })}>
     <option value="">Все статусы</option>{journalOrderStatuses.map(status => <option key={status} value={status}>{orderStatuses[status]}</option>)}
    </select></label>
-   <button type="button" className={control + ' self-end'} disabled={actions.busy} onClick={() => navigate({ ...query, after:null })}>Обновить журнал</button>
+   <button type="button" className={control + ' self-end'} disabled={actions.busy || changingOrder} onClick={() => navigate({ ...query, after:null })}>Обновить журнал</button>
   </div>
   {!query.orderId && <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Период журнала">
-   <button type="button" aria-pressed={!showHistory} className={control + ' aria-pressed:border-blue-300 aria-pressed:bg-blue-50'} disabled={actions.busy} onClick={()=>{
+   <button type="button" aria-pressed={!showHistory} className={control + ' aria-pressed:border-blue-300 aria-pressed:bg-blue-50'} disabled={actions.busy || changingOrder} onClick={()=>{
     if (showHistory) { setShowHistory(false); navigate({...query,after:null}); }
    }}>Текущие</button>
-   <button type="button" aria-pressed={showHistory} className={control + ' aria-pressed:border-blue-300 aria-pressed:bg-blue-50'} disabled={actions.busy} onClick={()=>{
+   <button type="button" aria-pressed={showHistory} className={control + ' aria-pressed:border-blue-300 aria-pressed:bg-blue-50'} disabled={actions.busy || changingOrder} onClick={()=>{
     if (!showHistory) { setShowHistory(true); navigate({...query,after:null}); }
    }}>Вся история</button>
   </div>}
   {actions.feedback}
   <div ref={results} role="region" aria-label="Результаты журнала платежей" tabIndex={-1}
-   aria-busy={!view || actions.busy} className="scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
-  {!view && !actions.hasFeedback && <p role="status" className="mt-4 text-sm text-slate-600">Загружаем журнал…</p>}
+   aria-busy={(!changingOrder && !view) || actions.busy} className="scroll-mt-24 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700">
+  {!changingOrder && !view && !actions.hasFeedback && <p role="status" className="mt-4 text-sm text-slate-600">Загружаем журнал…</p>}
   {view?.error && <p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{view.error}</p>}
   {view?.page && actions.panel}
   {visibleRows && (visibleRows.length === 0

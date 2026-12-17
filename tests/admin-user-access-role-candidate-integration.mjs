@@ -75,6 +75,18 @@ try{
 
  const {buildUserAccessOperator}=await import(pathToFileURL(join(candidate,'scripts/build-user-access-operator.mjs'))),packagePath=join(candidate,'operator-package');
  const manifest=buildUserAccessOperator(packagePath);assert.ok(manifest.sources.length>3);await symlink(join(root,'node_modules'),join(packagePath,'node_modules'),'dir');
+ // The 0061 builder is a frozen review artifact, but its refund worker comes
+ // from this checkout. Load its newer dependencies from a real current build.
+ const current=join(candidate,'current-operator');
+ const builder=await import('../scripts/build-user-access-operator.mjs');
+ builder.buildUserAccessOperator(current);
+ const currentRuntime=await import(pathToFileURL(join(current,'scripts/local-user-access-runtime.mjs')));
+ assert.equal(typeof currentRuntime.createLocalUserAccessRuntime,'function');
+ for(const name of ['publication-test-release-plan.mjs','paid-response-schema.mjs']){
+  const source=join(current,'scripts',name);
+  assert.deepEqual(await readFile(source),await readFile(join(root,'scripts',name)));
+  await copyFile(source,join(packagePath,'scripts',name));
+ }
  const cert=join(candidate,'db-ca.pem'),key=join(candidate,'db-key.pem');
  await run('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-sha256','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1,DNS:xn----9sbphbgks4a4a.xn--p1ai','-addext','basicConstraints=critical,CA:TRUE','-keyout',key,'-out',cert],{timeout:10000,maxBuffer:1048576});
  await chmod(key,0o600);await chmod(cert,0o600);
