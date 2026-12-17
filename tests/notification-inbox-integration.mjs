@@ -158,6 +158,39 @@ export async function testNotificationInbox(suite,admin,config,credentials){
     if(!committed)await admin.query('rollback');
    }
   });
+  await suite.test('an older notice read outside the waiting process refreshes the bell without a new event',async()=>{
+   const {InboxWatch}=await import('../src/lib/inbox-watch.ts');
+   const {createProductionNotificationInboxHandler}=workPublicationModule('production-notification-inbox-http',{
+    'node:crypto':createRequire(import.meta.url)('node:crypto'),'./auth-http':http,'./account-cookie':cookie,'./trusted-proxy-ip':proxy,
+    './app-session-transaction':loadAdminModule('app-session-transaction'),'./listing-draft-contract.ts':drafts});
+   const origin='https://owned-inbox.example.invalid',controller=new AbortController();
+   const before=await store.list(owner.token,owner.id,null,true,true);
+   const target=before.items.slice(1).find(item=>!item.read);
+   assert.ok(target);
+   const watcher=new InboxWatch(db);
+   let timer,committed=false;
+   const handler=createProductionNotificationInboxHandler({origin},()=>({store,limiter:{allowInboxRefresh:async()=>true},
+    watch:{changed:()=>assert.fail('unexpected local write'),wait:async(...args)=>{
+     // Another worker commits between the initial authorized read and registration.
+     await store.mark(owner.token,owner.id,'read',[target.id]);
+     committed=true;
+     return watcher.wait(...args);
+    }}}),()=>{});
+   const request=new Request(origin+'/api/account/notifications',{method:'POST',signal:controller.signal,
+    headers:{host:'owned-inbox.example.invalid',origin,'x-real-ip':'192.0.2.5','x-blizhniy-request':'1','content-type':'application/json',
+     cookie:'__Host-blizhniy_session='+owner.token,'x-blizhniy-inbox-wait':before.items[0].id},
+    body:JSON.stringify({action:'list',expectedOwnerId:owner.id,after:null})});
+   const pending=handler(request);
+   try{
+    const response=await Promise.race([pending,new Promise((_,reject)=>{
+     timer=setTimeout(()=>reject(Error('inbox missed remote read')),4000);
+    })]);
+    assert.equal(response.status,200);
+    assert.equal(committed,true);
+    const after=await response.json();
+    assert.deepEqual(after.items,before.items.map(item=>item.id===target.id?{...item,read:true}:item));
+   }finally{clearTimeout(timer);controller.abort();await pending;}
+  });
   await suite.test('passive inbox reads can overlap but still lock both identity and session against revocation',async()=>{
    const {withAppSessionTransaction}=loadAdminModule('app-session-transaction');
    await withAppSessionTransaction(db,owner.token,async()=>{

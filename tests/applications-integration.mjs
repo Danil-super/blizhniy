@@ -56,6 +56,18 @@ export async function testApplications(suite,admin,config,credentials){
      await assert.rejects(cards(foreign,kind,owner.id));
      assert.deepEqual((await cards(foreign,kind)).items,[]);
     }
+    for(const permission of ['execute on function app_work_views.owner_total(text,uuid,uuid)','usage on schema app_work_views']){
+     await admin.query('revoke '+permission+' from blizhniy_runtime');
+     for(const {kind,id} of [...targets,{kind:'specialist',id:specialist}]){
+      const owner=kind==='specialist'?applicant:employer;
+      const card=(await cards(owner,kind)).items.find(item=>item.id===id);
+      assert.ok(card,kind+' must remain available without statistics');
+      assert.equal(Object.hasOwn(card,'viewCount'),false);
+      await assert.rejects(cards(foreign,kind,owner.id));
+     }
+     await admin.query('grant '+permission+' to blizhniy_runtime');
+     assert.equal((await cards(employer,'vacancy')).items[0].viewCount,2);
+    }
    }finally{await admin.query('drop schema app_work_views cascade');}
   });
   await suite.test('work detail HTTP visits count only public pages, deduplicate across login and hide totals',async t=>{

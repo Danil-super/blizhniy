@@ -41,12 +41,17 @@ async function stableHeightBeforeHydration(){
 async function staticState(region,width){
  const result=await region.evaluate((element)=>{
   const track=element.querySelector('.marquee-track'),style=getComputedStyle(track);
-  return {animation:style.animationName,transform:style.transform,padding:style.paddingLeft,
+  const clip=track.parentElement.getBoundingClientRect();
+  return {animation:style.animationName,transform:style.transform,padding:[style.paddingLeft,style.paddingRight],left:clip.left,right:clip.right,
    bounds:Array.from(element.querySelectorAll('.marquee-group:not([aria-hidden]) > .marquee-item'),item=>{const r=item.getBoundingClientRect();return {left:r.left,right:r.right,width:r.width};})};
  });
- assert.equal(result.animation,'none');assert.equal(result.transform,'none');assert.equal(result.padding,'0px');
+ assert.equal(result.animation,'none');assert.equal(result.transform,'none');
+ const inset=width<640?8:0;
+ assert.deepEqual(result.padding,[inset+'px',inset+'px']);
+ assert.ok(result.left>=0&&result.right<=width+1);
  assert.ok(result.bounds.length>0);
  assert.ok(result.bounds.every(value=>value.left>=0&&value.right<=width+1&&value.width>0),'all stationary messages fit the viewport');
+ assert.ok(result.bounds.every(value=>value.left>=result.left+inset-1&&value.right<=result.right-inset+1),'stationary messages stay inside the frame');
 }
 async function continuousLoop(region){
  await region.locator('.marquee-group[aria-hidden="true"]').waitFor();
@@ -54,6 +59,8 @@ async function continuousLoop(region){
   const track=element.querySelector('.marquee-track'),animation=track.getAnimations()[0];
   const [original,copy]=track.children;
   const clip=track.parentElement.getBoundingClientRect();
+  const control=element.querySelector('[data-marquee-control]');
+  const movingInsets=[control.clientWidth-clip.width,getComputedStyle(track).paddingLeft,getComputedStyle(track).paddingRight];
   animation.pause();await animation.ready;
   const duration=animation.effect.getTiming().duration;
   const visible=[0,0.25,0.5,0.75,0.9,0.98,0.99999].map(progress=>{
@@ -67,11 +74,12 @@ async function continuousLoop(region){
   animation.currentTime=duration;
   const after=original.getBoundingClientRect().left;
   animation.currentTime=0;animation.play();
-  return {visible,shift:Math.abs(before-after),hidden:copy.getAttribute('aria-hidden')};
+  return {visible,shift:Math.abs(before-after),hidden:copy.getAttribute('aria-hidden'),movingInsets,mobile:innerWidth<640};
  });
  assert.ok(result.visible.every(Boolean),'a message remains visible across the loop');
  assert.ok(result.shift<1,'the copy joins the original without a visible jump');
  assert.equal(result.hidden,'true');
+ if(result.mobile)assert.deepEqual(result.movingInsets,[0,'0px','0px'],'moving text uses the full width between the mobile borders');
 }
 async function initialMessageVisible(region){
  const visible=await region.evaluate(element=>{

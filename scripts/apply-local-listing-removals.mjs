@@ -11,9 +11,11 @@ validateLocalPrimaryContainer(JSON.parse(await docker(['inspect',state.container
 const owner=new pg.Client(localPrimaryDatabaseConfig(state,'owner'));await owner.connect();
 const grants='grant select on app.listing_owner_removals to blizhniy_runtime;grant insert(listing_id,owner_id,removed_revision) on app.listing_owner_removals to blizhniy_runtime';
 try{
- const extras=await getLocalPrimaryExtraMigrations(),migration=extras.at(-1);
- assert.equal(migration.name,'0029-listing-owner-removals.sql');
+ const extras=await getLocalPrimaryExtraMigrations();
+ const migration=extras.find(row=>row.name==='0029-listing-owner-removals.sql');
+ assert.ok(migration,'Missing listing removal migration');
  const expected=[...getBootstrapPlan({includeListingContactMethod:true}).map(({name,sha256})=>({name,sha256})),...extras.map(({name,sha256})=>({name,sha256}))];
+ assert.equal(expected[28].name,migration.name);
  const journal=(await owner.query('select name,sha256 from blizhniy_meta.migrations order by name')).rows;
  assert.ok(journal.length===28||journal.length===29);assert.deepEqual(journal,expected.slice(0,journal.length));
  const role=(await owner.query("select rolsuper,rolcreatedb,rolcreaterole,rolinherit,rolreplication,rolbypassrls from pg_roles where rolname='blizhniy_runtime'")).rows[0];

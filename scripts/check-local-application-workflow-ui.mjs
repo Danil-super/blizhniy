@@ -138,9 +138,22 @@ try{
  assert.equal(await composer.getByRole('button',{name:'Сохранить отклик',exact:true}).count(),0);
  await messageField.fill('а'.repeat(500));await messageField.press('End');await messageField.press('b');assert.equal((await messageField.inputValue()).length,500);assert.equal(await messageField.getAttribute('maxlength'),'500');
  await messageField.fill('Могу приехать завтра. Есть необходимые инструменты.');
+ // Chromium can discard the PUT body on navigation. Read it before forwarding
+ // the original response, without repeating the write or delaying checkout.
+ const created=[];
+ const captureCreate=async route=>{
+  if(route.request().method()!=='PUT'||route.request().postDataJSON()?.action!=='create')return route.fallback();
+  const response=await route.fetch();
+  created.push(await response.json());
+  await route.fulfill({response});
+ };
+ await otherApplicant.page.route(origin+'/api/account/applications',captureCreate);
  const createResponse=otherApplicant.page.waitForResponse(response=>response.url()===origin+'/api/account/applications'&&response.request().method()==='PUT');
  await composer.getByRole('button',{name:'Оплатить и отправить',exact:true}).click();assert.equal((await createResponse).status(),200);
- const direct=await(await createResponse).json();assert.equal(direct.message,'Могу приехать завтра. Есть необходимые инструменты.');await otherApplicant.page.waitForURL(/\/oplata\/[a-f0-9-]{36}\?type=application$/);
+ await otherApplicant.page.waitForURL(/\/oplata\/[a-f0-9-]{36}\?type=application$/);
+ await otherApplicant.page.unroute(origin+'/api/account/applications',captureCreate);
+ assert.equal(created.length,1);
+ const [direct]=created;assert.equal(direct.message,'Могу приехать завтра. Есть необходимые инструменты.');
  await otherApplicant.page.getByRole('button',{name:'Открыть симулятор',exact:true}).click();await otherApplicant.page.waitForURL(/\/__local\/payment\?/);
  await otherApplicant.page.getByRole('button',{name:'Подтвердить успешную оплату',exact:true}).click();await otherApplicant.page.getByText('Оплата подтверждена сервером, отклик доставлен.',{exact:true}).waitFor();
  // Stop background polling of the first order while staging the peer record.
