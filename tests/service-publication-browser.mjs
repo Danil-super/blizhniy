@@ -234,6 +234,26 @@ test('service production pages use Russian cookie forms, preserve unknown result
      state.listError=0;
      await failed.click();
      await counter.filter({hasText:'Просмотры: 18'}).waitFor({timeout:3000});
+     // The questionnaire and account profile have separate reads. Recover both on a lost connection.
+     let profileReads=0;
+     const profileFailure=async route=>{
+      const req=route.request();
+      assert.equal(req.method(),'POST');
+      assert.equal(req.postDataJSON().expectedOwnerId,owner);
+      profileReads++;
+      if(profileReads===1)return route.fulfill({status:503,json:{error:{code:'UNAVAILABLE'}}});
+      return route.fallback();
+     };
+     await page.route('**/api/account/profile',profileFailure);
+     await page.reload();
+     const refreshProfile=page.getByRole('button',{name:'Обновить профиль',exact:true});
+     await refreshProfile.waitFor({timeout:3000});
+     assert.equal(await refreshProfile.count(),1);
+     assert.equal(await counter.count(),0);
+     await reconnect();
+     await counter.filter({hasText:'Просмотры: 18'}).waitFor({timeout:3000});
+     assert.equal(profileReads,2);
+     await page.unroute('**/api/account/profile',profileFailure);
      const savedProfile=state.row;
      state.owner=other;
      state.row=null;
