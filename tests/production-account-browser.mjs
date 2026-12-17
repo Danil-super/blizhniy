@@ -567,6 +567,29 @@ test("primary account browser forms use the new cookie API without remote traffi
       await page.getByRole("button", { name: "Сменить пароль", exact: true }).click();
       await page.getByRole("heading", { name: "Восстановление доступа", exact: true }).waitFor();
     });
+    await run("registration and settings reject invisible names and accept a letter with a combining mark", async ({ page, state }) => {
+      const name = page.getByLabel("Имя", { exact: true });
+      await page.goto(`${origin}/auth/register`);
+      await name.fill("\u0301\u0308");
+      await name.press("Tab");
+      await page.getByText(/Введите имя буквами/).waitFor();
+      assert.equal(await name.getAttribute("aria-invalid"), "true");
+      await name.fill("Е\u0308");
+      await name.press("Tab");
+      assert.notEqual(await name.getAttribute("aria-invalid"), "true");
+      await login(page);
+      await page.goto(`${origin}/cabinet`);
+      await page.getByRole("button", { name: "Настройки", exact: true }).click();
+      const save = page.getByRole("button", { name: "Сохранить настройки", exact: true });
+      await name.fill("\u115f\u1160");
+      await save.click();
+      assert.equal(await name.getAttribute("aria-invalid"), "true");
+      assert.equal(state.profileRequests.some(row => row.method === "PUT"), false);
+      await name.fill("Е\u0308");
+      await save.click();
+      await page.getByText("Настройки сохранены.", { exact: true }).waitFor();
+      assert.equal(state.profiles.get(state.active.id).name, "Е\u0308");
+    });
     await run("settings accept registration names and explain a legacy invalid name without replacing it", async ({ page, state }) => {
       const owner = user("owner@example.invalid");
       state.profiles.set(owner.id, createDefaultCabinetProfile({ name: "Имя 2", email: owner.email }));

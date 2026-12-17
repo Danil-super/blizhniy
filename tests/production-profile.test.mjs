@@ -2,9 +2,28 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { loadProfileModule } from "./production-profile-module.mjs";
 import { normalizeRegistrationName } from "../src/lib/account-validation.ts";
+import { profileNamePattern } from "../src/lib/cabinet-field-validation.ts";
 const { parseProductionProfile, ProfileInputError, ProfileOwnerChangedError, ProfileConflictError, PostgresProfileStore } = loadProfileModule("postgres-profile");
 const { createProductionProfileHandler } = loadProfileModule("production-profile-http");
 const origin = "https://xn----9sbphbgks4a4a.xn--p1ai";
+
+test("registration, profile settings and contact names require a visible initial letter", () => {
+  const field = new RegExp("^(?:" + profileNamePattern + ")$", "v");
+  for (const name of ["\u0301\u0308", "\u0301Анна", "\ufe0f\ufe0f", "\u3164", "\u115f\u1160", " \uffa0. "]) {
+    assert.equal(normalizeRegistrationName(name), null);
+    assert.equal(field.test(name), false);
+    assert.throws(() => parseProductionProfile({ name }), ProfileInputError);
+    assert.throws(() => parseProductionProfile({ organizationContactPerson: name }), ProfileInputError);
+  }
+  for (const name of ["Я", "李", " Е\u0308лка ", "Анна-Мария", "O’Neil", "नमिता"]) {
+    assert.equal(normalizeRegistrationName(name), name.trim());
+    assert.equal(field.test(name), true);
+    assert.equal(parseProductionProfile({ name }).name, name.trim());
+    if (name.trim().length > 1) {
+      assert.equal(parseProductionProfile({ organizationContactPerson: name }).organizationContactPerson, name.trim());
+    }
+  }
+});
 
 test("an explicitly submitted profile name follows the registration policy", () => {
   for (const name of ["李", "  Анна--Мария  李  ", "A. O’Neill", "А".repeat(120)]) {

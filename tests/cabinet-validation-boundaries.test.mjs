@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {loadProfileModule} from './production-profile-module.mjs';
+import {validOrganizationName} from '../src/lib/cabinet-field-validation.ts';
 import {parseListingFormDraft} from '../src/lib/listing-form-contract.ts';
 import {parseWorkPublicationForm} from '../src/lib/work-publication-contract.ts';
 import {parseServicePublicationForm} from '../src/lib/service-publication-contract.ts';
@@ -24,6 +25,26 @@ const textParsers=[
 test('profile name is human text, not digits or markup, without excluding compound or international names',()=>{
  for(const name of ['Иван123','12345','<script>alert(1)</script>','Анна @ example'])assert.throws(()=>parseProductionProfile({name}),`reject invalid name ${JSON.stringify(name)}`);
  for(const name of ['Анна-Мария','О\'Коннор','Д’Артаньян','Jean Luc','José'])assert.equal(parseProductionProfile({name}).name,name);
+});
+
+test('new publication labels and organization details cannot consist of invisible filler letters',()=>{
+ for(const value of ['\u3164\u3164\u3164','\u115f\u1160\u1160']){
+  assert.equal(validOrganizationName(value),false);
+  assert.throws(()=>parseProductionProfile({organizationAddress:value}));
+  assert.throws(()=>parseServicePublicationForm('marquee',{title:value},true));
+  for(const field of ['title','address']){
+   const data={[field]:value};
+   for(const parse of [
+    write=>parseListingFormDraft({kind:'prodam',...data},write),
+    write=>parseWorkPublicationForm('vacancy',data,write),
+    write=>parseWorkPublicationForm('workRequest',data,write),
+    write=>parseServicePublicationForm('specialist',data,write),
+   ]){
+    assert.throws(()=>parse(true));
+    assert.equal(parse(false)[field],value);
+   }
+  }
+ }
 });
 
 for(const [kind,parse] of textParsers){
