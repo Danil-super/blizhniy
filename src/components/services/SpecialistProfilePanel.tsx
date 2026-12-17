@@ -20,17 +20,19 @@ import {PublicationPlacementPeriod} from '@/components/PublicationPlacementPerio
 export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boolean}){
  const checkout=useSpecialistCheckout();
  const [snapshot,setSnapshot]=useState<(ServicePublicationSnapshot & {viewCount?:number})|null>(null),[loaded,setLoaded]=useState(false);
- const [error,setError]=useState<string|null>(null),[retry,setRetry]=useState(0),[busy,setBusy]=useState(true);
+ const [error,setError]=useState<Error|null>(null),[retry,setRetry]=useState(0),[busy,setBusy]=useState(true);
  const context=useCookieCabinetProfile(),profile=context?.ownerId===owner?context.profile:null;
  const wasVisible=useRef(visible);
  useEffect(()=>{
   const restored=visible&&!wasVisible.current;
   wasVisible.current=visible;
-  // Only refresh a saved, published profile. Remounting the embedded editor
-  // would discard unsaved text, and a repeat checkout owns its own attempt.
-  if(!visible||busy||error||snapshot?.status!=='published')return;
+  // A failed read leaves no editor open. Retry it on reconnect, but never
+  // remount an unsaved form, restart checkout or loop on a denied session.
+  if(!visible||busy)return;
+  const interrupted=error&&'code' in error&&error.code==='UNKNOWN';
+  if(error ? !interrupted : snapshot?.status!=='published')return;
   const refresh=()=>setRetry(n=>n+1);
-  if(restored)refresh();
+  if(restored&&!error)refresh();
   if(typeof window==='undefined')return;
   window.addEventListener('online',refresh);
   return()=>window.removeEventListener('online',refresh);
@@ -47,7 +49,7 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
    if(value&&value.form.kind!=='specialist')throw Error('Не удалось открыть анкету специалиста.');
    if(!controller.signal.aborted){setSnapshot(value?{...value,viewCount:page.items[0].viewCount}:null);setLoaded(true);}
   })().catch(cause=>{
-   if(controller.signal.aborted)return;setError(cause instanceof Error?cause.message:'Не удалось загрузить анкету.');
+   if(controller.signal.aborted)return;setError(cause instanceof Error?cause:new Error('Не удалось загрузить анкету.'));
    if(cause&&typeof cause==='object'&&'code'in cause&&cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
   }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   return()=>controller.abort();
@@ -57,7 +59,7 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
  const messenger=form?normalizeMessengerHref(form.messengerUrl??undefined):null;
  return <div hidden={!visible} inert={!visible} className="mx-auto w-full min-w-0 max-w-3xl">
   {busy?<p role="status" className="py-4 text-slate-700">Загружаем вашу анкету…</p>:error?<div className="max-w-3xl rounded-xl border border-rose-200 bg-white p-4">
-   <p role="alert" className="break-words text-rose-800">{error}</p><button type="button" className={`${draftButton} mt-3`} onClick={()=>{if(visible)setRetry(value=>value+1);}}>Повторить загрузку</button>
+   <p role="alert" className="break-words text-rose-800">{error.message}</p><button type="button" className={`${draftButton} mt-3`} onClick={()=>{if(visible)setRetry(value=>value+1);}}>Повторить загрузку</button>
   </div>:!loaded?null:!profileReady?context?.ownerId===owner&&context.error?
    <CabinetProfileFailure message={context.error} reload={context.reload}/>:<p role="status">Загружаем данные профиля…</p>:
    snapshot&&form&&<section data-specialist aria-label="Моя анкета" className="max-w-3xl rounded-xl border border-slate-200 bg-white p-4 sm:p-6">

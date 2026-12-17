@@ -60,6 +60,11 @@ test('service production pages use Russian cookie forms, preserve unknown result
     if(url.pathname==='/api/account/media/read')return route.fulfill({contentType:'image/webp',body:webp});
     if(url.pathname==='/api/account/service-publications'){
      assert.equal(body.expectedOwnerId,state.owner);assert.equal(body.kind,kind);assert.equal(request.headers()['x-blizhniy-request'],'1');
+     if(body.action==='list'&&kind==='specialist'){
+      state.listReads=(state.listReads??0)+1;
+      if(state.listError)return route.fulfill({status:state.listError,json:{error:{
+       code:state.listError===429?'RATE_LIMITED':'UNAVAILABLE'}}});
+     }
      if(body.action==='list'&&kind==='specialist'&&state.row?.paid){
       assert.equal(request.headers()['x-blizhniy-owner-views'],'1');
       return route.fulfill({json:{items:[{id,kind,title:state.row.form.title,revision:state.row.revision,
@@ -102,6 +107,12 @@ test('service production pages use Russian cookie forms, preserve unknown result
      await form.getByRole('combobox',{name:'Профессия / специализация'}).fill('сант');
      await form.getByRole('option',{name:/^Сантехник(?: Строительство)?$/}).click();
      await form.locator('input[name="price"]').fill('1250,50');
+     const price=form.locator('input[name="price"]');
+     const beforeReconnect=await price.inputValue(),reads=state.listReads;
+     await page.evaluate(()=>window.dispatchEvent(new Event('online')));
+     await page.waitForLoadState('networkidle');
+     assert.equal(state.listReads,reads);
+     assert.equal(await price.inputValue(),beforeReconnect);
     }else await form.locator('input[name="title"]').fill(initialTitle);
     if(kind!=='marquee'){
      await form.locator('textarea[name="description"]').fill('Синтетическое описание работ, товаров и условий размещения.');
@@ -197,6 +208,32 @@ test('service production pages use Russian cookie forms, preserve unknown result
      state.views=8;
      await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
      await counter.filter({hasText:'Просмотры: 8'}).waitFor({timeout:3000});
+     // A failed refresh must not strand the owner on the error screen after reconnect.
+     const beforeFailure=state.listReads;
+     state.listError=503;
+     const reconnect=()=>page.evaluate(()=>window.dispatchEvent(new Event('online')));
+     await reconnect();
+     const failed=page.getByRole('button',{name:'Повторить загрузку',exact:true});
+     await failed.waitFor({timeout:3000});
+     assert.equal(await counter.count(),0);
+     assert.equal(state.listReads,beforeFailure+1);
+     state.listError=0;
+     state.views=18;
+     await reconnect();
+     await counter.filter({hasText:'Просмотры: 18'}).waitFor({timeout:3000});
+     assert.equal(await failed.count(),0);
+     assert.equal(state.writes,1);
+     assert.deepEqual(checkoutRequests,[]);
+     assert.equal(state.listReads,beforeFailure+2);
+     state.listError=429;
+     await reconnect();
+     await failed.waitFor({timeout:3000});
+     await reconnect();
+     await page.waitForLoadState('networkidle');
+     assert.equal(state.listReads,beforeFailure+3,'a rate limit must not trigger another read on reconnect');
+     state.listError=0;
+     await failed.click();
+     await counter.filter({hasText:'Просмотры: 18'}).waitFor({timeout:3000});
      const savedProfile=state.row;
      state.owner=other;
      state.row=null;
