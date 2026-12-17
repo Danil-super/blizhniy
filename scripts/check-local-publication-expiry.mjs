@@ -33,8 +33,8 @@ try{
   const row=await(isWork?work:service).create(token,userId,kind,randomUUID(),form);
   await owner.query(`update app.${table} set status='published',is_paid=true,published_at=statement_timestamp(),expires_at=statement_timestamp()+interval '1 day' where id=$1 and author_id=$2`,[row.id,userId]);
   // Simulate elapsed time only for this fixture after a valid publication transition.
-  await owner.query(`update app.${table} set published_at=statement_timestamp()-interval '2 days',expires_at=statement_timestamp()-interval '1 day' where id=$1 and author_id=$2`,[row.id,userId]);
-  fixtures.push({kind,id:row.id,table,edit:isWork?`/rabota/${kind==='vacancy'?'vakansii':'zakazy'}/${row.id}/edit`:`/yarmarka-masterov/zayavka?draft=${row.id}`});
+  const period=(await owner.query(`update app.${table} set published_at=statement_timestamp()-interval '2 days',expires_at=statement_timestamp()-interval '1 day' where id=$1 and author_id=$2 returning published_at::text,expires_at::text`,[row.id,userId])).rows[0];
+  fixtures.push({kind,id:row.id,table,period,edit:isWork?`/rabota/${kind==='vacancy'?'vakansii':'zakazy'}/${row.id}/edit`:`/yarmarka-masterov/zayavka?draft=${row.id}`});
  }
  context=await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:1280,height:900}});
  const signed=await context.request.post(state.origin+'/api/account/login',{headers:{Origin:state.origin,'X-Blizhniy-Request':'1'},data:{email,password,captchaToken:''}});
@@ -43,18 +43,34 @@ try{
  for(const item of fixtures){
   const cabinet=item.kind==='vacancy'?'/cabinet/vakansii':item.kind==='workRequest'?'/cabinet/zakazy':'/cabinet/fair-applications';
   await page.goto(state.origin+cabinet);
-  await page.getByText(item.kind==='fair'?'Срок размещения истёк':'Истек срок',{exact:true}).waitFor();
+  const expected=item.kind==='fair'?'Срок размещения истёк':item.kind==='vacancy'?'Нет активных вакансий.':'Нет активных заказов.';
+  await page.getByText(expected,{exact:true}).waitFor();
+  if(item.kind!=='fair'){
+   assert.equal(await page.getByText(common.title,{exact:true}).count(),0);
+   const detail=item.kind==='vacancy'?'/vakansiya/':'/rabota/zakazy/';
+   const response=await context.request.get(state.origin+detail+item.id);
+   assert.equal(response.status(),404);
+   assert.ok(!(await response.text()).includes(common.title));
+  }
   assert.equal(await page.getByRole('link',{name:'Посмотреть',exact:true}).count(),0);
-  await page.goto(state.origin+item.edit);
-  const period=page.getByRole('region',{name:'Срок размещения',exact:true});await period.waitFor();
-  await period.getByText('Срок размещения истёк',{exact:true}).waitFor();
-  assert.equal(await period.locator('time').count(),2);
-  await period.getByText('Редактирование не продлевает размещение.',{exact:true}).waitFor();
-  const saved=(await owner.query(`select status,is_paid,expires_at<clock_timestamp() as expired from app.${item.table} where id=$1 and author_id=$2`,[item.id,userId])).rows[0];
-  assert.deepEqual(saved,{status:'published',is_paid:true,expired:true});
+  if(item.kind==='fair'){
+   await page.goto(state.origin+item.edit);
+   const period=page.getByRole('region',{name:'Срок размещения',exact:true});await period.waitFor();
+   await period.getByText('Срок размещения истёк',{exact:true}).waitFor();
+   assert.equal(await period.locator('time').count(),2);
+   await period.getByText('Редактирование не продлевает размещение.',{exact:true}).waitFor();
+  }else{
+   const read=page.waitForResponse(state.origin+'/api/account/work-publications');
+   await page.goto(state.origin+item.edit);
+   assert.equal((await read).status(),404);
+   await page.getByText('Публикация недоступна.',{exact:true}).waitFor();
+   assert.equal(await page.getByText(common.title,{exact:true}).count(),0);
+  }
+  const saved=(await owner.query(`select status,is_paid,expires_at<clock_timestamp() as expired,published_at::text,expires_at::text from app.${item.table} where id=$1 and author_id=$2`,[item.id,userId])).rows[0];
+  assert.deepEqual(saved,{status:'published',is_paid:true,expired:true,...item.period});
  }
  assert.deepEqual(errors,[]);
- console.log('Local expiry UI passed: vacancy/order/fair expired cards, no public link, both placement dates, unchanged paid storage.');
+ console.log('Local expiry UI passed: expired vacancies and orders absent from active lists and public details, expired fair card, both placement dates, unchanged paid storage.');
 }finally{
  await context?.close();await browser.close();await runtime.close();
  if(userId)await owner.query('delete from app.users where id=$1 and email=$2',[userId,email]);

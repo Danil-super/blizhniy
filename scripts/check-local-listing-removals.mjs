@@ -21,11 +21,15 @@ try{
  await control.query(`create database "${scratch}"`);created=true;
  owner=new pg.Client({...localPrimaryDatabaseConfig(state,'owner'),database:scratch});await owner.connect();
  await bootstrapPostgres(owner,'127.0.0.1:'+scratch,{includeListingContactMethod:true});
- for(const {source} of await getLocalPrimaryExtraMigrations())await owner.query(source);
+ const extras=await getLocalPrimaryExtraMigrations();
+ for(const {source} of extras)await owner.query(source);
+ const removal=extras.find(row=>row.name==='0029-listing-owner-removals.sql');
+ assert.ok(removal,'Missing listing removal migration');
  const down=await readFile(new URL('../database/migrations/0029-listing-owner-removals.down.sql',import.meta.url),'utf8');
  await check('empty migration rollback works without changing earlier tables',async()=>{
   await owner.query(down);assert.equal((await owner.query("select to_regclass('app.listing_owner_removals') as relation")).rows[0].relation,null);
-  await owner.query((await getLocalPrimaryExtraMigrations()).at(-1).source);
+  await owner.query(removal.source);
+  assert.equal((await owner.query("select to_regclass('app.listing_owner_removals') is not null as restored")).rows[0].restored,true);
  });
  await owner.query(`grant usage on schema app to blizhniy_runtime;
   grant select on app.users,app.sessions,app.listings,app.listing_blocks,app.listing_block_mail,app.listing_owner_removals,
