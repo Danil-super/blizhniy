@@ -2,14 +2,14 @@ import type {PostgresQueries} from './postgres';
 
 // One indexed lookup per connected account per second, in a single database round trip.
 // Only wake the HTTP reader. Never pass a different account's data to a subscriber.
-type Waiting = { last: string; page?: string; done: () => void };
+type Waiting = { last: string; page?: string; readCount?: number; done: () => void };
 export class InboxWatch {
  private readonly waiting = new Map<string, Set<Waiting>>();
  private scheduled = false;
  private readonly db: PostgresQueries;
  constructor(db: PostgresQueries) {this.db=db;}
 
- wait(owner: string, last: string, signal: AbortSignal, visibleIds?: string[]): Promise<void> {
+ wait(owner: string, last: string, signal: AbortSignal, visible?: {id:string;read:boolean}[]): Promise<void> {
   if (signal.aborted) return Promise.resolve();
   return new Promise(resolve => {
    const group = this.waiting.get(owner) ?? new Set<Waiting>();
@@ -20,7 +20,8 @@ export class InboxWatch {
     if (!group.size) this.waiting.delete(owner);
     resolve();
    };
-   const entry = {last, page:visibleIds?.join(','), done}, deadline = setTimeout(done, 20000);
+   const entry = {last, page:visible?.map(item=>item.id).join(','), readCount:visible?.filter(item=>item.read).length, done};
+   const deadline = setTimeout(done, 20000);
    group.add(entry);
    this.waiting.set(owner, group);
    signal.addEventListener('abort', done, {once:true});
@@ -42,16 +43,19 @@ export class InboxWatch {
  private async check() {
   try {
    if (!this.waiting.size) return;
-   // Concurrent transactions can commit out of creation order. Check the same
-   // bounded page as the bell, using only keys from notification_owner_idx.
-   const {rows} = await this.db.query<{owner:string;ids:string[]}>(`select u.owner,
-    array(select id from app.notifications where user_id=u.owner and dismissed_at is null
-      order by created_at desc,id desc limit 20) as ids
-    from unnest($1::uuid[]) u(owner)`, [[...this.waiting.keys()]]);
-   for (const {owner,ids} of rows) {
+   // Reads only go from unread to read, so for identical IDs a count catches
+   // marks committed by other processes or just before wait() registered.
+   const {rows} = await this.db.query<{owner:string;ids:string[];reads:number}>(`select u.owner, p.ids, p.reads
+    from unnest($1::uuid[]) u(owner)
+    cross join lateral (
+     select coalesce(array_agg(id order by created_at desc,id desc),'{}') as ids, count(read_at)::int as reads
+     from (select id,created_at,read_at from app.notifications where user_id=u.owner and dismissed_at is null
+      order by created_at desc,id desc limit 20) visible
+    ) p`, [[...this.waiting.keys()]]);
+   for (const {owner,ids,reads} of rows) {
     const page=ids.join(',');
     for (const entry of this.waiting.get(owner) ?? []) {
-     if (entry.last !== (ids[0]??'none') || (entry.page!==undefined && entry.page!==page)) entry.done();
+     if (entry.last !== (ids[0]??'none') || (entry.page!==undefined && (entry.page!==page || entry.readCount!==reads))) entry.done();
     }
    }
   } catch {
