@@ -9,7 +9,11 @@ export function effectivePublicationStatusSql(alias:''|'w'|'s'=''):string{
 
 /** Only project counts for opted-in owner reads on installations with 0115. */
 export async function workViewColumn(tx:import('./postgres').PostgresQueries,source:'w'|'service_publications'){
- const {rows}=await tx.query("select to_regnamespace('app_work_views') is not null as enabled");
+ // Resolve the optional function only when the runtime can access its schema.
+ const {rows}=await tx.query<{enabled:boolean}>(`select case
+  when has_schema_privilege(to_regnamespace('app_work_views'),'USAGE')
+  then coalesce(has_function_privilege(to_regprocedure('app_work_views.owner_total(text,uuid,uuid)'),'EXECUTE'),false)
+  else false end as enabled`);
  if(!rows[0]?.enabled)return '';
  return `,app_work_views.owner_total(${source}.kind::text,${source}.id,$1)::float8 as "viewCount"`;
 }
