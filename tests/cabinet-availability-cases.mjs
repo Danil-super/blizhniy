@@ -105,6 +105,15 @@ export async function checkCabinetAvailability(browser, origin, kind) {
         return total.left >= card.left && total.right <= card.right && node.scrollWidth <= node.clientWidth;
       }), kind+' views clipped at '+width);
     }
+    views = Number.MAX_SAFE_INTEGER;
+    await signal('online');
+    await counter.filter({hasText: /9\s007\s199\s254\s740\s991/}).waitFor();
+    await page.setViewportSize({width:320, height:800});
+    assert.ok(await counter.evaluate(node => {
+      const card = node.closest('article').getBoundingClientRect();
+      const total = node.getBoundingClientRect();
+      return total.left >= card.left && total.right <= card.right && node.scrollWidth <= node.clientWidth;
+    }), kind+' must fit the largest accepted view count at 320');
     await page.setViewportSize(desktop);
     if (!listing) {
       const card = page.locator('article').filter({hasText:title});

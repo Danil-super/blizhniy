@@ -19,8 +19,10 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
   const [payAfterSave,setPayAfterSave]=useState(false);
  const [ownPublication,setOwnPublication]=useState(false);
  const controller=useRef<AbortController|null>(null),pending=useRef<object|null>(null),message=useRef<HTMLTextAreaElement>(null),alert=useRef<HTMLParagraphElement>(null),success=useRef<HTMLHeadingElement>(null),prefix=useId();
- const run=useCallback(async(work:(signal:AbortSignal)=>Promise<void>)=>{
-  const current=controller.current;if(!current||current.signal.aborted||pending.current)return;const attempt={};pending.current=attempt;setBusy(true);setError(null);
+ // Only an explicit action in the composer should move focus away from the publication.
+ const focusResult=useRef(false);
+ const run=useCallback(async(work:(signal:AbortSignal)=>Promise<void>,origin:'action'|'background'='action')=>{
+  const current=controller.current;if(!current||current.signal.aborted||pending.current)return;const attempt={};pending.current=attempt;focusResult.current=origin==='action';setBusy(true);setError(null);
   try{await work(current.signal);}catch(error){if(!current.signal.aborted){setError(error instanceof Error?error.message:'Не удалось проверить отклик.');
    if(error instanceof ApplicationClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
    if(error instanceof ApplicationClientError&&error.code==='SPECIALIST_REQUIRED')setNeedsProfile(true);}}
@@ -31,8 +33,8 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
   if(!value){setOwnPublication(true);return;}
   setReview(value);setFresh(true);setNeedsProfile(false);if(value.existing)setSaved(value.existing);
  },[owner,kind,targetId]);
- useEffect(()=>{const current=new AbortController();controller.current=current;void run(load);return()=>{current.abort();pending.current=null;};},[load,run]);
- useEffect(()=>{if(error)alert.current?.focus();},[error]);useEffect(()=>{if(saved)success.current?.focus();},[saved]);
+ useEffect(()=>{const current=new AbortController();controller.current=current;void run(load,'background');return()=>{current.abort();pending.current=null;};},[load,run]);
+ useEffect(()=>{if(error&&focusResult.current)alert.current?.focus();},[error]);useEffect(()=>{if(saved&&focusResult.current)success.current?.focus();},[saved]);
  const locked=busy||!!intent;
  function submit(){
   if(!visible||!canPay||busy||saved||!review||!fresh||intent?.phase==='unknown')return;

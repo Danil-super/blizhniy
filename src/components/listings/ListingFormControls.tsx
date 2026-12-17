@@ -905,8 +905,6 @@ export function ListingPhotoUploader({savedPhotos}:{savedPhotos?:ReactNode}={}) 
               </div>
             ) : null}
 
-            {mediaMessage ? <p className="border-t border-rose-100 bg-rose-50 px-4 py-2 text-sm font-semibold text-rose-700">{mediaMessage}</p> : null}
-
             {media.length ? (
               <div className="border-t border-slate-200 px-3 py-2 sm:px-4">
                 <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
