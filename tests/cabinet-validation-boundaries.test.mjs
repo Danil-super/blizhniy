@@ -47,6 +47,35 @@ test('new publication labels and organization details cannot consist of invisibl
  }
 });
 
+test('vacancy districts reject invalid input on write and preserve earlier snapshots for editing',()=>{
+ for(const district of ['Фестивальный (ФМР)','1-й микрорайон','мкр. № 3','Северо-Западный','Я'.repeat(160)]){
+  assert.equal(parseWorkPublicationForm('vacancy',{district},true).district,district);
+ }
+ assert.equal(parseWorkPublicationForm('vacancy',{district:''},true).district,null);
+ for(const district of ['Реп6543пачв!"№;%:%;?*','@@@@','---','\u3164\u3164','мкр. <3>']){
+  assert.throws(()=>parseWorkPublicationForm('vacancy',{district},true));
+  assert.equal(parseWorkPublicationForm('vacancy',{district},false).district,district);
+ }
+ assert.throws(()=>parseWorkPublicationForm('vacancy',{district:'Я'.repeat(161)},true));
+});
+
+test('invisible descriptions cannot fill a placement, while saved versions remain readable',()=>{
+ for(const description of ['\u3164'.repeat(24),'\u200b\u200d','\u0301\u0308','\u2800']){
+  for(const parse of [
+   write=>parseListingFormDraft({kind:'prodam',description},write),
+   write=>parseWorkPublicationForm('vacancy',{description},write),
+   write=>parseWorkPublicationForm('workRequest',{description},write),
+   write=>parseServicePublicationForm('specialist',{description},write),
+  ]){
+   assert.throws(()=>parse(true));
+   assert.equal(parse(false).description,description);
+  }
+ }
+ for(const description of ['', 'Врач-педиатр', 'Е\u0308лка', 'Ремонт 🛠️']){
+  assert.equal(parseWorkPublicationForm('vacancy',{description},true).description,description);
+ }
+});
+
 for(const [kind,parse] of textParsers){
  test(`${kind} free text rejects HTML elements instead of persisting markup`,()=>{
   for(const value of ['<script>alert(1)</script>','<img src=x onerror=alert(1)>','Текст <b>с разметкой</b>'])assert.throws(()=>parse(value));

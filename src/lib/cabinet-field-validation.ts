@@ -11,6 +11,19 @@ const publicationAddress = /^[\p{L}\p{M}\p{N}\p{Zs}.,:\/№#()'"«»’\-–—]
 const visibleLetter = /(?!\p{Default_Ignorable_Code_Point})\p{L}/u;
 const visibleLetterOrNumber = new RegExp(visibleLetter.source + "|\\p{N}", "u");
 
+export const VACANCY_DISTRICT_MAX_LENGTH = 160;
+export function filterVacancyDistrict(value:string):string {
+ return value.replace(/[^\p{L}\p{M}\p{N}\p{Zs}.,\/№()'’\-–—]/gu,'');
+}
+export function validVacancyDistrict(value:string):boolean {
+ return !value.trim() || (value.length<=VACANCY_DISTRICT_MAX_LENGTH && visibleLetterOrNumber.test(value) && filterVacancyDistrict(value)===value);
+}
+
+// Empty drafts are allowed. A nonempty description must contain a visible character.
+export function validDescriptionContent(value:string):boolean {
+ return !value.trim() || /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{M}\p{Cf}\u2800]/u.test(value);
+}
+
 export function validPublicationLabel(field: "title" | "address", value: string): boolean {
  const text = value.trim();
  return validPlainText(value) && (!text || visibleLetterOrNumber.test(text) &&

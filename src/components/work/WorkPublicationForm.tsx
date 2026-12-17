@@ -1,6 +1,7 @@
 "use client";
 import {useRef,useState,type ReactNode} from 'react';
 import {Field,PhotoField,TextAreaField} from '@/components/FormPanel';
+import {filterVacancyDistrict,VACANCY_DISTRICT_MAX_LENGTH} from '@/lib/cabinet-field-validation';
 import {VacancyEmployerFields} from '@/components/VacancyEmployerFields';
 import {VacancyEmployerFlow} from './VacancyEmployerFlow';
 import {useListingPostmoderation,useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
@@ -38,7 +39,11 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
    </div>
    <ListingLocationFields cityFieldName={kind==='vacancy'?'location':'city'} defaultCity={form?.cityName??'Краснодар'} defaultAddress={form?.address??undefined}
     defaultLat={form?.latitude??undefined} defaultLng={form?.longitude??undefined} defaultExact={form?.showExactAddress}/>
-    {kind==='vacancy'?<Field name="district" label="Район" defaultValue={form?.district??''} maxLength={200}/>:<input type="hidden" name="district" value={form?.district??''}/>}
+    {kind==='vacancy'?<Field name="district" label="Район" defaultValue={form?.district??''} maxLength={VACANCY_DISTRICT_MAX_LENGTH}
+     onInputCapture={event=>{
+      const field=event.currentTarget,filtered=filterVacancyDistrict(field.value);
+      if(filtered!==field.value)field.value=filtered;
+     }}/>:<input type="hidden" name="district" value={form?.district??''}/>}
    {kind==='vacancy'?<VacancyTermsFields salary={amountInput} schedule={vacancy?.schedule} workFormat={vacancy?.workFormat}/>:<>
     <div className="grid min-w-0 items-start gap-4 md:grid-cols-2">
      <WorkAmountField kind={kind} value={amountInput}/>

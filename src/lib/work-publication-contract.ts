@@ -1,6 +1,6 @@
 import {parseListingFormDraft} from './listing-form-contract.ts';
 import {validateVacancyRequisites,type VacancyEmployerType} from './vacancy-requisites.ts';
-import {validPlainText,validPersonName,validEmail,validWebUrl,validOrganizationName} from './cabinet-field-validation.ts';
+import {validPlainText,validPersonName,validEmail,validWebUrl,validOrganizationName,validVacancyDistrict} from './cabinet-field-validation.ts';
 import {parseListingDraftId} from './listing-draft-contract.ts';
 
 export type WorkPublicationKind='vacancy'|'workRequest';
@@ -35,6 +35,7 @@ export function parseWorkPublicationForm(kind:WorkPublicationKind,value:unknown,
    contactPhone:core.contactPhone,messengerUrl:core.messengerUrl,photoIds:core.photoIds,placementRightConfirmed,
    ...(Object.hasOwn(row,'professionId')?{professionId:parseListingDraftId(row.professionId)}:{})};
   if(kind==='workRequest')return{kind,...common,budget:core.price};
+  if(forWrite && core.district && !validVacancyDistrict(core.district))return invalid();
   const employerType=row.employerType??'organization';if(!['organization','ip','person'].includes(employerType as string))return invalid();
   const requisite=(key:string,max:number)=>{const value=text(row[key],max)??'';if(!/^\d*$/.test(value))return invalid();return value;};
   const website=text(row.website,500),email=text(row.email,254);if(!validWebUrl(website??'')||!validEmail(email??'',forWrite?'input':'stored'))return invalid();

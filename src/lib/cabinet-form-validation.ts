@@ -1,4 +1,6 @@
-import {PROFILE_NAME_ISSUE,normalizeProfileName,validPlainText,validPersonName,validPhone,validEmail,validWebUrl,validMoneyInput,validInn,validRegistrationNumber,validPublicationLabel,validOrganizationName,organizationIdentifiersMatch,filterOrganizationName} from './cabinet-field-validation.ts';
+import {PROFILE_NAME_ISSUE,normalizeProfileName,validPlainText,validPersonName,validPhone,validEmail,validWebUrl,validMoneyInput,
+ validInn,validRegistrationNumber,validPublicationLabel,validOrganizationName,organizationIdentifiersMatch,filterOrganizationName,
+ validDescriptionContent,validVacancyDistrict} from './cabinet-field-validation.ts';
 import {filterListingText} from './listing-text-input.ts';
 import {normalizeMessengerHref} from './messenger-url.ts';
 import {professions} from './data.ts';
@@ -12,6 +14,8 @@ export function cabinetFieldIssue(name:string,value:string,multiline=false):stri
  if(!value||['password','newPassword','confirmPassword'].includes(name))return '';
  if(name==='name')return normalizeProfileName(value)?'':PROFILE_NAME_ISSUE;
  if(!validPlainText(value,multiline))return 'Введите обычный текст без HTML-разметки и скрытых управляющих символов.';
+ if(name==='district'&&!validVacancyDistrict(value))return 'Укажите название района, например «Северо-Западный».';
+ if(name==='description'&&!validDescriptionContent(value))return 'Добавьте текст описания.';
  if(['organizationName','organization'].includes(name)&&!validOrganizationName(value.trim()))return 'Введите название работодателя буквами, цифрами и обычными знаками препинания.';
  if(name==='title'&&!validPublicationLabel('title',value))return 'В названии допустимы буквы, цифры и обычные знаки препинания.';
  if(['address','organizationAddress'].includes(name)&&!validPublicationLabel('address',value))return 'Введите адрес буквами и цифрами, например: ул. Красная, д. 10/2.';
