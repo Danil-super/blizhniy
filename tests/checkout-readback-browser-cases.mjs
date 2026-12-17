@@ -58,6 +58,19 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   await page.getByText(service?'Плата возвращена':application?'Платёж возвращён':'Средства возвращены',{exact:true}).waitFor();
   assert.equal(launches,0);
   assert.deepEqual(reads.slice(initialReads),['refunded']);
+  // The account API can be temporarily unavailable even when the gateway works.
+  order.status='pending';
+  const beforeUnavailable=reads.length;
+  await page.route(endpoint,route=>{
+   assert.deepEqual(route.request().postDataJSON(),{expectedOwnerId:owner,action:'order',paymentId:order.id});
+   return route.fulfill({status:503,json:{error:{code:'CHECKOUT_UNAVAILABLE'}}});
+  },{times:1});
+  await page.goto(url);
+  await page.getByRole('alert').waitFor();
+  order.status='refunded';
+  await page.getByText(service?'Плата возвращена':application?'Платёж возвращён':'Средства возвращены',{exact:true}).waitFor();
+  assert.equal(launches,0);
+  assert.deepEqual(reads.slice(beforeUnavailable),['refunded']);
   order.status='pending';
   // Freeze polling. Reconnect and a provider reply with no URL must each
   // trigger an authoritative read without waiting for the next timer.

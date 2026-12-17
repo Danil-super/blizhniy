@@ -48,6 +48,8 @@ export function createListingPaymentClient(transport:typeof fetch,action:'order'
    try{for(;;){signal.throwIfAborted();const part=await reader.read().catch(networkUnavailable);signal.throwIfAborted();if(part.done){complete=true;text+=decoder.decode();break;}size+=part.value.byteLength;if(size>16384||++chunks>1024)throw Error();text+=decoder.decode(part.value,{stream:true});}}
    finally{try{if(!complete)await reader.cancel().catch(()=>undefined);}finally{reader.releaseLock();}}
    const value=JSON.parse(text);
+   const unavailable=action==='specialistOrder'?'PAYMENT_HISTORY_UNAVAILABLE':'CHECKOUT_UNAVAILABLE';
+   if(response.status===503&&value?.error?.code===unavailable&&!response.headers.has('Retry-After'))networkUnavailable();
    if(response.status!==200){const codes:Record<string,number>={UNAUTHENTICATED:401,CHECKOUT_NOT_READY:409,CHECKOUT_DISABLED:503,RATE_LIMITED:429},code=value?.error?.code;
     throw new ListingPaymentClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN');}
    const result=snapshot(value,id);

@@ -27,7 +27,7 @@ export function parseServicePaymentSnapshot(kind:PaidServiceKind,value:unknown,i
  if(row.fulfillment!==null){const f=object(row.fulfillment,['publishedAt','expiresAt']);fulfillment={publishedAt:stamp(f.publishedAt),expiresAt:stamp(f.expiresAt)};if(fulfillment.publishedAt>=fulfillment.expiresAt||!['succeeded','refunded'].includes(order.status)||order.fairEvent&&fulfillment.expiresAt!==order.fairEvent.endsAt)return fail();}
  return{order,eventEnded:row.eventEnded,fulfillment};
 }
-async function request(kind:PaidServiceKind,value:unknown,options:Options,method='POST'){
+async function request(kind:PaidServiceKind,value:Record<string,unknown>,options:Options,method='POST'){
  const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;signal.throwIfAborted();
  const response=await fetch('/api/account/'+kind+'-checkout',{method,credentials:'same-origin',cache:'no-store',redirect:'error',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...paymentOfferHeaders(value)},body:JSON.stringify(value)});
  if(response.status===401&&!signal.aborted){
@@ -35,7 +35,8 @@ async function request(kind:PaidServiceKind,value:unknown,options:Options,method
   else notifyAccountSessionChange(false);
  }
  if(response.status===429)throw new ServiceRateLimitError();
- if(!response.ok&&response.status!==409){
+ const unavailableRead=value.action==='order'&&response.status===503&&!response.headers.has('Retry-After');
+ if(!response.ok&&response.status!==409&&!unavailableRead){
   const RequestError=response.status===502||response.status===504?ServiceGatewayError:Error;
   throw new RequestError('Не удалось выполнить запрос. Проверьте начатую оплату перед повтором.');
  }
@@ -43,6 +44,10 @@ async function request(kind:PaidServiceKind,value:unknown,options:Options,method
  try{for(;;){signal.throwIfAborted();const part=await reader.read();signal.throwIfAborted();if(part.done){complete=true;text+=decoder.decode();break;}size+=part.value.byteLength;if(size>16384||++chunks>1024)return fail();text+=decoder.decode(part.value,{stream:true});}}
  finally{try{if(!complete)await reader.cancel();}finally{reader.releaseLock();}}
  const result=JSON.parse(text);
+ if(unavailableRead){
+  if(result?.error?.code==='CHECKOUT_UNAVAILABLE')throw new ServiceGatewayError();
+  return fail();
+ }
  if(response.status===409){
   if(result?.error?.code==='OFFER_CHANGED')throw Object.assign(Error(),{code:'OFFER_CHANGED'});
   throw Error('Данные или условия размещения изменились. Проверьте сохранённую оплату.');
