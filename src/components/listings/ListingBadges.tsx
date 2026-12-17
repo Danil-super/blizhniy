@@ -2,9 +2,9 @@ import {CalendarDays, Eye, Gift, MapPin, ShoppingBag, Tags} from 'lucide-react';
 
 export function OwnerViewCount({count}:{count?:number}) {
   if (count === undefined) return null;
-  return <span data-owner-views className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums text-slate-700" title="Просмотры">
-    <Eye aria-hidden="true" className="h-4 w-4" />
-    <span><span className="sr-only">Просмотры: </span>{count.toLocaleString('ru-RU')}</span>
+  return <span data-owner-views className="ml-auto inline-flex max-w-full items-center gap-1 text-xs font-semibold tabular-nums text-slate-700" title="Просмотры">
+    <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
+    <span className="min-w-0 [font-family:Arial,Helvetica,sans-serif] [overflow-wrap:anywhere]"><span className="sr-only">Просмотры: </span>{count.toLocaleString('ru-RU')}</span>
   </span>;
 }
 
