@@ -34,6 +34,9 @@ export function createApplicationPaymentClient(transport:typeof fetch){
   try{for(;;){signal.throwIfAborted();const part=await reader.read().catch(transportFailure);signal.throwIfAborted();if(part.done){complete=true;break;}size+=part.value.byteLength;if(size>16384||chunks.length>=1024)throw Error();chunks.push(part.value);}}
   finally{try{if(!complete)await reader.cancel().catch(()=>undefined);}finally{reader.releaseLock();}}
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length;}const value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+  if(body.action==='order'&&response.status===503&&value?.error?.code==='CHECKOUT_UNAVAILABLE'&&!response.headers.has('Retry-After')){
+   throw new ApplicationPaymentClientError('STATUS_NETWORK_UNAVAILABLE');
+  }
   if(response.status!==200){const codes:Record<string,number>={OFFER_CHANGED:409,UNAUTHENTICATED:401,INVALID_INPUT:422,RATE_LIMITED:429,CHECKOUT_DISABLED:503,CHECKOUT_NOT_READY:409,CHECKOUT_CHANGED:409,APPLICATION_CHANGED:409,APPLICATION_BUSY:409,APPLICATION_NOT_FOUND:404},code=value?.error?.code;
    throw new ApplicationPaymentClientError(typeof code==='string'&&Object.hasOwn(codes,code)&&codes[code]===response.status?code:'UNKNOWN');}return value;
  }

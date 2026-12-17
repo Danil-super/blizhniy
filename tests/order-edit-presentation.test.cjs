@@ -13,6 +13,7 @@ function formTree(initial, localPayment = true) {
   const jsx = (type, props) => ({ type, props });
   const amount = () => null, terms = () => null, calls = [];
   const dependencies = {
+    '@/lib/cabinet-field-validation': require('../src/lib/cabinet-field-validation.ts'),
     react: { useRef: () => ({ current: null }), useState: value => [value, () => {}], useId: () => 'profession' },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     '@/components/FormPanel': {}, '@/components/VacancyEmployerFields': {}, './VacancyEmployerFlow': {},

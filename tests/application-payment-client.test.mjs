@@ -65,6 +65,21 @@ test('a payment gateway outage must not replay application preparation or dispat
   assert.equal(attempts,3);
  }
 });
+test('application checkout outage only allows polling the same order',async()=>{
+ for(const [status,headers,expected] of [
+  [503,{},'STATUS_NETWORK_UNAVAILABLE'],[500,{},'UNKNOWN'],[503,{'Retry-After':'60'},'UNKNOWN'],
+ ]){
+  const calls=[];
+  const client=createApplicationPaymentClient(async(_url,init)=>{
+   calls.push(JSON.parse(init.body).action??init.method);
+   return Response.json({error:{code:'CHECKOUT_UNAVAILABLE'}},{status,headers});
+  });
+  await assert.rejects(client.read(owner,paymentId),{code:expected});
+  await assert.rejects(client.prepare(owner,input),{code:'UNKNOWN'});
+  await assert.rejects(client.dispatch(owner,paymentId),{code:'UNKNOWN'});
+  assert.deepEqual(calls,['order','PUT','dispatch']);
+ }
+});
 test('application status uses the short placement deadline but sending still waits for the provider',async t=>{
  const deadlines=[];
  t.mock.method(AbortSignal,'timeout',ms=>{

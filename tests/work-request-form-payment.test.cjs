@@ -2,6 +2,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 function render(initial){
  const jsx=(type,props)=>({type,props}),exportsObject={},select=()=>null;
  const dependencies={react:{useRef:()=>({current:null}),useState:value=>[value,()=>{}],useId:()=> 'profession'},
+  '@/lib/cabinet-field-validation':require('../src/lib/cabinet-field-validation.ts'),
   'react/jsx-runtime':{jsx,jsxs:jsx},'@/components/FormPanel':{},'@/components/VacancyEmployerFields':{},'./VacancyEmployerFlow':{},
   '@/components/listings/ListingWorkflowProvider':{useListingPostmoderation:()=>true,useLocalPaymentSimulation:()=>true},'@/components/listings/ComplimentaryPlacement':{ComplimentaryPlacement:()=>null},'@/components/listings/ListingFormControls':{},'@/components/LegalConsentCheckbox':{},
   '@/lib/data':{professions:[]},'@/components/listings/PrivateDraftEditor':{draftButton:'button'},'./WorkPublicationPhotos':{},'./WorkAmountField':{},

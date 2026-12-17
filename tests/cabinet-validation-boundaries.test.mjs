@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {loadProfileModule} from './production-profile-module.mjs';
+import {validOrganizationName} from '../src/lib/cabinet-field-validation.ts';
 import {parseListingFormDraft} from '../src/lib/listing-form-contract.ts';
 import {parseWorkPublicationForm} from '../src/lib/work-publication-contract.ts';
 import {parseServicePublicationForm} from '../src/lib/service-publication-contract.ts';
@@ -24,6 +25,55 @@ const textParsers=[
 test('profile name is human text, not digits or markup, without excluding compound or international names',()=>{
  for(const name of ['Иван123','12345','<script>alert(1)</script>','Анна @ example'])assert.throws(()=>parseProductionProfile({name}),`reject invalid name ${JSON.stringify(name)}`);
  for(const name of ['Анна-Мария','О\'Коннор','Д’Артаньян','Jean Luc','José'])assert.equal(parseProductionProfile({name}).name,name);
+});
+
+test('new publication labels and organization details cannot consist of invisible filler letters',()=>{
+ for(const value of ['\u3164\u3164\u3164','\u115f\u1160\u1160']){
+  assert.equal(validOrganizationName(value),false);
+  assert.throws(()=>parseProductionProfile({organizationAddress:value}));
+  assert.throws(()=>parseServicePublicationForm('marquee',{title:value},true));
+  for(const field of ['title','address']){
+   const data={[field]:value};
+   for(const parse of [
+    write=>parseListingFormDraft({kind:'prodam',...data},write),
+    write=>parseWorkPublicationForm('vacancy',data,write),
+    write=>parseWorkPublicationForm('workRequest',data,write),
+    write=>parseServicePublicationForm('specialist',data,write),
+   ]){
+    assert.throws(()=>parse(true));
+    assert.equal(parse(false)[field],value);
+   }
+  }
+ }
+});
+
+test('vacancy districts reject invalid input on write and preserve earlier snapshots for editing',()=>{
+ for(const district of ['Фестивальный (ФМР)','1-й микрорайон','мкр. № 3','Северо-Западный','Я'.repeat(160)]){
+  assert.equal(parseWorkPublicationForm('vacancy',{district},true).district,district);
+ }
+ assert.equal(parseWorkPublicationForm('vacancy',{district:''},true).district,null);
+ for(const district of ['Реп6543пачв!"№;%:%;?*','@@@@','---','\u3164\u3164','мкр. <3>']){
+  assert.throws(()=>parseWorkPublicationForm('vacancy',{district},true));
+  assert.equal(parseWorkPublicationForm('vacancy',{district},false).district,district);
+ }
+ assert.throws(()=>parseWorkPublicationForm('vacancy',{district:'Я'.repeat(161)},true));
+});
+
+test('invisible descriptions cannot fill a placement, while saved versions remain readable',()=>{
+ for(const description of ['\u3164'.repeat(24),'\u200b\u200d','\u0301\u0308','\u2800']){
+  for(const parse of [
+   write=>parseListingFormDraft({kind:'prodam',description},write),
+   write=>parseWorkPublicationForm('vacancy',{description},write),
+   write=>parseWorkPublicationForm('workRequest',{description},write),
+   write=>parseServicePublicationForm('specialist',{description},write),
+  ]){
+   assert.throws(()=>parse(true));
+   assert.equal(parse(false).description,description);
+  }
+ }
+ for(const description of ['', 'Врач-педиатр', 'Е\u0308лка', 'Ремонт 🛠️']){
+  assert.equal(parseWorkPublicationForm('vacancy',{description},true).description,description);
+ }
 });
 
 for(const [kind,parse] of textParsers){

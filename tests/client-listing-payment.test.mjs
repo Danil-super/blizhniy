@@ -3,6 +3,26 @@ import {createListingPaymentClient,ListingPaymentClientError} from '../src/lib/c
 const owner='11111111-1111-4111-8111-111111111111',id='22222222-2222-4222-8222-222222222222',key='33333333-3333-4333-8333-333333333333';
 const order={id,creationKey:key,targetId:key,targetRevision:'9007199254740993',tariffId:'listing-publication',amount:'199.99',durationDays:30,status:'created',createdAt:'2026-10-19T12:00:00.123456Z'};
 const snapshot={order,fulfillment:null};
+test('only the matching temporary API status allows automatic placement readback',async()=>{
+ for(const [action,code,other] of [
+  ['order','CHECKOUT_UNAVAILABLE','PAYMENT_HISTORY_UNAVAILABLE'],
+  ['specialistOrder','PAYMENT_HISTORY_UNAVAILABLE','CHECKOUT_UNAVAILABLE'],
+ ]){
+  for(const [status,reason,headers,expected] of [
+   [503,code,{},'STATUS_NETWORK_UNAVAILABLE'],[500,code,{},'UNKNOWN'],
+   [503,other,{},'UNKNOWN'],[503,code,{'Retry-After':'60'},'UNKNOWN'],
+   [503,'CHECKOUT_DISABLED',{},'CHECKOUT_DISABLED'],
+  ]){
+   let reads=0;
+   const client=createListingPaymentClient(async()=>{
+    reads++;
+    return Response.json({error:{code:reason}},{status,headers});
+   },action);
+   await assert.rejects(client.read(owner,id),{code:expected});
+   assert.equal(reads,1);
+  }
+ }
+});
 test('payment readback is cookie-only, owner/id-bound, no-store and has no financial side effects or retries',async()=>{
  const calls=[],client=createListingPaymentClient(async(path,init)=>{calls.push({path,init});return Response.json(snapshot);});
  assert.deepEqual(await client.read(owner,id),snapshot);assert.equal(calls.length,1);

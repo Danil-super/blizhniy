@@ -281,6 +281,19 @@ test('work publication production pages preserve complete forms and use Russian 
    await run(kind+' complete form survives focus, recovers lost create acknowledgement by intent and edits through cabinet CAS',kind,async({page,state,collection})=>{
     const response=await page.goto(origin+chosen[kind].path,{waitUntil:'domcontentloaded'});assert.equal(response.status(),200,output);
     await fillWorkForm(page,kind,pixels);
+    if(kind==='vacancy'){
+     const district=page.locator('input[name="district"]');
+     await district.fill('Северо-Западный!%;?*');
+     assert.equal(await district.inputValue(),'Северо-Западный');
+     assert.equal(await district.getAttribute('maxlength'),'160');
+     assert.equal(await district.evaluate(field=>field.checkValidity()),true);
+    }
+    const descriptionField=page.locator('textarea[name="description"]');
+    const originalDescription=await descriptionField.inputValue();
+    await descriptionField.fill('\u3164'.repeat(24));
+    assert.equal(await descriptionField.evaluate(field=>field.validationMessage),'Добавьте текст описания.');
+    await descriptionField.fill(originalDescription);
+    assert.equal(await descriptionField.evaluate(field=>field.checkValidity()),true);
     const focused=page.waitForResponse(response=>new URL(response.url()).pathname==='/api/account/session');
     await recheckAfterPublicationInterval(page);
     assert.equal((await focused).status(),200);
@@ -299,6 +312,7 @@ test('work publication production pages preserve complete forms and use Russian 
     assert.equal(state.workCalls.filter(row=>row.method==='PUT').length,1);assert.equal(state.uploads.length,1);
     assert.ok(state.sequence.indexOf('upload')<state.sequence.indexOf('work:create'),'photos are uploaded before creating the publication');
     const create=state.workCalls.find(row=>row.body.action==='create').body;
+    if(kind==='vacancy')assert.equal(create.form.district,'Северо-Западный');
     assert.equal(create.form.professionName,'Сантехник');assert.equal(create.form.cityName,'Краснодар');
     assert.equal(create.form.professionId,profession.id);
     assert.equal(create.form.photoIds.length,1);assert.equal(create.form.messengerUrl,null);
@@ -314,6 +328,7 @@ test('work publication production pages preserve complete forms and use Russian 
     collection().set(original.id,{...original,form:{...original.form,...privateLocation}});
     await page.getByRole('button',{name:chosen[kind].title,exact:true}).click();
     await page.locator('input[name="title"]').waitFor();assert.equal(await page.locator('input[name="title"]').inputValue(),chosen[kind].title);
+    if(kind==='vacancy')assert.equal(await page.locator('input[name="district"]').inputValue(),'Северо-Западный');
     assert.equal(await page.locator('input[name="locationMode"]').inputValue(),'city');
     assert.equal(await page.locator('input[name="address"]').inputValue(),'');
     assert.equal(await page.locator('input[name="privateAddress"]').getAttribute('type'),'hidden');
