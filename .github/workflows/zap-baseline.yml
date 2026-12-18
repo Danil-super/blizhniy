@@ -44,12 +44,10 @@ jobs:
           docker run --rm \
             --group-add "$(id -g)" \
             -v "${ZAP_REPORT_DIR}:/zap/wrk/:rw" \
+            -v "${GITHUB_WORKSPACE}/scripts:/blizhniy-ci:ro" \
+            --entrypoint python3 \
             ghcr.io/zaproxy/zaproxy:stable \
-            zap-baseline.py \
-              -t "${TARGET_URL}" \
-              -r zap-report.html \
-              -J zap-report.json \
-              -w zap-report.md 2>&1 | tee "${ZAP_REPORT_DIR}/zap-baseline.log"
+            -B /blizhniy-ci/run_zap_baseline.py "${TARGET_URL}" 2>&1 | tee "${ZAP_REPORT_DIR}/zap-baseline.log"
           statuses=("${PIPESTATUS[@]}")
           ZAP_EXIT_CODE=${statuses[0]}
           if [[ "${statuses[1]}" != 0 ]]; then exit 1; fi
