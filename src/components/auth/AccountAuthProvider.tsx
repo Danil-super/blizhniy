@@ -44,7 +44,8 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
         if (!channel || event.type === "online") void store.refreshPublication(false);
         return;
       }
-      void store.refresh(!strict);
+      if (strict) refresh();
+      else void store.refresh(true, "focus");
     };
     const visibility = (event: Event) => { if (document.visibilityState === "visible") revalidate(event); };
     let cached = false;

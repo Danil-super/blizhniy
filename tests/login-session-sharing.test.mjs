@@ -5,6 +5,36 @@ import { createAccountSessionState } from "../src/lib/account-session-state.ts";
 
 const user = { id: "12345678-1234-4321-8765-123456789abc", email: "fixture@example.invalid", role: "user", isBlocked: false };
 
+test("tab focus hides the previous owner before its one transport retry and honors account changes", async t => {
+  const store = createAccountSessionState(account.productionAccount.session);
+  const fetch = t.mock.method(globalThis, "fetch", async path => {
+    assert.equal(path, "/api/account/session");
+    return Response.json({ user });
+  });
+  await store.refresh();
+  const observations = [];
+  fetch.mock.mockImplementation(async () => {
+    observations.push(store.read().userId);
+    throw new TypeError("disconnected");
+  });
+  await store.refresh(true, "focus");
+  assert.deepEqual(observations, [user.id, null]);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(store.read().state, "unavailable");
+
+  fetch.mock.mockImplementation(async () => Response.json({ user }));
+  await store.refresh();
+  fetch.mock.mockImplementation(async () => {
+    store.beginChange();
+    throw new TypeError("disconnected");
+  });
+  await store.refresh(true, "focus");
+  assert.equal(fetch.mock.callCount(), 5);
+  fetch.mock.mockImplementation(async () => Response.json({ user: null }));
+  await store.endChange();
+  assert.equal(store.read().state, "signed-out");
+});
+
 test("a confirmed login and its shared header use one session read, also during focus", async () => {
   let reads = 0, release;
   const store = createAccountSessionState(async () => { reads++; return null; });

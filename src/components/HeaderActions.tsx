@@ -8,10 +8,10 @@ import { useAuthState } from "@/components/auth/useAuthState";
 
 export function HeaderActions({ compact = false, searchCity }: { compact?: boolean; searchCity?: string }) {
   const { state } = useAuthState();
-  const signedIn = state === "signed-in" || state === "admin";
-  const authHref = signedIn || state === "loading" ? "/cabinet" : "/auth";
-  const authLabel = signedIn || state === "loading" ? "Кабинет" : "Вход";
-  const AuthIcon = signedIn || state === "loading" ? UserRound : LockKeyhole;
+  const signedOut = state === "signed-out";
+  const authHref = signedOut ? "/auth" : "/cabinet";
+  const authLabel = signedOut ? "Вход" : "Кабинет";
+  const AuthIcon = signedOut ? LockKeyhole : UserRound;
   const iconClassName = "h-[18px] w-[18px]";
   const actionIconClassName =
     `inline-flex ${compact ? "h-11 w-11 sm:h-9 sm:w-9" : "h-9 w-9"} shrink-0 items-center justify-center rounded-full border border-emerald-200 bg-emerald-50 text-[#2f8f12] shadow-sm`;

@@ -101,6 +101,13 @@ for (const state of ['signed-out', 'signed-in', 'admin', 'loading']) {
   });
 }
 
+test('A session outage keeps the cabinet shortcut without disclosing admin access', () => {
+  const html = renderHeader('unavailable');
+  assert.equal(byHref(html, '/cabinet').attributes['aria-label'], 'Кабинет');
+  assert.equal(byHref(html, '/admin'), undefined);
+  assert.equal(byHref(html, '/auth'), undefined);
+});
+
 test('Header mobile account and notifications have matching 44px icon targets', () => {
   for (const state of ['signed-out', 'signed-in', 'admin', 'loading']) {
     const html = renderHeader(state);

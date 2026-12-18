@@ -21,6 +21,40 @@ const lifecycle = page => page.evaluate(() => {
 const waitLogin = page => page.getByLabel("Email", { exact: true }).waitFor();
 
 export async function testLoginFocusScenarios({ run, origin, password }) {
+  await run("returning to the home tab recovers one interrupted read and honors subsequent logout", async ({ page, state, calls }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(origin + "/auth");
+    await page.getByLabel("Email", { exact: true }).fill(identity(false).email);
+    await page.getByLabel("Пароль", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await page.waitForURL(origin + "/");
+    await page.getByRole("heading", { name: /Все нужное рядом/ }).waitFor();
+    const nav = page.getByRole("navigation", { name: "Мобильная навигация" });
+    const header = page.locator("header");
+    await header.getByRole("link", { name: "Кабинет", exact: true }).waitFor();
+    const profile = nav.getByRole("link", { name: "Профиль", exact: true });
+    await profile.waitFor();
+    let reads = 0;
+    state.override = (route, action) => {
+      assert.equal(action, "session");
+      if (++reads === 1) return route.abort();
+      return route.fulfill(state.active ? { json: { user: state.active } } : anonymous);
+    };
+    const recovered = page.waitForResponse(response => reads === 2 && response.url() === origin + "/api/account/session" && response.status() === 200, { timeout: 3000 });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await recovered;
+    await render(page);
+    assert.equal(reads, 2);
+    assert.equal(await profile.isVisible(), true);
+    assert.equal(await header.getByRole("link", { name: "Кабинет", exact: true }).isVisible(), true);
+    state.active = null;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await nav.getByRole("link", { name: "Вход", exact: true }).waitFor();
+    assert.equal(reads, 3);
+    await header.getByRole("link", { name: "Вход", exact: true }).waitFor();
+    assert.deepEqual(calls.map(call => call.action), ["login"]);
+  });
+
   for (const disconnect of [false, true]) {
     await run(`a verified login keeps the profile visible without redundant reads (disconnect=${disconnect})`, async ({ page, state, calls }) => {
       await page.setViewportSize({ width: 375, height: 812 });
