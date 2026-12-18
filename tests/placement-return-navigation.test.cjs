@@ -180,3 +180,24 @@ test('a bank app can stay open beyond the polling window without consuming check
   assert.equal(h.timerCount,0);
  }finally{h.stop();}
 });
+
+test('slow outgoing navigation and cabinet resume preserve both return checks for the provider',async t=>{
+ const storage=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+ let marker=null;
+ Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:()=>marker}});
+ t.after(()=>{if(storage)Object.defineProperty(globalThis,'sessionStorage',storage);else delete globalThis.sessionStorage;});
+ const pending={testPublication:true,order:{id:payment,status:'pending'},fulfillment:null};
+ for(const [phase,resume] of [['outgoing',false],['cabinet',true],['returned',false]]){
+  const h=mount({workRequest:true,resume});
+  try{
+   h.setResult(pending);
+   await h.settle();
+   // Dispatch writes the marker before the browser commits the cross-origin navigation.
+   marker=payment;
+   for(let i=0;i<6;i++)await h.tick();
+   assert.equal(h.reads.length,7);
+   assert.deepEqual(h.reads.map(([, ,options])=>options.returning),Array(7).fill(phase==='returned'),phase);
+   assert.deepEqual(h.navigation,[]);
+  }finally{h.stop();}
+ }
+});

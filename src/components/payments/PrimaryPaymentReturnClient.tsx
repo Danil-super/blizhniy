@@ -31,6 +31,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  // A session refresh on reconnect must not retry a rate-limited read.
  const limitedRead=useRef<number|null>(null);
  const sessionRechecked=useRef<number|null>(null);
+ const returnOnArrival=useRef<boolean|null>(null);
  const [providerReturn,setProviderReturn]=useState<'waiting'|'confirmed'|null>(null);
  const [cancellationPending,setCancellationPending]=useState(false);
  const [launchBusy,setLaunchBusy]=useState(false);
@@ -40,9 +41,13 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
   if(limitedRead.current===retry)return;
   if(!visible||cancellationPending)return;
   const controller=new AbortController();setBusy(true);
-  let returningFromProvider=false;
-  try{returningFromProvider=sessionStorage.getItem(placementProviderReturnKey)===paymentId;}
-  catch{/* Browser storage is optional for checking the payment. */}
+  // Dispatch writes the marker before leaving. Polls on this page must not
+  // consume the two accelerated checks while the provider page is loading.
+  if(returnOnArrival.current===null){
+   try{returnOnArrival.current=!resume&&sessionStorage.getItem(placementProviderReturnKey)===paymentId;}
+   catch{returnOnArrival.current=false;}
+  }
+  const returningFromProvider=returnOnArrival.current;
   setProviderReturn(returningFromProvider?'waiting':null);
   void (specialist?specialistPaymentStatus:workRequest?workRequestPaymentStatus:vacancy?vacancyPaymentStatus:listingPayment).read(owner,paymentId,{signal:controller.signal,returning:returningFromProvider}).then(value=>{
    if(controller.signal.aborted)return;
@@ -62,7 +67,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
    }
   }).finally(()=>{if(!controller.signal.aborted)setBusy(false);});
   return()=>controller.abort();
- },[owner,paymentId,visible,retry,vacancy,workRequest,specialist,cancellationPending]);
+ },[owner,paymentId,visible,retry,vacancy,workRequest,specialist,cancellationPending,resume]);
  const localSimulation=useLocalPaymentSimulation(),account=usePrimaryAccountAuth();
  const hostedSpecialist=specialist&&account?.userId===owner&&account?.specialistTest===true&&snapshot?.canResumeSpecialist===true;
  const localOrEnrolled=localSimulation||(specialist?account?.specialistTest
@@ -124,7 +129,7 @@ export function PrimaryPaymentReturnClient({resume=false,paymentId,testCheckout=
   <section aria-label="Статус оплаты" className="w-full min-w-0 max-w-lg rounded-xl border border-slate-200 bg-white p-5 shadow-card sm:p-6">
    <h1 className="mb-4 text-2xl font-bold text-slate-950">Оплата размещения</h1>
    {!visible&&<div role="status" className="text-sm leading-6 text-slate-700">{auth?.state==='signed-out'?<><p>Войдите в аккаунт, из которого оформляли заказ.</p><Link className={`${button} mt-4`} href={`/auth?returnTo=${encodeURIComponent(returnTo)}`}>Войти и проверить оплату</Link></>:<><p>Проверяем доступ. Данные заказа временно скрыты.</p>{(!auth||auth.state==='unavailable')&&<button type="button" className={`${button} mt-4`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку входа</button>}</>}</div>}
-   {scope&&<StatusReader resume={resume} key={`${scope}:${paymentId}:${vacancy}:${workRequest}:${specialist}`} owner={scope} paymentId={paymentId} visible={visible} cancellationEnabled={cancellationEnabled} testCheckout={testCheckout} vacancy={vacancy} workRequest={workRequest} specialist={specialist}/>}
+   {scope&&<StatusReader resume={resume} key={`${scope}:${paymentId}:${vacancy}:${workRequest}:${specialist}:${resume}`} owner={scope} paymentId={paymentId} visible={visible} cancellationEnabled={cancellationEnabled} testCheckout={testCheckout} vacancy={vacancy} workRequest={workRequest} specialist={specialist}/>}
   </section>
  </main>;
 }
