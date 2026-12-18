@@ -10,6 +10,7 @@ import {getHostedPublicationRestrictionMigrations,getRegisteredTestPaymentMigrat
 import {getHostedMarqueeQueueMigration,getHostedMarqueeAdmissionMigration,getHostedPlacementRenewalMigration,getHostedSpecialistRepeatMigration,getHostedRefundSchemaVersion,getHostedNotificationMigrations,getHostedSpecialistRefundMigration,getHostedPlacementRefundProofMigration,getHostedMarqueeRefundRecoveryMigration,getUndeliveredResponseCompensationMigration,getHostedRefundMigrationPlan,getPaymentReconciliationAlertMigration,getPaymentReconciliationRecoveryMigration,getCheckoutCancellationMigrations,getPaidResponseMigrations,getListingViewsMigration,getBookingLifecycleMigration,getPublicationTestMigrationPlan,assertPublicationTestSchema,assertExtendedPublicationTestSchema,hasInboxPreferenceObjects,getInboxPreferenceMigration,getSpecialistAccountTestMigration} from './publication-test-release-plan.mjs';
 
 const role='blizhniy_payment_reconciler';
+const manualFunctions=[['payment_manual_check.claim(text,uuid)', '7a1abb0ebcc4f508819da0f9961ab3d22b3d1a55a948676b9a05b745922eb46c'], ['payment_manual_check.reap(text)', '629a6ae190b24ca5554b24343cb656eccec64b42a4d9a061488028f0312eff1f'], ['payment_manual_check.finish(text,uuid,uuid,text,text)', '822b811617587457d5dc4395a303fe8e0fa48f45ec6261ae47346271706b72ad']];
 const locks=['users','payment_checkout_intents','categories','cities','media_objects','listing_moderation'];
 const columns=text=>text.split(',');
 const policy={
@@ -55,9 +56,9 @@ export function getPaymentReconciliationRolePlan(database,{cabinet=false,publica
  * Approved managed-PG exception: bootstrap postgres -> gen_user ADMIN only, never INHERIT/SET.
  * It does not authenticate a merchant or turn TEST into database row-level isolation.
  */
-export async function verifyPaymentReconciliationDatabase(db,{database,publicationTest=false,specialistAccountTest=false,registeredAccounts=false}={},onMarqueeQueueVerified) {
+export async function verifyPaymentReconciliationDatabase(db,{database,publicationTest=false,specialistAccountTest=false,registeredAccounts=false,manualChecks=false}={},onMarqueeQueueVerified) {
  try {
-  if(!validDatabase(database)||typeof publicationTest!=='boolean'||typeof specialistAccountTest!=='boolean'||typeof registeredAccounts!=='boolean'||(specialistAccountTest||registeredAccounts)&&!publicationTest)throw new Error('Invalid reconciliation target');
+  if(!validDatabase(database)||typeof publicationTest!=='boolean'||typeof specialistAccountTest!=='boolean'||typeof registeredAccounts!=='boolean'||typeof manualChecks!=='boolean'||manualChecks&&!registeredAccounts||(specialistAccountTest||registeredAccounts)&&!publicationTest)throw new Error('Invalid reconciliation target');
   const plan=approved();
   return await db.transaction(async tx=>{
    if(publicationTest)await tx.query('set transaction isolation level repeatable read');
@@ -158,7 +159,7 @@ export async function verifyPaymentReconciliationDatabase(db,{database,publicati
    if(refundSchema)await assertRefundSchema(tx,schema);
    if(publicationTest)await assertPublicationTestSchema(tx,{hostedRefunds});
    if(specialistTerms||inbox)await assertExtendedPublicationTestSchema(tx,{specialist:specialistTerms,inbox,enrollment,bookings,views,responses,cancellations,recovery,reconciliationAlert,hostedRefunds,undeliveredCompensation,marqueeRefunds,placementRefundProof,specialistRefunds,specialistRepeat,placementRenewals,marqueeAdmission,marqueeQueue,notifications:hostedSchema>=87,registeredAccounts:hostedSchema>=99,testPlacementPhoneAccess:hostedSchema>=100,simplifiedPlacement:hostedSchema===103});
-   await assertFinancialCatalogPrivileges(tx,{paidResponses:responses===true});
+   await assertFinancialCatalogPrivileges(tx,{paidResponses:responses===true,manualChecks});
    const actual=(await tx.query(`select n.nspname||'.'||c.relname||'.'||a.attname||':'||p.privilege as key,
     has_column_privilege(c.oid,a.attnum,p.privilege||' WITH GRANT OPTION') as grantable
     from pg_class c join pg_namespace n on n.oid=c.relnamespace join pg_attribute a on a.attrelid=c.oid
@@ -180,7 +181,18 @@ export async function verifyPaymentReconciliationDatabase(db,{database,publicati
     where n.nspname not in ('pg_catalog','information_schema') and has_function_privilege(p.oid,'EXECUTE')
      and ($1::boolean=false or p.oid is distinct from to_regprocedure('app_response.deliver(uuid,uuid)'))
      and ($2::boolean=false or p.oid is distinct from to_regprocedure('app.apply_hosted_placement_renewal(uuid,uuid)'))
-     and ($3::boolean=false or p.oid is distinct from to_regprocedure('app.next_hosted_marquee(text)')) limit 1`,[responses===true,placementRenewals,marqueeQueue]);
+     and ($3::boolean=false or p.oid is distinct from to_regprocedure('app.next_hosted_marquee(text)'))
+     and not exists(select from unnest($4::text[]) as f(signature) where to_regprocedure(f.signature)=p.oid) limit 1`,
+    [responses===true,placementRenewals,marqueeQueue,manualChecks?manualFunctions.map(([signature])=>signature):[]]);
+   if(manualChecks)for(const entry of manualFunctions){
+    const checked=await tx.query(`select 1 from pg_proc p join pg_roles r on r.oid=p.proowner
+     where p.oid=to_regprocedure($1) and p.prosecdef and p.proconfig=array['search_path=pg_catalog, pg_temp']::text[]
+     and has_function_privilege(p.oid,'EXECUTE') and not has_function_privilege(p.oid,'EXECUTE WITH GRANT OPTION')
+     and r.rolname not in ('blizhniy_payment_reconciler','blizhniy_runtime')
+     and not exists(select from aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a where a.grantee=0 and a.privilege_type='EXECUTE')
+     and encode(sha256(convert_to(p.prosrc,'UTF8')),'hex')=$2`,entry);
+    if(checked.rows.length!==1)throw new Error('Invalid manual TEST queue function');
+   }
    if(dangerous.rows.length||functions.rows.length)throw new Error('Invalid object privileges');
    const guardBody=plan.at(-1).sql.match(/as \$\$([\s\S]*?)\$\$;/)?.[1];
    if(!guardBody)throw new Error('Invalid guard source');

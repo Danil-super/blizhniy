@@ -33,13 +33,13 @@ function snapshot(value:unknown,id:string):ListingPaymentSnapshot|null{
  return{order,fulfillment,...(marked?{testPublication:true as const}:{}),...(testOnly?{testOnly:true as const}:{})};
 }
 export function createListingPaymentClient(transport:typeof fetch,action:'order'|'specialistOrder'='order'){return{
- async read(owner:string,paymentId:string,options:{signal?:AbortSignal;returning?:boolean}={}):Promise<ListingPaymentSnapshot|null>{
+ async read(owner:string,paymentId:string,options:{signal?:AbortSignal;returning?:boolean;requestRecheck?:true}={}):Promise<ListingPaymentSnapshot|null>{
   try{
    const expectedOwnerId=parseListingDraftId(owner),id=parseListingDraftId(paymentId);
    options.signal?.throwIfAborted();const timeout=AbortSignal.timeout(15000),signal=options.signal?AbortSignal.any([timeout,options.signal]):timeout;
    const networkUnavailable = (): never => { throw new ListingPaymentClientError('STATUS_NETWORK_UNAVAILABLE'); };
    const response=await transport('/api/account/listing-checkout',{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(options.returning?{'X-Blizhniy-Placement-Return':'1'}:{})},body:JSON.stringify({expectedOwnerId,action,paymentId:id})}).catch(networkUnavailable);
+    headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(options.returning?{'X-Blizhniy-Placement-Return':'1'}:{}),...(options.requestRecheck&&action==='order'?{'X-Blizhniy-Payment-Recheck':'1'}:{})},body:JSON.stringify({expectedOwnerId,action,paymentId:id})}).catch(networkUnavailable);
    if(response.status===502||response.status===504){
     await response.body?.cancel().catch(networkUnavailable);
     networkUnavailable();

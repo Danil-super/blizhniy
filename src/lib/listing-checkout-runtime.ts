@@ -38,7 +38,7 @@ async function handleCheckout(request:Request,targetType?:'vacancy'|'workRequest
    const store=new PostgresListingCheckoutStore(db,config,{postmoderation:readPostmoderationEnabled(),testModeHistory:true,...(renewalOwner?{renewals:true,renewWithinPeriod:true}:{}),
     ...(!targetType?{archiveRemoval:await ownerLifecycleAvailable(db)}:{}),
     ...(targetType?{targetType}:{}),...(dispatch?.publication?{publicationTestOwner:dispatch.ownerId}:{}),
-    ...(dispatch?.registeredAccounts?{registeredAccounts:true}:{})});
+    ...(dispatch?.registeredAccounts?{registeredAccounts:true,...(process.env.BLIZHNIY_TEST_MANUAL_RECHECK==='enabled'?{manualChecks:true}:{})}:{})});
    return{store,limiter,payments:dispatch?createAccountTestListingPayment(db,store,dispatch):null};
   },undefined,{readOnly:process.env.BLIZHNIY_LISTING_PAYMENT==='disabled'||!!targetType&&process.env.BLIZHNIY_LISTING_PAYMENT!=='account-publication-test'})(request);
  }catch{return authJson({error:{code:'CHECKOUT_UNAVAILABLE'}},503);}

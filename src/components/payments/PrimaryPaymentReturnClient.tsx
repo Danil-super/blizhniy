@@ -32,6 +32,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
  const limitedRead=useRef<number|null>(null);
  const sessionRechecked=useRef<number|null>(null);
  const returnOnArrival=useRef<boolean|null>(null);
+ const requestRecheck=useRef(false);
  const [providerReturn,setProviderReturn]=useState<'waiting'|'confirmed'|null>(null);
  const [cancellationPending,setCancellationPending]=useState(false);
  const [launchBusy,setLaunchBusy]=useState(false);
@@ -48,8 +49,9 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
    catch{returnOnArrival.current=false;}
   }
   const returningFromProvider=returnOnArrival.current;
+  const manual=requestRecheck.current;requestRecheck.current=false;
   setProviderReturn(returningFromProvider?'waiting':null);
-  void (specialist?specialistPaymentStatus:workRequest?workRequestPaymentStatus:vacancy?vacancyPaymentStatus:listingPayment).read(owner,paymentId,{signal:controller.signal,returning:returningFromProvider}).then(value=>{
+  void (specialist?specialistPaymentStatus:workRequest?workRequestPaymentStatus:vacancy?vacancyPaymentStatus:listingPayment).read(owner,paymentId,{signal:controller.signal,returning:returningFromProvider,...(manual?{requestRecheck:true as const}:{})}).then(value=>{
    if(controller.signal.aborted)return;
    sessionRechecked.current=null;
    setSnapshot(value);setLoaded(true);setError(null);
@@ -107,6 +109,7 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
   {cancellationFocus===null&&loaded&&!snapshot&&!error&&!busy&&<p role="status" className="text-sm leading-6 text-slate-700">Платёж недоступен. Проверьте ссылку и убедитесь, что вошли в аккаунт, из которого оформляли заказ.</p>}
   <div className="mt-5 flex flex-wrap gap-3">{(!confirmed||error)&&<button type="button" className={`${button} aria-disabled:opacity-60`} aria-disabled={busy||undefined} disabled={cancellationPending||launchBusy} onClick={()=>{
    if(busy||cancellationPending||launchBusy)return;
+   requestRecheck.current=!specialist&&snapshot?.testPublication===true&&snapshot.order.status==='pending';
    setAutomaticChecks(0);
    setRetry(value=>value+1);
   }}>Проверить статус</button>}<Link href={cabinet} className={button} onNavigate={event=>{
