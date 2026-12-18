@@ -38,7 +38,8 @@ function mount(options={},onTimer=()=>{}){
  function render(){dirty=false;const used=new Set();tree=expand(jsx(exports.PrimaryPaymentReturnClient,{paymentId:payment,testCheckout:true,...options}),'root',used);for(const [key,i] of instances)if(!used.has(key)){for(const v of i.values)v?.cleanup?.();instances.delete(key);}while(effects.length)effects.shift()();}
  async function settle(){for(let i=0;i<12;i++){await new Promise(resolve=>setImmediate(resolve));if(dirty)render();}}
  render();return{navigation,receipts,reads,settle,setResult:v=>result=v,setRead:v=>readOverride=v,setAuth:v=>{auth=v;render();},
-  buttons:()=>walk(tree).filter(n=>n.type==='button').map(text),links:()=>walk(tree).filter(n=>n.type==='a'),
+  buttons:()=>walk(tree).filter(n=>n.type==='button').map(text),
+  async click(label){const control=walk(tree).find(n=>n.type==='button'&&text(n)===label);assert.ok(control);control.props.onClick();if(dirty)render();await settle();},links:()=>walk(tree).filter(n=>n.type==='a'),
   async tick(){assert.ok(timers.size,'Expected one automatic action');const [id,fn]=timers.entries().next().value;timers.delete(id);fn();if(dirty)render();await settle();},
   stop(){for(const i of instances.values())for(const v of i.values)v?.cleanup?.();},get timerCount(){return timers.size;}};
 }
@@ -197,6 +198,24 @@ test('slow outgoing navigation and cabinet resume preserve both return checks fo
    for(let i=0;i<6;i++)await h.tick();
    assert.equal(h.reads.length,7);
    assert.deepEqual(h.reads.map(([, ,options])=>options.returning),Array(7).fill(phase==='returned'),phase);
+   assert.deepEqual(h.navigation,[]);
+  }finally{h.stop();}
+ }
+});
+
+test('only an explicit refresh requests a server recheck for an already-linked TEST work order',async()=>{
+ for(const hosted of [true,false]){
+  const h=mount({workRequest:true,testCheckout:hosted,resume:true});
+  try{
+   h.setResult({...(hosted?{testPublication:true}:{}),order:{id:payment,status:'pending'},fulfillment:null});
+   await h.settle();
+   await h.tick();
+   assert.equal(h.reads.some(([, ,options])=>options.requestRecheck===true),false);
+   await h.click('Проверить статус');
+   assert.equal(h.reads.at(-1)[2].requestRecheck===true,hosted);
+   assert.deepEqual(h.reads.at(-1).slice(0,2),[owner,payment]);
+   await h.tick();
+   assert.equal(h.reads.at(-1)[2].requestRecheck===true,false);
    assert.deepEqual(h.navigation,[]);
   }finally{h.stop();}
  }

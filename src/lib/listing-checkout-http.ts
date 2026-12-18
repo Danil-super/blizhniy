@@ -50,7 +50,9 @@ export function createListingCheckoutHandler(config:{origin:string},runtime:()=>
    }else if(row.action==='order'){
     exact(row,['expectedOwnerId','action','paymentId']);const id=parseListingDraftId(row.paymentId);
     const returning=request.headers.get('x-blizhniy-placement-return')==='1';
-    execute=({store},token)=>(returning?store.readOrder(token,owner,id,true):store.readOrder(token,owner,id)).then(checkoutForCustomer);
+    const manual=!policy.readOnly&&request.headers.get('x-blizhniy-payment-recheck')==='1';
+    execute=({store},token)=>(manual?store.readOrder(token,owner,id,returning?true:undefined,true):
+     returning?store.readOrder(token,owner,id,true):store.readOrder(token,owner,id)).then(checkoutForCustomer);
    }else throw new AuthRequestError(422,'INVALID_INPUT');
    if(row.action==='dispatch'&&paymentOfferRequired()&&request.headers.get(paymentOfferHeader)!==paymentOfferHash)throw new AuthRequestError(409,'OFFER_CHANGED');
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');

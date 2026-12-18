@@ -49,3 +49,18 @@ test('account TEST actions require exact cookie input and remain disabled unless
  assert.equal((await handle(request({expectedOwnerId:owner,action:'dispatch',paymentId:id,status:'succeeded'},'POST'))).status,422);assert.equal(calls,0);
  const response=await handle(request({expectedOwnerId:owner,action:'dispatch',paymentId:id},'POST'));assert.equal(response.status,200);assert.deepEqual(await response.json(),{confirmationUrl:null,isTest:true});assert.equal(calls,1);
 });
+
+test('manual recheck uses the existing owner-bound checkout action and does nothing in read-only mode',async()=>{
+ const data={expectedOwnerId:owner,action:'order',paymentId:id};
+ for(const readOnly of [false,true]){
+  const calls=[];
+  const handle=createListingCheckoutHandler({origin},()=>({limiter:{allowProduction:async()=>true},
+   store:{readOrder:async(...args)=>{calls.push(args);return null;}}}),()=>{},{readOnly});
+  const header={'x-blizhniy-payment-recheck':'1'};
+  assert.equal((await handle(request(data,'POST',{...header,origin:'https://other.example.invalid'}))).status,403);
+  assert.equal((await handle(request(data,'POST',{...header,cookie:''}))).status,401);
+  assert.deepEqual(calls,[]);
+  assert.equal((await handle(request(data,'POST',header))).status,200);
+  assert.deepEqual(calls,[[ 'a'.repeat(64),owner,id,...(readOnly?[]:[undefined,true]) ]]);
+ }
+});
