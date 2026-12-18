@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getImageProps } from "next/image";
-import { ArrowRight, BriefcaseBusiness, MapPinned, PlusCircle } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, MapPinned, PlusCircle, Search } from "lucide-react";
 import mobileHero from "../../public/images/categories/home-hero-main.webp";
 import desktopHero from "../../public/images/categories/home-hero-desktop.webp";
 import mobileHero640 from "../../public/images/categories/previews/home-hero-640.avif";
@@ -55,6 +55,14 @@ export function HomeIntro() {
               >
                 Объявления
                 <ArrowRight className="h-4 w-4 sm:h-5 sm:w-5" />
+              </Link>
+              <Link
+                href="/poisk"
+                prefetch={false}
+                className="inline-flex h-10 touch-manipulation items-center justify-center gap-1.5 rounded-xl border border-blue-200 bg-white/95 px-3 text-xs font-bold text-blue-800 shadow-sm transition hover:border-blue-400 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 sm:h-12 sm:px-5 sm:text-sm"
+              >
+                <Search aria-hidden="true" className="h-4 w-4 sm:h-5 sm:w-5" />
+                Поиск
               </Link>
             </div>
             <div className="mt-5 grid w-fit max-w-full gap-2 text-xs font-bold text-slate-700 sm:mt-6 sm:grid-cols-2 sm:gap-3 sm:text-sm">

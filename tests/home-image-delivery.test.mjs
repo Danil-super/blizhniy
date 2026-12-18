@@ -22,6 +22,7 @@ function load(name){
 test('hero text is rendered before scripts and one responsive picture loads eagerly',()=>{
  const html=renderToStaticMarkup(load('HomeIntro').HomeIntro());
  assert.doesNotMatch(html,/\sstyle=/i,'Homepage markup must work with inline styles disabled');
+ assert.match(html,/<a [^>]*href="\/poisk"[^>]*>[^<]*(?:<svg[^>]*>[\s\S]*?<\/svg>)?Поиск<\/a>/,'a visible local link opens search without an account');
  assert.match(html,/Все нужное рядом/);assert.match(html,/<picture/);assert.equal((html.match(/<img /g)??[]).length,1);
  assert.match(html,/fetchPriority="high"/i);assert.match(html,/loading="eager"/);
  assert.match(html,/media="\(min-width: 1024px\)"/);assert.match(html,/srcSet=/i);

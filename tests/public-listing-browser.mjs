@@ -188,6 +188,29 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     await writeFile(fixture,JSON.stringify(rows));
    }
   });
+  await suite.test('a guest opens search from the home page and submits a literal query by keyboard',async()=>{
+   const query='деталь & %_';
+   try{
+    for(const width of [320,375,1440]){
+     await page.setViewportSize({width,height:812});
+     await page.goto(origin+'/');
+     const entry=page.getByRole('main').getByRole('link',{name:'Поиск',exact:true});
+     await entry.focus();
+     await Promise.all([page.waitForURL(origin+'/poisk'),page.keyboard.press('Enter')]);
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+     assert.match(await page.locator('meta[name=robots]').getAttribute('content'),/noindex/);
+     await page.goto(origin+'/poisk?city=sochi&q=old&page=2');
+     const field=page.getByRole('searchbox',{name:'Что ищете?',exact:true});
+     assert.equal(await field.inputValue(),'old');await field.fill(query);
+     await Promise.all([page.waitForURL(url=>url.pathname==='/poisk'&&url.searchParams.get('q')===query),field.press('Enter')]);
+     const params=new URL(page.url()).searchParams;
+     assert.equal(params.get('city'),'sochi');assert.equal(params.has('page'),false);assert.equal(params.has('cursor'),false);
+     await page.getByRole('heading',{name:'Результаты: '+query,exact:true}).waitFor();
+     await page.getByRole('heading',{name:'Ничего не найдено',exact:true}).waitFor();
+     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+    }
+   }finally{await page.setViewportSize({width:1280,height:720});}
+  });
   await suite.test('search uses the header city, respects a shared city URL and preserves the query on city change',async()=>{
    const url=new URL('/poisk',origin);
    url.searchParams.set('q',rows[0].form.title);
