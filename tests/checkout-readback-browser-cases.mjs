@@ -51,9 +51,10 @@ export async function checkOrderReadback(browser,origin,owner,kind){
    assert.equal(route.request().postDataJSON().action,'order');
    return route.fulfill({status:504,contentType:'text/html',body:'Gateway timeout'});
   },{times:1});
+  const failure=service?'Не удалось проверить размещение':application?'Связь прервалась':'Не удалось получить актуальный статус';
   const initialReads=reads.length;
   await page.goto(url);
-  await page.getByRole('alert').waitFor();
+  await page.getByRole('alert').filter({hasText:failure}).waitFor();
   order.status='refunded';fulfillment=null;
   await page.getByText(service?'Плата возвращена':application?'Платёж возвращён':'Средства возвращены',{exact:true}).waitFor();
   assert.equal(launches,0);
@@ -66,7 +67,7 @@ export async function checkOrderReadback(browser,origin,owner,kind){
    return route.fulfill({status:503,json:{error:{code:'CHECKOUT_UNAVAILABLE'}}});
   },{times:1});
   await page.goto(url);
-  await page.getByRole('alert').waitFor();
+  await page.getByRole('alert').filter({hasText:failure}).waitFor();
   order.status='refunded';
   await page.getByText(service?'Плата возвращена':application?'Платёж возвращён':'Средства возвращены',{exact:true}).waitFor();
   assert.equal(launches,0);
@@ -106,7 +107,6 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   assert.deepEqual(unexpected,[]);
   offline=true;
   await page.goto(url);
-  const failure=service?'Не удалось проверить размещение':application?'Связь прервалась':'Не удалось получить актуальный статус';
   await page.getByRole('alert').filter({hasText:failure}).waitFor();
   const before=reads.length;
   order.status='refunded';offline=false;
