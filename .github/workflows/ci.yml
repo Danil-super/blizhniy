@@ -154,6 +154,10 @@ jobs:
           bash scripts/prepare-ci-browser.sh
           node scripts/check-yandex-metrica.mjs
 
+      - name: Check public listing and search browser flows
+        timeout-minutes: 5
+        run: node --experimental-strip-types --test tests/public-listing-browser.mjs
+
       - name: Package and check the production artifact
         id: package
         run: |

@@ -33,7 +33,7 @@ function fixture({items=[],hasMore=false,nextCursor,previousCursor,error,catalog
   'next/link':{__esModule:true,default:'search-link'},'lucide-react':{ArrowRight:'arrow',Search:'search',UserRound:'person'},
   '@/components/SiteHeader':{SiteHeader:'site-header'},'@/components/VacancyMedia':{VacancyThumbnail:'vacancy-thumbnail'},
   '@/components/listings/ListingPages':{parseListingPage:parsePage,listPublicDemoListings:mock,toDemoListing:item=>{calls.conversion++;return item;}},
-  '@/lib/data':{cities:[{slug:'krasnodar',name:'Краснодар'},{slug:'armavir',name:'Армавир'}],region:{name:'Краснодарский край'}},
+  '@/lib/data':{cities:[{slug:'krasnodar',name:'Краснодар'},{slug:'armavir',name:'Армавир'}],region:{name:'Краснодарский край',slug:'krasnodarskiy-kray'}},
   '@/lib/category-store':{getPublicCategories:async()=>{calls.categories++;return[];}},
   '@/lib/profession-store':{getPublicProfessions:async()=>{calls.professions++;return[];}},
   '@/lib/mock-store':{listFairApplications:mock,listSpecialists:mock,listWorkRequests:mock},
@@ -164,4 +164,26 @@ test('the last allowed search page never generates an unsupported page1001 link'
  assert.equal(links(pager(tree)).some(node=>text(node)==='Далее'),false);
  assert.equal(new URL(links(pager(tree)).find(node=>text(node)==='Назад').props.href,'https://example.invalid').searchParams.get('page'),'999');
  noScans(f.calls);
+});
+
+
+test('a guest can enter a new query without reusing the old page or cursor',async()=>{
+ const f=fixture({items:[result(1)]}), query='СаНТеХнИк %_&';
+ const active=await f.run({q:query,city:'armavir',page:'2',cursor:'current-public-anchor'});
+ const form=nodes(active).find(node=>node.type==='form'&&node.props.role==='search');
+ assert.ok(form,'the result page exposes a usable search form');
+ assert.equal(form.props.action,'/poisk');assert.equal(form.props.method,'get');
+ const fields=nodes(form).filter(node=>node.type==='input');
+ assert.deepEqual(fields.map(node=>node.props.name),['city','q']);
+ const q=fields.find(node=>node.props.name==='q');
+ assert.equal(q.props.defaultValue,query);assert.equal(q.props.maxLength,200);assert.equal(q.props.type,'search');
+ assert.ok(nodes(form).some(node=>node.type==='label'&&node.props.htmlFor===q.props.id&&text(node).trim()));
+ assert.ok(nodes(form).some(node=>node.type==='button'&&node.props.type==='submit'&&text(node).includes('Найти')));
+ assert.equal(fields.find(node=>node.props.name==='city').props.value,'armavir');
+ assert.deepEqual(f.metadata.robots,{index:false,follow:true});
+ const region=await f.run({city:'krasnodarskiy-kray'});
+ const city=nodes(region).filter(node=>node.type==='input'&&node.props.name==='city');
+ assert.equal(city.length,1);assert.equal(city[0].props.value,'krasnodarskiy-kray');
+ const invalid=await f.run({city:'not-a-city'});
+ assert.equal(nodes(invalid).filter(node=>node.type==='input'&&node.props.name==='city').length,0);
 });
