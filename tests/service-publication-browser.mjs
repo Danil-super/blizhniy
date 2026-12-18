@@ -20,6 +20,47 @@ test('service production pages use Russian cookie forms, preserve unknown result
   app.stdout.on('data',chunk=>{output=(output+chunk).slice(-16000);});app.stderr.on('data',chunk=>{output=(output+chunk).slice(-16000);});const deadline=Date.now()+20000;
   for(;;){assert.equal(app.exitCode,null);let ready=false;try{ready=(await fetch(origin+'/api/health',{signal:AbortSignal.timeout(1000)})).ok;}catch(error){assert.ok(error.cause?.code==='ECONNREFUSED'||error.name==='TimeoutError');}if(ready)break;assert.ok(Date.now()<deadline);await new Promise(resolve=>setTimeout(resolve,100));}
   browser=await chromium.launch({headless:true});const png=await sharp({create:{width:40,height:20,channels:3,background:'green'}}).png().toBuffer(),webp=await sharp(png).webp().toBuffer();
+  await suite.test('specialist checkout follows the completed form and all consents without submitting data',async()=>{
+   const page=await browser.newPage({viewport:{width:375,height:812}});
+   page.setDefaultTimeout(5000);
+   const writes=[];
+   try{
+    await page.route('**/*',route=>{
+     const request=route.request(),url=new URL(request.url());
+     if(url.origin!==origin)return route.abort();
+     if(!url.pathname.startsWith('/api/'))return route.continue();
+     if(url.pathname==='/api/account/session')return route.fulfill({headers:{'X-Blizhniy-Specialist-Test':'1'},json:{user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
+     if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,revision:null,profile:createDefaultCabinetProfile({name:'Техническое имя',email:'fixture@example.invalid'})}});
+     if(url.pathname==='/api/reference/professions')return route.fulfill({json:{items:[{id:reviewId,slug:'plumber',name:'Сантехник',parent:'Строительство',active:true}]}});
+     if(url.pathname==='/api/account/service-publications'&&request.postDataJSON().action==='list')return route.fulfill({json:{items:[],nextCursor:null}});
+     if(['PUT','PATCH','DELETE'].includes(request.method())||url.pathname.includes('checkout'))writes.push(url.pathname);
+     return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});
+    });
+    await page.goto(origin+'/rabota/specialisty/anketa');
+    const form=page.getByRole('form',{name:labels.specialist,exact:true});
+    const pay=form.getByRole('button',{name:'К оплате',exact:true});
+    await pay.waitFor();
+    assert.equal(await pay.isDisabled(),true,'empty questionnaire cannot start checkout');
+    await form.getByRole('combobox',{name:'Профессия / специализация'}).fill('сант');
+    await form.getByRole('option',{name:/Сантехник/}).click();
+    const price=form.locator('input[name=price]');
+    await price.fill('1250,50');
+    await form.locator('textarea[name=description]').fill('Мастер по ремонту сантехники и установке оборудования.');
+    await form.locator('input[name=phone]').fill('+79990000000');
+    const confirm=['placementRightConfirmed','serviceLegalAccepted','specialistPublicOfferAccepted'].map(name=>form.locator('input[name='+name+']'));
+    for(const box of confirm)await box.check();
+    const waitForButton=disabled=>form.locator('button[type=submit]:'+(disabled?'disabled':'enabled')).waitFor();
+    await waitForButton(false);
+    for(const box of confirm){
+     await box.uncheck();await waitForButton(true);
+     await box.check();await waitForButton(false);
+    }
+    await price.fill('99');await waitForButton(true);
+    await price.fill('100');await waitForButton(false);
+    await form.locator('textarea[name=description]').fill('Мало');await waitForButton(true);
+    assert.deepEqual(writes,[]);
+   }finally{await page.close();}
+  });
   for(const kind of ['specialist','fair','marquee'])await suite.test(kind+' full save, lost acknowledgement, moderation and explicit revision edit',{timeout:30000},async()=>{
    const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),state={owner,row:null,review:null,lose:true,writes:0,uploads:0,reads:0,legacy:[],foreign:[],errors:[]};page.setDefaultTimeout(7000);
    // Exercise the focus fallback in browsers without cross-tab notifications.

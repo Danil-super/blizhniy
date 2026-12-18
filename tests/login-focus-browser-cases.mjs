@@ -21,6 +21,40 @@ const lifecycle = page => page.evaluate(() => {
 const waitLogin = page => page.getByLabel("Email", { exact: true }).waitFor();
 
 export async function testLoginFocusScenarios({ run, origin, password }) {
+  await run("returning to the home tab recovers one interrupted read and honors subsequent logout", async ({ page, state, calls }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(origin + "/auth");
+    await page.getByLabel("Email", { exact: true }).fill(identity(false).email);
+    await page.getByLabel("Пароль", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await page.waitForURL(origin + "/");
+    await page.getByRole("heading", { name: /Все нужное рядом/ }).waitFor();
+    const nav = page.getByRole("navigation", { name: "Мобильная навигация" });
+    const header = page.locator("header");
+    await header.getByRole("link", { name: "Кабинет", exact: true }).waitFor();
+    const profile = nav.getByRole("link", { name: "Профиль", exact: true });
+    await profile.waitFor();
+    let reads = 0;
+    state.override = (route, action) => {
+      assert.equal(action, "session");
+      if (++reads === 1) return route.abort();
+      return route.fulfill(state.active ? { json: { user: state.active } } : anonymous);
+    };
+    const recovered = page.waitForResponse(response => reads === 2 && response.url() === origin + "/api/account/session" && response.status() === 200, { timeout: 3000 });
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await recovered;
+    await render(page);
+    assert.equal(reads, 2);
+    assert.equal(await profile.isVisible(), true);
+    assert.equal(await header.getByRole("link", { name: "Кабинет", exact: true }).isVisible(), true);
+    state.active = null;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await nav.getByRole("link", { name: "Вход", exact: true }).waitFor();
+    assert.equal(reads, 3);
+    await header.getByRole("link", { name: "Вход", exact: true }).waitFor();
+    assert.deepEqual(calls.map(call => call.action), ["login"]);
+  });
+
   for (const disconnect of [false, true]) {
     await run(`a verified login keeps the profile visible without redundant reads (disconnect=${disconnect})`, async ({ page, state, calls }) => {
       await page.setViewportSize({ width: 375, height: 812 });
@@ -53,6 +87,38 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
       assert.equal(reads, disconnect ? 2 : 1, "only an interrupted session read may be retried");
     });
   }
+  await run("a manual recheck after two 503s recovers the original login and the header without resending credentials", async ({ page, state, calls }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(origin + "/auth");
+    const nav = page.getByRole("navigation", { name: "Мобильная навигация" });
+    await nav.getByRole("link", { name: "Вход", exact: true }).waitFor();
+    await waitLogin(page);
+    const owner = identity(false);
+    let reads = 0;
+    state.override = (route, action) => {
+      if (action === "login") {
+        state.active = owner;
+        return route.fulfill({ json: { status: "authenticated", user: owner } });
+      }
+      assert.equal(action, "session");
+      if (!state.active) return route.fulfill(anonymous);
+      if (++reads <= 2) return route.fulfill({ status: 503, json: { error: { code: "AUTH_UNAVAILABLE" } } });
+      return route.fulfill({ json: { user: owner } });
+    };
+    await page.getByLabel("Email", { exact: true }).fill(owner.email);
+    await page.getByLabel("Пароль", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "Не удалось получить ответ сервера" }).waitFor();
+    assert.equal(reads, 2);
+    assert.equal(page.url(), origin + "/auth");
+    await page.getByRole("button", { name: "Проверить сессию", exact: true }).click();
+    await page.waitForURL(origin + "/");
+    await nav.getByRole("link", { name: "Профиль", exact: true }).waitFor();
+    await render(page);
+    assert.equal(reads, 3);
+    assert.equal(calls.filter(row => row.action === "login").length, 1);
+  });
+
   await run("login from a saved work payment returns to that purchase", async ({ page, calls }) => {
     const payment = "/oplata/12345678-1234-4321-8765-123456789abc?type=vacancy";
     await page.route('**/api/account/payments', route => {
@@ -318,6 +384,30 @@ export async function testLoginFocusScenarios({ run, origin, password }) {
     assert.equal(await page.getByText(other.email, { exact: true }).count(), 0);
     assert.equal(await page.getByText(owner.email, { exact: true }).count(), 0);
     assert.equal(calls.length, 1);
+  });
+
+  await run("manual recovery cannot accept a different account and offers a fresh login", async ({ page, state, calls }) => {
+    await page.goto(origin + "/auth");
+    await waitLogin(page);
+    const owner = identity(false), other = identity(true);
+    let submitted = false;
+    state.override = (route, action) => {
+      if (action === "session") return route.fulfill(submitted ? { json: { user: other } } : anonymous);
+      assert.equal(action, "login");
+      submitted = true;
+      return route.fulfill({ json: { status: "authenticated", user: owner } });
+    };
+    await page.getByLabel("Email", { exact: true }).fill(owner.email);
+    await page.getByLabel("Пароль", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Войти", exact: true }).click();
+    await page.getByRole("button", { name: "Проверить сессию", exact: true }).click();
+    await page.getByRole("alert").filter({ hasText: "Не удалось сохранить сессию входа" }).waitFor();
+    assert.equal(await page.getByText(other.email, { exact: true }).count(), 0);
+    assert.equal(page.url(), origin + "/auth");
+    await page.getByRole("button", { name: "Войти заново", exact: true }).click();
+    await waitLogin(page);
+    assert.equal(await page.getByLabel("Пароль", { exact: true }).inputValue(), "");
+    assert.equal(calls.filter(row => row.action === "login").length, 1);
   });
 
   await run("account screens explain the necessary session cookie with a privacy link and no consent blocker", async ({ page, calls }) => {

@@ -1,5 +1,6 @@
 "use client";
-import {useEffect,useRef,useState,type RefObject} from 'react';
+import {useCheckoutReady} from '@/components/useCheckoutReady';
+import {useCallback,useEffect,useRef,useState,type RefObject} from 'react';
 import {createWorkPublicationSave} from '@/lib/work-publication-save';
 import {productionWorkPublications,WorkPublicationClientError} from '@/lib/client-work-publications';
 import {productionListingMedia,ListingMediaClientError} from '@/lib/client-listing-media';
@@ -33,25 +34,9 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
  const [busy,setBusy]=useState(false),[active,setActive]=useState(false),[done,setDone]=useState(false),[uncertain,setUncertain]=useState(false);
  const [message,setMessage]=useState<string|null>(null),[remote,setRemote]=useState<WorkPublicationSnapshot|null>(null);
  const [nextPayment,setNextPayment]=useState<string|null>(null);
- const [ready,setReady]=useState(false);
+ const validate=useCallback((form:HTMLFormElement)=>checkoutReady(form,kind),[kind]);
+ const ready=useCheckoutReady(formRef,localPayment&&!initial?.paid&&!active,validate);
  useDraftLeaveGuard((dirty||active)&&!done);
- useEffect(()=>{
-  const form=formRef.current;
-  if(!form||!localPayment||initial?.paid||active)return;
-  let frame=0;
-  const update=()=>{
-   cancelAnimationFrame(frame);
-   frame=requestAnimationFrame(()=>setReady(checkoutReady(form,kind)));
-  };
-  form.addEventListener('input',update);
-  form.addEventListener('change',update);
-  // City and profession selection, employer step changes and photo preparation
-  // can finish after the original input event.
-  const observer=new MutationObserver(update);
-  observer.observe(form,{subtree:true,attributes:true,childList:true,attributeFilter:['value','disabled','data-reference-state','data-photo-preparing']});
-  update();
-  return()=>{cancelAnimationFrame(frame);observer.disconnect();form.removeEventListener('input',update);form.removeEventListener('change',update);};
- },[active,formRef,initial?.paid,kind,localPayment]);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
  useEffect(()=>{if(done){if(nextPayment)window.location.assign(placementPaymentPath(nextPayment,kind,checkout.current.completedStatus));else if(!onSaved)window.location.assign(kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy');}},[done,kind,onSaved,nextPayment]);
  function finish(value:WorkPublicationSnapshot){

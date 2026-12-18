@@ -31,13 +31,13 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
     listeners.forEach(listener => listener(snapshot));
   }
   let verifyingLogin: number | undefined;
-  async function refresh(background = false, retainView?: "editor" | "recent-editor" | "admin", verification?: Promise<LocalAccountUser | null>) {
+  async function refresh(background = false, mode?: "editor" | "recent-editor" | "admin" | "focus", verification?: Promise<LocalAccountUser | null>) {
     if (background && verifyingLogin === version) return;
-    if (retainView && pending === version) return;
+    if (mode && mode !== "focus" && pending === version) return;
     const current = ++version;
     // Anonymous UI holds no private identity. Publishing loading here would
     // unmount an embedded login form on focus or during its own submission.
-    const retryRead = snapshot.state === "loading" || (background && retainView && snapshot.userId !== null);
+    const retryRead = snapshot.state === "loading" || (background && mode && snapshot.userId !== null);
     const anonymous = snapshot.state === "signed-out";
     // Focus checks retain the last verified view; explicit account changes still fence it immediately.
     if (!anonymous && !background) publish("loading");
@@ -45,7 +45,12 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
     pending = current;
     if (verification) verifyingLogin = current;
     try {
-      const user = await (verification ?? session(retryRead ? () => current === version && changing === 0 : undefined));
+      const user = await (verification ?? session(retryRead ? () => {
+        // A tab can regain focus while reconnecting. Hide the previous owner's
+        // data immediately on disconnect, including during the bounded retry.
+        if (mode === "focus" && current === version) publish("loading");
+        return current === version && changing === 0;
+      } : undefined));
       if (user && (user.isBlocked !== false || !["user", "admin"].includes(user.role))) throw new Error("Invalid session view");
       if (current === version) {
         verifiedAt = user ? Date.now() : -Infinity;
@@ -53,9 +58,9 @@ export function createAccountSessionState(session: (retryRead?: () => boolean) =
       }
     } catch (error) {
       // A temporary connection failure does not invalidate a recently verified account.
-      const retainAdmin = retainView === "admin" && snapshot.state === "admin" && Date.now() - verifiedAt < 5 * 60000;
+      const retainAdmin = mode === "admin" && snapshot.state === "admin" && Date.now() - verifiedAt < 5 * 60000;
       const brieflyUnavailable = snapshot.userId !== null && error instanceof LocalAccountError &&
-        ((retainView === "recent-editor" && error.transient) || (retainAdmin && (error.transient || error.code === "RATE_LIMITED")));
+        ((mode === "recent-editor" && error.transient) || (retainAdmin && (error.transient || error.code === "RATE_LIMITED")));
       if (current === version && !anonymous && !brieflyUnavailable) publish("unavailable");
     } finally {
       if (pending === current) pending = undefined;

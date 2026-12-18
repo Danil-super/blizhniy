@@ -56,7 +56,7 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
   <CabinetFormValidation/>
   <div className="flex flex-wrap gap-3">
    {kind!=='specialist'&&<button type="button" data-cabinet-save className={draftButton} disabled={save.busy||save.uncertain||save.lockedAction==='submit'} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'В черновики'}</button>}
-   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||kind==='specialist'&&!profile}>{save.busy?'Сохраняем…':kind==='specialist'?(directCheckout?'К оплате':'Сохранить'):'На модерацию'}</button>}
+   {(kind==='specialist'||!initial)&&<button type="submit" className={`${draftButton} bg-brand-blue text-white disabled:border-slate-300 disabled:bg-slate-300 disabled:!opacity-100`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||kind==='specialist'&&!profile||directCheckout&&!save.active&&!save.checkoutReady}>{save.busy?'Сохраняем…':kind==='specialist'?(directCheckout?'К оплате':'Сохранить'):'На модерацию'}</button>}
   </div>
   {save.message&&<p role="alert" className="break-words text-sm font-semibold text-rose-700">{save.message}</p>}
   {save.uncertain&&<button type="button" className={draftButton} disabled={save.busy} onClick={()=>void save.readback()}>{save.paymentUncertain?'Проверить сохранённый заказ':'Проверить сохранённую форму'}</button>}
