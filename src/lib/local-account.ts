@@ -34,37 +34,41 @@ function userView(value: unknown, production: boolean): LocalAccountUser {
       !["user", "admin"].includes(row.role as string) || row.isBlocked !== false) throw new LocalAccountError("AUTH_UNAVAILABLE");
   return { id: row.id, email: row.email, role: row.role as "user" | "admin", isBlocked: false };
 }
-async function request(action: "login" | "session" | "logout", body: unknown, anonymousView = false, onSuccess?: (response:Response)=>void, retryRead?: () => boolean): Promise<Record<string, unknown>> {
-  try {
-    const signal = AbortSignal.timeout(10000);
-    const send = () => fetch(`/api/account/${action}`, { method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
-      signal, headers: { "Content-Type": "application/json", "X-Blizhniy-Request": "1", ...(anonymousView ? { "X-Blizhniy-Session-View": "1" } : {}) }, body: JSON.stringify(body) });
-    let response: Response;
-    try { response = await send(); } catch (error) {
-      if (action !== "session" || (!(error instanceof TypeError) && !signal.aborted)) throw error;
-      if (signal.aborted || !retryRead?.()) throw new LocalAccountError("AUTH_UNAVAILABLE", true);
-      try { response = await send(); }
-      catch (retryError) {
-        if (retryError instanceof TypeError || signal.aborted) throw new LocalAccountError("AUTH_UNAVAILABLE", true);
-        throw retryError;
+async function request(action: "login" | "session" | "logout", body: unknown, anonymousView = false,
+  onSuccess?: (response: Response) => void, retryRead?: () => boolean, verifyingLogin = false,
+): Promise<Record<string, unknown>> {
+  const signal = AbortSignal.timeout(10000);
+  for (let attempt = 0; ; attempt++) {
+    let response: Response | undefined;
+    try {
+      response = await fetch(`/api/account/${action}`, { method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+        signal, headers: { "Content-Type": "application/json", "X-Blizhniy-Request": "1", ...(anonymousView ? { "X-Blizhniy-Session-View": "1" } : {}) }, body: JSON.stringify(body) });
+      consumeAccountCaptchaResponse(response);
+      const gatewayUnavailable = [502, 504].includes(response.status) ||
+        response.status === 503 && !response.headers?.get("content-type")?.includes("application/json");
+      if (action === "session" && gatewayUnavailable) throw new LocalAccountError("AUTH_UNAVAILABLE", true);
+      const payload = object(await response.json());
+      if (!response.ok) {
+        const error = object(payload.error);
+        if (typeof error.code !== "string" || !Object.hasOwn(errorStatuses, error.code) || response.status !== errorStatuses[error.code]) throw new LocalAccountError("AUTH_UNAVAILABLE");
+        throw new LocalAccountError(error.code, action === "session" && error.code === "AUTH_UNAVAILABLE");
       }
+      if (response.status !== 200) throw new LocalAccountError("AUTH_UNAVAILABLE");
+      onSuccess?.(response);
+      return payload;
+    } catch (error) {
+      // A stream may break after fetch resolves. Never replay a credential write,
+      // an explicit denial, invalid JSON, or a request subject to Retry-After.
+      const disconnected = error instanceof TypeError && (!response || response.status === 200);
+      const unavailable = error instanceof LocalAccountError && error.transient;
+      if (action === "session" && attempt === 0 && retryRead && !signal.aborted &&
+          !response?.headers?.has("Retry-After") && (disconnected || (verifyingLogin && unavailable))) {
+        if (unavailable) await new Promise(resolve => setTimeout(resolve, 250));
+        if (!signal.aborted && retryRead()) continue;
+      }
+      if (error instanceof LocalAccountError) throw error;
+      throw new LocalAccountError("AUTH_UNAVAILABLE", action === "session" && (disconnected || signal.aborted));
     }
-    consumeAccountCaptchaResponse(response);
-    const gatewayUnavailable = [502, 504].includes(response.status) ||
-      response.status === 503 && !response.headers?.get("content-type")?.includes("application/json");
-    if (action === "session" && gatewayUnavailable) throw new LocalAccountError("AUTH_UNAVAILABLE", true);
-    const payload = object(await response.json());
-    if (!response.ok) {
-      const error = object(payload.error);
-      if (typeof error.code !== "string" || !Object.hasOwn(errorStatuses, error.code) || response.status !== errorStatuses[error.code]) throw new LocalAccountError("AUTH_UNAVAILABLE");
-      throw new LocalAccountError(error.code, action === "session" && error.code === "AUTH_UNAVAILABLE");
-    }
-    if (response.status !== 200) throw new LocalAccountError("AUTH_UNAVAILABLE");
-    onSuccess?.(response);
-    return payload;
-  } catch (error) {
-    if (error instanceof LocalAccountError) throw error;
-    throw new LocalAccountError("AUTH_UNAVAILABLE");
   }
 }
 
@@ -92,7 +96,7 @@ function accountClient(production: boolean) { return {
     if (production) void dismissAccountPushNotices();
     return user;
   },
-  async session(retryRead?: () => boolean): Promise<LocalAccountUser | null> {
+  async session(retryRead?: () => boolean, loginOwnerId?: string): Promise<LocalAccountUser | null> {
     try {
       const capabilities: Pick<LocalAccountUser,"applicationTest"|"specialistTest"|"workPublicationTest"|"listingVerificationTest"|"marqueeTest"|"withdrawalsDisabled"|"inboxWatch"> = {};
       const payload = await request("session", {}, production, response=>{
@@ -104,10 +108,12 @@ function accountClient(production: boolean) { return {
         if (response.headers?.get("X-Blizhniy-Marquee-Test")==="1") capabilities.marqueeTest=true;
         if (response.headers?.get("X-Blizhniy-Work-Publication-Test")==="1") capabilities.workPublicationTest=true;
         else if (response.headers?.get("X-Blizhniy-Listing-Verification-Test")==="1") capabilities.listingVerificationTest=true;
-      }, production ? retryRead : undefined);
+      }, production ? retryRead : undefined, production && !!loginOwnerId);
       if (Object.keys(payload).length !== 1) throw new LocalAccountError("AUTH_UNAVAILABLE");
       if (production && payload.user === null) return null;
       const user=userView(payload.user, production);
+      // Filter before sharing this promise with the header and embedded gates.
+      if (loginOwnerId && user.id !== loginOwnerId) return null;
       return {...user,...capabilities};
     } catch (error) {
       if (error instanceof LocalAccountError && error.code === "UNAUTHENTICATED") return null;
@@ -138,13 +144,22 @@ export function isOwnLoginNotice(message: { source?: unknown }) {
   return loginSource !== undefined && message.source === loginSource;
 }
 
-/** Invalidation only: messages carry no identity and cannot grant access. */
-export function notifyAccountSessionChange(changing: boolean, publisher?: BroadcastChannel | null, verification?: Promise<LocalAccountUser | null>) {
-  if (typeof window === "undefined") return;
-  const event = new Event(changing ? "blizhniy-account-changing" : "blizhniy-account-changed");
+function dispatchSessionEvent(type: string, verification?: Promise<LocalAccountUser | null>) {
+  const event = new Event(type);
   if (verification) verifications.set(event, verification);
   try { window.dispatchEvent(event); }
   finally { verifications.delete(event); }
+}
+
+// Rechecking a cookie neither ends a pending mutation nor invalidates other tabs.
+export function notifyAccountSessionRead(verification: Promise<LocalAccountUser | null>) {
+  if (typeof window !== "undefined") dispatchSessionEvent("blizhniy-account-read", verification);
+}
+
+/** Invalidation only: messages carry no identity and cannot grant access. */
+export function notifyAccountSessionChange(changing: boolean, publisher?: BroadcastChannel | null, verification?: Promise<LocalAccountUser | null>) {
+  if (typeof window === "undefined") return;
+  dispatchSessionEvent(changing ? "blizhniy-account-changing" : "blizhniy-account-changed", verification);
   if (!changing) {
     // Reuse a form's listener for publishing: BroadcastChannel excludes the sending object,
     // whereas a new object would invalidate that same form and erase known login errors.

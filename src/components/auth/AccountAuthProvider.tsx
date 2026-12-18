@@ -63,6 +63,10 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
     };
     const begin = () => store.beginChange();
     const end = (event: Event) => { void store.endChange(loginVerification(event)); };
+    const recheck = (event: Event) => {
+      const verification = loginVerification(event);
+      if (verification) void store.refresh(false, undefined, verification);
+    };
     const channel = openAccountAuthChannel();
     if (channel) channel.onmessage = event => {
       if (event.data && typeof event.data === "object" && event.data.type === "changed" && !isOwnLoginNotice(event.data)) refresh();
@@ -73,6 +77,7 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
     window.addEventListener("pageshow", pageshow);
     window.addEventListener("blizhniy-account-changing", begin);
     window.addEventListener("blizhniy-account-changed", end);
+    window.addEventListener("blizhniy-account-read", recheck);
     document.addEventListener("visibilitychange", visibility);
     refresh();
     return () => {
@@ -83,6 +88,7 @@ function PrimaryAccountAuth({ children, available }: { children: ReactNode; avai
       window.removeEventListener("pageshow", pageshow);
       window.removeEventListener("blizhniy-account-changing", begin);
       window.removeEventListener("blizhniy-account-changed", end);
+      window.removeEventListener("blizhniy-account-read", recheck);
       document.removeEventListener("visibilitychange", visibility);
     };
   }, [available, store]);

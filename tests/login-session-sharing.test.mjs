@@ -55,3 +55,75 @@ test("only the original local event shares verification, other tabs must recheck
   assert.equal(JSON.stringify(message).includes(user.id), false);
   assert.equal(JSON.stringify(message).includes(user.email), false);
 });
+
+test("login verification recovers one interrupted body or unavailable service within the same deadline", async t => {
+  for (const fail of [
+    () => new Response(new ReadableStream({ start(controller) { controller.error(new TypeError("disconnected")); } })),
+    () => Response.json({ error: { code: "AUTH_UNAVAILABLE" } }, { status: 503 }),
+    () => new Response("Bad gateway", { status: 502 }),
+  ]) {
+    const signals = [];
+    const fetch = t.mock.method(globalThis, "fetch", async (path, init) => {
+      assert.equal(path, "/api/account/session");
+      assert.equal(init.body, "{}");
+      signals.push(init.signal);
+      return signals.length === 1 ? fail() : Response.json({ user });
+    });
+    const result = await account.productionAccount.session(() => true, user.id);
+    assert.deepEqual(result, user);
+    assert.equal(signals.length, 2);
+    assert.equal(signals[0], signals[1]);
+    fetch.mock.restore();
+  }
+});
+
+test("login recovery respects denial, retry headers, invalid data and superseded attempts", async t => {
+  for (const [response, current] of [
+    [Response.json({ error: { code: "HTTPS_REQUIRED" } }, { status: 503 }), true],
+    [Response.json({ error: { code: "RATE_LIMITED" } }, { status: 429 }), true],
+    [new Response("Unavailable", { status: 503, headers: { "Retry-After": "30" } }), true],
+    [new Response("{"), true],
+    [new Response("Timeout", { status: 504 }), false],
+  ]) {
+    const fetch = t.mock.method(globalThis, "fetch", async () => response);
+    await assert.rejects(account.productionAccount.session(() => current, user.id), account.LocalAccountError);
+    assert.equal(fetch.mock.callCount(), 1);
+    fetch.mock.restore();
+  }
+});
+
+test("a missing or mismatched login session stays anonymous for the form and shared header", async t => {
+  for (const response of [
+    Response.json({ error: { code: "UNAUTHENTICATED" } }, { status: 401 }),
+    Response.json({ user: null }),
+    Response.json({ user: { ...user, id: "22345678-1234-4321-8765-123456789abc", role: "admin" } }),
+  ]) {
+    const fetch = t.mock.method(globalThis, "fetch", async () => response);
+    const store = createAccountSessionState(account.productionAccount.session);
+    store.beginChange();
+    const verification = account.productionAccount.session(() => true, user.id);
+    await store.endChange(verification);
+    assert.equal(await verification, null);
+    assert.deepEqual(store.read(), { state: "signed-out", userId: null });
+    assert.equal(fetch.mock.callCount(), 1);
+    fetch.mock.restore();
+  }
+});
+
+test("a manual cookie recheck shares a read only with this document and does not finish a login mutation", t => {
+  const previous = globalThis.window;
+  const target = new EventTarget();
+  globalThis.window = target;
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
+  let read, received, changes = 0;
+  target.addEventListener("blizhniy-account-changed", () => { changes++; });
+  target.addEventListener("blizhniy-account-read", event => {
+    read = event;
+    received = account.loginVerification(event);
+  });
+  const verification = Promise.resolve(user);
+  account.notifyAccountSessionRead(verification);
+  assert.equal(received, verification);
+  assert.equal(changes, 0);
+  assert.equal(account.loginVerification(read), undefined);
+});
