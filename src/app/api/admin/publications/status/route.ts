@@ -10,23 +10,23 @@ const allowedStatuses: PublicationStatus[] = ["published", "draft", "pending_pay
 const storedTargets = {
   fairApplication: {
     table: "fair_applications",
-    paths: ["/admin/fair-applications", "/yarmarka-masterov", "/poisk"],
+    paths: ["/admin/fair-applications", "/yarmarka-masterov", "/obyavleniya"],
   },
   listing: {
     table: "listings",
-    paths: ["/admin/obyavleniya", "/", "/katalog/[categorySlug]", "/katalog/[categorySlug]/[subcategorySlug]", "/obyavlenie/[slug]", "/poisk"],
+    paths: ["/admin/obyavleniya", "/", "/katalog/[categorySlug]", "/katalog/[categorySlug]/[subcategorySlug]", "/obyavlenie/[slug]", "/obyavleniya"],
   },
   specialist: {
     table: "specialist_profiles",
-    paths: ["/admin/specialisty", "/rabota", "/rabota/specialisty", "/rabota/specialisty/[professionSlug]", "/specialist/[slug]", "/poisk"],
+    paths: ["/admin/specialisty", "/rabota", "/rabota/specialisty", "/rabota/specialisty/[professionSlug]", "/specialist/[slug]", "/obyavleniya"],
   },
   vacancy: {
     table: "vacancies",
-    paths: ["/admin/vakansii", "/rabota", "/rabota/vakansii", "/vakansiya/[slug]", "/poisk"],
+    paths: ["/admin/vakansii", "/rabota", "/rabota/vakansii", "/vakansiya/[slug]", "/obyavleniya"],
   },
   workRequest: {
     table: "work_requests",
-    paths: ["/admin/zakazy", "/rabota", "/rabota/zakazy/[slug]", "/poisk"],
+    paths: ["/admin/zakazy", "/rabota", "/rabota/zakazy/[slug]", "/obyavleniya"],
   },
 } as const;
 

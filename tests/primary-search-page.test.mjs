@@ -6,6 +6,17 @@ import {PublicSearchError} from '../src/lib/public-search-contract.ts';
 import {decodePublicSearchCursor,encodePublicSearchCursor} from '../src/lib/public-search-cursor.ts';
 
 const ts=createRequire(import.meta.url)('typescript');
+const data={cities:[{slug:'krasnodar',name:'Краснодар'},{slug:'armavir',name:'Армавир'}],region:{name:'Краснодарский край',slug:'krasnodarskiy-kray'}};
+function loadModule(path, deps, env={}) {
+ const source=readFileSync(new URL('../'+path,import.meta.url),'utf8'),out={};
+ const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
+ new Function('require','exports','process',compiled)(name=>{
+  if(!Object.hasOwn(deps,name))throw Error('Unapproved primary search-page test dependency: '+name);return deps[name];
+ },out,{env});
+ return out;
+}
+const searchUrl=loadModule('src/lib/public-search-url.ts',{'@/lib/data':data});
+const reactDeps={'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props}),Fragment:'fragment'}};
 const nodes=node=>!node||typeof node!=='object'?[]:[node,...[node.props?.children].flat(Infinity).flatMap(nodes)];
 const text=node=>!node||typeof node!=='object'?String(node??''):[node.props?.children].flat(Infinity).map(text).join('');
 const cards=tree=>nodes(tree).filter(node=>node.type==='search-link'&&node.props.className?.includes('group grid'));
@@ -23,7 +34,7 @@ function fixture({items=[],hasMore=false,nextCursor,previousCursor,error,catalog
  const read=(family,limit,offset)=>{
   const page=rows.slice(offset,offset+limit);calls.reads.push({family,limit,offset});calls.transferred+=page.length;return Promise.resolve(page);
  };
- const mock=()=>{calls.mock++;return[];},jsx=(type,props)=>({type,props}),out={};
+ const mock=()=>{calls.mock++;return[];},jsx=(type,props)=>({type,props});
  const deps={
   'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'fragment'},
   'next/navigation':{redirect:destination=>{throw Error(destination);}},
@@ -33,7 +44,7 @@ function fixture({items=[],hasMore=false,nextCursor,previousCursor,error,catalog
   'next/link':{__esModule:true,default:'search-link'},'lucide-react':{ArrowRight:'arrow',Search:'search',UserRound:'person'},
   '@/components/SiteHeader':{SiteHeader:'site-header'},'@/components/VacancyMedia':{VacancyThumbnail:'vacancy-thumbnail'},
   '@/components/listings/ListingPages':{parseListingPage:parsePage,listPublicDemoListings:mock,toDemoListing:item=>{calls.conversion++;return item;}},
-  '@/lib/data':{cities:[{slug:'krasnodar',name:'Краснодар'},{slug:'armavir',name:'Армавир'}],region:{name:'Краснодарский край',slug:'krasnodarskiy-kray'}},
+  '@/lib/data':data,'@/lib/public-search-url':searchUrl,
   '@/lib/category-store':{getPublicCategories:async()=>{calls.categories++;return[];}},
   '@/lib/profession-store':{getPublicProfessions:async()=>{calls.professions++;return[];}},
   '@/lib/mock-store':{listFairApplications:mock,listSpecialists:mock,listWorkRequests:mock},
@@ -46,12 +57,8 @@ function fixture({items=[],hasMore=false,nextCursor,previousCursor,error,catalog
   '@/lib/listing-store':{listStoredListings:(limit,{offset})=>read('listing',limit,offset)},
   '@/lib/production-search-runtime':{searchPrimaryPublications:async input=>{calls.primary.push(input);if(error)throw error;return{items,hasMore,nextCursor,previousCursor};}},
  };
- const source=readFileSync(new URL('../src/app/poisk/page.tsx',import.meta.url),'utf8');
- const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
- new Function('require','exports','process',compiled)(name=>{
-  if(!Object.hasOwn(deps,name))throw Error('Unapproved primary search-page test dependency: '+name);return deps[name];
- },out,{env:{BLIZHNIY_AUTH_MODE:'postgres'}});
- return{...out,calls,run:params=>out.default({searchParams:Promise.resolve(params)})};
+ const out=loadModule('src/components/listings/PublicSearchResults.tsx',deps,{BLIZHNIY_AUTH_MODE:'postgres'});
+ return{...out,calls,run:params=>out.PublicSearchResults({params,query:searchUrl.normalizePublicSearchQuery(params.q),...searchUrl.resolvePublicSearchCity(params.city)})};
 }
 function noScans(calls){
  assert.deepEqual(calls.reads,[],'primary search must not scan former publication list readers');
@@ -82,11 +89,11 @@ test('primary search forwards trimmed case-preserving query, selected city and b
  const f=fixture({items:[result(1)],hasMore:true}),tree=await f.run({q:'  СаНТеХнИк %_  ',city:'armavir',page:'3'});
  assert.deepEqual(f.calls.primary,[{query:'СаНТеХнИк %_',cityName:'Армавир',page:3}]);noScans(f.calls);
  assert.equal(cards(tree).length,1);assert.equal(text(cards(tree)[0]).includes(result(1).title),true);
- assert.equal(text(nodes(tree).find(node=>node.type==='h1')),'Результаты: СаНТеХнИк %_');
+ assert.equal(text(nodes(tree).find(node=>node.type==='h2')),'Результаты: СаНТеХнИк %_');
  const navigation=pager(tree);assert.ok(navigation);
  const previous=links(navigation).find(node=>text(node)==='Назад'),next=links(navigation).find(node=>text(node)==='Далее');
- assert.equal(previous.props.href,'/poisk?q='+encodeURIComponent('СаНТеХнИк %_').replace(/%20/g,'+')+'&city=armavir&page=2');
- assert.equal(next.props.href,'/poisk?q='+encodeURIComponent('СаНТеХнИк %_').replace(/%20/g,'+')+'&city=armavir&page=4');
+ assert.equal(previous.props.href,'/obyavleniya?q='+encodeURIComponent('СаНТеХнИк %_').replace(/%20/g,'+')+'&city=armavir&page=2');
+ assert.equal(next.props.href,'/obyavleniya?q='+encodeURIComponent('СаНТеХнИк %_').replace(/%20/g,'+')+'&city=armavir&page=4');
 });
 
 test('primary search renders one full result page and uses hasMore without an extra sentinel card',async()=>{
@@ -99,7 +106,7 @@ test('primary search renders one full result page and uses hasMore without an ex
 test('last primary result page retains back navigation without inventing another result page',async()=>{
  const items=Array.from({length:24},(_,index)=>result(index+24)),f=fixture({items,hasMore:false}),tree=await f.run({q:'мастер',city:'krasnodar',page:'2'});
  assert.equal(cards(tree).length,24);assert.equal(links(pager(tree)).filter(node=>text(node)==='Далее').length,0);
- assert.equal(links(pager(tree)).find(node=>text(node)==='Назад').props.href,'/poisk?q='+encodeURIComponent('мастер')+'&city=krasnodar');
+ assert.equal(links(pager(tree)).find(node=>text(node)==='Назад').props.href,'/obyavleniya?q='+encodeURIComponent('мастер')+'&city=krasnodar');
  noScans(f.calls);
 });
 
@@ -121,7 +128,7 @@ test('obsolete search links restart at the first page with the selected query an
  const expected=new URLSearchParams({q:'мастер',city:'krasnodar'});
  for(const outdated of [cursor,'','outdated-bookmark','a'.repeat(4097)]){
   const f=fixture({validateCursor:decodePublicSearchCursor});
-  await assert.rejects(f.run({q:'мастер',city:'krasnodar',page:'2',cursor:outdated}),{message:'/poisk?'+expected});
+  await assert.rejects(f.run({q:'мастер',city:'krasnodar',page:'2',cursor:outdated}),{message:'/obyavleniya?'+expected});
   assert.deepEqual(f.calls.primary,[]);
   noScans(f.calls);
  }
@@ -167,12 +174,12 @@ test('the last allowed search page never generates an unsupported page1001 link'
 });
 
 
-test('a guest can enter a new query without reusing the old page or cursor',async()=>{
- const f=fixture({items:[result(1)]}), query='СаНТеХнИк %_&';
- const active=await f.run({q:query,city:'armavir',page:'2',cursor:'current-public-anchor'});
+test('a guest can enter a new query without reusing the old page or cursor',()=>{
+ const {PublicSearchForm}=loadModule('src/components/listings/PublicSearchForm.tsx',reactDeps);
+ const query='СаНТеХнИк %_&', active=PublicSearchForm({query,searchCity:'armavir'});
  const form=nodes(active).find(node=>node.type==='form'&&node.props.role==='search');
- assert.ok(form,'the result page exposes a usable search form');
- assert.equal(form.props.action,'/poisk');assert.equal(form.props.method,'get');
+ assert.ok(form,'the listing page exposes a usable search form');
+ assert.equal(form.props.action,'/obyavleniya');assert.equal(form.props.method,'get');
  const fields=nodes(form).filter(node=>node.type==='input');
  assert.deepEqual(fields.map(node=>node.props.name),['city','q']);
  const q=fields.find(node=>node.props.name==='q');
@@ -180,10 +187,40 @@ test('a guest can enter a new query without reusing the old page or cursor',asyn
  assert.ok(nodes(form).some(node=>node.type==='label'&&node.props.htmlFor===q.props.id&&text(node).trim()));
  assert.ok(nodes(form).some(node=>node.type==='button'&&node.props.type==='submit'&&text(node).includes('Найти')));
  assert.equal(fields.find(node=>node.props.name==='city').props.value,'armavir');
- assert.deepEqual(f.metadata.robots,{index:false,follow:true});
- const region=await f.run({city:'krasnodarskiy-kray'});
+ const region=PublicSearchForm({query:'',...searchUrl.resolvePublicSearchCity('krasnodarskiy-kray')});
  const city=nodes(region).filter(node=>node.type==='input'&&node.props.name==='city');
  assert.equal(city.length,1);assert.equal(city[0].props.value,'krasnodarskiy-kray');
- const invalid=await f.run({city:'not-a-city'});
+ const invalid=PublicSearchForm({query:'',...searchUrl.resolvePublicSearchCity('not-a-city')});
  assert.equal(nodes(invalid).filter(node=>node.type==='input'&&node.props.name==='city').length,0);
+});
+
+test('listing entry retains default catalog and SEO; nonblank query renders non-indexable results in place',async()=>{
+ const listing=loadModule('src/app/obyavleniya/page.tsx',{
+  ...reactDeps,'@/components/HomeListings':{HomeListings:'catalog'},'@/components/ListingEntryNav':{ListingEntryNav:'listing-navigation'},
+  '@/components/SiteHeader':{SiteHeader:'site-header'},'@/components/listings/ListingPages':{parseListingPage:parsePage},
+  '@/components/listings/PublicSearchForm':{PublicSearchForm:'search-form'},'@/components/listings/PublicSearchResults':{PublicSearchResults:'results'},
+  '@/lib/data':data,'@/lib/listing-city':{readListingCity:async()=>'Армавир'},'@/lib/public-search-url':searchUrl,
+ });
+ const props=params=>({searchParams:Promise.resolve(params)});
+ const catalog=await listing.default(props({kind:'prodam',page:'2',q:'  '}));
+ assert.deepEqual(nodes(catalog).find(node=>node.type==='catalog').props,{kind:'prodam',page:2});
+ assert.equal(nodes(catalog).some(node=>node.type==='results'),false);
+ const nav=nodes(catalog).find(node=>node.type==='listing-navigation');
+ assert.equal(nav.props.searchForm.props.searchCity,'armavir');
+ assert.equal((await listing.generateMetadata(props({kind:'prodam',page:'2'}))).alternates.canonical,'/obyavleniya?kind=prodam&page=2');
+ const results=await listing.default(props({q:'  сыр  ',city:'krasnodar'}));
+ assert.equal(nodes(results).some(node=>node.type==='catalog'),false);
+ const result=nodes(results).find(node=>node.type==='results');
+ assert.equal(result.props.query,'сыр');assert.equal(result.props.cityName,'Краснодар');
+ assert.deepEqual((await listing.generateMetadata(props({q:'сыр'}))).robots,{index:false,follow:true});
+});
+
+test('old search URL redirects to listings with only bounded supported params',async()=>{
+ const legacy=loadModule('src/app/poisk/page.tsx',{'@/lib/public-search-url':searchUrl,'next/navigation':{redirect:href=>{throw Error(href);}}});
+ const to=params=>legacy.default({searchParams:Promise.resolve(params)});
+ const q='сыр %&';
+ await assert.rejects(to({q,city:'armavir',page:'2',cursor:'YWJj',next:'https://example.invalid'}),{message:'/obyavleniya?'+new URLSearchParams({q,city:'armavir',page:'2',cursor:'YWJj'})});
+ await assert.rejects(to({q,city:'bogus',page:'1001',cursor:'http://outside/'}),{message:'/obyavleniya?'+new URLSearchParams({q})});
+ await assert.rejects(to({q:['one','two'],city:'armavir',page:'2'}),{message:'/obyavleniya'});
+ await assert.rejects(to({}),{message:'/obyavleniya'});
 });

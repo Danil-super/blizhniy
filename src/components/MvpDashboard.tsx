@@ -183,7 +183,7 @@ async function updatePublicationStatusAction(formData: FormData) {
     revalidatePath("/katalog/[categorySlug]", "page");
     revalidatePath("/katalog/[categorySlug]/[subcategorySlug]", "page");
     revalidatePath("/obyavlenie/[slug]", "page");
-    revalidatePath("/poisk");
+    revalidatePath("/obyavleniya");
     return;
   }
 
@@ -193,7 +193,7 @@ async function updatePublicationStatusAction(formData: FormData) {
     revalidatePath("/rabota");
     revalidatePath("/rabota/vakansii");
     revalidatePath("/vakansiya/[slug]", "page");
-    revalidatePath("/poisk");
+    revalidatePath("/obyavleniya");
     return;
   }
 
@@ -204,7 +204,7 @@ async function updatePublicationStatusAction(formData: FormData) {
     revalidatePath("/rabota/specialisty");
     revalidatePath("/rabota/specialisty/[professionSlug]", "page");
     revalidatePath("/specialist/[slug]", "page");
-    revalidatePath("/poisk");
+    revalidatePath("/obyavleniya");
     return;
   }
 
@@ -213,7 +213,7 @@ async function updatePublicationStatusAction(formData: FormData) {
     revalidatePath("/admin/zakazy");
     revalidatePath("/rabota");
     revalidatePath("/rabota/zakazy/[slug]", "page");
-    revalidatePath("/poisk");
+    revalidatePath("/obyavleniya");
     return;
   }
 
@@ -226,7 +226,7 @@ async function updatePublicationStatusAction(formData: FormData) {
 
     revalidatePath("/admin/fair-applications");
     revalidatePath("/yarmarka-masterov");
-    revalidatePath("/poisk");
+    revalidatePath("/obyavleniya");
   }
 }
 
