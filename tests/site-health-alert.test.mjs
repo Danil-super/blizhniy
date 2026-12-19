@@ -247,10 +247,11 @@ test('a public 5xx sends and recovers independently while another public page st
   const { checkPublicPageSignals } = await import('../scripts/check-site-health.mjs');
   const directory = await mkdtemp(join(tmpdir(), 'blizhniy-public-alerts-'));
   const pages = new Map();
+  const searchPath = '/obyavleniya?q=' + encodeURIComponent('ремонт');
   let changeOnConfirm = () => {};
   const originServer = createServer((req, res) => {
-    const path = new URL(req.url, 'http://127.0.0.1').pathname;
-    res.writeHead(pages.get(path) ?? 200, { 'content-type': 'text/html' });
+    const url = new URL(req.url, 'http://127.0.0.1');
+    res.writeHead(pages.get(url.pathname + url.search) ?? 200, { 'content-type': 'text/html' });
     res.end('<h1>Synthetic public route</h1>');
   });
   t.after(async () => {
@@ -275,14 +276,14 @@ test('a public 5xx sends and recovers independently while another public page st
   assert.equal(messages.length, 1);
   assert.match(messages[0].text, /не смог открыть/);
 
-  pages.set('/poisk', 503);
+  pages.set(searchPath, 503);
   await run();
   assert.equal(messages.length, 2);
   assert.match(messages[1].text, /ошибку сервера/);
   await run();
   assert.equal(messages.length, 2);
 
-  pages.delete('/poisk');
+  pages.delete(searchPath);
   await run();
   assert.equal(messages.length, 3);
   assert.match(messages[2].text, /снова отвечают без ошибки сервера/);
@@ -297,7 +298,7 @@ test('a public 5xx sends and recovers independently while another public page st
   pages.set('/obyavleniya', 404);
   changeOnConfirm = () => {
     pages.delete('/obyavleniya');
-    pages.set('/poisk', 503);
+    pages.set(searchPath, 503);
   };
   await run();
   assert.equal(messages.length, 4);
