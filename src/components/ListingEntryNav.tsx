@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { Gift, PlusCircle, Search, ShoppingBag, Tags } from "lucide-react";
 import type { ListingKind } from "@/lib/types";
 
@@ -40,7 +41,7 @@ const listingEntries = [
   tone: string;
 }>;
 
-export function ListingEntryNav({ activeKind }: { activeKind?: ListingKind }) {
+export function ListingEntryNav({ activeKind, searchForm }: { activeKind?: ListingKind; searchForm?: ReactNode }) {
   const selected = listingEntries.find((entry) => entry.kind === activeKind);
   const heading = activeKind === "arenda" ? "Аренда" : selected?.title;
   return (
@@ -71,6 +72,8 @@ export function ListingEntryNav({ activeKind }: { activeKind?: ListingKind }) {
             </Link>
           </div>
         </div>
+
+        {searchForm}
 
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {listingEntries.map((entry) => {

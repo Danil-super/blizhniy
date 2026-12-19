@@ -273,7 +273,15 @@ test('UI listing entry page has exactly one main h1 for all listing filters', as
     'next/link': { default: 'a' },
     'lucide-react': { Gift: 'svg', PlusCircle: 'svg', Search: 'svg', ShoppingBag: 'svg', Tags: 'svg' },
   });
+  const data = { cities: [], region: { slug: 'krasnodarskiy-kray' } };
+  const searchUrl = load(source('src/lib/public-search-url.ts'), { '@/lib/data': data });
+  const { PublicSearchForm } = load(source('src/components/listings/PublicSearchForm.tsx'));
   const { default: Page } = load(functionsFrom('src/app/obyavleniya/page.tsx', ['normalizeListingKind', 'Page']), {}, {
+    ...searchUrl,
+    region: data.region,
+    readListingCity: async () => undefined,
+    PublicSearchForm,
+    PublicSearchResults: () => { throw new Error('Empty catalogue query must not load search results'); },
     SiteHeader: () => null,
     ListingEntryNav,
     HomeListings: () => React.createElement('section', null, React.createElement('h2', null, 'Объявления рядом')),
