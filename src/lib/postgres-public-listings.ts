@@ -2,6 +2,7 @@ import {mapPublicListing,type PublicListingRow} from './public-listings';import 
 import {parseListingDraftId,ListingDraftInputError} from './listing-draft-contract.ts';import {maxListingMediaTotalSize} from './media-limits.ts';
 import type {Listing,ListingKind} from './types';import type {ListingFormDraft} from './listing-form-contract';import type {PostgresQueries} from './postgres';import type {MediaFileRecord} from './media-files';
 import {publicTextSql,listingSummaryMessengerVisible,listingContactVisibility,locationWithdrawalColumn,profileConsentRequired,publicPhotoEligibility,publicProfileNameSql,publicTermsColumn,publicTextColumn} from './publication-location-withdrawal';
+import {isPublicListingSearchEligible} from './public-listing-search-eligibility.ts';
 export type CategoryFilters={text?:string;min?:number;max?:number;messengerOnly?:boolean};
 export type PublicListingQuery={filters?:CategoryFilters;kind?:ListingKind;city?:string;ownerId?:string;categorySlug?:string;subcategoryName?:string;limit?:number;offset?:number};
 export type PublicListingPhoto={record:MediaFileRecord;revision:string;expiresAt:string};
@@ -116,7 +117,7 @@ export class PostgresPublicListingStore{
  }
  async sitemapPage(limit=100,offset=0){
   const rows=await this.listRows({limit,offset});
-  const entries=rows.filter(row=>row.testPublication!==true).map(row=>this.project(row)).filter((row):row is Listing=>row!==null)
+  const entries=rows.filter(isPublicListingSearchEligible).map(row=>this.project(row)).filter((row):row is Listing=>row!==null)
    .map(({id,publishedAt})=>({id,publishedAt}));
   return{entries,hasMore:rows.length===limit};
  }
