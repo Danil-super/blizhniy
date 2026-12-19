@@ -22,7 +22,11 @@ test('requisites declare their own canonical rather than leaving Google to choos
 });
 
 test('each valid listing kind has distinct search metadata while canonical ignores tracking and invalid filters',async()=>{
+ const data={cities:[],region:{slug:'krasnodarskiy-kray'}};
+ const searchUrl=load('src/lib/public-search-url.ts',{'@/lib/data':data});
  const {generateMetadata}=load('src/app/obyavleniya/page.tsx',{
+  '@/lib/data':data,'@/lib/public-search-url':searchUrl,'@/lib/listing-city':{readListingCity:async()=>undefined},
+  '@/components/listings/PublicSearchForm':{},'@/components/listings/PublicSearchResults':{},
   '@/components/HomeListings':{},'@/components/ListingEntryNav':{},'@/components/SiteHeader':{},
   '@/components/listings/ListingPages':{parseListingPage:value=>/^\d+$/.test(value??'')?Math.max(1,Number(value)):1},
  });

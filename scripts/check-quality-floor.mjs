@@ -310,7 +310,10 @@ const reviewedListingArtifacts = [
     "file": "tests/specialist-account-checkout-cases.mjs",
     "before": "15b43dae2f07a1712ad42ece9fa7aa7063d023dd46a765d5dbbde72c9777aa34",
     "after": "b07542af0a2f49f15d29e2f433cc9b00263db906bec6c54f581102fb3596d4f8"
-  }
+  },
+  {"file":"tests/home-image-delivery.test.mjs","before":"1f9a768115b6a280a98306ace232fdaa5029adfb761aa5d0985c200ba3270423","after":"3820e28f88fc9ae1e0aec437f3d291aca7169f6d6ea8f4f68ba26430f6f6de1d"},
+  {"file":"tests/primary-search-page.test.mjs","before":"e48ead9885627bb341841f63af3e04c4df59b1c36ada0ccdc117342709996b3b","after":"c553d758beb590ae84a5dfeee4e7f04918032544f252d702411b8f3a63824fc2"},
+  {"file":"tests/public-listing-browser.mjs","before":"6086a5b9d4dcadfe593e80cabcb9b232fb2383376a881e363e5182027bd411e6","after":"91011ce94ff628d7ebb624c47463511d4ff3e28dbabf296b83753419f7d7b356"}
 ];
 const reviewedArtifactCache = new Map();
 function reviewedListingArtifact(file) {
