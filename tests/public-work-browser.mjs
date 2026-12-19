@@ -12,6 +12,7 @@ import {randomBytes} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {chromium} from 'playwright';
 import sharp from 'sharp';
+import {createDefaultCabinetProfile} from '../src/lib/cabinet-profile.ts';
 import {parseWorkPublicationForm} from '../src/lib/work-publication-contract.ts';
 
 test('Russian public work catalog and detail render safe fields in HTML/RSC and hydrate without legacy data access',{timeout:90000},async suite=>{
@@ -131,11 +132,13 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
   async function composer(kind='vacancy',options={}){
    const row=rows.find(row=>row.kind===kind),owner='10000000-0000-4000-8000-000000000005',specialist='10000000-0000-4000-8000-000000000006';
    const snapshot={name:'Синтетический специалист',profession:'Сантехник',price:'100.00',skills:'Ремонт',phone:'+79990000001',email:'fixture@example.invalid',messengerUrl:null};
-   const state={owner,authOffline:false,lost:false,nullIntent:false,foreignIntent:false,saved:null,writes:[],checkoutReads:[],unexpected:[],errors:[],previewError:false,rejectCreate:false,canPay:true,checkoutReady:false,...options};
+   const state={owner,authOffline:false,loginWrites:0,lost:false,nullIntent:false,foreignIntent:false,saved:null,writes:[],checkoutReads:[],unexpected:[],errors:[],previewError:false,rejectCreate:false,canPay:true,checkoutReady:false,...options};
    const paymentId='10000000-0000-4000-8000-000000000009';
    const context=await browser.newContext({viewport:{width:320,height:1000}}),page=await context.newPage();page.setDefaultTimeout(5000);page.on('pageerror',error=>state.errors.push(error.message));
    await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());if(url.origin!==origin){state.unexpected.push(url.host);return route.abort();}
+    if(url.pathname==='/api/account/login'){state.loginWrites++;assert.deepEqual(request.postDataJSON(),{email:'fixture@example.invalid',password:'Safe synthetic browser passphrase!'});state.owner=owner;return route.fulfill({json:{status:'authenticated',user:{id:owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});}
+    if(url.pathname==='/api/account/profile')return route.fulfill({json:{exists:false,profile:createDefaultCabinetProfile({name:'Локальный пользователь',email:'fixture@example.invalid'}),revision:null}});
     if(url.pathname==='/api/account/session')return route.fulfill(state.authOffline?{status:503,json:{error:{code:'AUTH_UNAVAILABLE'}}}:!state.owner?{status:401,json:{error:{code:'UNAUTHENTICATED'}}}:{headers:state.canPay?{'X-Blizhniy-Application-Test':'1'}:{},json:{user:{id:state.owner,email:'fixture@example.invalid',role:'user',isBlocked:false}}});
     if(url.pathname==='/api/account/application-checkout'){
      const body=request.postDataJSON();
@@ -157,6 +160,13 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
       return route.fulfill({json:{ownPublication:true}});
      }
      if(body.action==='preview')return route.fulfill(state.previewError?{status:409,json:{error:{code:'SPECIALIST_REQUIRED'}}}:{json:{target:{id:row.id,kind,title:row.form.title,revision:'9007199254740993'},specialist:{id:specialist,revision:'2',snapshot},existing:state.saved}});
+     if(body.action==='list'){
+      const x=state.saved;
+      const items=x&&x.view===body.mode?[{id:x.id,revision:x.revision,view:x.view,status:x.status,paid:x.paid,createdAt:x.createdAt,targetId:x.target.id,kind:x.target.kind,targetTitle:x.target.title,specialistName:x.snapshot.name}]:[];
+      return route.fulfill({json:{items,nextCursor:null}});
+     }
+     if(body.action==='read'){assert.equal(body.applicationId,state.saved?.id);return route.fulfill({json:state.saved});}
+     if(body.action==='decide'&&state.cabinetOnly){assert.equal(body.applicationId,state.saved?.id);assert.equal(body.state,'viewed');assert.equal(state.saved?.view,'recipient');state.saved={...state.saved,status:'viewed',revision:'3'};return route.fulfill({json:state.saved});}
      if(body.action==='intent')return route.fulfill({json:state.nullIntent?null:state.foreignIntent?{...state.saved,message:'Не исходное сообщение'}:state.saved});
      assert.equal(body.action,'create');assert.equal(request.method(),'PUT');state.writes.push(body.input);
      if(state.rejectCreate)return route.fulfill({status:409,json:{error:{code:'APPLICATION_CHANGED'}}});
@@ -165,10 +175,32 @@ test('Russian public work catalog and detail render safe fields in HTML/RSC and 
     }
     if(url.pathname.startsWith('/api/')){state.unexpected.push(url.pathname);return route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}});}return route.continue();
    });
+   if(state.cabinetOnly){await page.goto(origin+'/cabinet/otkliki');return {context,page,state};}
    await page.goto(origin+(kind==='vacancy'?`/vakansiya/${row.id}`:`/rabota/zakazy/${row.id}`));
-   if(state.ownPublication)return {context,page,state};
+   if(state.ownPublication||state.loginJourney)return {context,page,state};
    const panel=page.getByRole('region',{name:'Отклик на публикацию',exact:true});await (state.previewError?panel.getByRole('link',{name:'Заполнить анкету',exact:true}):panel.getByLabel('Сообщение',{exact:true})).waitFor();return{context,page,panel,state,paymentId};
   }
+
+  await suite.test('vacancy guest returns after ordinary login; own cabinet shows pending then delivered, employer sees only delivered contacts',async()=>{
+   const a=await composer('vacancy',{owner:null,loginJourney:true});let employer;
+   try{
+    const path=new URL(a.page.url()).pathname;assert.match(path,/^\/vakansiya\//);
+    const composerRegion=a.page.getByRole('region',{name:'Отклик на публикацию',exact:true});
+    const enter=composerRegion.getByRole('link',{name:'Войти и откликнуться',exact:true});await enter.waitFor();await Promise.all([a.page.waitForURL(u=>u.pathname==='/auth'),enter.click()]);
+    assert.equal(new URL(a.page.url()).searchParams.get('returnTo'),path);
+    await a.page.getByLabel('Email',{exact:true}).fill('fixture@example.invalid');await a.page.getByLabel('Пароль',{exact:true}).fill('Safe synthetic browser passphrase!');await a.page.getByRole('button',{name:'Войти',exact:true}).click();await a.page.waitForURL(origin+path);
+    await composerRegion.getByLabel('Сообщение',{exact:true}).fill('Отклик на синтетическую вакансию');await composerRegion.getByRole('button',{name:'Оплатить и отправить',exact:true}).click();
+    await composerRegion.getByText('Отклик сохранён. Ожидает оплаты.',{exact:true}).waitFor();assert.equal(a.state.loginWrites,1);assert.equal(a.state.writes.length,1);assert.equal(a.state.writes[0].kind,'vacancy');assert.equal(a.state.saved.sentAt,null);
+    await composerRegion.getByRole('link',{name:'Мои отклики',exact:true}).click();const cabinet=a.page.getByRole('region',{name:'Рабочие отклики',exact:true});
+    await cabinet.getByText('Ожидает оплаты',{exact:true}).first().waitFor();await cabinet.getByRole('button',{name:'Подробнее',exact:true}).click();await cabinet.getByText('Отклик ещё не доставлен владельцу публикации.',{exact:true}).waitFor();
+    employer=await composer('vacancy',{owner:'10000000-0000-4000-8000-000000000022',cabinetOnly:true});
+    const received=employer.page.getByRole('region',{name:'Рабочие отклики',exact:true});await received.getByRole('button',{name:'Входящие отклики',exact:true}).click();await received.getByRole('button',{name:'Обновить список',exact:true}).waitFor();assert.equal(await received.getByRole('button',{name:'Подробнее',exact:true}).count(),0);
+    a.state.saved={...a.state.saved,status:'sent',paid:true,revision:'2',sentAt:'2026-10-19T00:00:00.123456Z'};employer.state.saved={...a.state.saved,view:'recipient'};
+    await a.page.reload();await cabinet.getByText('Отправлен',{exact:true}).first().waitFor();assert.equal(await cabinet.getByText('Ожидает оплаты',{exact:true}).count(),0);
+    await received.getByRole('button',{name:'Обновить список',exact:true}).click();await received.getByRole('button',{name:'Подробнее',exact:true}).click();const detail=received.getByRole('region',{name:'Детали отклика'});await detail.waitFor();assert.equal(await detail.locator('[href^="tel:"],[href^="mailto:"]').count(),2);assert.equal(await detail.getByRole('link',{name:a.state.saved.target.title,exact:true}).getAttribute('href'),path);
+    assert.equal(a.state.writes.length,1);assert.equal(a.state.loginWrites,1);assert.deepEqual(a.state.errors,[]);assert.deepEqual(employer.state.errors,[]);
+   }finally{await a.context.close();await employer?.context.close();}
+  });
   for(const kind of ['vacancy','workRequest'])await suite.test(kind+' author sees their cabinet link instead of an application error',async()=>{
    const {context,page,state}=await composer(kind,{ownPublication:true});
    try{
