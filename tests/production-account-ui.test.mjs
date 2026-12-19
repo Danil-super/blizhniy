@@ -8,6 +8,7 @@ import { PasswordField } from './password-field-module.mjs';
 import * as captchaProvider from './account-captcha-provider-module.mjs';
 import * as browserProof from '../src/lib/account-browser-proof.ts';
 import * as trustedProxy from '../src/lib/trusted-proxy-ip.ts';
+import * as loginDestination from '../src/lib/production-login-destination.ts';
 
 const require = createRequire(import.meta.url);
 const ts = require("typescript"), React = require("react");
@@ -234,11 +235,12 @@ test("draft gate offers a retry when the first session check fails, without moun
   assert.doesNotMatch(render(), /Повторить проверку входа/);
 });
 
-test("verified standalone login returns only to an exact local payment URL", () => {
+test("verified standalone login returns only to an exact local payment or vacancy URL", () => {
   const id = "12345678-1234-4321-8765-123456789abc", location = { search: "" }, visits = [];
   const { ProductionLoginForm } = load("src/components/auth/ProductionLoginForm.tsx", {
     react: { useCallback: fn => fn },
     "next/navigation": { useRouter: () => ({ replace: value => visits.push(value) }) },
+    "@/lib/production-login-destination": loginDestination,
     "./LocalAccountForm": { LocalAccountForm: () => null },
   }, { window: { location }, URLSearchParams });
   const restored = [];
@@ -263,7 +265,14 @@ test("verified standalone login returns only to an exact local payment URL", () 
     ProductionLoginForm().props.onLoginVerified();
     assert.equal(visits.pop(), "/");
   }
+  const vacancy = "/vakansiya/" + id;
+  location.search = new URLSearchParams({ returnTo: vacancy }).toString();
+  ProductionLoginForm().props.onLoginVerified();
+  assert.equal(visits.pop(), vacancy);
+  ProductionLoginForm().props.onLoginVerified("session");
+  assert.equal(restored.pop(), vacancy);
   for (const search of ["", "returnTo=//example.invalid", "returnTo=/oplata/bad",
+    new URLSearchParams({ returnTo: vacancy + "?city=sochi" }).toString(),
     new URLSearchParams({ returnTo: base + "?type=other" }).toString(),
     new URLSearchParams([["returnTo", base], ["returnTo", base]]).toString()]) {
     location.search = search;
