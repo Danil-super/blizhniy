@@ -188,21 +188,28 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     await writeFile(fixture,JSON.stringify(rows));
    }
   });
-  await suite.test('a guest opens search from the home page and submits a literal query by keyboard',async()=>{
+  await suite.test('a guest finds search on listings, not in the home hero, and submits a literal query by keyboard',async()=>{
    const query='деталь & %_';
    try{
     for(const width of [320,375,1440]){
      await page.setViewportSize({width,height:812});
      await page.goto(origin+'/');
-     const entry=page.getByRole('main').getByRole('link',{name:'Поиск',exact:true});
+     const hero=page.getByRole('region',{name:'Главный экран',exact:true});
+     await hero.getByRole('heading',{name:/Все нужное рядом/}).waitFor();
+     assert.equal(await hero.getByRole('link',{name:'Поиск',exact:true}).count(),0);
+     assert.equal(await hero.getByRole('searchbox').count(),0);
+     await hero.getByRole('link',{name:'Разместить',exact:true}).waitFor();
+     const entry=hero.getByRole('link',{name:'Объявления',exact:true});
      await entry.focus();
-     await Promise.all([page.waitForURL(origin+'/poisk'),page.keyboard.press('Enter')]);
+     await Promise.all([page.waitForURL(origin+'/obyavleniya'),entry.press('Enter')]);
+     await page.getByRole('searchbox',{name:'Что ищете?',exact:true}).waitFor();
      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+     assert.equal(await page.locator('meta[name=robots][content*="noindex"]').count(),0);
+     await page.goto(origin+'/obyavleniya?city=sochi&q=old&page=2');
      assert.match(await page.locator('meta[name=robots]').getAttribute('content'),/noindex/);
-     await page.goto(origin+'/poisk?city=sochi&q=old&page=2');
      const field=page.getByRole('searchbox',{name:'Что ищете?',exact:true});
      assert.equal(await field.inputValue(),'old');await field.fill(query);
-     await Promise.all([page.waitForURL(url=>url.pathname==='/poisk'&&url.searchParams.get('q')===query),field.press('Enter')]);
+     await Promise.all([page.waitForURL(url=>url.pathname==='/obyavleniya'&&url.searchParams.get('q')===query),field.press('Enter')]);
      const params=new URL(page.url()).searchParams;
      assert.equal(params.get('city'),'sochi');assert.equal(params.has('page'),false);assert.equal(params.has('cursor'),false);
      await page.getByRole('heading',{name:'Результаты: '+query,exact:true}).waitFor();
@@ -211,8 +218,20 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     }
    }finally{await page.setViewportSize({width:1280,height:720});}
   });
+  await suite.test('legacy search URL redirects without a separate page or unrelated params',async()=>{
+   await page.goto(origin+'/poisk?q='+encodeURIComponent(rows[0].form.title)+'&city=krasnodar&extra=ignore');
+   const target=new URL(page.url());
+   assert.equal(target.pathname,'/obyavleniya');
+   assert.equal(target.searchParams.get('q'),rows[0].form.title);
+   assert.equal(target.searchParams.get('city'),'krasnodar');
+   assert.equal(target.searchParams.has('extra'),false);
+   await page.getByText(rows[0].form.title,{exact:true}).waitFor();
+   await page.goto(origin+'/poisk');
+   assert.equal(new URL(page.url()).pathname,'/obyavleniya');
+   await page.getByRole('searchbox',{name:'Что ищете?',exact:true}).waitFor();
+  });
   await suite.test('search uses the header city, respects a shared city URL and preserves the query on city change',async()=>{
-   const url=new URL('/poisk',origin);
+   const url=new URL('/obyavleniya',origin);
    url.searchParams.set('q',rows[0].form.title);
    const title=page.getByText(rows[0].form.title,{exact:true});
    try{
@@ -238,7 +257,7 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
   });
   await suite.test('listing feed, category, search and seller consume primary rows; expired items disappear from direct detail and catalog without fallback',async()=>{
    // The unchanged home is a category landing page; the public feed lives at /obyavleniya.
-   for(const path of ['/obyavleniya','/katalog/posuda','/poisk?q='+encodeURIComponent(rows[0].form.title),'/prodavets/'+owner]){const response=await page.goto(origin+path);assert.equal(response.status(),200);assert.ok((await response.text()).includes(rows[0].form.title),path+' has primary listing in server HTML');await page.getByText(rows[0].form.title,{exact:true}).first().waitFor();}
+   for(const path of ['/obyavleniya','/katalog/posuda','/obyavleniya?q='+encodeURIComponent(rows[0].form.title),'/prodavets/'+owner]){const response=await page.goto(origin+path);assert.equal(response.status(),200);assert.ok((await response.text()).includes(rows[0].form.title),path+' has primary listing in server HTML');await page.getByText(rows[0].form.title,{exact:true}).first().waitFor();}
    await writeFile(fixture,JSON.stringify(rows.map(row=>({...row,expiresAt:'2000-01-01T00:00:00.000001Z'}))),{mode:0o600});
    assert.equal((await page.goto(origin+'/katalog/posuda')).status(),200);assert.equal(await page.getByText(rows[0].form.title,{exact:true}).count(),0);
    assert.equal((await page.goto(origin+'/obyavlenie/'+rows[0].id)).status(),404);

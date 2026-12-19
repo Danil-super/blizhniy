@@ -49,7 +49,6 @@ function revalidateListingPublicationPaths(listingId: string, categorySlug?: str
   revalidatePath("/obyavleniya/kuplyu");
   revalidatePath("/obyavleniya/otdam-darom");
   revalidatePath("/obyavleniya/arenda");
-  revalidatePath("/poisk");
   revalidatePath("/cabinet/obyavleniya");
   revalidatePath(`/obyavlenie/${listingId}`);
   revalidatePath(`/obyavlenie/${listingId}/edit`);
