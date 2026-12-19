@@ -257,6 +257,7 @@ try{
   await page.goto(fixture.origin+'/poisk?q=private-sdk-search#private-sdk-fragment',{
    referer:fixture.origin+'/cabinet/private-sdk-referrer',
   });
+  await page.waitForURL(url=>url.pathname==='/obyavleniya'&&url.searchParams.get('q')==='private-sdk-search');
   await ready(page);await page.waitForLoadState('networkidle');
   assert.match(await page.evaluate(()=>document.referrer),/private-sdk-referrer$/);
   assert.equal(f.requests.length,0);assert.equal(f.analytics.length,0);
@@ -264,8 +265,8 @@ try{
    const views=()=>f.analytics.filter(event=>event.url===fixture.origin+path);
    await until(()=>views().some(event=>event.noHit)&&views().some(event=>!event.noHit),'SDK init and hit at '+path);
   };
-  await page.getByRole('button',{name:'Принять все',exact:true}).click();await verifyView('/poisk');
-  assert.ok(f.analytics.filter(event=>event.url===fixture.origin+'/poisk').every(event=>event.referrer===null));
+  await page.getByRole('button',{name:'Принять все',exact:true}).click();await verifyView('/obyavleniya');
+  assert.ok(f.analytics.filter(event=>event.url===fixture.origin+'/obyavleniya').every(event=>event.referrer===null));
   await page.goto(fixture.origin+'/obyavlenie/private-sdk-record',{
    referer:fixture.origin+'/specialist/private-sdk-referral-record',
   });
@@ -315,6 +316,7 @@ try{
   const response=await page.goto(fixture.origin+'/poisk?q=private-measurement-search#private-measurement-fragment',{
    referer:fixture.origin+'/cabinet/private-measurement-referrer',
   });
+  await page.waitForURL(url=>url.pathname==='/obyavleniya'&&url.searchParams.get('q')==='private-measurement-search');
   await ready(page);await page.waitForLoadState('networkidle');
   assert.doesNotMatch((await response.allHeaders())['content-security-policy'],/mc\.yandex\.ru/);
   assert.deepEqual(fixture.measurements,[]);
@@ -325,11 +327,11 @@ try{
   const request=dispatch.request();
   assert.equal((await request.allHeaders()).origin,fixture.origin);
   assert.equal((await request.allHeaders()).referer,fixture.origin+'/');
-  assert.deepEqual(request.postDataJSON(),{path:'/poisk',referrer:'/poisk'});
+  assert.deepEqual(request.postDataJSON(),{path:'/obyavleniya',referrer:'/obyavleniya'});
   assert.ok(!(await response.text()).includes(fixtureToken));
   assert.ok(!(await page.content()).includes(fixtureToken));
   await until(()=>fixture.measurements.length===1,'collected search view');
-  assert.deepEqual(fixture.measurements[0],{tid:String(counterId),t:'pageview',cid:fixture.measurements[0].cid,dl:fixture.origin+'/poisk',dt:'Ближний'});
+  assert.deepEqual(fixture.measurements[0],{tid:String(counterId),t:'pageview',cid:fixture.measurements[0].cid,dl:fixture.origin+'/obyavleniya',dt:'Ближний'});
   assert.match(fixture.measurements[0].cid,/^\d{1,19}$/);
   const savedCookie=(await f.ctx.cookies(fixture.origin)).find(row=>row.name==='__Host-blizhniy_analytics_visit');
   assert.ok(savedCookie?.secure);assert.equal(savedCookie?.path,'/');assert.equal(savedCookie?.sameSite,'Lax');
