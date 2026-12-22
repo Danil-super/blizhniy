@@ -29,7 +29,7 @@ function display(row:OrderRow,targetType='listing'):ListingPaymentOrder{
 
 /** Reads the purchased period and fulfillment from durable records, independently of checkout availability. */
 export async function readPlacementOrder(tx:PostgresQueries,owner:string,id:string,target:'listing'|'vacancy'|'workRequest'|'specialist',
- options:{merchant?:{shopId:string;isTest:boolean};renewals?:boolean;includeTestFlag?:boolean;specialistShop?:string;returning?:true}):Promise<ListingPaymentSnapshot|null>{
+ options:{merchant?:{shopId:string;isTest:boolean};renewals?:boolean;includeTestFlag?:boolean;specialistShop?:string;returning?:true;requestRecheck?:true}):Promise<ListingPaymentSnapshot|null>{
  const merchant=options.merchant;
  // Owner history also runs on databases from before the optional specialist migration.
  const specialistTerms=target==='specialist'&&(merchant!==undefined||
@@ -52,6 +52,11 @@ export async function readPlacementOrder(tx:PostgresQueries,owner:string,id:stri
   where o.id=$1 and o.owner_id=$2 and o.target_type=$3 ${merchant?'and i.merchant_shop_id=$4 and i.is_test=$5':''}`,
   merchant?[id,owner,target,merchant.shopId,merchant.isTest]:[id,owner,target])).rows[0];
  if(!row)return null;
+ if(options.requestRecheck&&merchant?.isTest&&row.testPublication&&!row.publishedAt&&row.status==='pending'&&target!=='specialist'){
+  const {rows:[capability]}=await tx.query<{enabled:boolean}>(`select coalesce(has_function_privilege(
+   to_regprocedure('payment_manual_check.request(uuid,uuid,text)'),'EXECUTE'),false) as enabled`);
+  if(capability?.enabled)await tx.query('select payment_manual_check.request($1,$2,$3)',[owner,id,merchant.shopId]);
+ }
  if(options.returning&&row.testPublication&&!row.publishedAt&&['created','pending','succeeded'].includes(row.status)){
   const {rows:[capability]}=await tx.query<{enabled:boolean;followup:boolean}>(`select coalesce(has_function_privilege(
    to_regprocedure('app.prioritize_test_placement_return(uuid,uuid)'),'EXECUTE'),false) as enabled,
@@ -75,7 +80,7 @@ export class PostgresListingCheckoutStore{
  private readonly intents:PostgresPaymentIntentStore;
  private readonly config:ListingCheckoutConfig;
  private readonly targetType:'listing'|'vacancy'|'workRequest'|'specialist';
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly policy:{postmoderation?:boolean;targetType?:'vacancy'|'workRequest'|'specialist';renewals?:boolean;renewWithinPeriod?:boolean;publicationTestOwner?:string;testModeHistory?:boolean;registeredAccounts?:true;archiveRemoval?:boolean}={}){
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,config:ListingCheckoutConfig,private readonly policy:{postmoderation?:boolean;targetType?:'vacancy'|'workRequest'|'specialist';renewals?:boolean;renewWithinPeriod?:boolean;publicationTestOwner?:string;testModeHistory?:boolean;registeredAccounts?:true;manualChecks?:true;archiveRemoval?:boolean}={}){
   if(typeof window!=='undefined')throw new ListingCheckoutUnavailableError();
   if(policy.publicationTestOwner!==undefined&&(!config.isTest||parseListingDraftId(policy.publicationTestOwner)!==policy.publicationTestOwner||!policy.postmoderation||!readPostmoderationEnabled()))throw new ListingCheckoutUnavailableError();
   this.targetType=policy.targetType??'listing';
@@ -204,10 +209,10 @@ export class PostgresListingCheckoutStore{
     tariffId:intent.tariffId,amount:intent.amount,durationDays:intent.durationDays,shopId:intent.shopId,isTest:intent.isTest};
   });
  }
- async readOrder(token:string,owner:string,paymentId:unknown,returning?:true):Promise<ListingPaymentSnapshot|null>{
+ async readOrder(token:string,owner:string,paymentId:unknown,returning?:true,requestRecheck?:true):Promise<ListingPaymentSnapshot|null>{
   const id=parseListingDraftId(paymentId);
   return this.owner(token,owner,(tx,actor)=>readPlacementOrder(tx,actor,id,this.targetType,{
-   merchant:this.config,renewals:this.policy.renewals,includeTestFlag:this.policy.testModeHistory,returning,
+   merchant:this.config,renewals:this.policy.renewals,includeTestFlag:this.policy.testModeHistory,returning,requestRecheck:this.policy.manualChecks?requestRecheck:undefined,
   }));
  }
  private async intent(tx:PostgresQueries,owner:string,id:string,input:ListingCheckoutInput,offer:Offer):Promise<PaymentIntent>{

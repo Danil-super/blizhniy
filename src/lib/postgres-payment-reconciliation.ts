@@ -2,9 +2,9 @@ import {randomUUID} from 'node:crypto';
 import {parseListingDraftId} from './listing-draft-contract.ts';
 import type {PostgresDatabase} from './postgres';
 
-export type ReconciliationClaim={intentId:string;claimId:string;attempts:number;targetType?:'listing'|'vacancy'|'workRequest'|'specialist'|'application'|'ad_marquee'};
+export type ReconciliationClaim={intentId:string;claimId:string;attempts:number;manual?:true;targetType?:'listing'|'vacancy'|'workRequest'|'specialist'|'application'|'ad_marquee'};
 export type QueueAdmission = 'queued' | 'already_present';
-type Scope={shopId:string;isTest:boolean;publicationTestOwner?:string;specialistAccountTest?:true;applicationAccountTest?:true;marqueeAccountTest?:true;registeredAccounts?:true};
+type Scope={shopId:string;isTest:boolean;publicationTestOwner?:string;specialistAccountTest?:true;applicationAccountTest?:true;marqueeAccountTest?:true;registeredAccounts?:true;manualChecks?:true};
 type Code='provider_pending'|'capture_required'|'processing_unavailable'|'publication_blocked'|'attempts_exhausted'|'phone_required';
 const claimLease="interval '120 seconds'";
 /** Already-known payment IDs only. No payment data, provider POST or financial writes. */
@@ -17,6 +17,7 @@ export class PostgresPaymentReconciliationQueue{
   if(scope.specialistAccountTest!==undefined&&(scope.specialistAccountTest!==true||!scope.publicationTestOwner||!/^[1-9][0-9]{0,63}$/.test(scope.shopId)))throw new Error('Invalid specialist TEST scope');
   if(scope.applicationAccountTest!==undefined&&(scope.applicationAccountTest!==true||!scope.publicationTestOwner||!/^[1-9][0-9]{0,63}$/.test(scope.shopId)))throw new Error('Invalid response TEST scope');
   if(scope.marqueeAccountTest!==undefined&&(scope.marqueeAccountTest!==true||!scope.publicationTestOwner||!/^[1-9][0-9]{0,63}$/.test(scope.shopId)))throw new Error('Invalid marquee TEST scope');
+  if(scope.manualChecks!==undefined&&(scope.manualChecks!==true||!scope.registeredAccounts||!scope.isTest||!scope.publicationTestOwner))throw new Error('Invalid manual TEST check scope');
   this.db=db;this.merchant={...scope};
  }
  private scope(){return[this.merchant.shopId,this.merchant.isTest];}
@@ -58,9 +59,14 @@ export class PostgresPaymentReconciliationQueue{
  }
  async claim():Promise<ReconciliationClaim|{exhausted:true}|null>{
   return this.db.transaction(async tx=>{
+   // If the bounded reap used all slots, do not misclassify another expired
+   // manual lease as an automatic retry. Ready automatic jobs still run.
+   const moreManual=this.merchant.manualChecks&&(await tx.query<{more:boolean}>('select payment_manual_check.reap($1) as more',[this.merchant.shopId])).rows[0]?.more===true;
+   const leaseCutoff=this.merchant.manualChecks?'transaction_timestamp()':'clock_timestamp()';
+   const expiryCondition=moreManual?'':` or (q.state='processing' and q.lease_until<=${leaseCutoff})`;
    const row=(await tx.query<{intentId:string;claimId:string|null;attempts:number;targetType?:ReconciliationClaim['targetType']}>(`with candidate as (
     select q.intent_id${this.merchant.publicationTestOwner?',i.target_type':''} from app.payment_reconciliation_jobs q join app.payment_checkout_intents i on i.id=q.intent_id
-    where ${this.scoped(4)} and ((q.state='queued' and q.next_attempt_at<=clock_timestamp()) or (q.state='processing' and q.lease_until<=clock_timestamp()))
+    where ${this.scoped(4)} and ((q.state='queued' and q.next_attempt_at<=clock_timestamp())${expiryCondition})
     order by case when q.state='processing' then q.lease_until else q.next_attempt_at end,q.intent_id limit 1 for update of q skip locked)
     update app.payment_reconciliation_jobs q set state=case when attempts>=12 then 'blocked' else 'processing' end,
      claim_id=case when attempts>=12 then null else $3::uuid end,
@@ -68,6 +74,12 @@ export class PostgresPaymentReconciliationQueue{
      last_code=case when attempts>=12 then 'attempts_exhausted' else last_code end,attempts=least(12,attempts+1)
     from candidate c where q.intent_id=c.intent_id returning q.intent_id as "intentId",q.claim_id as "claimId",q.attempts${this.merchant.publicationTestOwner?',c.target_type as "targetType"':''}`,this.values(randomUUID()))).rows[0];
    if(row?.claimId&&this.merchant.publicationTestOwner&&!(row.targetType==='application'&&this.merchant.applicationAccountTest)&&!(row.targetType==='specialist'&&this.merchant.specialistAccountTest)&&!(row.targetType==='ad_marquee'&&this.merchant.marqueeAccountTest)&&!['listing','vacancy','workRequest'].includes(row.targetType??''))throw new Error('Invalid publication TEST target');
+   if(!row&&this.merchant.manualChecks){
+    const manual=(await tx.query<Omit<ReconciliationClaim,'manual'>>('select * from payment_manual_check.claim($1,$2)',[this.merchant.shopId,randomUUID()])).rows[0];
+    if(!manual)return null;
+    if(!['listing','vacancy','workRequest'].includes(manual.targetType??'')||!Number.isInteger(manual.attempts)||manual.attempts<1||manual.attempts>=12)throw new Error('Invalid manual TEST claim');
+    return {...manual,manual:true};
+   }
    return !row?null:row.claimId?{intentId:row.intentId,claimId:row.claimId,attempts:row.attempts,...(this.merchant.publicationTestOwner?{targetType:row.targetType}:{})}:{exhausted:true};
   });
  }
@@ -108,6 +120,11 @@ export class PostgresPaymentReconciliationQueue{
    // Same user -> queue order as phone confirmation. The SQL trigger closes the
    // confirmation/acknowledgement race without reopening terminal jobs.
    if(state==='waiting_phone')await tx.query('select u.id from app.users u where u.id=(select owner_id from app.payment_checkout_intents where id=$1) for update of u',[id]);
+   if(claim.manual){
+    if(!this.merchant.manualChecks)throw new Error('Invalid manual TEST acknowledgement');
+    return (await tx.query<{finished:boolean}>('select payment_manual_check.finish($1,$2,$3,$4,$5) as finished',
+     [this.merchant.shopId,id,token,state,code])).rows[0]?.finished===true;
+   }
    return (await tx.query(`update app.payment_reconciliation_jobs q set
    state=case when $5='retry' then case when attempts>=12 then 'blocked' else 'queued' end else $5 end,
    last_code=case when $5='retry' and attempts>=12 then 'attempts_exhausted' else $6 end,claim_id=null,lease_until=null,
