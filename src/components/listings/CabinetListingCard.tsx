@@ -13,6 +13,8 @@ import {CabinetLocation, ListingKindBadge, StatusBadge} from './ListingBadges';
 import {ListingOwnerVisibilityButton,listingMenuAction} from './ListingOwnerVisibilityButton';
 import {ListingOwnerRemoveButton} from './ListingOwnerRemoveButton';
 import {useDraftRemovals,usePlacementRenewals} from './ListingWorkflowProvider';
+import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
+import {PublicationPrivacyActions} from '@/components/PublicationPrivacyActions';
 
 const action = 'inline-flex min-h-11 max-w-full items-center justify-center rounded-lg border border-slate-200 bg-white px-2 text-center text-xs sm:px-3 sm:text-sm font-semibold text-blue-800 transition hover:border-blue-300 hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700';
 const readThumbnail = createListingThumbnailQueue(productionListingMedia.read);
@@ -48,9 +50,11 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
   owner: string; item: ListingCabinetSummary; open: boolean; onToggle: () => void; children: ReactNode;managePublication?:boolean;onChanged?:()=>void;
 }) {
   const renewals=usePlacementRenewals(),draftRemovals=useDraftRemovals();
+  const auth=usePrimaryAccountAuth();
+  const contactSettings=managePublication&&!!auth&&!auth.withdrawalsDisabled&&['published','archived'].includes(item.card.status);
   const dialog=useRef<HTMLDialogElement>(null);
   const opener=useRef<HTMLButtonElement>(null);
-  const close=()=>{dialog.current?.close();onToggle();opener.current?.focus({preventScroll:true});};
+  const close=()=>{dialog.current?.close();onToggle();(opener.current?.closest('details')?.querySelector('summary')??opener.current)?.focus({preventScroll:true});};
   useEffect(()=>{
     if(!open)return;
     const node=dialog.current;if(!node)return;
@@ -91,6 +95,7 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
        <div className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-0.5 sm:absolute sm:bottom-full sm:right-0 sm:z-30 sm:mb-2 sm:mt-0 sm:w-60 sm:max-w-[80vw] sm:rounded-xl sm:p-1 sm:shadow-xl">
         {['draft','published','archived','blocked'].includes(item.card.status)&&<Link href={`/razmestit/obyavlenie?draft=${item.id}`} className={listingMenuAction}>Редактировать</Link>}
         {item.card.status==='published'&&<Link href={`/obyavlenie/${item.id}`} className={listingMenuAction}>Посмотреть</Link>}
+        {contactSettings&&<button ref={opener} type="button" className={listingMenuAction} aria-haspopup="dialog" aria-expanded={open} aria-controls={detailsId} onClick={event=>{const menu=event.currentTarget.closest('details');if(menu)menu.open=false;onToggle();}}>Публичные контакты</button>}
         {canRenew&&<Link href={`/cabinet/prodlit?type=listing&id=${item.id}&revision=${item.revision}`} className={listingMenuAction}>Продлить размещение</Link>}
         {canChangeVisibility&&['published','archived'].includes(item.card.status)&&<ListingOwnerVisibilityButton owner={owner} id={item.id} revision={item.revision} restore={item.card.status==='archived'} onChanged={onChanged}/>}
         {item.card.status==='blocked'&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} onChanged={onChanged}/>}
@@ -102,7 +107,7 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
     <div id={detailsId}>{open&&<dialog ref={dialog} aria-labelledby={`${detailsId}-title`} onCancel={event=>{event.preventDefault();close();}}
       className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-5 text-slate-950 shadow-xl backdrop:bg-slate-950/40">
       <div className="flex items-start justify-between gap-3"><h2 id={`${detailsId}-title`} className="break-words text-lg font-bold">{title}</h2><button type="button" autoFocus className={action} onClick={close}>Закрыть</button></div>
-      {children}
+      {contactSettings?<PublicationPrivacyActions owner={owner} kind="listing" publicationId={item.id} contactsOnly/>:children}
     </dialog>}</div>
       </div>
   </article>;
