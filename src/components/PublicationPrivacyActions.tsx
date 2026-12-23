@@ -10,10 +10,11 @@ import {PublicationPhotoWithdrawal} from './PublicationPhotoWithdrawal';
 import {PublicationTextWithdrawal} from './PublicationTextWithdrawal';
 import {PublicationConsent} from './PublicationConsent';
 
-type Props=PublicationPrivacyTarget&{onPublicationWithdrawn?:()=>void};
+type Props=PublicationPrivacyTarget&{onPublicationWithdrawn?:()=>void;contactsOnly?:boolean};
 
 export function PublicationPrivacyActions(props:Props){
  if(usePrimaryAccountAuth()?.withdrawalsDisabled)return null;
+ if(props.contactsOnly)return props.kind==='listing'?<Withdrawal {...props} whole/>:null;
  return <>
   {props.kind!=='marquee'&&<Withdrawal {...props} whole={false}/>}
   {props.kind!=='marquee'&&<PublicationPhotoWithdrawal {...props}/>}
@@ -22,7 +23,7 @@ export function PublicationPrivacyActions(props:Props){
  </>;
 }
 
-function Withdrawal({owner,kind,publicationId,onPublicationWithdrawn,whole}:Props&{whole:boolean}){
+function Withdrawal({owner,kind,publicationId,onPublicationWithdrawn,whole,contactsOnly=false}:Props&{whole:boolean}){
  const [receipt,setReceipt]=useState<string|null>(),[confirm,setConfirm]=useState(false);
  const [available,setAvailable]=useState(true),[error,setError]=useState(false),[busy,setBusy]=useState(false);
  const [consentEnabled,setConsentEnabled]=useState<{location?:boolean;contact?:boolean;profile?:boolean;link?:boolean}>({});
@@ -65,9 +66,9 @@ function Withdrawal({owner,kind,publicationId,onPublicationWithdrawn,whole}:Prop
  },[request]);
  useEffect(()=>{if(receipt&&savedHere.current)result.current?.focus({preventScroll:true});},[receipt]);
 
- if(!available)return null;
- if(receipt===undefined&&!error)return null;
- return <><section aria-label={whole?'Доступ к публикации':'Точный адрес'} className="my-3 space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+ if(!available)return contactsOnly?<p role="status">Настройки публичных контактов недоступны.</p>:null;
+ if(receipt===undefined&&!error)return contactsOnly?<p role="status">Проверяем настройки публичных контактов…</p>:null;
+ return <>{(!contactsOnly||error)&&<section aria-label={whole?'Доступ к публикации':'Точный адрес'} className="my-3 space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
   {error?<><p role="status">{whole?'Не удалось подтвердить состояние публикации.':'Не удалось подтвердить состояние точного адреса.'}</p>
    <button type="button" className={draftButton} disabled={busy} onClick={()=>void request(true)}>Проверить состояние</button></>:
    receipt===undefined?<p role="status">{whole?'Проверяем доступ к публикации…':'Проверяем состояние адреса…'}</p>:
@@ -83,7 +84,8 @@ function Withdrawal({owner,kind,publicationId,onPublicationWithdrawn,whole}:Prop
     </div>
     {!whole&&consentEnabled.location&&<PublicationConsent key={owner+'|'+kind+'|'+publicationId} owner={owner} kind={kind} publicationId={publicationId}/>}
    </>}
- </section>
+ </section>}
+ {contactsOnly&&!error&&(!consentEnabled.contact||receipt!==null)&&<p role="status">Настройки публичных контактов недоступны.</p>}
  {whole&&consentEnabled.contact&&receipt===null&&!error&&
   <div className="my-3 space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
    <h4 className="font-semibold">Публичные контакты</h4>
