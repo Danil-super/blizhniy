@@ -51,7 +51,7 @@ export async function checkSiteHealth(origin = productionOrigin, transport = fet
 }
 
 export async function checkPublicPageSignals(origin = productionOrigin, transport = fetch) {
-  const paths = ['/', '/obyavleniya', '/poisk?q=' + encodeURIComponent('ремонт')];
+  const paths = ['/', '/obyavleniya', '/obyavleniya?q=' + encodeURIComponent('ремонт')];
   const outcomes = await Promise.all(paths.map(async path => {
     try {
       const response = await transport(new URL(path, origin), {
