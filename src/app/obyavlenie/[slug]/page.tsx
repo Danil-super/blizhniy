@@ -1,3 +1,4 @@
+import { isPublicListingSearchEligible } from "@/lib/public-listing-search-eligibility";
 import { publicationOpenGraph } from "@/lib/publication-open-graph";
 import type { Metadata } from "next";
 import { findListingBySlug, ListingDetailPage, toDemoListing } from "@/components/listings/ListingPages";
@@ -20,7 +21,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const description = listing?.description ?? "Карточка объявления на БЛИЖНИЙ.";
   const url = `/obyavlenie/${slug}`;
   return {
-    ...(storedListing?.testPublication ? { robots: { index: false, follow: true } } : {}),
+    ...(storedListing && !isPublicListingSearchEligible(storedListing) ? { robots: { index: false, follow: true } } : {}),
     title: listing?.city ? `${title} — ${listing.city}` : title,
     description,
     openGraph: listing ? publicationOpenGraph(title, description, url, listing.images) : undefined,

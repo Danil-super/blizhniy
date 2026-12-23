@@ -52,11 +52,11 @@ test('footer exposes the consent settings only when analytics is available',()=>
  assert.match(render(SiteFooter,{analyticsAvailable:true}),/Настройки cookie<\/button>/);
 });
 test('the current privacy edition matches new registration acknowledgements and describes voluntary public-page analytics',()=>{
- assert.equal(REGISTRATION_LEGAL_VERSIONS.privacy,'2026-11-28');
- assert.equal(REGISTRATION_LEGAL_VERSIONS.agreement,'2026-11-28');
- assert.equal(legalDocuments.privacy.edition,'Редакция от 28 ноября 2026 г.');
- assert.equal(legalDocuments.agreement.edition,'Редакция от 28 ноября 2026 г.');
- assert.equal(legalDocuments.offer.edition,'Редакция от 28 ноября 2026 г.');
+ assert.equal(REGISTRATION_LEGAL_VERSIONS.privacy,'2026-12-22');
+ assert.equal(REGISTRATION_LEGAL_VERSIONS.agreement,'2026-12-22');
+ assert.equal(legalDocuments.privacy.edition,'Редакция от 22 декабря 2026 г.');
+ assert.equal(legalDocuments.agreement.edition,'Редакция от 22 декабря 2026 г.');
+ assert.equal(legalDocuments.offer.edition,'Редакция от 22 декабря 2026 г.');
  const text=legalDocuments.privacy.body.join('\n');
  assert.match(text,/Яндекс.Метрика загружается только после отдельного разрешения/);
  assert.match(text,/Отказ не ограничивает вход, кабинет, оплату/);

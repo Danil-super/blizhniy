@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import * as searchEligibility from '../src/lib/public-listing-search-eligibility.ts';
 import * as listingText from '../src/lib/listing-text-input.ts';
 import * as contract from '../src/lib/listing-form-contract.ts';
 import * as draftContract from '../src/lib/listing-draft-contract.ts';
@@ -20,6 +21,7 @@ export function formModule(name,extra={}){
  dependencies['./publication-location-withdrawal']=loadLocalPrimaryModule('publication-location-withdrawal');
  dependencies['./publication-consent-terms.ts']=loadLocalPrimaryModule('publication-consent-terms');
  dependencies['./owner-lifecycle-schema']=loadLocalPrimaryModule('owner-lifecycle-schema');
+ if(name==='postgres-public-listings')dependencies['./public-listing-search-eligibility.ts']=searchEligibility;
  if(name==='postgres-bookings')dependencies['./postgres-booking-expiry.ts']=bookingExpiry;
  if(name==='production-public-service-runtime'){
   dependencies['./postgres-editorial-marquee']=loadLocalPrimaryModule('postgres-editorial-marquee');

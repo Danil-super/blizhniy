@@ -169,6 +169,7 @@ const reviewedReplacement = (file, text) => reviewedAssertionPairs.some(([path, 
 // Exact browser-test replacements reviewed individually by the owner; see docs/review/.
 // Content-addressed artifacts, not a blanket permission to remove assertions.
 const reviewedListingArtifacts = [
+  {"file": "tests/cookie-notice-ui.test.mjs", "before": "a7c6980c5bfb461be17fec44d54f5e7b24c7a54254032602f8c22abbc361cbd0", "after": "e1a93c988a8fcb55f15180776c1d45cfa6f2cbc06bb3a06863bf681337a80252"},
   {"file": "tests/site-health.test.mjs", "before": "b48997bae82b9efd1dd22018877dd3ab6abb10aa4a9a93a79801120f60d8e3de", "after": "4a79cf218d600c636926ebe9b3b6433aaf26b9fc8ad276eca7ff3c4accb4519c"},
   {"file": "tests/primary-listing-form-browser.mjs", "before": "95882ce4ba266e64aaf04e22d1a22eb8dbbae12950f532fb6cd429a5e2ed44d3", "after": "360888fe9981eae522e736317d146df3546643bc5b565fa588a8696015ac1282"},
   {"file": "tests/work-publication-browser.mjs", "before": "82afa7c0242aeea98a77379ec5d6985b3599c102120bdd900eaa48e683596a9c", "after": "746916ca150eff90b6ce83632d227597e7e8515dbd66f1f8624895b6dba9e95a"},

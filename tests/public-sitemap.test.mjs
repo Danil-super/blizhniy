@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
+import * as eligibility from '../src/lib/public-listing-search-eligibility.ts';
 
 const ts=createRequire(import.meta.url)('typescript');
 const {loadLocalPrimaryModule}=createRequire(import.meta.url)('../scripts/local-primary-modules.cjs');
@@ -28,6 +29,7 @@ for(const kind of ['listing','work','service']){
    './profession-reference':loadLocalPrimaryModule('profession-reference'),
    './publication-restriction-eligibility':loadLocalPrimaryModule('publication-restriction-eligibility'),
    './publication-location-withdrawal':loadLocalPrimaryModule('publication-location-withdrawal'),
+   './public-listing-search-eligibility.ts':eligibility,
    './public-listings':{mapPublicListing:mapper},
    './public-work-publications.ts':{mapPublicWorkPublication:mapper},
    './public-service-publications.ts':{mapPublicServicePublication:mapper},
@@ -45,6 +47,13 @@ for(const kind of ['listing','work','service']){
   assert.equal(calls.length,2);
   assert.ok(calls.every(call=>call.sql.includes('limit')&&call.params.includes(2)));
   assert.ok(!JSON.stringify(second).includes('private-'));
+
+  if(kind==='listing'){
+   const confirmedId='43cfcfd0-2286-8497-a4ba-182b68f63c4e';
+   const approved={valid:true,id:confirmedId,publishedAt:stamp,testPublication:true,form:{}};
+   batches.push([approved,{...approved,id:'43cfcfd0-2286-8497-a4ba-182b68f63c4f'},{...approved,valid:false}]);
+   assert.deepEqual(JSON.parse(JSON.stringify((await store.sitemapPage(4)).entries)),[{id:confirmedId,publishedAt:stamp}]);
+  }
  });
 }
 

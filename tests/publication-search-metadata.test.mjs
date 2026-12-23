@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
+import * as eligibility from '../src/lib/public-listing-search-eligibility.ts';
 
 const ts = createRequire(import.meta.url)('typescript');
 
@@ -24,6 +25,7 @@ for (const [prefix, storeModule, read, details, title] of cases) {
       [storeModule]: { [read]: async () => row },
       '@/components/listings/ListingPages': { toDemoListing: listing => listing },
       '@/lib/runtime-mode': { shouldShowFallbackContent: () => false },
+      '@/lib/public-listing-search-eligibility': eligibility,
       '@/lib/publication-open-graph': { publicationOpenGraph: title => ({ title }) },
     };
     const exports = {};
@@ -40,5 +42,16 @@ for (const [prefix, storeModule, read, details, title] of cases) {
     const testMetadata = await exports.generateMetadata(params);
     assert.equal(testMetadata.robots.index, false);
     assert.equal(testMetadata.robots.follow, true);
+
+    if (prefix === '/obyavlenie') {
+      const confirmedId = '43cfcfd0-2286-8497-a4ba-182b68f63c4e';
+      row = { ...row, id: confirmedId };
+      const confirmed = await exports.generateMetadata({ params: Promise.resolve({ slug: confirmedId }) });
+      assert.equal(confirmed.robots, undefined, 'approval for a real public card is independent of payment provenance');
+      assert.equal(confirmed.alternates.canonical, prefix + '/' + confirmedId);
+      row = { ...row, id: '43cfcfd0-2286-8497-a4ba-182b68f63c4f' };
+      const unclassified = await exports.generateMetadata({ params: Promise.resolve({ slug: row.id }) });
+      assert.equal(unclassified.robots.index, false);
+    }
   });
 }

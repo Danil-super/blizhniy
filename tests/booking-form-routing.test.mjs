@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';import {test} from 'node:test';import {readFileSync} from 'node:fs';import {createRequire} from 'node:module';import vm from 'node:vm';
+import * as eligibility from '../src/lib/public-listing-search-eligibility.ts';
 const require=createRequire(import.meta.url),ts=require('typescript'),jsx=require('react/jsx-runtime'),id='10000000-0000-4000-8000-000000000001';
 test('primary public listing page never asks the old booking store for availability before rendering the new calculator',async()=>{
  const source=readFileSync(new URL('../src/app/obyavlenie/[slug]/page.tsx',import.meta.url),'utf8'),code=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText;
  for(const primary of [true,false]){let reads=0;const exports={},row={id,booking:{mode:'stay'}};
   vm.runInNewContext(code,{exports,process:{env:primary?{BLIZHNIY_AUTH_MODE:'postgres'}:{}},require:name=>{
+   if(name==='@/lib/public-listing-search-eligibility')return eligibility;
    if(name==='@/lib/publication-open-graph')return require('../scripts/local-primary-modules.cjs').loadLocalPrimaryModule('publication-open-graph');
    if(name==='react/jsx-runtime')return jsx;
    if(name==='@/components/listings/ListingPages')return{ListingDetailPage:'detail',toDemoListing:value=>value};
