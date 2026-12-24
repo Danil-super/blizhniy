@@ -104,6 +104,26 @@ const nextConfig: NextConfig = {
         permanent: true,
       },
       {
+        source: "/katalog/zhivotnye/domashnie-pitomtsy-1",
+        destination: "/katalog/zhivotnye/domashnie-pitomtsy",
+        permanent: true,
+      },
+      {
+        source: "/katalog/dlya-doma-i-dachi-0",
+        destination: "/katalog/dlya-doma-i-dachi",
+        permanent: true,
+      },
+      {
+        source: "/katalog/zhivotnye-0",
+        destination: "/katalog/zhivotnye",
+        permanent: true,
+      },
+      {
+        source: "/katalog/dlya-doma-i-dachi/dekor-1",
+        destination: "/katalog/dlya-doma-i-dachi/dekor",
+        permanent: true,
+      },
+      {
         source: "/krasnodar",
         destination: "/",
         permanent: true,
