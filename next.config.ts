@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { photoDecoderNoticePlugin } from "./src/lib/photo-decoder-webpack-notice";
+import type { photoDecoderNoticePlugin } from "./src/lib/photo-decoder-webpack-notice";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -32,7 +32,17 @@ const nextConfig: NextConfig = {
     },
   },
   webpack(config, { isServer, dev }) {
-    if (!isServer) config.plugins.push(photoDecoderNoticePlugin(!dev));
+    if (!isServer) {
+      config.plugins.push({
+        apply(compiler: Parameters<ReturnType<typeof photoDecoderNoticePlugin>["apply"]>[0]) {
+          // A configuration check need not load the compiler or its filesystem inputs.
+          const { createRequire } = process.getBuiltinModule("module");
+          const load = createRequire(`${compiler.context}/next.config.ts`);
+          const notice = load("./src/lib/photo-decoder-webpack-notice.ts") as typeof import("./src/lib/photo-decoder-webpack-notice");
+          notice.photoDecoderNoticePlugin(!dev).apply(compiler);
+        },
+      });
+    }
     if (isServer && config.output) {
       config.output.chunkFilename = "chunks/[name].js";
     }
