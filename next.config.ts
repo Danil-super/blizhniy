@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { photoDecoderNoticePlugin } from "./src/lib/photo-decoder-webpack-notice";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -30,7 +31,8 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "10mb",
     },
   },
-  webpack(config, { isServer }) {
+  webpack(config, { isServer, dev }) {
+    if (!isServer) config.plugins.push(photoDecoderNoticePlugin(!dev));
     if (isServer && config.output) {
       config.output.chunkFilename = "chunks/[name].js";
     }
@@ -74,7 +76,11 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/licenses/photo-decoders.txt",
-        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex" },
+          // Keep the license available to recipients of old decoder chunks during the release overlap.
+          { key: "Content-Disposition", value: 'attachment; filename="photo-decoders.txt"' },
+        ],
       },
       ...["/robots.txt", "/sitemap.xml"].map((source) => ({
         source,

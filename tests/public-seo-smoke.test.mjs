@@ -25,6 +25,7 @@ const legacyRedirects = new Map([
 
 const noindexPages = ["/legal/agreement", "/legal/offer", "/o-proekte"];
 const privacyPath = "/legal/privacy";
+const adEditorPath = "/reklama/begushchaya-stroka";
 const licensePath = "/licenses/photo-decoders.txt";
 const licenseText = readFileSync(new URL("../public/licenses/photo-decoders.txt", import.meta.url));
 
@@ -76,7 +77,9 @@ test("public SEO smoke check protects the deployed sitemap, canonical paths and 
     }
 
     if (url.pathname === "/") {
-      const links = [...noindexPages, privacyPath, licensePath].map((path) => `<a href="${path}">link</a>`).join("");
+      const paths = [...noindexPages, privacyPath];
+      if (regression === "footer") paths.push(licensePath);
+      const links = paths.map((path) => `<a href="${path}">link</a>`).join("");
       response.setHeader("Content-Type", "text/html");
       response.end(`<!doctype html><footer>${links}</footer>`);
       return;
@@ -85,12 +88,15 @@ test("public SEO smoke check protects the deployed sitemap, canonical paths and 
     if (url.pathname === licensePath) {
       response.setHeader("Content-Type", "text/plain; charset=utf-8");
       if (regression !== "license-header") response.setHeader("X-Robots-Tag", "noindex");
+      if (regression !== "license-inline") response.setHeader("Content-Disposition", 'attachment; filename="photo-decoders.txt"');
       response.end(regression === "license-bytes" ? Buffer.from("Different text") : licenseText);
       return;
     }
 
-    if (noindexPages.includes(url.pathname) || url.pathname === privacyPath) {
-      const excluded = noindexPages.includes(url.pathname) && !(regression === "page" && url.pathname === "/o-proekte");
+    if ([...noindexPages, adEditorPath, privacyPath].includes(url.pathname)) {
+      const expected = [...noindexPages, adEditorPath].includes(url.pathname);
+      const lost = (regression === "page" && url.pathname === "/o-proekte") || (regression === "ad" && url.pathname === adEditorPath);
+      const excluded = expected && !lost;
       const robots = excluded || (regression === "privacy" && url.pathname === privacyPath) ? '<meta name="robots" content="noindex, follow"/>' : "";
       response.setHeader("Content-Type", "text/html");
       response.end(`<!doctype html><head>${robots}<link rel="canonical" href="${baseUrl}${url.pathname}"/></head><body>ok</body>`);
@@ -134,7 +140,10 @@ test("public SEO smoke check protects the deployed sitemap, canonical paths and 
     ["sitemap", /sitemap: noindex URL[^\n]*\/legal\/offer/],
     ["page", /\/o-proekte: noindex, follow is required/],
     ["privacy", /\/legal\/privacy: must remain indexable/],
+    ["ad", /\/reklama\/begushchaya-stroka: noindex, follow is required/],
     ["license-header", /expected X-Robots-Tag: noindex/],
+    ["license-inline", /expected download-only legacy notice/],
+    ["footer", /standalone photo decoder notice must not be linked/],
     ["license-bytes", /delivered text must match the checked-in license byte for byte/],
   ]) {
     regression = mode;

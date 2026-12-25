@@ -39,8 +39,9 @@ function assertSelfCanonical(html, pathname) {
 
 const noindexPages = ["/legal/agreement", "/legal/offer", "/o-proekte"];
 const privacyPath = "/legal/privacy";
+const adEditorPath = "/reklama/begushchaya-stroka";
 const licensePath = "/licenses/photo-decoders.txt";
-const noindexPaths = new Set([...noindexPages, licensePath]);
+const noindexPaths = new Set([...noindexPages, adEditorPath, licensePath]);
 
 const requiredCatalogPaths = [
   "/katalog/krasota-i-uhod/uhod-i-kosmetika",
@@ -105,11 +106,11 @@ const paginationHtml = await pagination.text();
 assert.match(paginationHtml, /<meta\s+name="robots"\s+content="noindex, follow"\s*\/?\s*>/, "pagination: noindex, follow is required");
 assertSelfCanonical(paginationHtml, requiredCatalogPaths[0]);
 
-for (const pathname of noindexPages) {
+for (const pathname of [...noindexPages, adEditorPath]) {
   const response = await fetchOk(pathname, { redirect: "manual" });
   const html = await response.text();
   assert.match(html, /<meta\s+name="robots"\s+content="noindex, follow"\s*\/?\s*>/, `${pathname}: noindex, follow is required`);
-  assertSelfCanonical(html, pathname);
+  if (pathname !== adEditorPath) assertSelfCanonical(html, pathname);
 }
 
 assert.ok(sitemapUrls.includes(pageUrl(privacyPath)), `sitemap: missing ${privacyPath}`);
@@ -121,14 +122,16 @@ assert.doesNotMatch(privacy.headers.get("x-robots-tag") ?? "", /\bnoindex\b/i, `
 
 const home = await fetchOk("/", { redirect: "manual" });
 const footer = (await home.text()).match(/<footer\b[\s\S]*?<\/footer>/i)?.[0] ?? "";
-for (const pathname of [...noindexPages, privacyPath, licensePath]) {
+for (const pathname of [...noindexPages, privacyPath]) {
   assert.ok(footer.includes(`href="${pathname}"`), `footer: missing public link ${pathname}`);
 }
 
+assert.ok(!footer.includes(`href="${licensePath}"`), "footer: standalone photo decoder notice must not be linked");
 for (const method of ["GET", "HEAD"]) {
   const license = await fetchOk(licensePath, { method, redirect: "manual" });
   assert.equal(license.headers.get("x-robots-tag")?.trim().toLowerCase(), "noindex", `${licensePath} ${method}: expected X-Robots-Tag: noindex`);
   assert.match(license.headers.get("content-type") ?? "", /^text\/plain\b/i, `${licensePath}: expected plain text`);
+  assert.equal(license.headers.get("content-disposition"), 'attachment; filename="photo-decoders.txt"', `${licensePath} ${method}: expected download-only legacy notice`);
   if (method === "GET") {
     const expected = await readFile(new URL("../public/licenses/photo-decoders.txt", import.meta.url));
     assert.ok(expected.equals(Buffer.from(await license.arrayBuffer())), `${licensePath}: delivered text must match the checked-in license byte for byte`);
