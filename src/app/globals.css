@@ -182,11 +182,12 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
 }
 
 .marquee-viewport {
+  position: relative;
   container-type: inline-size;
 }
 
 @media (width < 640px) {
-  .marquee-track:not(:has(.marquee-group + .marquee-group)) {
+  .marquee-track:not([data-marquee-loop]) {
     padding-inline: 0.5rem;
   }
 }
@@ -194,14 +195,16 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
 .marquee-track {
   width: 100%;
   flex-wrap: wrap;
-  gap: 0.75rem 1.5rem;
+  gap: 0.5rem 0.75rem;
 }
 
-.marquee-group {
+.marquee-band,
+.marquee-cycle {
   display: contents;
 }
 
-.marquee-group[aria-hidden="true"] {
+.marquee-copy,
+.marquee-measure {
   display: none;
 }
 
@@ -211,38 +214,51 @@ body:has(.app-shell :focus-visible) .cookie-notice-floating {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .marquee-track:has(.marquee-group + .marquee-group) {
+  .marquee-measure {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    visibility: hidden;
+    width: max-content;
+  }
+
+  .marquee-track[data-marquee-loop] {
     width: max-content;
     flex-wrap: nowrap;
     gap: 0;
-    animation: marquee-scroll 34s linear infinite;
+    animation: marquee-scroll var(--marquee-duration) linear infinite;
     will-change: transform;
   }
 
-  .marquee-track:has(.marquee-group + .marquee-group) .marquee-group {
+  .marquee-track[data-marquee-loop] .marquee-band,
+  .marquee-track[data-marquee-loop] .marquee-cycle,
+  .marquee-measure {
     display: flex;
     flex: none;
     align-items: center;
-    justify-content: space-between;
-    min-width: 100cqw;
-    gap: 2rem;
-    padding-inline-end: 2rem;
   }
 
-  .marquee-track:has(.marquee-group + .marquee-group) .marquee-item {
+  .marquee-track[data-marquee-loop] .marquee-cycle,
+  .marquee-measure {
+    gap: 0.75rem;
+    padding-inline-end: 0.75rem;
+  }
+
+  .marquee-track[data-marquee-loop] .marquee-item,
+  .marquee-measure .marquee-item {
     max-width: none;
     white-space: nowrap;
   }
 }
 
 @media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
-  .marquee[data-paused="false"] .marquee-viewport {
+  .marquee[data-marquee-collapsed="true"] .marquee-viewport {
     block-size: 1lh;
   }
 }
 
 @media (hover: hover) {
-  .marquee-track:has(.marquee-group + .marquee-group):hover {
+  [data-marquee-control]:hover .marquee-track[data-marquee-loop] {
     animation-play-state: paused;
   }
 }
