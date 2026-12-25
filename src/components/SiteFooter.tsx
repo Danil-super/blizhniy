@@ -48,7 +48,6 @@ export function SiteFooter({analyticsAvailable=false}:{analyticsAvailable?:boole
                 {link.label}
               </Link>
             ))}
-            <a href="/licenses/photo-decoders.txt" className="py-1 transition hover:text-[#0875d1]">Лицензии ПО</a>
             <CookieNoticeButton analyticsAvailable={analyticsAvailable} />
           </nav>
         </div>

@@ -30,6 +30,7 @@ export const metadata: Metadata = {
   title: "О проекте",
   description: "Как устроен БЛИЖНИЙ и почему площадка для местных объявлений, работы и услуг начала с Краснодарского края.",
   alternates: { canonical: "/o-proekte" },
+  robots: { index: false, follow: true },
 };
 
 export default function Page() {

@@ -23,6 +23,12 @@ const legacyRedirects = new Map([
   ["/katalog/uslugi-dlya-doma/ремонт-и-строительство", canonicalPaths[5]],
 ]);
 
+const noindexPages = ["/legal/agreement", "/legal/offer", "/o-proekte"];
+const privacyPath = "/legal/privacy";
+const adEditorPath = "/reklama/begushchaya-stroka";
+const licensePath = "/licenses/photo-decoders.txt";
+const licenseText = readFileSync(new URL("../public/licenses/photo-decoders.txt", import.meta.url));
+
 function runSmoke(baseUrl) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["scripts/check-public-seo.mjs"], {
@@ -43,6 +49,7 @@ function runSmoke(baseUrl) {
 
 test("public SEO smoke check protects the deployed sitemap, canonical paths and redirects", async (t) => {
   let baseUrl = "";
+  let regression = "";
   const server = http.createServer((request, response) => {
     const url = new URL(request.url, baseUrl);
     const pathname = decodeURIComponent(url.pathname);
@@ -62,9 +69,37 @@ test("public SEO smoke check protects the deployed sitemap, canonical paths and 
     }
 
     if (url.pathname === "/sitemap.xml") {
-      const paths = [...canonicalPaths, ...Array.from({ length: 94 }, (_, index) => `/katalog/test-${index}`)];
+      const paths = [...canonicalPaths, privacyPath, ...Array.from({ length: 93 }, (_, index) => `/katalog/test-${index}`)];
+      if (regression === "sitemap") paths.push("/legal/offer");
       response.setHeader("Content-Type", "application/xml");
       response.end(`<?xml version="1.0"?><urlset>${paths.map((path) => `<url><loc>${baseUrl}${path}</loc></url>`).join("")}</urlset>`);
+      return;
+    }
+
+    if (url.pathname === "/") {
+      const paths = [...noindexPages, privacyPath];
+      if (regression === "footer") paths.push(licensePath);
+      const links = paths.map((path) => `<a href="${path}">link</a>`).join("");
+      response.setHeader("Content-Type", "text/html");
+      response.end(`<!doctype html><footer>${links}</footer>`);
+      return;
+    }
+
+    if (url.pathname === licensePath) {
+      response.setHeader("Content-Type", "text/plain; charset=utf-8");
+      if (regression !== "license-header") response.setHeader("X-Robots-Tag", "noindex");
+      if (regression !== "license-inline") response.setHeader("Content-Disposition", 'attachment; filename="photo-decoders.txt"');
+      response.end(regression === "license-bytes" ? Buffer.from("Different text") : licenseText);
+      return;
+    }
+
+    if ([...noindexPages, adEditorPath, privacyPath].includes(url.pathname)) {
+      const expected = [...noindexPages, adEditorPath].includes(url.pathname);
+      const lost = (regression === "page" && url.pathname === "/o-proekte") || (regression === "ad" && url.pathname === adEditorPath);
+      const excluded = expected && !lost;
+      const robots = excluded || (regression === "privacy" && url.pathname === privacyPath) ? '<meta name="robots" content="noindex, follow"/>' : "";
+      response.setHeader("Content-Type", "text/html");
+      response.end(`<!doctype html><head>${robots}<link rel="canonical" href="${baseUrl}${url.pathname}"/></head><body>ok</body>`);
       return;
     }
 
@@ -101,6 +136,19 @@ test("public SEO smoke check protects the deployed sitemap, canonical paths and 
 
   const output = await runSmoke(baseUrl);
   assert.match(output, /PASS public SEO smoke: 100 sitemap URLs/);
+  for (const [mode, error] of [
+    ["sitemap", /sitemap: noindex URL[^\n]*\/legal\/offer/],
+    ["page", /\/o-proekte: noindex, follow is required/],
+    ["privacy", /\/legal\/privacy: must remain indexable/],
+    ["ad", /\/reklama\/begushchaya-stroka: noindex, follow is required/],
+    ["license-header", /expected X-Robots-Tag: noindex/],
+    ["license-inline", /expected download-only legacy notice/],
+    ["footer", /standalone photo decoder notice must not be linked/],
+    ["license-bytes", /delivered text must match the checked-in license byte for byte/],
+  ]) {
+    regression = mode;
+    await assert.rejects(runSmoke(baseUrl), error);
+  }
 });
 
 test("deployment confirms a release only after the public SEO smoke check", () => {

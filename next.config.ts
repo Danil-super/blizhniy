@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import type { photoDecoderNoticePlugin } from "./src/lib/photo-decoder-webpack-notice";
 
 const nextConfig: NextConfig = {
   output: "standalone",
@@ -30,7 +31,18 @@ const nextConfig: NextConfig = {
       bodySizeLimit: "10mb",
     },
   },
-  webpack(config, { isServer }) {
+  webpack(config, { isServer, dev }) {
+    if (!isServer) {
+      config.plugins.push({
+        apply(compiler: Parameters<ReturnType<typeof photoDecoderNoticePlugin>["apply"]>[0]) {
+          // A configuration check need not load the compiler or its filesystem inputs.
+          const { createRequire } = process.getBuiltinModule("module");
+          const load = createRequire(`${compiler.context}/next.config.ts`);
+          const notice = load("./src/lib/photo-decoder-webpack-notice.ts") as typeof import("./src/lib/photo-decoder-webpack-notice");
+          notice.photoDecoderNoticePlugin(!dev).apply(compiler);
+        },
+      });
+    }
     if (isServer && config.output) {
       config.output.chunkFilename = "chunks/[name].js";
     }
@@ -71,6 +83,14 @@ const nextConfig: NextConfig = {
       {
         source: "/api/listings",
         headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
+      {
+        source: "/licenses/photo-decoders.txt",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex" },
+          // Keep the license available to recipients of old decoder chunks during the release overlap.
+          { key: "Content-Disposition", value: 'attachment; filename="photo-decoders.txt"' },
+        ],
       },
       ...["/robots.txt", "/sitemap.xml"].map((source) => ({
         source,

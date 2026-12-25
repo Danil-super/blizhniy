@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { AdMarqueePlacementClient } from "@/components/AdMarqueePlacementClient";
 import { PublicationAuthGate } from "@/components/auth/PublicationAuthGate";
 import { SiteHeader } from "@/components/SiteHeader";
@@ -6,6 +7,7 @@ import {PrimaryServicePublicationPage} from '@/components/services/PrimaryServic
 import {ServicePublicationsPanel} from '@/components/services/ServicePublicationsPanel';
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { robots: { index: false, follow: true } };
 
 export default async function Page({searchParams}:{searchParams?:Promise<{draft?:string;view?:string}>}) {
   const params=await searchParams;
