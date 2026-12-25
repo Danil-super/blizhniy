@@ -61,6 +61,17 @@ async function continuousLoop(region){
   const clip=track.parentElement.getBoundingClientRect();
   const control=element.querySelector('[data-marquee-control]');
   const movingInsets=[control.clientWidth-clip.width,getComputedStyle(track).paddingLeft,getComputedStyle(track).paddingRight];
+  const widths=[original.getBoundingClientRect().width,copy.getBoundingClientRect().width];
+  const sequence=band=>Array.from(band.querySelectorAll('.marquee-item > span:first-child'),item=>item.textContent);
+  const sequences=[sequence(original),sequence(copy)];
+  const groups=Array.from(track.querySelectorAll('.marquee-cycle'));
+  const compactGaps=groups.flatMap((group,index)=>{
+   const items=Array.from(group.children),nextGroup=groups[index+1];
+   const spanGap=(item,next)=>next?.firstElementChild.getBoundingClientRect().left-item.lastElementChild.getBoundingClientRect().right;
+   return items.map((item,itemIndex)=>spanGap(item,items[itemIndex+1]??nextGroup?.firstElementChild)).filter(value=>Number.isFinite(value));
+  });
+  const expectedGap=parseFloat(getComputedStyle(groups[0]).columnGap);
+  const privateCopies=groups.slice(1).every(group=>group.closest('[aria-hidden="true"][inert]'));
   animation.pause();await animation.ready;
   const duration=animation.effect.getTiming().duration;
   const visible=[0,0.25,0.5,0.75,0.9,0.98,0.99999].map(progress=>{
@@ -74,11 +85,18 @@ async function continuousLoop(region){
   animation.currentTime=duration;
   const after=original.getBoundingClientRect().left;
   animation.currentTime=0;animation.play();
-  return {visible,shift:Math.abs(before-after),hidden:copy.getAttribute('aria-hidden'),movingInsets,mobile:innerWidth<640};
+  return {visible,shift:Math.abs(before-after),hidden:copy.getAttribute('aria-hidden'),movingInsets,mobile:innerWidth<640,
+   widths,viewport:clip.width,sequences,compactGaps,expectedGap,privateCopies};
  });
  assert.ok(result.visible.every(Boolean),'a message remains visible across the loop');
  assert.ok(result.shift<1,'the copy joins the original without a visible jump');
  assert.equal(result.hidden,'true');
+ assert.ok(result.widths.every(width=>width>=result.viewport-0.01),'both equal bands cover the full clipped viewport');
+ assert.ok(Math.abs(result.widths[0]-result.widths[1])<0.01);
+ assert.deepEqual(result.sequences[1],result.sequences[0],'bands keep the same message order');
+ assert.ok(result.expectedGap>0&&result.expectedGap<=16);
+ assert.ok(result.compactGaps.length&&result.compactGaps.every(gap=>Math.abs(gap-result.expectedGap)<0.1),'dot-to-text gaps match at every boundary');
+ assert.ok(result.privateCopies,'all visual repeats are hidden from assistive technology and inert');
  if(result.mobile)assert.deepEqual(result.movingInsets,[0,'0px','0px'],'moving text uses the full width between the mobile borders');
 }
 async function initialMessageVisible(region){
