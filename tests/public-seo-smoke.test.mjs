@@ -23,6 +23,11 @@ const legacyRedirects = new Map([
   ["/katalog/uslugi-dlya-doma/ремонт-и-строительство", canonicalPaths[5]],
 ]);
 
+const noindexPages = ["/legal/agreement", "/legal/offer", "/o-proekte"];
+const privacyPath = "/legal/privacy";
+const licensePath = "/licenses/photo-decoders.txt";
+const licenseText = readFileSync(new URL("../public/licenses/photo-decoders.txt", import.meta.url));
+
 function runSmoke(baseUrl) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["scripts/check-public-seo.mjs"], {
@@ -43,6 +48,7 @@ function runSmoke(baseUrl) {
 
 test("public SEO smoke check protects the deployed sitemap, canonical paths and redirects", async (t) => {
   let baseUrl = "";
+  let regression = "";
   const server = http.createServer((request, response) => {
     const url = new URL(request.url, baseUrl);
     const pathname = decodeURIComponent(url.pathname);
@@ -62,9 +68,32 @@ test("public SEO smoke check protects the deployed sitemap, canonical paths and 
     }
 
     if (url.pathname === "/sitemap.xml") {
-      const paths = [...canonicalPaths, ...Array.from({ length: 94 }, (_, index) => `/katalog/test-${index}`)];
+      const paths = [...canonicalPaths, privacyPath, ...Array.from({ length: 93 }, (_, index) => `/katalog/test-${index}`)];
+      if (regression === "sitemap") paths.push("/legal/offer");
       response.setHeader("Content-Type", "application/xml");
       response.end(`<?xml version="1.0"?><urlset>${paths.map((path) => `<url><loc>${baseUrl}${path}</loc></url>`).join("")}</urlset>`);
+      return;
+    }
+
+    if (url.pathname === "/") {
+      const links = [...noindexPages, privacyPath, licensePath].map((path) => `<a href="${path}">link</a>`).join("");
+      response.setHeader("Content-Type", "text/html");
+      response.end(`<!doctype html><footer>${links}</footer>`);
+      return;
+    }
+
+    if (url.pathname === licensePath) {
+      response.setHeader("Content-Type", "text/plain; charset=utf-8");
+      if (regression !== "license-header") response.setHeader("X-Robots-Tag", "noindex");
+      response.end(regression === "license-bytes" ? Buffer.from("Different text") : licenseText);
+      return;
+    }
+
+    if (noindexPages.includes(url.pathname) || url.pathname === privacyPath) {
+      const excluded = noindexPages.includes(url.pathname) && !(regression === "page" && url.pathname === "/o-proekte");
+      const robots = excluded || (regression === "privacy" && url.pathname === privacyPath) ? '<meta name="robots" content="noindex, follow"/>' : "";
+      response.setHeader("Content-Type", "text/html");
+      response.end(`<!doctype html><head>${robots}<link rel="canonical" href="${baseUrl}${url.pathname}"/></head><body>ok</body>`);
       return;
     }
 
@@ -101,6 +130,16 @@ test("public SEO smoke check protects the deployed sitemap, canonical paths and 
 
   const output = await runSmoke(baseUrl);
   assert.match(output, /PASS public SEO smoke: 100 sitemap URLs/);
+  for (const [mode, error] of [
+    ["sitemap", /sitemap: noindex URL[^\n]*\/legal\/offer/],
+    ["page", /\/o-proekte: noindex, follow is required/],
+    ["privacy", /\/legal\/privacy: must remain indexable/],
+    ["license-header", /expected X-Robots-Tag: noindex/],
+    ["license-bytes", /delivered text must match the checked-in license byte for byte/],
+  ]) {
+    regression = mode;
+    await assert.rejects(runSmoke(baseUrl), error);
+  }
 });
 
 test("deployment confirms a release only after the public SEO smoke check", () => {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 const baseUrl = process.env.BASE_URL;
 assert.ok(baseUrl, "BASE_URL is required");
@@ -21,8 +22,8 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-async function fetchOk(pathname) {
-  const response = await fetch(pageUrl(pathname), requestOptions());
+async function fetchOk(pathname, options) {
+  const response = await fetch(pageUrl(pathname), requestOptions(options));
   assert.equal(response.status, 200, `${pathname}: expected HTTP 200`);
   return response;
 }
@@ -35,6 +36,11 @@ function assertSelfCanonical(html, pathname) {
     `${pathname}: self-canonical is required`,
   );
 }
+
+const noindexPages = ["/legal/agreement", "/legal/offer", "/o-proekte"];
+const privacyPath = "/legal/privacy";
+const licensePath = "/licenses/photo-decoders.txt";
+const noindexPaths = new Set([...noindexPages, licensePath]);
 
 const requiredCatalogPaths = [
   "/katalog/krasota-i-uhod/uhod-i-kosmetika",
@@ -78,6 +84,7 @@ for (const url of sitemapUrls) {
   const parsed = new URL(url);
   assert.equal(parsed.origin, base.origin, `sitemap: foreign URL ${url}`);
   assert.doesNotMatch(parsed.pathname, /^\/(admin|api|auth|cabinet|oplata)(?:\/|$)/, `sitemap: private URL ${url}`);
+  assert.ok(!noindexPaths.has(parsed.pathname), `sitemap: noindex URL ${url}`);
 }
 
 for (const pathname of requiredCatalogPaths) {
@@ -98,8 +105,38 @@ const paginationHtml = await pagination.text();
 assert.match(paginationHtml, /<meta\s+name="robots"\s+content="noindex, follow"\s*\/?\s*>/, "pagination: noindex, follow is required");
 assertSelfCanonical(paginationHtml, requiredCatalogPaths[0]);
 
+for (const pathname of noindexPages) {
+  const response = await fetchOk(pathname, { redirect: "manual" });
+  const html = await response.text();
+  assert.match(html, /<meta\s+name="robots"\s+content="noindex, follow"\s*\/?\s*>/, `${pathname}: noindex, follow is required`);
+  assertSelfCanonical(html, pathname);
+}
+
+assert.ok(sitemapUrls.includes(pageUrl(privacyPath)), `sitemap: missing ${privacyPath}`);
+const privacy = await fetchOk(privacyPath, { redirect: "manual" });
+const privacyHtml = await privacy.text();
+assertSelfCanonical(privacyHtml, privacyPath);
+assert.doesNotMatch(privacyHtml, /<meta\s+name="robots"\s+content="[^"]*noindex/i, `${privacyPath}: must remain indexable`);
+assert.doesNotMatch(privacy.headers.get("x-robots-tag") ?? "", /\bnoindex\b/i, `${privacyPath}: must remain indexable`);
+
+const home = await fetchOk("/", { redirect: "manual" });
+const footer = (await home.text()).match(/<footer\b[\s\S]*?<\/footer>/i)?.[0] ?? "";
+for (const pathname of [...noindexPages, privacyPath, licensePath]) {
+  assert.ok(footer.includes(`href="${pathname}"`), `footer: missing public link ${pathname}`);
+}
+
+for (const method of ["GET", "HEAD"]) {
+  const license = await fetchOk(licensePath, { method, redirect: "manual" });
+  assert.equal(license.headers.get("x-robots-tag")?.trim().toLowerCase(), "noindex", `${licensePath} ${method}: expected X-Robots-Tag: noindex`);
+  assert.match(license.headers.get("content-type") ?? "", /^text\/plain\b/i, `${licensePath}: expected plain text`);
+  if (method === "GET") {
+    const expected = await readFile(new URL("../public/licenses/photo-decoders.txt", import.meta.url));
+    assert.ok(expected.equals(Buffer.from(await license.arrayBuffer())), `${licensePath}: delivered text must match the checked-in license byte for byte`);
+  }
+}
+
 const readiness = await fetchOk("/api/ready");
 const readinessPayload = await readiness.json();
 assert.equal(readinessPayload.ok, true, "readiness: database-backed check must succeed");
 
-console.log(`PASS public SEO smoke: ${sitemapUrls.length} sitemap URLs, canonical catalogue paths, legacy redirects and readiness`);
+console.log(`PASS public SEO smoke: ${sitemapUrls.length} sitemap URLs, canonical catalogue paths, legacy redirects, legal page visibility, public license and readiness`);

@@ -72,6 +72,10 @@ const nextConfig: NextConfig = {
         source: "/api/listings",
         headers: [{ key: "Cache-Control", value: "no-store" }],
       },
+      {
+        source: "/licenses/photo-decoders.txt",
+        headers: [{ key: "X-Robots-Tag", value: "noindex" }],
+      },
       ...["/robots.txt", "/sitemap.xml"].map((source) => ({
         source,
         headers: [
