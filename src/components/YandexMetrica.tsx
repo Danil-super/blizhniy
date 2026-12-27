@@ -89,7 +89,8 @@ export function YandexMetrica({ counterId, siteUrl, transport }: {
         const eligible = choice === 'replay' && available && !blocked.current &&
           canRecordVisit(location.href, document.referrer, page);
         const ready = view.current.pathname === location.pathname;
-        const replay = eligible && ready && view.current.state === 'signed-out' &&
+        const { state } = view.current;
+        const replay = eligible && ready && (state === 'signed-out' || state === 'signed-in' || state === 'admin') &&
           document.querySelector('main[data-replay-path]')?.getAttribute('data-replay-path') === location.pathname;
         return {
           consent: choice === 'granted' || choice === 'replay',
@@ -101,21 +102,24 @@ export function YandexMetrica({ counterId, siteUrl, transport }: {
         const target = (event as Event & { destination?: { url: string } }).destination;
         if (target?.url !== location.href) controller.current?.stopReplay();
       };
-      const inputs = 'input, textarea, select, [contenteditable]';
-      const stopBeforeInput = (event: Event) => {
+      const inputs = 'input, textarea, select, [contenteditable], [data-replay-private]';
+      const stopBeforePrivateInteraction = (event: Event) => {
         if (!(event.target instanceof Element) || !event.target.closest(inputs)) return;
         blocked.current = true;
         controller.current?.stopReplay();
       };
       if (available) {
-        if (document.activeElement?.closest(inputs)) blocked.current = true;
+        if (document.activeElement?.closest(inputs) || document.querySelector('[data-replay-private][aria-expanded="true"]')) blocked.current = true;
         navigation.addEventListener('navigate', stopBeforeNavigation);
-        document.addEventListener('focusin', stopBeforeInput, true);
-        document.addEventListener('beforeinput', stopBeforeInput, true);
+        document.addEventListener('focusin', stopBeforePrivateInteraction, true);
+        // Touch and assistive activation can open the inbox without focusing its trigger.
+        document.addEventListener('click', stopBeforePrivateInteraction, true);
+        document.addEventListener('beforeinput', stopBeforePrivateInteraction, true);
         cleanupReplay = () => {
           navigation.removeEventListener('navigate', stopBeforeNavigation);
-          document.removeEventListener('focusin', stopBeforeInput, true);
-          document.removeEventListener('beforeinput', stopBeforeInput, true);
+          document.removeEventListener('focusin', stopBeforePrivateInteraction, true);
+          document.removeEventListener('click', stopBeforePrivateInteraction, true);
+          document.removeEventListener('beforeinput', stopBeforePrivateInteraction, true);
         };
       }
       unsubscribe = subscribeAnalyticsConsent(refresh);

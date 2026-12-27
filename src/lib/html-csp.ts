@@ -8,7 +8,7 @@ export function createCspNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return btoa(String.fromCharCode(...bytes));
 }
-export function createHtmlCsp(nonce: string, options: { development?: boolean; legacyOrigin?: string; mapEnabled?: boolean; metricaEnabled?: boolean; webvisorEnabled?: boolean } = {}): string {
+export function createHtmlCsp(nonce: string, options: { development?: boolean; legacyOrigin?: string; mapEnabled?: boolean; metricaEnabled?: boolean; webvisorEnabled?: boolean; allowMapViewer?: boolean } = {}): string {
   if (!/^[A-Za-z0-9+/]{32}$/.test(nonce)) throw new Error("Invalid CSP nonce");
   let legacy = "", realtime = "";
   if (options.legacyOrigin) {
@@ -30,7 +30,7 @@ export function createHtmlCsp(nonce: string, options: { development?: boolean; l
     `connect-src 'self' https://challenges.cloudflare.com https://*.2gis.com https://*.2gis.ru${legacy}${realtime}${metrica}${options.development ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
     `frame-src https://challenges.cloudflare.com${webvisor ? " blob: https://mc.yandex.ru" : ""}`,
     "worker-src 'self' blob:", "media-src 'self' blob:", "manifest-src 'self'",
-    "object-src 'none'", "base-uri 'none'", "form-action 'self'", `frame-ancestors 'self'${webvisor ? " https://metrika.yandex.ru" : ""}`,
+    "object-src 'none'", "base-uri 'none'", "form-action 'self'", `frame-ancestors 'self'${webvisor && options.allowMapViewer === true ? " https://metrika.yandex.ru" : ""}`,
     "report-to csp",
   ].join('; ');
 }

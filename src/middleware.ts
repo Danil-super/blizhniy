@@ -31,7 +31,9 @@ export function middleware(request: NextRequest) {
       mapEnabled,
       metricaEnabled: transport === "sdk" && counterId !== null,
       webvisorEnabled: webvisorAvailable(counterId, transport) && webvisorPath(request.nextUrl.pathname) &&
-        !request.nextUrl.search && !request.headers.has("rsc") && !request.cookies.has(accountSessionCookieName),
+        !request.nextUrl.search && !request.headers.has("rsc"),
+      // Recording a public page does not authorize framing a signed-in session.
+      allowMapViewer: !request.cookies.has(accountSessionCookieName),
       legacyOrigin: legacy ? getPublicRuntimeSetting("legacy-url") : undefined });
     const headers = new Headers(request.headers);
     // Best effort for adapters exposing these headers. Next 15 hides/replays

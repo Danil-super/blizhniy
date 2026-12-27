@@ -182,19 +182,63 @@ try{
   });
   assert.equal((await events(guest)).at(-1)[1],'destruct');
   await clean(g,[guest]);checks.push('replay excluded on search, fragments, cards and private referrers');
-  for(const role of ['user','admin']){
-   const account=await context({cookies}),member=await account.ctx.newPage();
-   await member.route('**/api/account/session',route=>route.fulfill({json:{user:{
+  const session={name:'__Host-blizhniy_session',value:'opaque'};
+  async function signedIn(page,role){
+   await page.route('**/api/account/session',route=>route.fulfill({json:{user:{
     id:'aaaaaaaa-0000-4000-8000-000000000001',role,email:'private-sdk-member@example.invalid',isBlocked:false,
    }}}));
+  }
+  for(const role of ['user','admin']){
+   const account=await context({cookies:[session,...cookies]}),member=await account.ctx.newPage();
+   await signedIn(member,role);
    await member.goto(fixture.origin+'/o-proekte');
-   await member.getByRole('navigation',{name:'Мобильная навигация',exact:true}).getByRole('link',{name:'Профиль',exact:true}).waitFor({timeout:5000});
+   const profile=member.getByRole('navigation',{name:'Мобильная навигация',exact:true}).getByRole('link',{name:'Профиль',exact:true});
+   await profile.waitFor({timeout:5000});
    await until(async()=>await count(member,'hit')===1,'member statistics');
+   const init=(await events(member)).filter(row=>row[1]==='init');
+   assert.equal(init.length,1);
+   assert.ok(init[0][2].webvisor&&init[0][2].clickmap&&init[0][2].disableFormAnalytics,role);
+   assert.ok(!JSON.stringify(await events(member)).includes('private-sdk-'));
+   await profile.click();
+   await member.waitForURL('**/cabinet');
+   await until(async()=>await count(member,'destruct')===1,'profile stops recording');
+   assert.equal(await count(member,'hit'),1);
+   for(const path of ['/admin','/oplata/00000000-0000-4000-8000-000000000001','/auth']){
+    await member.goto(fixture.origin+path);
+    await member.waitForLoadState('domcontentloaded');
+    assert.equal(await member.locator('#blizhniy-yandex-metrica').count(),0);
+   }
+   await member.goto(fixture.origin+'/o-proekte');
+   await until(async()=>await count(member,'hit')===1,'signed-in return');
+   await settings(member);
+   await toggle(member,'Вебвизор').click();
+   await control(member,'Сохранить').click();
+   await until(async()=>(await events(member)).findLast(row=>row[1]==='init')?.[2].webvisor===false,'statistics only');
+   await member.reload();
+   await until(async()=>await count(member,'hit')===1,'member statistics without replay');
    assert.ok((await events(member)).filter(row=>row[1]==='init').every(row=>!row[2].webvisor&&!row[2].clickmap));
    await clean(account,[member]);
   }
-  checks.push('signed-in users and admins are never recorded');
+  checks.push('signed-in users and admins: public replay with explicit consent, private navigation, downgrade');
   if(sdk){
+   const authSdk=await context({transport:'sdk',cookies:[session,...cookies]}),accountPage=await authSdk.ctx.newPage();
+   await signedIn(accountPage,'admin');
+   await accountPage.route('**/api/account/notifications',route=>route.fulfill({json:{items:[{
+    id:'10000000-0000-4000-8000-000000000002',category:'system',tone:'info',title:'private-sdk-inbox',
+    message:'private-sdk-message',createdAt:'2026-10-18T00:00:00.123456Z',read:false,actionHref:'/cabinet',bookingRequestId:null,
+   }],nextCursor:null}}));
+   const response=await accountPage.goto(fixture.origin+'/o-proekte');
+   assert.match(response.headers()['content-security-policy'],/frame-ancestors 'self';/);
+   await accountPage.waitForFunction(()=>window.Ya?.Metrika2?.counters?.().some(c=>c.webvisor&&c.clickmap));
+   await accountPage.mouse.wheel(0,200);
+   await until(()=>authSdk.analytics.some(event=>event.path==='/webvisor/114694821'),'signed-in Webvisor request');
+   const bell=accountPage.getByRole('button',{name:'Уведомления',exact:true});
+   await bell.evaluate(el=>el.click());
+   await accountPage.getByText('private-sdk-message',{exact:true}).waitFor({timeout:5000});
+   await accountPage.waitForFunction(()=>!window.Ya.Metrika2.counters().some(c=>c.webvisor));
+   await sleep(2200);
+   assert.ok(authSdk.analytics.every(event=>!event.hasPrivateValue&&!event.hasContact));
+   await clean(authSdk,[accountPage]);checks.push('signed-in SDK records public content and stops before private notifications');
    const h=await context({transport:'sdk',cookies}),real=await h.ctx.newPage();
    await real.goto(fixture.origin+'/o-proekte');
    await real.waitForFunction(()=>window.Ya?.Metrika2?.counters?.().some(c=>c.webvisor&&c.clickmap));
