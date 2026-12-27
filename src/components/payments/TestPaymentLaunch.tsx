@@ -22,6 +22,7 @@ export function TestPaymentLaunch({owner,paymentId,prepared,visible,busy,setBusy
    if(!allowed.current||controller?.signal.aborted)return;
    if(result.confirmationUrl){
     if(!localPreview){
+     globalThis.window?.reportCheckout?.(paymentId,specialist?'specialist':workRequest?'workRequest':vacancy?'vacancy':'listing','redirect');
      try{sessionStorage.setItem(placementProviderReturnKey,paymentId);}
      catch{/* Manual status and cabinet navigation still work without storage. */}
     }

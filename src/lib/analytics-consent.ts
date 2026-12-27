@@ -65,7 +65,7 @@ export function saveAnalyticsConsent(choice: Choice): boolean {
   }
   let saved = false;
   try {
-    if (choice === 'denied') clearMeasurementVisitCookie();
+    if (choice === 'denied') { clearMeasurementVisitCookie(); if(document.cookie.includes(stepName+'='))saveStepConsent(false); }
     document.cookie = analyticsConsentCookie(choice);
     saved = storedConsent() === choice;
   } catch { saved = false; }
@@ -150,4 +150,20 @@ function clearMeasurementVisitCookie() {
   try {
     if (readMeasurementVisitCookie(document.cookie)) document.cookie = cookieName + '=' + attributes + '; Max-Age=0';
   } catch { /* Revocation of consent can still proceed. */ }
+}
+
+const stepName='__Host-blizhniy_steps';
+export function readStepConsent(cookies:string){
+ const choice=readAnalyticsConsent(cookies);
+ const flags=cookies.split(';').map(value=>value.trim()).filter(value=>value.startsWith(stepName+'='));
+ return (choice==='granted'||choice==='replay')&&flags.length===1&&flags[0]===stepName+'=v1.allow';
+}
+export function stepConsentEnabled(){
+ try{return getAnalyticsConsent()!=='denied'&&readStepConsent(document.cookie);}catch{return false;}
+}
+export function saveStepConsent(enabled:boolean){
+ try{
+  document.cookie=stepName+'='+(enabled?'v1.allow':'')+attributes+'; Max-Age='+(enabled?31536000:0);
+  return readStepConsent(document.cookie)===enabled;
+ }catch{return false;}
 }

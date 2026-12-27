@@ -8,6 +8,7 @@ import {
   CreditCard,
   FileText,
   Gauge,
+  ChartColumn,
   Megaphone,
   Store,
   UsersRound,
@@ -33,7 +34,9 @@ const adminNav = [
 const publicationComplaints = { href: "/admin/publication-restrictions", label: "Жалобы на публикации", icon: FileText };
 
 function AdminNavPills({ activeHref, showPublicationComplaints }: Pick<ShellProps,'activeHref'|'showPublicationComplaints'>) {
-  const sections = showPublicationComplaints ? [...adminNav, publicationComplaints] : adminNav;
+  const sections = [...adminNav];
+  if (process.env.BLIZHNIY_REPORTING === "enabled") sections.splice(1, 0, {href:"/admin/statistics", label:"Статистика", icon:ChartColumn});
+  if (showPublicationComplaints) sections.push(publicationComplaints);
   return (
     <nav
       className="mt-5 grid grid-flow-col grid-rows-2 gap-2 overflow-x-auto pb-1 [scrollbar-width:none] sm:mt-7 sm:flex sm:flex-wrap sm:overflow-visible sm:pb-0 [&::-webkit-scrollbar]:hidden"

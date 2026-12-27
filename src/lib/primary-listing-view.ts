@@ -50,6 +50,7 @@ export async function handlePrimaryListingView(request: Request, listingId: stri
     const token = readAccountSessionToken(request);
     const guest = readGuestId(request);
     const postmoderation = readPostmoderationEnabled();
+    let counted: string | null | undefined;
     const record = async (tx: PostgresQueries, actor: string | null): Promise<"cookie" | void> => {
       if (kind === "vacancy" || kind === "workRequest" || kind === "specialist") {
         const installed = await tx.query("select to_regnamespace('app_work_views') is not null as enabled");
@@ -77,6 +78,7 @@ export async function handlePrimaryListingView(request: Request, listingId: stri
         // Scope the anonymous browser key to this one publication, even for signed-in visitors.
         const digest = listingViewDigest(config.rateSecret, kind + ":" + listingId, "guest:" + guest);
         await tx.query("select app_work_views.record_view($1,$2,$3,$4)", [kind, listingId, digest, actor]);
+        counted = actor;
         return;
       }
 
@@ -98,6 +100,7 @@ export async function handlePrimaryListingView(request: Request, listingId: stri
       if (row?.views == null) throw new AuthRequestError(404, "NOT_FOUND");
       // Validate the full public projection under the listing lock. Rejection rolls back the count.
       await requirePublicListing();
+      counted = actor;
     };
 
     const result = token
@@ -107,6 +110,11 @@ export async function handlePrimaryListingView(request: Request, listingId: stri
       return authJson({ cookieRequired: true }, 202, {
         "Set-Cookie": `${guestCookieName}=${randomUUID()}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=31536000`,
       });
+    }
+    // Only after the public check and its transaction committed. No visitor digest in reporting.
+    if (counted !== undefined && process.env.BLIZHNIY_REPORTING === 'enabled') {
+      try { await db.query('select app_reporting.view_card($1,$2,$3)', [kind ?? 'listing', listingId, counted]); }
+      catch { console.warn('Popularity counter unavailable'); }
     }
     return authJson({ ok: true }, 200);
   } catch (error) {

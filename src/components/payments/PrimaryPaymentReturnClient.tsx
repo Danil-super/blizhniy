@@ -52,6 +52,10 @@ function StatusReader({resume,owner,paymentId,visible,testCheckout,vacancy,workR
   void (specialist?specialistPaymentStatus:workRequest?workRequestPaymentStatus:vacancy?vacancyPaymentStatus:listingPayment).read(owner,paymentId,{signal:controller.signal,returning:returningFromProvider}).then(value=>{
    if(controller.signal.aborted)return;
    sessionRechecked.current=null;
+   if(value?.order.status==='succeeded'){
+    globalThis.window?.reportCheckout?.(paymentId,undefined,'paid');
+    if(value.fulfillment)globalThis.window?.reportCheckout?.(paymentId,undefined,'done');
+   }else if(value?.order.status==='failed')globalThis.window?.reportCheckout?.(paymentId,undefined,'error');
    setSnapshot(value);setLoaded(true);setError(null);
    if(returningFromProvider&&value?.order.status==='succeeded'&&value.fulfillment)setProviderReturn('confirmed');
   }).catch(error=>{
