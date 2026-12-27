@@ -1409,9 +1409,9 @@ export async function CategoryListingsPage({ categorySlug, subcategorySlug, page
               description={activeDescription}
               sectionName={subcategory}
               sectionPath={subcategorySlug ? `/katalog/${category.slug}/${subcategorySlug}` : undefined}
-              relatedSections={categoryChildren
+              relatedSections={subcategory ? categoryChildren
                 .filter((child) => child !== subcategory)
-                .map((child) => ({ href: `/katalog/${category.slug}/${slugifySubcategory(child)}`, label: child }))}
+                .map((child) => ({ href: `/katalog/${category.slug}/${slugifySubcategory(child)}`, label: child })) : undefined}
             />
           </div>
         </div>

@@ -57,25 +57,27 @@ export async function CatalogSeoContent({
   return (
     <>
       <script nonce={nonce} type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJson(structuredData) }} />
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" aria-label={`О разделе ${currentName}`}>
-        <h2 className="text-lg font-bold text-[#060b27]">Объявления: {currentName}</h2>
-        <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">{description}</p>
-        <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
-          Сравнивайте предложения, уточняйте детали у продавца и размещайте собственное объявление — сервис работает для жителей Краснодара и Краснодарского края.
-        </p>
-        {relatedSections.length ? (
-          <div className="mt-4 border-t border-slate-100 pt-4">
-            <h3 className="text-sm font-bold text-[#060b27]">Смотрите также</h3>
-            <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm">
-              {relatedSections.map((section) => (
-                <li key={section.href}>
-                  <Link href={section.href} className="font-semibold text-[#0875d1]">{section.label}</Link>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-      </section>
+      {sectionName ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5" aria-label={`О разделе ${currentName}`}>
+          <h2 className="text-lg font-bold text-[#060b27]">Объявления: {currentName}</h2>
+          <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">{description}</p>
+          <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-600">
+            Сравнивайте предложения, уточняйте детали у продавца и размещайте собственное объявление — сервис работает для жителей Краснодара и Краснодарского края.
+          </p>
+          {relatedSections.length ? (
+            <div className="mt-4 border-t border-slate-100 pt-4">
+              <h3 className="text-sm font-bold text-[#060b27]">Смотрите также</h3>
+              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                {relatedSections.map((section) => (
+                  <li key={section.href}>
+                    <Link href={section.href} className="font-semibold text-[#0875d1]">{section.label}</Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </>
   );
 }
