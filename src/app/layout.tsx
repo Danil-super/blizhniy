@@ -53,6 +53,8 @@ export default async function RootLayout({
   const ip = getTrustedProxyIp(incoming);
   const proofExpiry = backend === "postgres" && process.env.BLIZHNIY_AUTH_REMEMBERED_CAPTCHA === "enabled" && ip
     ? readBrowserProof(incoming, process.env.BLIZHNIY_AUTH_RATE_SECRET ?? "", ip) : 0;
+  const stepsAvailable = backend === "postgres" && process.env.BLIZHNIY_REPORTING === "enabled" && webvisorAvailable(metricaCounterId, metricaTransport);
+  const ReportingSteps = stepsAvailable ? (await import('@/components/ReportingSteps')).ReportingSteps : null;
   return (
     <html lang="ru">
       <head>
@@ -73,7 +75,8 @@ export default async function RootLayout({
         <AccountCaptchaProvider expiresAt={proofExpiry}>
         <PhonePlacementProvider>
         <BookingLegacyStorageCleanup />
-        <CookieNotice replayAvailable={webvisorAvailable(metricaCounterId, metricaTransport)} initiallyAcknowledged={hasCookieNoticeAcknowledgement(incoming.get("cookie") ?? "")} analyticsAvailable={metricaCounterId !== null} />
+        {ReportingSteps&&<ReportingSteps/>}
+        <CookieNotice stepsAvailable={stepsAvailable} replayAvailable={webvisorAvailable(metricaCounterId, metricaTransport)} initiallyAcknowledged={hasCookieNoticeAcknowledgement(incoming.get("cookie") ?? "")} analyticsAvailable={metricaCounterId !== null} />
         <Suspense fallback={null}><YandexMetrica counterId={metricaCounterId} transport={metricaTransport} siteUrl={getPublicSiteUrl()} /></Suspense>
         {/* Isolate lazy Flight children from host replay in Next 15's bundled renderer. */}
         <PlacementReturnNoticeProvider>

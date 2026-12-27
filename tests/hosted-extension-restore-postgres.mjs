@@ -1,3 +1,4 @@
+import {checkReporting} from './reporting-postgres.mjs';
 import assert from 'node:assert/strict';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -127,9 +128,13 @@ export async function testExtensionRestore({admin,source,sourceDb,docker,contain
    if(schema!=='app_erasure')await db.query(await readFile(new URL('../database/candidates/'+file+'.sql',import.meta.url),'utf8'));
   }
   await checkViews(db);
+  await db.query(await readFile(new URL('../database/candidates/0116-platform-reporting.sql',import.meta.url),'utf8'));
+  await checkReporting(db);
+  await checks(upgraded);
   await save(upgraded,views);
  });
  await withRestore(views,checkViews);
+ await withRestore(views,checkReporting);
  await withRestore(before,async db=>{
   assert.equal((await db.query("select to_regnamespace('app_work_views') as views")).rows[0].views,null);
   await checkStage(db,0,expected);

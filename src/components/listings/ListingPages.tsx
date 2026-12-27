@@ -1848,7 +1848,7 @@ export async function ListingFormPage({ slug, adminMode = false, defaults, error
           <h1 className="mt-3 text-2xl font-bold text-[#060b27] sm:text-4xl">{editing ? "Редактировать объявление" : "Создать объявление"}</h1>
           {error ? <p className="mt-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p> : null}
 
-          <form action={adminMode ? publishWithoutPaymentAction : undefined} className="placement-form listing-create-form mt-6 grid min-w-0 max-w-full gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <form data-report-flow={savedDraft?undefined:"listing"} action={adminMode ? publishWithoutPaymentAction : undefined} className="placement-form listing-create-form mt-6 grid min-w-0 max-w-full gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
             <CabinetFormValidation/>
             {process.env.BLIZHNIY_AUTH_MODE === "postgres" && <ListingFormLeaveGuard/>}
             {savedDraft&&<input type="hidden" name="district" value={savedDraft.snapshot.form.district??''}/>}

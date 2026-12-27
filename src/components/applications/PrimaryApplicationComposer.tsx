@@ -23,7 +23,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
  const focusResult=useRef(false);
  const run=useCallback(async(work:(signal:AbortSignal)=>Promise<void>,origin:'action'|'background'='action')=>{
   const current=controller.current;if(!current||current.signal.aborted||pending.current)return;const attempt={};pending.current=attempt;focusResult.current=origin==='action';setBusy(true);setError(null);
-  try{await work(current.signal);}catch(error){if(!current.signal.aborted){setError(error instanceof Error?error.message:'Не удалось проверить отклик.');
+  try{await work(current.signal);}catch(error){if(!current.signal.aborted){globalThis.window?.reportStep?.("application","error");setError(error instanceof Error?error.message:'Не удалось проверить отклик.');
    if(error instanceof ApplicationClientError&&error.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);
    if(error instanceof ApplicationClientError&&error.code==='SPECIALIST_REQUIRED')setNeedsProfile(true);}}
   finally{if(pending.current===attempt){pending.current=null;if(!current.signal.aborted)setBusy(false);}}
@@ -64,7 +64,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
    <Link href="/cabinet/otkliki" className={`${applicationButton} mt-3`}>Мои отклики</Link></div>:<>
    {needsProfile&&<Link href="/cabinet/specialist" className={`${applicationButton} mb-3`}>Заполнить анкету</Link>}
    {!fresh&&!busy&&<button type="button" className={`${applicationButton} mb-3`} disabled={!!intent} onClick={()=>{if(visible&&!intent)void run(load);}}>Обновить данные отклика</button>}
-   {review&&<form data-application-reply="" noValidate className="grid min-w-0 gap-3" onSubmit={event=>{event.preventDefault();submit();}}>
+   {review&&<form data-report-flow="application" data-application-reply="" noValidate className="grid min-w-0 gap-3" onSubmit={event=>{event.preventDefault();submit();}}>
     <p className="break-words text-sm text-slate-800">В отклик попадёт ваша сохранённая анкета: <strong>{review.specialist.snapshot.name}</strong>, {review.specialist.snapshot.profession}.</p>
      <p className="text-sm text-slate-700">{canPay
       ? 'После подтверждения оплаты автор публикации получит ваш отклик и анкету.'

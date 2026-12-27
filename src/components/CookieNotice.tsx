@@ -4,7 +4,7 @@ import {usePathname} from 'next/navigation';
 import {useEffect,useId,useRef,useState} from 'react';
 import {Cookie,X} from 'lucide-react';
 import {cookieNoticeAcknowledgement,cookieNoticeOpenEvent,hasCookieNoticeAcknowledgement} from '@/lib/cookie-notice';
-import {getAnalyticsConsent,saveAnalyticsConsent,subscribeAnalyticsConsent,type AnalyticsConsent} from '@/lib/analytics-consent';
+import {stepConsentEnabled,saveStepConsent,getAnalyticsConsent,saveAnalyticsConsent,subscribeAnalyticsConsent,type AnalyticsConsent} from '@/lib/analytics-consent';
 
 function acknowledged(){
  try{return hasCookieNoticeAcknowledgement(document.cookie);}catch{return false;}
@@ -28,7 +28,8 @@ function CookieSwitch({label,description,checked,onChange}:{label:string;descrip
  </button>;
 }
 
-export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false,replayAvailable=false}:{initiallyAcknowledged:boolean;analyticsAvailable?:boolean;replayAvailable?:boolean}){
+export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false,replayAvailable=false,stepsAvailable=false}:{initiallyAcknowledged:boolean;analyticsAvailable?:boolean;replayAvailable?:boolean;stepsAvailable?:boolean}){
+ const [steps,setSteps]=useState(false);
  const [canDismiss,setCanDismiss]=useState(false);
  const [docked,setDocked]=useState(false);
  const [draft,setDraft]=useState<AnalyticsConsent>('unknown'),[message,setMessage]=useState('');
@@ -49,6 +50,7 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false,rep
    if(openedManually.current)panel.current?.focus({preventScroll:true});
    openedManually.current=true;
    setDocked(false);
+   if(stepsAvailable)setSteps(stepConsentEnabled());
    setManual(true);
    setMessage('');
    if(analyticsAvailable)setDraft(getAnalyticsConsent());
@@ -65,7 +67,7 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false,rep
   document.addEventListener('focusin',onFocus);
   dockOnFocus(document.activeElement);
   return()=>{unsubscribe?.();window.removeEventListener(cookieNoticeOpenEvent,open);window.removeEventListener('focus',refresh);window.removeEventListener('pageshow',refresh);document.removeEventListener('visibilitychange',visibility);document.removeEventListener('focusin',onFocus);};
- },[analyticsAvailable]);
+ },[analyticsAvailable,stepsAvailable]);
  useEffect(()=>{if(manual&&visible)panel.current?.focus();},[manual,visible]);
  const cancel=()=>{
   openedManually.current=false;
@@ -91,6 +93,10 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false,rep
     : 'Не удалось сохранить выбор. Аналитика не включена. Проверьте настройки cookie в браузере.');
    return;
   }
+  if(stepsAvailable&&choice!=='denied'&&!saveStepConsent(!manual||steps)){
+   setManual(true);setVisible(true);setMessage('Браузер не сохранил выбор статистики этапов.');return;
+  }
+  if(stepsAvailable)window.dispatchEvent(new Event('blizhniy:steps'));
   remember();close();
  };
  // The short-lived verification window has its own completion/close flow.
@@ -114,13 +120,15 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false,rep
     <span className="font-semibold text-brand-ink">Необходимые cookie</span>
     <span className="text-right text-xs text-slate-600">Всегда включены</span>
    </div>
-   <CookieSwitch label="Яндекс Метрика" description="Статистика посещений" checked={stats} onChange={()=>setDraft(stats?'denied':'granted')}/>
+   <CookieSwitch label="Яндекс Метрика" description="Статистика посещений" checked={stats} onChange={()=>{if(stats)setSteps(false);setDraft(stats?'denied':'granted');}}/>
+   {stepsAvailable&&<CookieSwitch label="Статистика этапов" description="Сайт и Метрика считают этапы входа, регистрации, размещения, отклика и оплаты без содержимого полей." checked={stats&&steps} onChange={()=>{if(!stats)setDraft('granted');setSteps(!stats||!steps);}}/>}
    {replayAvailable&&<CookieSwitch label="Вебвизор" description="Запись действий на сайте. Включает Метрику." checked={draft==='replay'} onChange={()=>setDraft(draft==='replay'?'granted':'replay')}/>}
   </div>:<p className="mt-2 leading-5 text-slate-600">{analyticsAvailable
     ? replayAvailable
       ? 'С вашего согласия Яндекс Метрика считает посещения, а Вебвизор записывает действия без содержимого полей.'
       : 'Используем cookie для работы сайта и, с вашего согласия, для анализа посещаемости.'
     : 'Используем cookie для входа и защиты аккаунта. Настройки сайта сохраняются в вашем браузере.'}{' '}
+    {stepsAvailable&&'Сайт и Метрика также считают этапы входа, регистрации, размещения, отклика и оплаты. '}
     <Link href="/legal/privacy#cookies" prefetch={false} className="font-semibold inline-action">Подробнее</Link>
   </p>}
   {message&&<p role="alert" className="mt-2 text-sm text-rose-700">{message}</p>}

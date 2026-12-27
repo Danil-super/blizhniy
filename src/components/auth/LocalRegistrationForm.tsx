@@ -94,7 +94,7 @@ function RegistrationForm({ production, captcha, captchaToken = "", captchaReady
     const fields: Field[] = action === "register" ? ["name", "email", "password", "repeat", "agreement", "privacy"] : ["email", "password"];
     const invalid = fields.find(field => fieldErrors[field]);
     validationIssue.current = Boolean(invalid);
-    if (invalid) { setIssue(fieldErrors[invalid]); return; }
+    if (invalid) { if(action==='register')globalThis.window?.reportStep?.("register","invalid"); setIssue(fieldErrors[invalid]); return; }
     const normalizedName = normalizeRegistrationName(name);
     if (production && !captchaReady) { setIssue(errors.CAPTCHA_REQUIRED); return; }
     busyRef.current = true; setBusy(true);
@@ -102,8 +102,10 @@ function RegistrationForm({ production, captcha, captchaToken = "", captchaReady
       const body = action === "register" ? { name: normalizedName, email, password, acceptedAgreement: agreement, acknowledgedPrivacy: privacy,
         agreementVersion: REGISTRATION_LEGAL_VERSIONS.agreement, privacyVersion: REGISTRATION_LEGAL_VERSIONS.privacy } : { email, password };
       await submit(action, production ? { ...body, captchaToken } : body);
+      if(action==='register')globalThis.window?.reportStep?.('register','accepted');
       setPassword(""); setRepeat(""); setSent(true);
     } catch (error) {
+      if(action==='register')globalThis.window?.reportStep?.('register','error');
       setIssue(error instanceof Error && Object.hasOwn(errors, error.message) ? readableError(error)
         : "Результат запроса не подтверждён. Проверьте почту: письмо могло уже прийти. Данные формы сохранены до ухода со страницы; автоматической повторной отправки нет.");
     }
@@ -139,7 +141,7 @@ function RegistrationForm({ production, captcha, captchaToken = "", captchaReady
   return <>
     <h1 className="text-[1.75rem] font-bold leading-tight tracking-tight text-brand-ink">{action === "register" ? "Регистрация" : "Повторное письмо"}</h1>
     <p className="mt-2 text-sm leading-6 text-slate-600">{action === "register" ? production ? "Создайте аккаунт и подтвердите email по письму." : "Укажите адрес .invalid для регистрации." : "Введите email и исходный пароль неподтверждённого аккаунта. Если забыли пароль, восстановите доступ по письму."}</p>
-    <form ref={form} onSubmit={onSubmit} onChange={edit} noValidate className="mt-5" aria-busy={busy}>
+    <form data-report-flow={action==='register'?'register':undefined} ref={form} onSubmit={onSubmit} onChange={edit} noValidate className="mt-5" aria-busy={busy}>
       <fieldset disabled={busy} className="min-w-0 space-y-2">
       {action === "register" && <div>
         <label htmlFor={`${id}-name`} className="block text-sm font-semibold text-brand-ink">Имя</label>
@@ -215,6 +217,7 @@ function ConfirmationForm({ production }: { production: boolean }) {
     busyRef.current = true; setBusy(true); setIssue("");
     try {
       await submit("confirm", { token });
+      globalThis.window?.reportStep?.('register','done');
       if (submittedVersion === linkVersion.current) { setConfirmed(true); setToken(null); }
     }
     catch (error) {

@@ -55,6 +55,10 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
     const value=await applicationPayment.read(owner,paymentId,{signal:controller.signal});
     if(controller.signal.aborted)return;
     sessionRechecked.current=null;
+    if(value?.order.status==='succeeded'){
+     globalThis.window?.reportCheckout?.(paymentId,undefined,'paid');
+     if(value.deliveredAt)globalThis.window?.reportCheckout?.(paymentId,undefined,'done');
+    }else if(value?.order.status==='failed')globalThis.window?.reportCheckout?.(paymentId,undefined,'error');
     setSnapshot(value);setLoaded(true);setError(null);
     const delivered=value?.order.status==='succeeded'&&!!value.deliveredAt;
     if(value&&!delivered&&!value.targetClosed&&(['pending','succeeded'].includes(value.order.status)||hosted&&value.order.status==='created'))scheduleRead();
@@ -79,7 +83,9 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   const controller=launchScope.current;if(staleCheckout||cancellationPending||!live.current||pending.current||busy||error||!controller||controller.signal.aborted||!snapshot||snapshot.targetClosed||!['created','pending'].includes(snapshot.order.status))return;
   pending.current=true;setCheckoutChanged(false);setLaunchBusy(true);setLaunchError(null);setUncertain(true);
   try{const result=await applicationPayment.dispatch(owner,paymentId,{signal:controller.signal});if(controller.signal.aborted)return;
-   if(result.confirmationUrl){if(live.current)window.location.assign(hosted?result.confirmationUrl:`/__local/payment?intent=${paymentId}&type=application`);}
+   if(result.confirmationUrl){
+    if(hosted&&live.current)globalThis.window?.reportCheckout?.(paymentId,'application','redirect');
+    if(live.current)window.location.assign(hosted?result.confirmationUrl:`/__local/payment?intent=${paymentId}&type=application`);}
    else{setUncertain(false);setLaunchError('Ссылка оплаты больше не требуется или недоступна.');setRefresh(n=>n+1);}
   }catch(cause){
    if(controller.signal.aborted)return;

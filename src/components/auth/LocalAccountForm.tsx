@@ -138,9 +138,11 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
     try {
       if (action === "login") expectedOwnerId = (await account.login(email, password)).id;
       else await account.logout();
+      if(action==="login")globalThis.window?.reportStep?.('login','done');
       completed = true;
     } catch (error) {
       if (mounted.current && current === version.current) {
+        if(action==="login")globalThis.window?.reportStep?.('login','error');
         const message = error instanceof LocalAccountError ? errors[error.code] : undefined;
         show({ kind: action === "login" && message ? previousForm : "unavailable" });
         setIssue(message ?? unavailable);
@@ -167,7 +169,7 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busyRef.current) return;
-    if (!isValidAccountPassword(password)) { setIssue("Пароль должен содержать от 8 до 128 символов."); return; }
+    if (!isValidAccountPassword(password)) { globalThis.window?.reportStep?.('login','invalid'); setIssue("Пароль должен содержать от 8 до 128 символов."); return; }
     void mutate("login");
   }
   const form = view.kind === "anonymous" || view.kind === "switch";
@@ -183,7 +185,7 @@ export function LocalAccountForm({ production = false, headingLevel = "h1", onLo
       {production && <Link href="/cabinet" prefetch={false} className={`${buttonStyle} flex justify-center`}>Личный кабинет</Link>}
       <button type="button" className={`${secondaryStyle} w-full`} onClick={switchAccount}>Сменить аккаунт</button>
     </div>}
-    {form && <form onSubmit={onSubmit} className="mt-4 space-y-3">
+    {form && <form data-report-flow="login" onSubmit={onSubmit} className="mt-4 space-y-3">
       <fieldset disabled={busy} className="space-y-3">
       <label className="block font-semibold text-brand-ink">Email
         <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} className={inputStyle} placeholder={production ? "you@example.ru" : "test@example.invalid"} />

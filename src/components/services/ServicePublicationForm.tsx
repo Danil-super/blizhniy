@@ -16,7 +16,7 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
  const context=useCookieCabinetProfile(),profile=context?.ownerId===owner?context.profile:null;
  const about=specialist?specialistAbout(specialist):'';
  const changed=()=>{setDirty(true);onDirtyChange?.(true);};
- return <form ref={element} aria-label={serviceFormLabels[kind]} className="placement-form grid min-w-0 gap-4" onInput={changed} onChange={changed}
+ return <form data-report-flow={!initial&&kind==='specialist'?kind:undefined} ref={element} aria-label={serviceFormLabels[kind]} className="placement-form grid min-w-0 gap-4" onInput={changed} onChange={changed}
   onSubmit={event=>{event.preventDefault();void save.start(false);}}>
   <fieldset disabled={save.active&&!save.done} className="grid min-w-0 gap-4"><legend className="sr-only">Поля материала</legend>
    {kind==='specialist'?<section aria-label="Данные из профиля" className="flex min-w-0 flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
