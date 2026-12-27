@@ -126,7 +126,7 @@ export default async function PosudaCategoryPage({ searchParams }: { searchParam
               <ListingResultsPanel key={JSON.stringify([serverFilters, page])} serverFilters={serverFilters} city={city} categorySlug="posuda" listings={listings} />
               <ListingPagination filters={serverFilters} baseHref="/katalog/posuda" hasMore={storedListings.length > pageSize} page={page} />
             </section>
-            <CatalogSeoContent categoryName="Посуда" categoryPath="/katalog/posuda" description="Кухонная и столовая посуда, товары для напитков, хранения, сервировки и другая полезная утварь рядом." relatedSections={posudaSubcategories.map((subcategory) => ({ href: `/katalog/posuda/${subcategory.slug}`, label: subcategory.name }))} />
+            <CatalogSeoContent categoryName="Посуда" categoryPath="/katalog/posuda" description="Кухонная и столовая посуда, товары для напитков, хранения, сервировки и другая полезная утварь рядом." />
           </div>
         </div>
       </main>

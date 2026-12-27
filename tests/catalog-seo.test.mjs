@@ -28,6 +28,41 @@ test("catalog pages consolidate pagination and expose crawlable category context
   assert.match(seoContentSource, /replace\(\/</);
 });
 
+test("top-level categories render structured data without the repeated visible panel", async () => {
+  const componentSource = readFileSync(new URL("../src/components/listings/CatalogSeoContent.tsx", import.meta.url), "utf8");
+  const exports = {};
+  const modules = {
+    "next/headers": { headers: async () => new Headers({ "x-nonce": "test-nonce" }) },
+    "next/link": { default: ({ children }) => children },
+    "@/lib/site-url": { getPublicSiteUrl: () => "https://example.test" },
+    "react/jsx-runtime": require("react/jsx-runtime"),
+  };
+  vm.runInNewContext(ts.transpileModule(componentSource, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports, require: (id) => modules[id] });
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const props = {
+    categoryName: "Сад и огород",
+    categoryPath: "/katalog/sad-i-rasteniya",
+    description: "Описание <раздела>",
+    relatedSections: [{ href: "/katalog/sad-i-rasteniya/ovoschi", label: "Овощи" }],
+  };
+  const top = renderToStaticMarkup(await exports.CatalogSeoContent(props));
+  const match = top.match(/^<script nonce="test-nonce" type="application\/ld\+json">([^<]+)<\/script>$/);
+  assert.ok(match, top);
+  const [breadcrumbs, collection] = JSON.parse(match[1])["@graph"];
+  assert.equal(breadcrumbs.itemListElement.length, 2);
+  assert.equal(collection.url, "https://example.test/katalog/sad-i-rasteniya");
+  assert.equal(collection.description, props.description);
+
+  const child = renderToStaticMarkup(await exports.CatalogSeoContent({
+    ...props, sectionName: "Семена", sectionPath: "/katalog/sad-i-rasteniya/semena",
+  }));
+  assert.match(child, /Объявления: Семена/);
+  assert.match(child, /Смотрите также/);
+  assert.match(child, /Овощи/);
+});
+
 test("all catalogue subcategory slugs are stable latin URLs and legacy slugs redirect", () => {
   const listingViewSource = readFileSync(new URL("../src/lib/catalog-listing-view.ts", import.meta.url), "utf8");
   const source = ts.createSourceFile("catalog-listing-view.ts", listingViewSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);

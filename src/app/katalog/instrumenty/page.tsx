@@ -126,7 +126,7 @@ export default async function InstrumentsCategoryPage({ searchParams }: { search
               <ListingResultsPanel key={JSON.stringify([serverFilters, page])} serverFilters={serverFilters} city={city} categorySlug="instrumenty" listings={listings} />
               <ListingPagination filters={serverFilters} baseHref="/katalog/instrumenty" hasMore={storedListings.length > pageSize} page={page} />
             </section>
-            <CatalogSeoContent categoryName="Инструменты" categoryPath="/katalog/instrumenty" description="Раздел с ручным, электрическим, измерительным, строительным и садовым инструментом для ремонта, стройки и участка." relatedSections={instrumentSubcategories.map((subcategory) => ({ href: `/katalog/instrumenty/${subcategory.slug}`, label: subcategory.name }))} />
+            <CatalogSeoContent categoryName="Инструменты" categoryPath="/katalog/instrumenty" description="Раздел с ручным, электрическим, измерительным, строительным и садовым инструментом для ремонта, стройки и участка." />
           </div>
         </div>
       </main>
