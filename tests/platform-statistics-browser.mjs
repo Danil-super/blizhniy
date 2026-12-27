@@ -91,6 +91,15 @@ try{
   assert.equal(reports.length,2);
   assert.equal(reports[1].expectedAdminId,owner);
   assert.equal(reports[1].range.from,reports[1].range.to);
+  const from=page.getByLabel('С какой даты',{exact:true}),to=page.getByLabel('По какую дату',{exact:true});
+  await from.fill('2024-02-29');await to.fill('2024-02-28');
+  const update=page.getByRole('button',{name:'Обновить',exact:true});
+  assert.ok(await update.isDisabled());
+  await to.fill('2024-03-01');await update.click();
+  await page.getByText('Краснодар',{exact:true}).waitFor();
+  assert.deepEqual(reports.at(-1).range,{from:'2024-02-29',to:'2024-03-01'});
+  await page.getByText(/с 29\.02\.2024 по 01\.03\.2024 включительно/).waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   await page.evaluate(()=>{window.auth={state:'signed-out'};window.draw();});
   await page.getByText('Краснодар',{exact:true}).waitFor({state:'detached'});
   assert.deepEqual(failures,[]);

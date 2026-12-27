@@ -1,6 +1,6 @@
 "use client";
 
-import {createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
+import {lazy,Suspense,createContext,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
 import {usePathname} from 'next/navigation';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 
@@ -32,13 +32,28 @@ export function usePlacementReturnNotice(){
  return state;
 }
 
+const CabinetPaymentWatch=lazy(()=>import('./CabinetPaymentWatch'));
 export function PlacementReturnNotice(){
+ return <Suspense fallback={null}><CabinetPaymentWatch/><ReceiptNotice/></Suspense>;
+}
+
+function ReceiptNotice(){
  const pathname=usePathname();
  const {receipt}=usePlacementReturnNotice();
  const heading=useRef<HTMLHeadingElement>(null);
  const result=receipt?.cabinet===pathname?receipt.result:null;
  const message=result?receiptMessages[result]:null;
- useEffect(()=>{if(message)heading.current?.focus();},[message]);
+ useEffect(()=>{
+  if(!message)return;
+  heading.current?.focus();
+  window.dispatchEvent(new Event('blizhniy:checkout-complete'));
+  // Local browser timing only. Never send order IDs or cabinet URLs to analytics.
+  const start=performance.getEntriesByName('checkout:return','mark').at(-1);
+  if(start){
+   performance.measure('checkout:return-to-receipt',{start:start.startTime,end:performance.now()});
+   performance.clearMarks('checkout:return');
+  }
+ },[message]);
  if(!message)return null;
  return <h2 ref={heading} tabIndex={-1} className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-900">{message}</h2>;
 }

@@ -7,14 +7,17 @@ export function placementPaymentPath(id:string,kind:'listing'|'vacancy'|'workReq
  const query=kind==='listing'?'':'?type='+kind;
  return '/oplata/'+id+query+(status==='pending'?(query?'&':'?')+'resume=1':'');
 }
-export type ListingCheckoutAttempt={input:ListingCheckoutInput|null;uncertain:boolean;completedId?:string;completedStatus?:ListingPaymentOrder['status']};
-type Transport=Pick<typeof accountTestPayment,'preview'|'prepare'>;
+export type ListingCheckoutAttempt={input:ListingCheckoutInput|null;uncertain:boolean;confirmationUrl?:string;completedId?:string;completedStatus?:ListingPaymentOrder['status']};
+type Transport=Pick<typeof accountTestPayment,'preview'|'prepare'>&Partial<Pick<typeof accountTestPayment,'dispatch'>>;
 /** Called only by an explicit payment click. A lost reply requires readback, not a second order. */
-export async function startListingPayment(transport:Transport,owner:string,id:string,revision:string,attempt:ListingCheckoutAttempt,options:{signal?:AbortSignal}){
+export async function startListingPayment(transport:Transport,owner:string,id:string,revision:string,attempt:ListingCheckoutAttempt,options:{signal?:AbortSignal;displayed?:CheckoutPrice}){
  options.signal?.throwIfAborted();
  if(attempt.completedId)return attempt.completedId;
  if(attempt.uncertain)throw Error('Сначала проверьте сохранённый заказ.');
- const quote=await transport.preview(owner,id,revision,options);
+ const quote=await transport.preview(owner,id,revision,{signal:options.signal});
+ // Two previews can resolve in either order. The first one owns the write.
+ if(attempt.completedId)return attempt.completedId;
+ if(attempt.uncertain)throw Error('Сначала проверьте сохранённый заказ.');
  options.signal?.throwIfAborted();
  if(quote.activePayment){attempt.completedId=quote.activePayment.id;attempt.completedStatus=quote.activePayment.status;return quote.activePayment.id;}
  if(attempt.input&&(attempt.input.listingId!==id||attempt.input.expectedRevision!==revision))throw Error('Объявление изменилось. Проверьте сохранённую версию.');
@@ -22,7 +25,33 @@ export async function startListingPayment(transport:Transport,owner:string,id:st
  // explicit readback). Keep the original key even when the offer has changed.
  attempt.input={listingId:id,expectedRevision:revision,creationKey:attempt.input?.creationKey??crypto.randomUUID(),expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays};
  attempt.uncertain=true;
- const order=await transport.prepare(owner,attempt.input,options);
+ const order=await transport.prepare(owner,attempt.input,{signal:options.signal});
  attempt.uncertain=false;attempt.completedId=order.id;attempt.completedStatus=order.status;
+ attempt.confirmationUrl=await directConfirmation(transport,owner,order,options.displayed,options.signal);
  return order.id;
+}
+
+export type CheckoutPrice={id:string;amount:string;durationDays:number|null};
+type Prepared={id:string;status:string;tariffId:string;amount:string;durationDays:number|null};
+type Dispatcher={dispatch?:(owner:string,id:string,options:{signal?:AbortSignal})=>Promise<{confirmationUrl:string|null;isTest:boolean}>};
+
+export async function directConfirmation(client:Dispatcher,owner:string,order:Prepared,displayed?:CheckoutPrice,signal?:AbortSignal){
+ if(!client.dispatch||!displayed||signal?.aborted||order.status!=='created'||order.tariffId!==displayed.id||
+  order.amount!==displayed.amount||order.durationDays!==displayed.durationDays)return;
+ try{
+  const result=await client.dispatch(owner,order.id,{signal});
+  if(!signal?.aborted&&result.isTest&&result.confirmationUrl)return result.confirmationUrl;
+ }catch{
+  // Dispatch may already have reached the provider. Recover via the same order.
+  return;
+ }
+}
+
+export function openPayment(id:string,fallback:string,confirmationUrl?:string,renewal?:'renewal'){
+ const flow=renewal??(fallback.includes('type=application')?'application':fallback.includes('type=specialist')?'specialist':fallback.includes('type=vacancy')?'vacancy':fallback.includes('type=workRequest')?'workRequest':'listing');
+ globalThis.window?.reportCheckout?.(id,flow,confirmationUrl?'redirect':'start');
+ if(confirmationUrl){
+  try{sessionStorage.setItem('blizhniy:placement-provider-return',id);}catch{/* The status route also works without storage. */}
+ }
+ window.location.assign(confirmationUrl||fallback);
 }

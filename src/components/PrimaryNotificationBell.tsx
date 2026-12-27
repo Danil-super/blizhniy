@@ -61,7 +61,7 @@ function InboxWorkspace({owner,visible,open,setOpen}:{owner:string;visible:boole
    throw error;
   }
  },[owner,unknown,updateRecent]);
- useVisibleRefresh(!!watch&&visible&&!busy,observe,300,unknown?1000:0);
+ useVisibleRefresh(!!watch&&visible&&!busy,observe,300,unknown?1000:0,'blizhniy:checkout-complete');
  const run=useCallback(async(work:()=>Promise<void>)=>{
   if(pending.current)return;pending.current=true;setBusy(true);setMessage(null);
   try{await work();}catch(error){if(!scope.current?.signal.aborted){setMessage(error instanceof Error?error.message:'Не удалось загрузить уведомления.');

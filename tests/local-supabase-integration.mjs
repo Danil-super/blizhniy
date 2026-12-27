@@ -95,7 +95,7 @@ test('real local Auth, PostgREST, Storage and application routes', { timeout: 18
       assert.equal(image.status, 200);
       assert.equal(image.headers.get('content-type'), 'image/webp');
       const stored = Buffer.from(await image.arrayBuffer());
-      assert.deepEqual(stored, await sharp(png).autoOrient().webp({quality:80,effort:3}).toBuffer());
+      assert.deepEqual(stored, await sharp(png).autoOrient().webp({quality:92,effort:3,smartSubsample:true}).toBuffer());
       const metadata = await sharp(stored).metadata();
       assert.deepEqual([metadata.width,metadata.height,metadata.exif,metadata.icc],[12,8,undefined,undefined]);
     });

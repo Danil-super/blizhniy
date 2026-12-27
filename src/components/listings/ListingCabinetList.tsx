@@ -36,6 +36,12 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
  const openedPayment=useRef(false);
  const failedStage=useRef<'initial'|'next'>('initial');
  useEffect(()=>{
+  if(typeof window==='undefined'||!window.addEventListener)return;
+  const refresh=()=>setRefresh(n=>n+1);
+  window.addEventListener('blizhniy:payment-updated',refresh);
+  return()=>window.removeEventListener('blizhniy:payment-updated',refresh);
+ },[]);
+ useEffect(()=>{
   if(!enriched||!page||openedPayment.current||typeof window==='undefined'||!window.location)return;
   openedPayment.current=true;
   const id=new URLSearchParams(window.location.search).get('pay');

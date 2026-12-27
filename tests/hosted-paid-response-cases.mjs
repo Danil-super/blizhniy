@@ -185,6 +185,12 @@ export async function testHostedPaidResponses({admin,config,workerDb,refundDb,co
    assert.equal(receipt.order.status,status==='succeeded'?'succeeded':'failed');
    const deliveries=(await admin.query('select application_id,sent_at from app_response.deliveries where intent_id=$1',[order.id])).rows;
    const notices=(await admin.query('select user_id from app.notifications where event_key=$1',['application_paid:'+application.id])).rows;
+   // The restricted checkout fixture has no unrelated booking inbox privileges.
+   const sync=()=>load('app-session-transaction').withAppSessionTransaction(db,actor.token,(tx,user)=>
+    load('checkout-notices').syncCheckoutNotices(tx,user.id,actor.token),{passive:true});
+   await sync();await sync();
+   const payerNotices=(await admin.query('select user_id,action_href from app.notifications where event_key=$1',['checkout_completed:'+order.id])).rows;
+   assert.deepEqual(payerNotices,status==='canceled'?[]:[{user_id:actor.id,action_href:'/cabinet/otkliki'}]);
    if(status==='canceled'){
     assert.equal(receipt.deliveredAt,null);assert.deepEqual(deliveries,[]);assert.deepEqual(notices,[]);
     await app(recipient,'read',{applicationId:application.id},{status:404});

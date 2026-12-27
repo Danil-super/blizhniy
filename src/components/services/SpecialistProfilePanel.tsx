@@ -24,6 +24,12 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
  const context=useCookieCabinetProfile(),profile=context?.ownerId===owner?context.profile:null;
  const wasVisible=useRef(visible);
  useEffect(()=>{
+  if(typeof window==='undefined'||!window.addEventListener)return;
+  const refresh=()=>setRetry(n=>n+1);
+  window.addEventListener('blizhniy:payment-updated',refresh);
+  return()=>window.removeEventListener('blizhniy:payment-updated',refresh);
+ },[]);
+ useEffect(()=>{
   const restored=visible&&!wasVisible.current;
   wasVisible.current=visible;
   // A failed read leaves no editor open. Retry it on reconnect, but never

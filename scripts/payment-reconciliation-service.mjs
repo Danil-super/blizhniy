@@ -3,6 +3,8 @@ import {setTimeout as delay} from 'node:timers/promises';
 
 const codes=new Set(['provider_pending','capture_required','processing_unavailable','publication_blocked','attempts_exhausted','phone_required']);
 const states=new Set(['idle','lost','completed','deferred','blocked']);
+const validationIssues=new Set(['binding','id','amount','mode','merchant','metadata','status','paid','capture','confirmation']);
+const bindingIssues=new Set(['merchant','amount','mode','id','metadata','binding']);
 const processingStages=new Set(['load_order','provider_get','validate_response','record_verification','claim_ownership','fulfillment']);
 const pause=(ms,signal)=>delay(ms,undefined,{signal});
 const stdoutReport=event=>new Promise((resolve,reject)=>{
@@ -43,8 +45,9 @@ export async function runPaymentReconciliationService({mode,createRuntime,signal
     while(!signal.aborted) {
      stage='delivery';
      const tickStarted=performance.now();
-     let processingStage;
-     const result=await runtime.worker.tick(value=>{
+     let processingStage,validationIssue;
+     const result=await runtime.worker.tick((value,issue)=>{
+      if(value==='validate_response'&&validationIssues.has(issue))validationIssue=issue;
       if(processingStages.has(value))processingStage=value;
      });
      if(!states.has(result?.state)||(['deferred','blocked'].includes(result.state)?!codes.has(result.code):result.code!==undefined)) {
@@ -55,6 +58,8 @@ export async function runPaymentReconciliationService({mode,createRuntime,signal
      await emit({
       status:'tick',state:result.state,...(result.code?{code:result.code}:{}),
       ...(processingFailed&&processingStage?{processingStage}:{}),
+      ...(processingFailed&&processingStage==='validate_response'&&validationIssue?{validationIssue}:{}),
+      ...(processingFailed&&processingStage==='validate_response'&&bindingIssues.has(validationIssue)?{requiresReview:true}:{}),
       tickDurationMs:Math.round(performance.now()-tickStarted),
      });
      if(signal.aborted)break;

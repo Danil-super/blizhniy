@@ -2,7 +2,7 @@
 import {useEffect,useRef} from "react";
 
 // A foreground action or an account change cancels the outstanding read.
-export function useVisibleRefresh(enabled:boolean,read:(signal:AbortSignal)=>Promise<void>,delay:number,initial=delay,inboxChanges=false) {
+export function useVisibleRefresh(enabled:boolean,read:(signal:AbortSignal)=>Promise<void>,delay:number,initial=delay,event?:'blizhniy:inbox-change'|'blizhniy:checkout-complete') {
  const retryAt=useRef(0);
  useEffect(()=>{
   if(!enabled||typeof document==='undefined')return;
@@ -43,7 +43,7 @@ export function useVisibleRefresh(enabled:boolean,read:(signal:AbortSignal)=>Pro
    stop();
    if(!document.hidden&&navigator.onLine)void check();
   }
-  if(inboxChanges)window.addEventListener('blizhniy:inbox-change',resume);
+  if(event)window.addEventListener(event,resume);
   document.addEventListener('visibilitychange',resume);
   window.addEventListener('online',resume);
   window.addEventListener('offline',stop);
@@ -55,5 +55,5 @@ export function useVisibleRefresh(enabled:boolean,read:(signal:AbortSignal)=>Pro
    window.removeEventListener('online',resume);
    window.removeEventListener('offline',stop);
   };
- },[enabled,read,delay,initial,inboxChanges]);
+ },[enabled,read,delay,initial,event]);
 }

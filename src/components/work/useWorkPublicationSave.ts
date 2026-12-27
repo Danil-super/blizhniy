@@ -1,4 +1,5 @@
 "use client";
+import {useCheckoutPrice,checkoutLabel} from '@/components/payments/useCheckoutPrice';
 import {useCheckoutReady} from '@/components/useCheckoutReady';
 import {useCallback,useEffect,useRef,useState,type RefObject} from 'react';
 import {createWorkPublicationSave} from '@/lib/work-publication-save';
@@ -14,7 +15,7 @@ import {useListingPostmoderation} from '@/components/listings/ListingWorkflowPro
 import {checkWorkCheckoutForm} from '@/lib/work-checkout-validation';
 import {vacancyPayment,workRequestPayment} from '@/lib/client-vacancy-payment';
 import {publishComplimentaryPlacement} from '@/components/listings/ComplimentaryPlacement';
-import {placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
+import {openPayment,placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
 // The free path uses the same form but never requires accepting paid terms.
 function checkoutReady(form:HTMLFormElement,kind:WorkPublicationKind){
@@ -33,12 +34,13 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
  const localPayment=useListingPostmoderation(),payment=kind==='vacancy'?vacancyPayment:workRequestPayment,checkout=useRef<ListingCheckoutAttempt>({input:null,uncertain:false});
  const [busy,setBusy]=useState(false),[active,setActive]=useState(false),[done,setDone]=useState(false),[uncertain,setUncertain]=useState(false);
  const [message,setMessage]=useState<string|null>(null),[remote,setRemote]=useState<WorkPublicationSnapshot|null>(null);
+ const displayed=useCheckoutPrice(kind,localPayment&&!initial?.paid);
  const [nextPayment,setNextPayment]=useState<string|null>(null);
  const validate=useCallback((form:HTMLFormElement)=>checkoutReady(form,kind),[kind]);
  const ready=useCheckoutReady(formRef,localPayment&&!initial?.paid&&!active,validate);
  useDraftLeaveGuard((dirty||active)&&!done);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
- useEffect(()=>{if(done){if(nextPayment)window.location.assign(placementPaymentPath(nextPayment,kind,checkout.current.completedStatus));else if(!onSaved)window.location.assign(kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy');}},[done,kind,onSaved,nextPayment]);
+ useEffect(()=>{if(done){if(nextPayment)openPayment(nextPayment,placementPaymentPath(nextPayment,kind,checkout.current.completedStatus),checkout.current.confirmationUrl);else if(!onSaved)window.location.assign(kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy');}},[done,kind,onSaved,nextPayment]);
  function finish(value:WorkPublicationSnapshot){
   setDone(true);onSaved?.(value);
  }
@@ -56,7 +58,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
    return;
   }
   if(!draft.current&&localPayment){
-   const id=await startListingPayment(payment,owner,value.id,value.revision,checkout.current,{signal:scope.current?.signal});
+   const id=await startListingPayment(payment,owner,value.id,value.revision,checkout.current,{displayed,signal:scope.current?.signal});
    if(!scope.current?.signal.aborted){setNextPayment(id);setDone(true);}return;
   }
   if(!draft.current){submission.current=true;setUncertain(true);const result=await workModeration.submit(owner,kind,value.id,value.revision,{signal:scope.current?.signal});
@@ -115,5 +117,5 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
   else if(value)setMessage('На сервере прежняя версия. Ваши правки остались в форме. Повторите сохранение.');
   else setMessage('Запись не найдена. Можно повторить сохранение с тем же идентификатором.');
  });}
- return{start,readback,busy,active,done,uncertain,checkoutReady:ready,lockedAction:attempt.current?(complimentaryDay.current?'complimentary':draft.current?'draft':'submit'):null,paymentUncertain:checkout.current.uncertain,message,remote,acceptRemote:()=>{attempt.current!.acceptRemoteRevision();setRemote(null);setUncertain(false);}};
+ return{paymentLabel:checkoutLabel(displayed),direct:!!displayed,start,readback,busy,active,done,uncertain,checkoutReady:ready,lockedAction:attempt.current?(complimentaryDay.current?'complimentary':draft.current?'draft':'submit'):null,paymentUncertain:checkout.current.uncertain,message,remote,acceptRemote:()=>{attempt.current!.acceptRemoteRevision();setRemote(null);setUncertain(false);}};
 }

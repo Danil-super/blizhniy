@@ -34,6 +34,18 @@ export async function checkReporting(db){
    assert.equal(report.finance[mode].paid,expected?.n??0);
   }
   await client.query('reset role');
+  // Both ends of a custom range are whole calendar days in Moscow.
+  await client.query(`insert into app.users(id,role,email,password_hash,created_at)
+    select gen_random_uuid(),'user',gen_random_uuid()::text||'@example.invalid',u.password_hash,stamp
+    from app.users u cross join unnest(array[
+      '2020-02-28 20:59:59.999999Z','2020-02-28 21:00:00Z',
+      '2020-03-01 20:59:59.999999Z','2020-03-01 21:00:00Z'
+    ]::timestamptz[]) as t(stamp) where u.id=$1`,[id]);
+  await client.query('set local role blizhniy_runtime');
+  const {rows:[boundary]}=await client.query(
+    "select app_reporting.summary($1,$2,'2020-02-29','2020-03-01')->>'users' as count",[key,id]);
+  assert.equal(boundary.count,'2');
+  await client.query('reset role');
   const member=randomUUID(),memberKey=randomBytes(32).toString('hex');
   await client.query("insert into app.users(id,role,email,password_hash,email_verified_at) select $1,'user',$2,password_hash,now() from app.users where id=$3",[member,member+'@example.invalid',id]);
   await client.query("insert into app.sessions(token_hash,user_id,scope,auth_version) values($1,$2,'app',0)",[memberKey,member]);

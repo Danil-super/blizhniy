@@ -1,3 +1,4 @@
+import * as contract from '../src/lib/yookassa-payment-contract.ts';
 import assert from 'node:assert/strict';import {test} from 'node:test';import {readFileSync} from 'node:fs';import {createRequire} from 'node:module';
 const ts=createRequire(import.meta.url)('typescript');
 const claim={intentId:'11111111-1111-4111-8111-111111111111',claimId:'22222222-2222-4222-8222-222222222222',attempts:1};
@@ -7,6 +8,7 @@ function fixture(overrides={}){
  const fulfillment={fulfill:async id=>{calls.push(['fulfill',id]);return{state:'fulfilled'};},...overrides.fulfillment};
  const exports={},deps={'./postgres-payment-reconciliation.ts':{PostgresPaymentReconciliationQueue:class{constructor(){return queue;}}},'./postgres-payment-verification.ts':{PostgresPaymentVerificationStore:class{constructor(){return verifier;}}},'./postgres-listing-payment-fulfillment':{PostgresListingPaymentFulfillmentStore:class{constructor(){return fulfillment;}}},
   './postgres-service-payment-fulfillment':{PostgresServicePaymentFulfillmentStore:class{constructor(){throw Error('Unexpected legacy worker access to advertising');}}}};
+ deps['./yookassa-payment-contract.ts']=contract;
  new Function('require','exports',ts.transpileModule(readFileSync(new URL('../src/lib/payment-reconciliation-worker.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(path=>{if(!Object.hasOwn(deps,path))throw Error('Unapproved worker dependency');return deps[path];},exports);
  return{worker:exports.createPaymentReconciliationWorker({},{}),calls};
 }
@@ -60,4 +62,17 @@ test('a failed financial operation reports its stage only after the queue accept
  const failedPublication=fixture({fulfillment:{fulfill:async()=>{throw Error('synthetic private details');}}});
  assert.deepEqual(await failedPublication.worker.tick(stage=>stages.push(stage)),{state:'deferred',code:'processing_unavailable'});
  assert.deepEqual(stages,['record_verification','fulfillment']);
+});
+
+test('only inconsistent paid and confirmation responses receive a bounded transition retry, never a fulfillment',async()=>{
+ for(const issue of ['merchant','amount','id','metadata','mode','capture','status','binding','paid','confirmation']){
+  const f=fixture({verifier:{reconcile:async(_id,report)=>{
+   report('validate_response');throw new contract.YooKassaBoundaryError('private',issue);
+  }}});
+  const stages=[];
+  assert.deepEqual(await f.worker.tick((...args)=>stages.push(args)),{state:'deferred',code:'processing_unavailable'});
+  assert.deepEqual(stages,[['validate_response',issue]]);
+  const retry=issue==='paid'||issue==='confirmation'?['transition']:[];
+  assert.deepEqual(f.calls,[['finish',claim,'retry','processing_unavailable',...retry]]);
+ }
 });

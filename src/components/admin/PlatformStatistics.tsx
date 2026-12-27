@@ -92,18 +92,22 @@ function Report({actor}:{actor:string}){
  },[actor,range]);
  const valid=!!parseReportRange(draft);
  return <div className="grid min-w-0 grid-cols-1 gap-4">
-  <form className="flex flex-wrap items-end gap-2" onSubmit={event=>{event.preventDefault();if(valid)apply(draft);}}>
+  <form className={box+' flex flex-wrap items-end gap-3'} onSubmit={event=>{event.preventDefault();if(valid)apply(draft);}}>
+   <div className="flex w-full flex-wrap gap-2 lg:w-auto">
    {([1,7,30] as const).map(days=>{
     const period=reportRange(days);
     return <button type="button" className={control} key={days} aria-pressed={period.from===range.from&&period.to===range.to} onClick={()=>apply(period)}>{days===1?'Сегодня':days+' дней'}</button>;
    })}
-   {(['from','to'] as const).map(key=><label key={key} className="grid min-w-0 gap-1 text-xs font-medium">{key==='from'?'С':'По'}
-    <input required type="date" min="2000-01-01" max={today} value={draft[key]} className={control} onChange={event=>setDraft({...draft,[key]:event.target.value})}/>
+   </div>
+   <div className="grid w-full min-w-0 grid-cols-1 gap-3 min-[400px]:grid-cols-2 sm:w-auto">
+   {(['from','to'] as const).map(key=><label key={key} className="grid min-w-0 gap-1.5 text-sm font-bold text-slate-900">{key==='from'?'С какой даты':'По какую дату'}
+    <input required type="date" min="2000-01-01" max={today} value={draft[key]} className={control+' w-full tabular-nums sm:w-44'} onChange={event=>setDraft({...draft,[key]:event.target.value})}/>
    </label>)}
-   <button className={control+' disabled:opacity-50'} disabled={!valid}>Обновить</button>
-   {!valid&&<p role="alert">Выберите до 366 дней включительно, без будущих дат.</p>}
+   </div>
+   <button className={control+' w-full disabled:opacity-50 sm:w-auto'} disabled={!valid}>Обновить</button>
+   {!valid&&<p className="w-full text-sm text-red-700" role="alert">{draft.from&&draft.to&&draft.from>draft.to?'Дата окончания раньше даты начала.':'Выберите до 366 дней включительно, без будущих дат.'}</p>}
   </form>
-  <p className="text-sm font-semibold tabular-nums">Период отчёта с {range.from.split('-').reverse().join('.')} по {range.to.split('-').reverse().join('.')}</p>
+  <p className="text-sm font-semibold tabular-nums" aria-live="polite">Период отчёта с {range.from.split('-').reverse().join('.')} по {range.to.split('-').reverse().join('.')} включительно (МСК)</p>
   {error?<p role="alert" className="text-red-700">Не удалось загрузить статистику. Попробуйте обновить отчёт.</p>:data?<Results data={data}/>:<p role="status">Загружаем статистику…</p>}
  </div>;
 }

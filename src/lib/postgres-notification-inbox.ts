@@ -31,7 +31,7 @@ export async function enqueueNotificationInTransaction(tx:PostgresQueries,recipi
 
 /** Owner-scoped display/read/dismiss only. No event creation, recipient override or hard delete. */
 export class PostgresNotificationInbox{
- constructor(private readonly db:Pick<PostgresDatabase,'transaction'>){}
+ constructor(private readonly db:Pick<PostgresDatabase,'transaction'>,private readonly syncReceipts?:(tx:PostgresQueries,owner:string,token:string)=>Promise<void>){}
  private owner<T>(token:string,expectedOwner:string,work:(tx:PostgresQueries,owner:string)=>Promise<T>,passive=false){
   const expected=parseListingDraftId(expectedOwner);
   return withAppSessionTransaction(this.db,token,(tx,user)=>{
@@ -41,6 +41,7 @@ export class PostgresNotificationInbox{
  list(token:string,owner:string,after:unknown,directionalLinks=false,passive=false):Promise<InboxPage>{
   const cursor=parseListingDraftCursor(after);
   return this.owner(token,owner,async(tx,id)=>{
+   if(!cursor&&this.syncReceipts)await this.syncReceipts(tx,id,token);
    // Keep the original event intact for delivery retries. Only project the display text and destination.
    const rows=(await tx.query<InboxItem>(`select id,category,tone,title,
     case when category='message' and starts_with(event_key,'application_paid:')

@@ -1,3 +1,4 @@
+import {YooKassaBoundaryError,type ValidationIssue} from './yookassa-payment-contract.ts';
 import {PostgresPaymentReconciliationQueue} from './postgres-payment-reconciliation.ts';
 import {PostgresPaymentVerificationStore,type VerificationStage} from './postgres-payment-verification.ts';
 import {PostgresListingPaymentFulfillmentStore} from './postgres-listing-payment-fulfillment';
@@ -20,7 +21,7 @@ export function createPaymentReconciliationWorker(db:Pick<PostgresDatabase,'tran
   workRequest:new PostgresListingPaymentFulfillmentStore(db,merchant,{...policy,targetType:'workRequest'}),
  }:{})};
  const marquee=marqueeAccountTest?new PostgresServicePaymentFulfillmentStore(db,merchant,true):null;
- return{async tick(onProcessingFailure?:(stage:ProcessingStage)=>void):Promise<Result>{
+ return{async tick(onProcessingFailure?:(stage:ProcessingStage,issue?:ValidationIssue)=>void):Promise<Result>{
   if(marquee){
    const [candidate]=await marquee.discover(1);
    if(candidate&&(await marquee.fulfill(candidate)).state==='fulfilled')return{state:'completed'};
@@ -30,7 +31,7 @@ export function createPaymentReconciliationWorker(db:Pick<PostgresDatabase,'tran
   const claim=await queue.claim();if(!claim)return{state:'idle'};if('exhausted' in claim)return{state:'blocked',code:'attempts_exhausted'};
   let state:'completed'|'retry'|'blocked'|'waiting_phone'='retry',code:Code|null='processing_unavailable';
   let stage:ProcessingStage='claim_ownership',failureStage:ProcessingStage|undefined;
-  let networkFailure=false;
+  let networkFailure=false,issue:ValidationIssue|undefined;
   try{
    if(!await queue.owns(claim))return{state:'lost'};
    const verified=await verification.reconcile(claim.intentId,value=>{stage=value;});
@@ -61,6 +62,7 @@ export function createPaymentReconciliationWorker(db:Pick<PostgresDatabase,'tran
     else code='capture_required';
    }
   }catch(error){
+   if(error instanceof YooKassaBoundaryError)issue=error.validationIssue;
    const errorCode=error&&typeof error==='object'&&'code'in error?error.code:null;
    if(errorCode==='P7601'){state='waiting_phone';code='phone_required';}
    // A reserved refund is a durable publication fence, not a transient provider failure.
@@ -71,9 +73,11 @@ export function createPaymentReconciliationWorker(db:Pick<PostgresDatabase,'tran
   // Outside the catch: never replay acknowledgement after an unknown finish COMMIT.
   const finished=networkFailure&&failureStage==='provider_get'
    ? await queue.finish(claim,state,code,'network')
-   : await queue.finish(claim,state,code);
+   : failureStage==='validate_response'&&(issue==='paid'||issue==='confirmation')
+    ? await queue.finish(claim,state,code,'transition')
+    : await queue.finish(claim,state,code);
   if(!finished)return{state:'lost'};
-  if(failureStage)onProcessingFailure?.(failureStage);
+  if(failureStage)onProcessingFailure?.(failureStage,failureStage==='validate_response'?issue:undefined);
   return state==='completed'?{state:'completed'}:{state:state==='retry'||state==='waiting_phone'?'deferred':'blocked',code:code!};
  }};
 }

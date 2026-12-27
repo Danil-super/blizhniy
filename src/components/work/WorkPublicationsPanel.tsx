@@ -57,6 +57,12 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
   }finally{if(!signal.aborted){pending.current=false;setBusy(false);}}
  }
  useEffect(()=>{
+  if(typeof window==='undefined'||!window.addEventListener)return;
+  const refresh=()=>setRevision(n=>n+1);
+  window.addEventListener('blizhniy:payment-updated',refresh);
+  return()=>window.removeEventListener('blizhniy:payment-updated',refresh);
+ },[]);
+ useEffect(()=>{
   if(!visible||editing)return;
   const controller=new AbortController();scope.current=controller;
   setEditor(null);retry.current=null;

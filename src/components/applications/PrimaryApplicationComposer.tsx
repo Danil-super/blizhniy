@@ -1,4 +1,7 @@
 "use client";
+import {useCheckoutPrice,checkoutLabel} from '@/components/payments/useCheckoutPrice';
+import {PaymentOfferNotice} from '@/components/payments/PaymentOfferNotice';
+import type {CheckoutPrice} from '@/lib/listing-payment-start';
 import Link from 'next/link';
 import {useCallback,useEffect,useId,useRef,useState} from 'react';
 import type {AccountAuthSnapshot} from '@/lib/account-session-state';
@@ -14,6 +17,8 @@ type Intent={input:ApplicationCreateInput;phase:'unknown'|'retry'};
 function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:ApplicationKind;targetId:string;visible:boolean;hosted:boolean}){
  const local=useListingPostmoderation(),simulation=useLocalPaymentSimulation();
  const canPay=local&&(hosted||simulation);
+ const price=useCheckoutPrice('application',canPay);
+ const [displayed,setDisplayed]=useState<CheckoutPrice>();
  const [review,setReview]=useState<ApplicationPreview|null>(null),[fresh,setFresh]=useState(false),[text,setText]=useState(''),[issue,setIssue]=useState<string|null>(null);
   const [saved,setSaved]=useState<ApplicationSnapshot|null>(null),[intent,setIntent]=useState<Intent|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState<string|null>(null),[needsProfile,setNeedsProfile]=useState(false);
   const [payAfterSave,setPayAfterSave]=useState(false);
@@ -42,7 +47,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
   try{input=intent?.input??parseApplicationCreate({kind,targetId,creationKey:crypto.randomUUID(),expectedTargetRevision:review.target.revision,specialistId:review.specialist.id,expectedSpecialistRevision:review.specialist.revision,message:text});}
    catch{setIssue('Сообщение: до 500 символов, без HTML-разметки и скрытых управляющих знаков.');message.current?.focus();return;}
   const retry=!!intent;
-  void run(async signal=>{setPayAfterSave(true);setIntent({input,phase:'unknown'});try{const value=await productionApplications.create(owner,input,{signal});if(!signal.aborted){setSaved(value);setIntent(null);}}
+  void run(async signal=>{setDisplayed(retry?undefined:price);setPayAfterSave(true);setIntent({input,phase:'unknown'});try{const value=await productionApplications.create(owner,input,{signal});if(!signal.aborted){setSaved(value);setIntent(null);}}
    catch(error){if(!signal.aborted&&!retry&&error instanceof ApplicationClientError&&error.code!=='UNKNOWN'){setIntent(null);setFresh(false);}throw error;}});
  }
  function recover(){if(!visible||intent?.phase!=='unknown')return;const original=intent;
@@ -60,7 +65,7 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
   {error&&<p ref={alert} tabIndex={-1} role="alert" className="mb-3 break-words rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
   {saved?<div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><h3 ref={success} tabIndex={-1} className="font-semibold text-slate-950">{saved.withdrawn?'Отклик отозван':saved.targetClosed&&!saved.sentAt?'Заказ закрыт':saved.status==='pending_payment'?'Отклик сохранён. Ожидает оплаты.':`Ваш отклик: ${applicationStatus(saved.status,saved.view,saved.orderStage)}.`}</h3>
    {!saved.sentAt&&!saved.withdrawn&&<p className="mt-2 text-sm text-slate-800">Получатель ещё не получил отклик. {saved.targetClosed?'Заказчик уже выбрал исполнителя. Новая оплата и доставка недоступны; история сохранена.':saved.paid?'Отправку должен подтвердить сервер.':hosted?'Продолжите оплату через ЮKassa.':simulation?'Продолжите локальную оплату для доставки отклика.':'Оплата этого отклика сейчас недоступна для вашего аккаунта.'}</p>}
-    {canPay&&!saved.targetClosed&&!saved.withdrawn&&!saved.paid&&saved.status==='pending_payment'&&<ApplicationCheckout owner={owner} id={saved.id} revision={saved.revision} autoStart={payAfterSave}/>}
+    {canPay&&!saved.targetClosed&&!saved.withdrawn&&!saved.paid&&saved.status==='pending_payment'&&<ApplicationCheckout owner={owner} id={saved.id} revision={saved.revision} autoStart={payAfterSave} displayed={displayed}/>}
    <Link href="/cabinet/otkliki" className={`${applicationButton} mt-3`}>Мои отклики</Link></div>:<>
    {needsProfile&&<Link href="/cabinet/specialist" className={`${applicationButton} mb-3`}>Заполнить анкету</Link>}
    {!fresh&&!busy&&<button type="button" className={`${applicationButton} mb-3`} disabled={!!intent} onClick={()=>{if(visible&&!intent)void run(load);}}>Обновить данные отклика</button>}
@@ -72,7 +77,8 @@ function Workspace({owner,kind,targetId,visible,hosted}:{owner:string;kind:Appli
      <div className="grid min-w-0 gap-1"><label htmlFor={`${prefix}-message`} className="text-sm font-semibold text-slate-950">Сообщение</label><textarea id={`${prefix}-message`} name="message" maxLength={500} ref={message} value={text} disabled={locked} aria-invalid={!!issue} aria-describedby={`${prefix}-hint${issue?` ${prefix}-error`:''}`} onChange={event=>{if(!visible||locked)return;setText(event.target.value);setIssue(null);setError(null);}} className="min-h-28 w-full min-w-0 resize-y rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700 disabled:bg-slate-100"/></div>
      <p id={`${prefix}-hint`} className="text-sm text-slate-600">{text.length} / 500 символов. {kind==='workRequest'?'Заказчик получит ваши контакты, если выберет вас.':'Контакты будут взяты из вашей анкеты.'}</p>
     {issue&&<p id={`${prefix}-error`} className="text-sm text-rose-800">{issue}</p>}
-     {intent?.phase==='unknown'?<><p className="text-sm text-slate-800">Результат сохранения не подтверждён. Сначала проверьте его, чтобы не создавать повторный отклик.</p><button type="button" className={applicationButton} disabled={busy} onClick={recover}>Проверить сохранение</button></>:<div className="flex flex-wrap gap-2"><button type="submit" disabled={busy||!fresh||!canPay} className={`${applicationButton} border-blue-700 bg-blue-50`}>{intent?'Повторить то же сохранение':'Оплатить и отправить'}</button></div>}
+     {price&&!intent&&<PaymentOfferNotice/>}
+     {intent?.phase==='unknown'?<><p className="text-sm text-slate-800">Результат сохранения не подтверждён. Сначала проверьте его, чтобы не создавать повторный отклик.</p><button type="button" className={applicationButton} disabled={busy} onClick={recover}>Проверить сохранение</button></>:<div className="flex flex-wrap gap-2"><button type="submit" disabled={busy||!fresh||!canPay} className={`${applicationButton} border-blue-700 bg-blue-50`}>{intent?'Повторить то же сохранение' :price?checkoutLabel(price):'Оплатить и отправить'}</button></div>}
    </form>}
   </>}
  </div>;

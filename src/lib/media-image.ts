@@ -82,9 +82,14 @@ export async function normalizeMediaImage(input: Uint8Array, claimedType: string
       throw new MediaImageError("INVALID_IMAGE");
     }
     // metadata() reads headers only; toBuffer() must also decode the actual pixels.
-    const output = await decoder.autoOrient()
-      .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: "inside", withoutEnlargement: true })
-      .webp({ quality: 80, effort: 3 }).toBuffer({ resolveWithObject: true });
+    const resized = decoder.autoOrient()
+      .resize({ width: MAX_EDGE, height: MAX_EDGE, fit: "inside", withoutEnlargement: true });
+    // Keep fine detail when the photo fits. Retry from the input, never from a compressed result.
+    let output = await resized.clone().webp({ quality: 92, effort: 3, smartSubsample: true })
+      .toBuffer({ resolveWithObject: true });
+    if (output.data.length > MAX_OUTPUT_BYTES) {
+      output = await resized.webp({ quality: 80, effort: 3 }).toBuffer({ resolveWithObject: true });
+    }
     if (output.data.length > MAX_OUTPUT_BYTES) throw new MediaImageError("IMAGE_TOO_LARGE");
     if (!output.data.length || output.info.format !== "webp" || output.info.width < 1 || output.info.height < 1 || output.info.width > MAX_EDGE || output.info.height > MAX_EDGE) {
       throw new MediaImageError("INVALID_IMAGE");
