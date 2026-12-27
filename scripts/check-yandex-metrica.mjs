@@ -100,6 +100,12 @@ const notice=page=>page.getByRole('region',{name:'Файлы cookie',exact:true}
 const events=page=>page.evaluate(()=>window.__metricaEvents??[]);
 const count=(page,method)=>page.evaluate(method=>(window.__metricaEvents??[]).filter(row=>row[1]===method).length,method);
 const settings=async page=>{await page.getByRole('button',{name:'Настройки cookie',exact:true}).click();await notice(page).waitFor();await until(()=>notice(page).evaluate(element=>document.activeElement===element),'settings focus');};
+const control=(page,name)=>notice(page).getByRole('button',{name,exact:true});
+const toggle=(page,name)=>notice(page).getByRole('switch',{name,exact:true});
+const preferences=async page=>{
+ await control(page,'Настройки').click();
+ await control(page,'Сохранить').waitFor();
+};
 const ready=async page=>{await page.getByRole('button',{name:'Принять все',exact:true}).waitFor();await until(()=>page.getByRole('button',{name:'Принять все',exact:true}).isEnabled(),'hydrated consent');};
 async function clean(f,pages){
  assert.deepEqual(f.errors,[]);assert.deepEqual(f.unexpected,[]);
@@ -113,10 +119,27 @@ try{
   const open=()=>page.goto(fixture.origin+'/o-proekte');
   await open();await ready(page);
   assert.equal(f.requests.length,0);
-  await notice(page).getByRole('button',{name:'Только статистика'}).click();
+  await preferences(page);
+  const stats=toggle(page,'Яндекс Метрика'),replay=toggle(page,'Вебвизор');
+  assert.equal(await stats.isChecked(),false);
+  assert.equal(await replay.isChecked(),false);
+  await replay.click();
+  assert.ok(await stats.isChecked()&&await replay.isChecked());
+  await stats.click();
+  assert.ok(!await stats.isChecked()&&!await replay.isChecked());
+  await page.keyboard.press('Escape');
+  await ready(page);
+  assert.ok(await control(page,'Настройки').evaluate(el=>el===document.activeElement));
+  await preferences(page);
+  await stats.click();
+  assert.equal(f.requests.length,0);
+  await control(page,'Сохранить').click();
   await until(async()=>await count(page,'hit')===1,'basic statistics');
   assert.equal((await events(page))[0][2].webvisor,false);
-  await settings(page);await notice(page).getByRole('button',{name:'Принять все'}).click();
+  await settings(page);
+  assert.ok(await stats.isChecked()&&!await replay.isChecked());
+  await replay.click();
+  await control(page,'Сохранить').click();
   await until(async()=>(await events(page)).some(row=>row[1]==='init'&&row[2].webvisor),'guest replay');
   const options=(await events(page)).findLast(row=>row[1]==='init')[2];
   assert.equal(options.clickmap,true);
@@ -131,10 +154,13 @@ try{
   assert.equal((await events(page)).at(-1)[1],'destruct');
   await page.goBack();await page.waitForURL('**/o-proekte');
   await until(async()=>await count(page,'hit')===2,'history replay resumes');
-  await settings(page);await notice(page).getByRole('button',{name:'Только статистика'}).click();
+  await settings(page);
+  assert.ok(await stats.isChecked()&&await replay.isChecked());
+  await replay.click();
+  await control(page,'Сохранить').click();
   await until(async()=>(await events(page)).findLast(row=>row[1]==='init')?.[2].webvisor===false,'replay downgrade');
   assert.equal(await count(page,'hit'),2);
-  await settings(page);await notice(page).getByRole('button',{name:'Отключить аналитику'}).click();
+  await settings(page);await notice(page).getByRole('button',{name:'Отклонить все'}).click();
   await until(async()=>(await events(page)).at(-1)?.[1]==='destruct','revocation');
   await clean(f,[page]);checks.push('main counter: replay, statistics only, no duplicate hits, SPA login, revocation');
   const cookies=[{name:'__Host-blizhniy_analytics',value:'v1.replay'}];
@@ -235,7 +261,7 @@ try{
   await page.setViewportSize({width,height});
   await page.goto(fixture.origin+'/o-proekte');
   await ready(page);
-  await notice(page).getByRole('button',{name:'Только необходимые',exact:true}).click();
+  await preferences(page);await control(page,'Отклонить все').click();
   const opener=page.getByRole('button',{name:'Настройки cookie',exact:true});
   const closeButton=notice(page).getByRole('button',{name:'Закрыть настройки',exact:true});
   async function openWithKeyboard(){
@@ -272,16 +298,21 @@ try{
   await page.waitForLoadState('networkidle');assert.equal(f.requests.length,0,'old acknowledgement is not consent');
   for(const [width,height]of [[320,740],[390,844],[768,1000],[1440,1000],[740,360]]){
    await page.setViewportSize({width,height});const box=await notice(page).boundingBox();
+   const accept=await control(page,'Принять все').boundingBox(),options=await control(page,'Настройки').boundingBox();
+   assert.equal(await notice(page).getByRole('button').count(),2);
+   assert.ok(Math.abs(accept.width-options.width)<1&&accept.y===options.y,'equal consent buttons on one row');
    assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height,'consent fits the viewport');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
    if(width<768){const nav=await page.getByRole('navigation',{name:'Мобильная навигация',exact:true}).boundingBox();assert.ok(box.y+box.height<nav.y,'consent leaves mobile navigation accessible');}
   }
   await page.setViewportSize({width:390,height:844});
-  await page.getByRole('button',{name:'Только необходимые',exact:true}).click();await notice(page).waitFor({state:'detached'});
+  await preferences(page);await control(page,'Отклонить все').click();await notice(page).waitFor({state:'detached'});
   assert.deepEqual(await page.evaluate(()=>window.__cspViolations),[]);
   await page.reload();await page.waitForLoadState('networkidle');assert.equal(f.requests.length,0);assert.equal(await notice(page).count(),0);
   await settings(page);assert.equal(await notice(page).evaluate(element=>document.activeElement===element),true);
-  await page.getByRole('button',{name:'Принять все',exact:true}).click();await until(async()=>await count(page,'hit')===1,'first public view');
+  assert.equal(await toggle(page,'Вебвизор').count(),0);
+  await toggle(page,'Яндекс Метрика').click();
+  await control(page,'Сохранить').click();await until(async()=>await count(page,'hit')===1,'first public view');
   assert.equal(f.requests.length,1);assert.equal(f.requests[0].headers.referer,undefined);
   assert.deepEqual((await events(page)).map(row=>row[1]),['init','hit']);
   const options=(await events(page))[0][2];for(const field of ['webvisor','clickmap','trackLinks','trackHash','ecommerce','sendTitle'])assert.equal(options[field],false);
@@ -295,7 +326,7 @@ try{
   await page.waitForURL('**/auth');await until(async()=>await count(page,'destruct')===1,'private route stops counter');assert.equal(await count(page,'hit'),2);
   await page.goBack();await page.waitForURL('**/kak-rabotaet');await until(async()=>await count(page,'hit')===3,'history back to public');
   const second=await f.ctx.newPage();await second.goto(fixture.origin+'/o-proekte');await until(async()=>await count(second,'hit')===1,'saved consent in second tab');
-  await settings(page);await page.getByRole('button',{name:'Отключить аналитику',exact:true}).click();
+  await settings(page);await page.getByRole('button',{name:'Отклонить все',exact:true}).click();
   await until(async()=>await count(page,'destruct')===2&&await count(second,'destruct')===1,'cross-tab withdrawal');
   assert.doesNotMatch(JSON.stringify(await events(page)),/private-query-sentinel|private-fragment|\/auth/);
   assert.deepEqual(await page.evaluate(()=>window.__cspViolations),[]);
@@ -305,7 +336,7 @@ try{
  for(const action of ['withdraw','private']){
   const f=await context({transport:'delay'}),page=await f.ctx.newPage();await page.goto(fixture.origin+'/o-proekte');await ready(page);
   await page.getByRole('button',{name:'Принять все',exact:true}).click();await until(()=>f.requests.length===1,'pending tag');
-  if(action==='withdraw'){await settings(page);await page.getByRole('button',{name:'Отключить аналитику',exact:true}).click();}
+  if(action==='withdraw'){await settings(page);await page.getByRole('button',{name:'Отклонить все',exact:true}).click();}
   else{await page.getByRole('navigation',{name:'Мобильная навигация',exact:true}).getByRole('link',{name:'Вход',exact:true}).click();await page.waitForURL('**/auth');}
   await f.release();await page.waitForLoadState('networkidle');assert.deepEqual(await events(page),[]);await clean(f,[page]);checks.push('late tag after '+action);
  }
@@ -437,7 +468,7 @@ try{
   assert.equal(fixture.measurements[1].dr,fixture.origin+'/specialist/card');
   await page.getByRole('navigation',{name:'Мобильная навигация',exact:true}).getByRole('link',{name:'Вход',exact:true}).click();
   await page.waitForURL('**/auth');
-  await settings(page);await page.getByRole('button',{name:'Отключить аналитику',exact:true}).click();
+  await settings(page);await page.getByRole('button',{name:'Отклонить все',exact:true}).click();
   assert.ok(!(await f.ctx.cookies(fixture.origin)).some(row=>row.name==='__Host-blizhniy_analytics_visit'));
   await page.goto(fixture.origin+'/poisk');await page.waitForLoadState('networkidle');
   assert.equal(fixture.measurements.length,2);assert.equal(f.requests.length,0);
