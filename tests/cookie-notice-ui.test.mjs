@@ -36,9 +36,9 @@ test('without analytics the existing acknowledgement text, button and hidden SSR
  assert.equal(render(CookieNotice,{initiallyAcknowledged:true}),'');
  assert.match(render(CookieNoticeButton),/О файлах cookie<\/button>/);
 });
-test('optional analytics offers explicit accept and reject, never SSR tracking or an enabled pre-hydration action',()=>{
+test('optional analytics offers accept and settings, never SSR tracking or an enabled pre-hydration action',()=>{
  const html=render(CookieNotice,{initiallyAcknowledged:false,analyticsAvailable:true});
- assert.match(html,/Используем cookie для работы сайта и, с вашего согласия, для анализа посещаемости\./);assert.match(html,/Принять все<\/button>/);assert.match(html,/Только необходимые<\/button>/);
+ assert.match(html,/Используем cookie для работы сайта и, с вашего согласия, для анализа посещаемости\./);assert.match(html,/Принять все<\/button>/);assert.match(html,/Настройки<\/button>/);
  assert.equal((html.match(/<button[^>]*disabled=""/g)??[]).length,2);
  assert.doesNotMatch(html,/<script|<iframe|<img|rel="(?:preconnect|dns-prefetch)"|mc\.yandex|googletagmanager/);
  assert.doesNotMatch(html,/Понятно<\/button>|checked=/);
@@ -60,7 +60,9 @@ test('the current privacy edition matches new registration acknowledgements and 
  const text=legalDocuments.privacy.body.join('\n');
  assert.match(text,/Яндекс.Метрика загружается только после отдельного разрешения/);
  assert.match(text,/Отказ не ограничивает вход, кабинет, оплату/);
- assert.match(text,/«Только статистика» разрешает подсчёт посещений без записи действий/);
+ assert.match(text,/Включение только Яндекс Метрики разрешает подсчёт посещений без записи действий/);
+ assert.match(text,/«Отклонить все»/);
+ assert.match(text,/«Вебвизор»/);
  assert.match(text,/«Принять все» Яндекс Метрика может дополнительно записывать действия гостей через Вебвизор/);
  assert.match(text,/Запись содержимого полей и аналитика форм отключены/);
  assert.match(text,/Аналитика не используется в личном кабинете, администрировании, авторизации, оплате/);
@@ -90,9 +92,11 @@ test('the company details and contact address both match EGRUL',()=>{
  assert.doesNotMatch(html,/оф\. 6/);
 });
 
-test('replay notice offers statistics without recording and cannot collect from SSR',()=>{
+test('replay notice offers two choices before opening settings and cannot collect from SSR',()=>{
  const html=render(CookieNotice,{initiallyAcknowledged:false,analyticsAvailable:true,replayAvailable:true});
- for(const text of ['Вебвизор','Принять все','Только статистика','Только необходимые'])assert.ok(html.includes(text));
- assert.equal((html.match(/<button[^>]*disabled=""/g)??[]).length,3);
+ for(const text of ['Вебвизор','Принять все','Настройки','Подробнее'])assert.ok(html.includes(text));
+ assert.equal((html.match(/<button[^>]*disabled=""/g)??[]).length,2);
+ assert.equal((html.match(/<button/g)??[]).length,2);
+ assert.doesNotMatch(html,/Только статистика|Отключить аналитику|Закрыть настройки/);
  assert.doesNotMatch(html,/<script|<iframe|<img|mc\.yandex|checked=/);
 });

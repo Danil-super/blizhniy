@@ -329,3 +329,17 @@ test('only approved main-counter landings allow the HTTPS Metrica map viewer',as
   }
  });
 });
+
+test('signed-in public pages support recording without exposing the page to framing',async()=>{
+ await withEnvironment({BLIZHNIY_CSP_MODE:'enforce',BLIZHNIY_YANDEX_METRICA_ID:'114694821'},()=>{
+  for(const path of ['/','/o-proekte','/katalog/transport','/rabota','/admin','/cabinet','/auth','/oplata/123','/razmestit','/?q=private']){
+   const headers={cookie:'__Host-blizhniy_session=opaque'};
+   const {policy}=assertNextPolicy(middleware(request(path,headers)),'content-security-policy');
+   assert.match(policy,/frame-ancestors 'self';/);
+   assert.equal(policy.includes('frame-src https://challenges.cloudflare.com blob: https://mc.yandex.ru'),
+    ['/','/o-proekte','/katalog/transport','/rabota'].includes(path),path);
+   const flight=middleware(request(path,{...headers,rsc:'1'}));
+   assert.doesNotMatch(flight.headers.get('content-security-policy'),/frame-src [^;]*mc\.yandex/);
+  }
+ });
+});

@@ -88,7 +88,7 @@ function InboxWorkspace({owner,visible,open,setOpen}:{owner:string;visible:boole
   void run(async()=>{setUnknown(true);await notificationInbox.mark(owner,action,ids,{signal:scope.current?.signal});await read(null);});
  }
  return <div className="relative" ref={root} hidden={!visible} inert={!visible}>
-  <button type="button" ref={toggle} className={trigger} aria-label="Уведомления" aria-expanded={open} onClick={()=>{setOpen(!open);if(!open){setHistoryPage(null);if(!watch||!recent||unknown||message)refresh();}}}>
+  <button type="button" ref={toggle} className={trigger} data-replay-private="" aria-label="Уведомления" aria-expanded={open} onClick={()=>{setOpen(!open);if(!open){setHistoryPage(null);if(!watch||!recent||unknown||message)refresh();}}}>
    <Bell className="h-[18px] w-[18px]" aria-hidden="true"/>
    {(unread||historyPage?.items.some(item=>!item.read))&&<span className="absolute right-0 top-0 h-3 w-3 rounded-full bg-rose-600 ring-2 ring-white" aria-label="На странице есть непрочитанные уведомления"/>}
   </button>
@@ -124,7 +124,7 @@ export function PrimaryNotificationBell(){
  const visible=!!current&&current===owner;
  const {root,toggle}=useBellDismiss(!visible&&open,setOpen);
  return <>{owner&&<InboxWorkspace key={owner} owner={owner} visible={visible} open={open} setOpen={setOpen}/>}
-  {!visible&&<div className="relative" ref={root}><button type="button" ref={toggle} className={trigger} aria-label="Уведомления" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><Bell className="h-[18px] w-[18px]" aria-hidden="true"/></button>
+  {!visible&&<div className="relative" ref={root}><button type="button" ref={toggle} className={trigger} data-replay-private="" aria-label="Уведомления" aria-expanded={open} onClick={()=>setOpen(value=>!value)}><Bell className="h-[18px] w-[18px]" aria-hidden="true"/></button>
    {open&&<div className={panelClass} role="status"><div className="p-4 text-sm text-slate-700">
     {auth?.state==='signed-out'?<><p>Уведомления доступны после входа.</p><Link className="mt-3 inline-flex min-h-11 items-center font-semibold inline-action" href="/auth">Войти в аккаунт</Link></>:
      auth?.state==='unavailable'?<><p>Не удалось проверить вход.</p><button type="button" className={`${button} mt-3`} onClick={()=>notifyAccountSessionChange(false)}>Повторить проверку</button></>:<p>Проверяем вход. Личные сообщения временно скрыты.</p>}
