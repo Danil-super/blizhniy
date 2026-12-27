@@ -19,7 +19,7 @@ import {PhonePlacementProvider} from '@/components/phone/PhonePlacementProvider'
 import {CookieNotice} from '@/components/CookieNotice';
 import {hasCookieNoticeAcknowledgement} from '@/lib/cookie-notice';
 import {YandexMetrica} from '@/components/YandexMetrica';
-import {getMetricaCounterId, getMetricaTransport} from '@/lib/metrica-config';
+import {getMetricaCounterId, getMetricaTransport, webvisorAvailable} from '@/lib/metrica-config';
 import {readWorkOwnerActionsEnabled} from '@/lib/work-owner-actions-contract';
 import {readPlacementRenewalsEnabled} from '@/lib/placement-renewal-config';
 import {readServiceCheckoutEnabled} from '@/lib/service-checkout-config';
@@ -67,13 +67,13 @@ export default async function RootLayout({
         <meta name="blizhniy-legacy-anon-key" content={backend === "legacy" ? getPublicRuntimeSetting("legacy-anon-key") ?? "" : ""} />
         <meta name="blizhniy-dgis-key" content={getPublicRuntimeSetting("dgis-key") ?? ""} />
       </head>
-      <body className="antialiased">
+      <body className="antialiased ym-hide-content">
         <AccountAuthProvider backend={backend}>
         <ListingWorkflowProvider postmoderation={postmoderation} localSimulation={postmoderation&&process.env.BLIZHNIY_LOCAL_PRIMARY==='enabled'} workOwnerActions={readWorkOwnerActionsEnabled()} renewals={readPlacementRenewalsEnabled()} serviceCheckout={readServiceCheckoutEnabled()} specialistCheckout={readSpecialistCheckoutEnabled()} draftRemovals={readDraftRemovalsEnabled()}>
         <AccountCaptchaProvider expiresAt={proofExpiry}>
         <PhonePlacementProvider>
         <BookingLegacyStorageCleanup />
-        <CookieNotice initiallyAcknowledged={hasCookieNoticeAcknowledgement(incoming.get("cookie") ?? "")} analyticsAvailable={metricaCounterId !== null} />
+        <CookieNotice replayAvailable={webvisorAvailable(metricaCounterId, metricaTransport)} initiallyAcknowledged={hasCookieNoticeAcknowledgement(incoming.get("cookie") ?? "")} analyticsAvailable={metricaCounterId !== null} />
         <Suspense fallback={null}><YandexMetrica counterId={metricaCounterId} transport={metricaTransport} siteUrl={getPublicSiteUrl()} /></Suspense>
         {/* Isolate lazy Flight children from host replay in Next 15's bundled renderer. */}
         <PlacementReturnNoticeProvider>

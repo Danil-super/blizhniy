@@ -169,7 +169,7 @@ export function ListingResultsPanel({ serverFilters, categorySlug, city, emptyTe
               <span className="mt-1.5 flex h-10 items-center gap-2 rounded-lg border border-slate-300 px-3 text-sm text-slate-500 focus-within:border-[#0875d1] sm:h-11">
                 <Search className="h-4 w-4" />
                 <input
-                  className="min-w-0 w-full bg-transparent outline-none"
+                  className="ym-disable-keys min-w-0 w-full bg-transparent outline-none"
                   maxLength={200}
                   value={draftFilters.query}
                   onChange={(event) => setDraftFilters((current) => ({ ...current, query: event.target.value }))}
@@ -182,7 +182,7 @@ export function ListingResultsPanel({ serverFilters, categorySlug, city, emptyTe
               <label className="block">
                 <span className="text-xs font-bold text-slate-700 sm:text-sm">Цена от</span>
                 <input
-                  className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-[#0875d1] sm:h-11"
+                  className="ym-disable-keys mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-[#0875d1] sm:h-11"
                   inputMode="decimal"
                   maxLength={16}
                   value={draftFilters.priceFrom}
@@ -193,7 +193,7 @@ export function ListingResultsPanel({ serverFilters, categorySlug, city, emptyTe
               <label className="block">
                 <span className="text-xs font-bold text-slate-700 sm:text-sm">Цена до</span>
                 <input
-                  className="mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-[#0875d1] sm:h-11"
+                  className="ym-disable-keys mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-[#0875d1] sm:h-11"
                   inputMode="decimal"
                   maxLength={16}
                   value={draftFilters.priceTo}
@@ -208,7 +208,7 @@ export function ListingResultsPanel({ serverFilters, categorySlug, city, emptyTe
                 type="checkbox"
                 checked={draftFilters.messengerOnly}
                 onChange={(event) => setDraftFilters((current) => ({ ...current, messengerOnly: event.target.checked }))}
-                className="h-4 w-4 accent-[#0875d1]"
+                className="ym-disable-keys h-4 w-4 accent-[#0875d1]"
               />
               Только с сообщениями
             </label>

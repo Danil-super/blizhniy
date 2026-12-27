@@ -37,7 +37,7 @@ export default function Page() {
   return (
     <>
       <SiteHeader />
-      <main className="page-container py-8 sm:py-12">
+      <main data-replay-path="/o-proekte" className="ym-show-content page-container py-8 sm:py-12">
         <section className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
           <div>
             <p className="text-sm font-bold uppercase tracking-wide text-[#0aa337]">О проекте</p>

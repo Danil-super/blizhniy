@@ -42,7 +42,7 @@ export default function Page() {
   return (
     <>
       <SiteHeader />
-      <main className="page-container py-8 sm:py-12">
+      <main data-replay-path="/kak-rabotaet" className="ym-show-content page-container py-8 sm:py-12">
         <section className="max-w-4xl">
           <p className="text-sm font-bold uppercase tracking-wide text-[#087f2b]">Сценарии сервиса</p>
           <h1 className="mt-3 text-2xl font-bold leading-tight text-[#060b27] sm:text-4xl">

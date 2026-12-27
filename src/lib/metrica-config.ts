@@ -26,3 +26,8 @@ export function getMetricaTransport(env: NodeJS.ProcessEnv = process.env): Metri
   }
   return null;
 }
+
+// This counter alone has the corresponding provider settings and privacy notice.
+export function webvisorAvailable(id: number | null, transport: MetricaTransport | null) {
+  return transport === "sdk" && id === 114694821;
+}

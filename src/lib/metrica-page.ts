@@ -69,3 +69,20 @@ export function measurementReferrer(referrer: string, origin: string): string {
   const path = referrer.slice(origin.length);
   return metricaPublicPath(path) === path ? path : '';
 }
+
+// The replay SDK sees the actual URL and document.referrer, unlike sanitized manual hits.
+const replayLandings = new Set(['/', '/obyavleniya', '/rabota', '/o-proekte', '/kak-rabotaet', '/tarify']);
+export function webvisorPath(path: string): boolean {
+  return replayLandings.has(path) || (/^\/katalog\/[a-z0-9-]+$/.test(path) && metricaPublicPath(path) === '/katalog/category');
+}
+
+export function canRecordVisit(href: string, referer: string, page: MetricaPage | null): boolean {
+  if (!page || /[?#]/.test(href)) return false;
+  const url = new URL(href);
+  if (!webvisorPath(url.pathname)) return false;
+  if (!referer) return true;
+  if (!page.referer) return false;
+  const source = new URL(referer);
+  if (source.origin !== url.origin) return referer === page.referer;
+  return !/[?#]/.test(referer) && webvisorPath(source.pathname);
+}

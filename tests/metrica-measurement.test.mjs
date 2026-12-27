@@ -137,3 +137,14 @@ test('one ingress peer cannot consume the process budget for other peers', async
     assert.equal((await handleMetricaMeasurement(makeRequest(view, { 'x-real-ip': '192.0.2.90' }), config, send)).status, 204);
   } finally { Date.now = originalClock; }
 });
+
+test('a replay grant still authorizes only an aggregate pageview on the server transport',async()=>{
+ const request=makeRequest(view,{cookie:'__Host-blizhniy_analytics=v1.replay; '+visit});
+ const sent=[];
+ const result=await handleMetricaMeasurement(request,config,async(url,init)=>{
+  sent.push([url,init.body.toString()]);return new Response('<!-- OK -->');
+ });
+ assert.equal(result.status,204);assert.equal(sent.length,1);
+ assert.equal(sent[0][0],'https://mc.yandex.ru/collect');
+ assert.doesNotMatch(sent[0][1],/replay|webvisor|clickmap/);
+});

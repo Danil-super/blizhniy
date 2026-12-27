@@ -253,6 +253,11 @@ const reviewedListingArtifacts = [
   {"file": "tests/cabinet-card-browser-cases.mjs", "before": "85c919870ea9f4e06564e05a55520a4ae722d62f8981965be32627276c4d24ec", "after": "ebe5d0e8f5787ec30d23efd4041e076d22e1701a5314e1e05fcbe694adbcdba2"},
   {"file": "tests/primary-payment-return-browser.mjs", "before": "097f44cfbfd7355bdbb5222c616763a7257d85c879882b638705e292ec25aa1e", "after": "e1dc2baa4483ac51b9e95dda716717b69c2bd232e384ac829caa1a00b7ce0190"},
   {
+    "file": "tests/cookie-notice-ui.test.mjs",
+    "before": "e1a93c988a8fcb55f15180776c1d45cfa6f2cbc06bb3a06863bf681337a80252",
+    "after": "77b82c386ddbfff051264ae3ab3dd7fb003376c28705e812ed2e550c410bda42"
+  },
+  {
     "file": "tests/public-search-contract.test.mjs",
     "before": "3920719f3e2bc374a8e90b33a3c6fbd64cd5d32683955e55a65dd8dfc2270ce7",
     "after": "c2ce3043d5daca4d7b2d6830b7d083b31f39084b050d29cd58c7723e5f937017"

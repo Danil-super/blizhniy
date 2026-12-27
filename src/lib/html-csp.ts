@@ -8,7 +8,7 @@ export function createCspNonce(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(24));
   return btoa(String.fromCharCode(...bytes));
 }
-export function createHtmlCsp(nonce: string, options: { development?: boolean; legacyOrigin?: string; mapEnabled?: boolean; metricaEnabled?: boolean } = {}): string {
+export function createHtmlCsp(nonce: string, options: { development?: boolean; legacyOrigin?: string; mapEnabled?: boolean; metricaEnabled?: boolean; webvisorEnabled?: boolean } = {}): string {
   if (!/^[A-Za-z0-9+/]{32}$/.test(nonce)) throw new Error("Invalid CSP nonce");
   let legacy = "", realtime = "";
   if (options.legacyOrigin) {
@@ -18,6 +18,7 @@ export function createHtmlCsp(nonce: string, options: { development?: boolean; l
     legacy = ` ${url.origin}`; realtime = ` ${url.protocol === "https:" ? "wss" : "ws"}://${url.host}`;
   }
   const metrica = options.metricaEnabled === true ? " https://mc.yandex.ru" : "";
+  const webvisor = metrica && options.webvisorEnabled === true;
   return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://challenges.cloudflare.com https://mapgl.2gis.com${metrica}${options.development ? " 'unsafe-eval'" : ""}`,
@@ -27,9 +28,9 @@ export function createHtmlCsp(nonce: string, options: { development?: boolean; l
     `img-src 'self' data: blob: https://*.2gis.com https://*.2gis.ru${legacy}${metrica}`,
     "font-src 'self' data: https://*.2gis.com https://*.2gis.ru",
     `connect-src 'self' https://challenges.cloudflare.com https://*.2gis.com https://*.2gis.ru${legacy}${realtime}${metrica}${options.development ? " ws://localhost:* ws://127.0.0.1:*" : ""}`,
-    "frame-src https://challenges.cloudflare.com",
+    `frame-src https://challenges.cloudflare.com${webvisor ? " blob: https://mc.yandex.ru" : ""}`,
     "worker-src 'self' blob:", "media-src 'self' blob:", "manifest-src 'self'",
-    "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'self'",
+    "object-src 'none'", "base-uri 'none'", "form-action 'self'", `frame-ancestors 'self'${webvisor ? " https://metrika.yandex.ru" : ""}`,
     "report-to csp",
   ].join('; ');
 }

@@ -1,5 +1,5 @@
 /** Optional browser analytics preference only. Never authorizes an account or resource. */
-export type AnalyticsConsent = 'unknown' | 'granted' | 'denied';
+export type AnalyticsConsent = 'unknown' | 'granted' | 'replay' | 'denied';
 type Choice = Exclude<AnalyticsConsent, 'unknown'>;
 export const analyticsConsentName = '__Host-blizhniy_analytics';
 const channelName = 'blizhniy-analytics-consent-v1';
@@ -7,6 +7,7 @@ const channelName = 'blizhniy-analytics-consent-v1';
 export function readAnalyticsConsent(cookies: string): AnalyticsConsent {
   const values = cookies.split(';').map(value => value.trim()).filter(value => value.startsWith(analyticsConsentName + '='));
   if (values.length !== 1) return 'unknown';
+  if (values[0] === analyticsConsentName + '=v1.replay') return 'replay';
   if (values[0] === analyticsConsentName + '=v1.granted') return 'granted';
   if (values[0] === analyticsConsentName + '=v1.denied') return 'denied';
   return 'unknown';
@@ -14,7 +15,7 @@ export function readAnalyticsConsent(cookies: string): AnalyticsConsent {
 
 export function analyticsConsentCookie(choice: Choice, now = Date.now()): string {
   const seconds = 31536000, expires = new Date(now + seconds * 1000);
-  if ((choice !== 'granted' && choice !== 'denied') || !Number.isFinite(now) || Number.isNaN(expires.getTime())) {
+  if ((choice !== 'granted' && choice !== 'replay' && choice !== 'denied') || !Number.isFinite(now) || Number.isNaN(expires.getTime())) {
     throw new Error('Invalid analytics preference');
   }
   return `${analyticsConsentName}=v1.${choice}; Path=/; Secure; SameSite=Lax; Max-Age=${seconds}; Expires=${expires.toUTCString()}`;
@@ -55,7 +56,8 @@ function broadcast(choice: Choice) {
 }
 
 export function saveAnalyticsConsent(choice: Choice): boolean {
-  if (!inBrowser() || (choice !== 'granted' && choice !== 'denied')) return false;
+  if (!inBrowser() || (choice !== 'granted' && choice !== 'replay' && choice !== 'denied')) return false;
+  const revokingReplay = choice === 'granted' && (lastNotified === 'replay' || storedConsent() === 'replay');
   if (choice === 'denied') {
     // Stop active consumers before storage access, including when an old grant cannot be overwritten.
     deniedInMemory = true;
@@ -67,14 +69,15 @@ export function saveAnalyticsConsent(choice: Choice): boolean {
     document.cookie = analyticsConsentCookie(choice);
     saved = storedConsent() === choice;
   } catch { saved = false; }
-  if (choice === 'denied') {
+  if (choice === 'denied' || (revokingReplay && !saved)) {
     deniedInMemory = !saved;
+    if (!saved) notify('denied');
     broadcast('denied');
     return saved;
   }
   if (saved) {
     deniedInMemory = false;
-    notify('granted');
+    notify(choice);
     broadcast('granted');
   } else notify(getAnalyticsConsent());
   return saved;

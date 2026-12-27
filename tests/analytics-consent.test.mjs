@@ -96,3 +96,18 @@ test('focus, pageshow and visibility reread storage when BroadcastChannel is una
  f.jar.delete(analyticsConsentName);f.document.dispatchEvent(new Event('visibilitychange'));assert.equal(seen.at(-1),'unknown');
  stop();const count=seen.length;f.jar.set(analyticsConsentName,'v1.granted');f.window.dispatchEvent(new Event('focus'));assert.equal(seen.length,count);
 });
+
+test('replay can be withdrawn independently in every tab and failed downgrades stop collection',()=>{
+ const f=fixture(),seen=[];
+ const stop=f.api.subscribeAnalyticsConsent(value=>seen.push(value));
+ assert.equal(f.api.saveAnalyticsConsent('replay'),true);
+ assert.equal(seen.at(-1),'replay');
+ assert.equal(f.api.saveAnalyticsConsent('granted'),true);
+ assert.equal(seen.at(-1),'granted');
+ assert.equal(f.api.saveAnalyticsConsent('replay'),true);
+ f.control.write='ignore';
+ assert.equal(f.api.saveAnalyticsConsent('granted'),false);
+ assert.equal(f.api.getAnalyticsConsent(),'denied');
+ assert.equal(seen.at(-1),'denied');
+ stop();
+});

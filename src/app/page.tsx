@@ -29,7 +29,7 @@ export default async function Home() {
   return (
     <>
       <SiteHeader />
-      <main>
+      <main data-replay-path="/">
         <HomeHero />
         <HomeIntro />
         <CategoryGrid />

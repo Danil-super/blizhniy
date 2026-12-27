@@ -54,7 +54,7 @@ export default async function Page({ searchParams }: PageProps) {
   return (
     <>
       <SiteHeader searchCity={query ? searchCity ?? region.slug : undefined} />
-      <main className="py-6 sm:py-8">
+      <main data-replay-path="/obyavleniya" className="py-6 sm:py-8">
         <ListingEntryNav activeKind={activeKind} searchForm={form} />
         <div className="mt-6 sm:mt-8">
           {query ? <PublicSearchResults params={params} query={query} cityName={cityName} searchCity={searchCity} /> : <HomeListings kind={activeKind} page={page} />}

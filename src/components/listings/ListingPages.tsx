@@ -1351,7 +1351,7 @@ export async function CategoryListingsPage({ categorySlug, subcategorySlug, page
     <>
       <SiteHeader />
       <HomeHero />
-      <main className="bg-[var(--category-page)] pb-8" data-category-colors={category?.slug ?? categorySlug}>
+      <main data-replay-path={subcategorySlug ? undefined : "/katalog/" + category.slug} className="bg-[var(--category-page)] pb-8" data-category-colors={category?.slug ?? categorySlug}>
         <div className="page-container py-3 sm:py-4 lg:py-5">
           <BackLink fallbackHref={backFallbackHref} className="inline-flex items-center gap-2 text-sm font-bold text-[#d92d20] transition hover:text-[#b42318]">
             Назад
@@ -1364,7 +1364,7 @@ export async function CategoryListingsPage({ categorySlug, subcategorySlug, page
               title={title}
             />
             {category ? (
-              <section aria-label="Подкатегории">
+              <section className="ym-show-content" aria-label="Подкатегории">
                 <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
                   <h2 className="text-lg font-bold leading-tight text-[#060b27]">Подкатегории</h2>
                   <p className="text-sm font-semibold text-slate-500">Быстрый вход в нужный раздел</p>
