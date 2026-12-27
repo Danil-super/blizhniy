@@ -94,7 +94,7 @@ export default async function Page() {
   return (
     <>
       <SiteHeader />
-      <main className="page-container py-8 sm:py-12">
+      <main data-replay-path="/tarify" className="ym-show-content page-container py-8 sm:py-12">
         <section className="max-w-4xl">
           <p className="text-sm font-bold uppercase tracking-wide text-[#087f2b]">Оплата публикаций</p>
           <h1 className="mt-3 text-2xl font-bold leading-tight text-[#060b27] sm:text-4xl">Тарифы</h1>

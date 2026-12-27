@@ -315,3 +315,17 @@ test('document prefetch hints cannot force the renderer into an incomplete Fligh
     assert.equal(forwarded(flight, 'next-router-segment-prefetch'), '/synthetic');
   });
 });
+
+test('only approved main-counter landings allow the HTTPS Metrica map viewer',async()=>{
+ await withEnvironment({BLIZHNIY_CSP_MODE:'enforce',BLIZHNIY_YANDEX_METRICA_ID:'114694821'},()=>{
+  const signedIn=middleware(request('/',{cookie:'__Host-blizhniy_session=opaque'}));
+  assert.doesNotMatch(signedIn.headers.get('content-security-policy'),/https:\/\/metrika\.yandex/);
+  for(const path of ['/','/katalog/avto','/rabota','/o-proekte','/auth','/admin','/cabinet','/oplata','/razmestit','/obyavleniya?q=private','/obyavlenie/123']){
+   const {policy}=assertNextPolicy(middleware(request(path)),'content-security-policy');
+   const allowed=['/','/katalog/avto','/rabota','/o-proekte'].includes(path);
+   assert.equal(policy.includes("frame-ancestors 'self' https://metrika.yandex.ru"),allowed,path);
+   assert.equal(policy.includes('frame-src https://challenges.cloudflare.com blob: https://mc.yandex.ru'),allowed,path);
+   assert.doesNotMatch(policy,/https:\/\/\*\.yandex|unsafe-eval/);
+  }
+ });
+});

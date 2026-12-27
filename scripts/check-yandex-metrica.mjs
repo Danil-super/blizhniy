@@ -85,8 +85,9 @@ async function context({transport='stub',cookies=[]}={}){
    const request=route.request(),target=new URL(url);
    const fields=JSON.stringify([url,...target.searchParams.values(),await request.allHeaders(),request.postData()]);
    analytics.push({path:target.pathname,url:target.searchParams.get('page-url'),referrer:target.searchParams.get('page-ref'),
-    noHit:target.searchParams.has('nohit'),hasPrivateValue:fields.includes('private-sdk-')});
-   return route.fulfill({json:{settings:{},userData:{}}});
+    noHit:target.searchParams.has('nohit'),hasPrivateValue:fields.includes('private-sdk-'),
+    hasScroll:request.postData()?.includes('"event":"scroll"'),hasContact:/mailto:|tel:|@yandex\.ru/i.test(fields)});
+   return route.fulfill({json:{settings:target.pathname==='/watch/114694821'?{webvisor:{recp:1,forms:false}}:{},userData:{}}});
   }
   if(new URL(url).origin!==fixture.origin){unexpected.push(url);return route.abort();}
   if(new URL(url).pathname==='/api/account/session')return route.fulfill({contentType:'application/json',body:'{"user":null}'});
@@ -106,6 +107,98 @@ async function clean(f,pages){
  await f.ctx.close();
 }
 try{
+ {
+  fixture=await start('114694821');
+  const f=await context(),page=await f.ctx.newPage();
+  const open=()=>page.goto(fixture.origin+'/o-proekte');
+  await open();await ready(page);
+  assert.equal(f.requests.length,0);
+  await notice(page).getByRole('button',{name:'Только статистика'}).click();
+  await until(async()=>await count(page,'hit')===1,'basic statistics');
+  assert.equal((await events(page))[0][2].webvisor,false);
+  await settings(page);await notice(page).getByRole('button',{name:'Принять все'}).click();
+  await until(async()=>(await events(page)).some(row=>row[1]==='init'&&row[2].webvisor),'guest replay');
+  const options=(await events(page)).findLast(row=>row[1]==='init')[2];
+  assert.equal(options.clickmap,true);
+  assert.equal(options.disableFormAnalytics,true);
+  assert.equal(options.trackLinks,false);
+  assert.equal(await count(page,'hit'),1);
+  assert.equal(f.requests.length,1);
+  assert.equal(await page.locator('body.ym-hide-content main.ym-show-content').count(),1);
+  await page.getByRole('navigation',{name:'Мобильная навигация',exact:true}).getByRole('link',{name:'Вход',exact:true}).click();
+  await page.waitForURL('**/auth');
+  await until(async()=>await count(page,'destruct')===2,'replay stops before login');
+  assert.equal((await events(page)).at(-1)[1],'destruct');
+  await page.goBack();await page.waitForURL('**/o-proekte');
+  await until(async()=>await count(page,'hit')===2,'history replay resumes');
+  await settings(page);await notice(page).getByRole('button',{name:'Только статистика'}).click();
+  await until(async()=>(await events(page)).findLast(row=>row[1]==='init')?.[2].webvisor===false,'replay downgrade');
+  assert.equal(await count(page,'hit'),2);
+  await settings(page);await notice(page).getByRole('button',{name:'Отключить аналитику'}).click();
+  await until(async()=>(await events(page)).at(-1)?.[1]==='destruct','revocation');
+  await clean(f,[page]);checks.push('main counter: replay, statistics only, no duplicate hits, SPA login, revocation');
+  const cookies=[{name:'__Host-blizhniy_analytics',value:'v1.replay'}];
+  const g=await context({cookies}),guest=await g.ctx.newPage();
+  for(const path of ['/o-proekte?q=private-sdk-search','/o-proekte#private-sdk-fragment','/obyavlenie/private-sdk-card']){
+   await guest.goto(fixture.origin+path);
+   await until(async()=>await count(guest,'hit')===1,'ordinary public hit');
+   assert.ok((await events(guest)).filter(row=>row[1]==='init').every(row=>!row[2].webvisor&&!row[2].clickmap));
+  }
+  await guest.goto(fixture.origin+'/o-proekte',{referer:fixture.origin+'/cabinet/private-sdk-sentinel'});
+  await until(async()=>await count(guest,'hit')===1,'filtered referrer');
+  assert.equal((await events(guest))[0][2].webvisor,false);
+  await guest.goto(fixture.origin+'/o-proekte');
+  await until(async()=>await count(guest,'hit')===1,'clean landing');
+  assert.equal((await events(guest))[0][2].webvisor,true);
+  await guest.evaluate(()=>{
+   const input=document.createElement('input');document.body.appendChild(input);input.focus();
+   input.value='private-sdk-value';
+  });
+  assert.equal((await events(guest)).at(-1)[1],'destruct');
+  await clean(g,[guest]);checks.push('replay excluded on search, fragments, cards and private referrers');
+  for(const role of ['user','admin']){
+   const account=await context({cookies}),member=await account.ctx.newPage();
+   await member.route('**/api/account/session',route=>route.fulfill({json:{user:{
+    id:'aaaaaaaa-0000-4000-8000-000000000001',role,email:'private-sdk-member@example.invalid',isBlocked:false,
+   }}}));
+   await member.goto(fixture.origin+'/o-proekte');
+   await member.getByRole('navigation',{name:'Мобильная навигация',exact:true}).getByRole('link',{name:'Профиль',exact:true}).waitFor({timeout:5000});
+   await until(async()=>await count(member,'hit')===1,'member statistics');
+   assert.ok((await events(member)).filter(row=>row[1]==='init').every(row=>!row[2].webvisor&&!row[2].clickmap));
+   await clean(account,[member]);
+  }
+  checks.push('signed-in users and admins are never recorded');
+  if(sdk){
+   const h=await context({transport:'sdk',cookies}),real=await h.ctx.newPage();
+   await real.goto(fixture.origin+'/o-proekte');
+   await real.waitForFunction(()=>window.Ya?.Metrika2?.counters?.().some(c=>c.webvisor&&c.clickmap));
+   await real.evaluate(()=>{
+    const hidden=document.createElement('span');
+    hidden.textContent='private-sdk-masked-contact';document.body.appendChild(hidden);
+   });
+   await real.locator('main h1').first().click();
+   await real.mouse.wheel(0,320);
+   const recording=()=>h.analytics.filter(event=>event.path==='/webvisor/114694821');
+   await until(()=>recording().length&&h.analytics.some(event=>event.path==='/clmap/114694821'),'recording and click map',15000);
+   await until(()=>recording().some(event=>event.hasScroll),'scroll event',15000);
+   await real.getByRole('navigation',{name:'Мобильная навигация',exact:true}).getByRole('link',{name:'Вход',exact:true}).click();
+   await real.waitForURL('**/auth');
+   // The isolated app has no production auth credentials. Exercise DOM and input mutations in the actual auth route.
+   await real.getByRole('link',{name:'Забыли пароль?',exact:true}).waitFor();
+   await real.evaluate(()=>{
+    const input=document.createElement('input');input.type='email';input.id='probe-email';
+    const text=document.createElement('p');text.textContent='private-sdk-account';
+    document.querySelector('main').append(input,text);
+   });
+   await real.locator('#probe-email').fill('private-sdk-account@example.invalid');
+   await sleep(2500);
+   assert.ok(recording().every(event=>!event.hasContact&&event.url===fixture.origin+'/o-proekte'));
+   assert.ok(!h.analytics.some(event=>event.path==='/watch/26302566'));
+   assert.ok(h.analytics.every(event=>!event.hasPrivateValue));
+   await clean(h,[real]);checks.push('unmodified SDK sends Webvisor to isolated receiver');
+  }
+  await fixture.close();fixture=null;
+ }
  fixture=await start(String(counterId));
  {
   const f=await context(),page=await f.ctx.newPage();

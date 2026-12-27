@@ -144,14 +144,14 @@ export function CanonicalWorkPage({
   const showingWorkRequests = demandTab === "Заказчики";
 
   return (
-    <main className="page-container py-6 sm:py-8 lg:py-10">
+    <main data-replay-path="/rabota" className="page-container py-6 sm:py-8 lg:py-10">
       <nav className="mb-4 text-xs text-slate-600 sm:text-sm" aria-label="Хлебные крошки">
         <Link href="/" className="hover:text-blue-700">Главная</Link>
         <span className="mx-2">/</span>
         <span>Работа</span>
       </nav>
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+      <div className="ym-show-content flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className={`${categoryTitleClassName} text-[#060b27]`}>Работа</h1>
           <p className={`${categoryDescriptionClassName} max-w-3xl text-slate-600`}>

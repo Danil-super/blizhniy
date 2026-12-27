@@ -35,7 +35,8 @@ export async function handleMetricaMeasurement(request: Request, config: Measure
   const cookies = request.headers.get('cookie') ?? '';
   const visit = readMeasurementVisitCookie(cookies);
   const peer = getTrustedProxyIp(request.headers);
-  if (!peer || !visit || readAnalyticsConsent(cookies) !== 'granted') return respond(403);
+  const choice = readAnalyticsConsent(cookies);
+  if (!peer || !visit || (choice !== 'granted' && choice !== 'replay')) return respond(403);
   if (inFlight >= maxConcurrent) return respond(429);
   inFlight++;
   try {

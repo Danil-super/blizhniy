@@ -1,11 +1,12 @@
 'use client';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { documentCspNonce } from '@/lib/client-csp-nonce';
 import { ensureMeasurementVisitCookie, getAnalyticsConsent, subscribeAnalyticsConsent } from '@/lib/analytics-consent';
 import { createMetricaController, type MetricaCommand } from '@/lib/metrica-controller';
-import { metricaPage, measurementReferrer } from '@/lib/metrica-page';
-import type { MetricaTransport } from '@/lib/metrica-config';
+import { canRecordVisit, metricaPage, measurementReferrer } from '@/lib/metrica-page';
+import { webvisorAvailable, type MetricaTransport } from '@/lib/metrica-config';
+import { useAuthState } from '@/components/auth/useAuthState';
 
 type QueuedCommand = MetricaCommand & { a?: unknown[][]; l?: number };
 type MetricaWindow = Window & { ym?: QueuedCommand };
@@ -62,10 +63,14 @@ export function YandexMetrica({ counterId, siteUrl, transport }: {
   counterId: number | null; siteUrl: string; transport: MetricaTransport | null;
 }) {
   const pathname = usePathname(), search = useSearchParams();
+  const { state } = useAuthState();
+  const view = useRef({ state, pathname });
+  const blocked = useRef(false);
   const controller = useRef<ReturnType<typeof createMetricaController> | null>(null);
   useEffect(() => {
     if (counterId === null || transport === null) return;
     let cancelled = false;
+    let cleanupReplay: (() => void) | undefined;
     let unsubscribe: (() => void) | undefined;
     const refresh = () => controller.current?.refresh();
     // StrictMode can cancel the first setup before it loads any external code.
@@ -73,11 +78,46 @@ export function YandexMetrica({ counterId, siteUrl, transport }: {
       if (cancelled) return;
       const lifecycle = document as Document & { prerendering?: boolean };
       const load = transport === 'measurement-protocol' ? async () => createMeasurementCommand() : loadLibrary;
-      controller.current = createMetricaController(counterId, { load, snapshot: () => ({
-        consent: getAnalyticsConsent() === 'granted',
-        page: lifecycle.prerendering ? null : metricaPage(window.location.href, siteUrl, document.referrer),
-        viewKey: window.location.pathname,
-      }) });
+      // Without a pre-navigation signal we cannot safely stop a recorder before an SPA transition.
+      const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+      const initialUrl = performance.getEntriesByType('navigation')[0]?.name;
+      const available = webvisorAvailable(counterId, transport) && window.top === window && !!navigation &&
+        !!initialUrl && canRecordVisit(initialUrl, document.referrer, metricaPage(initialUrl, siteUrl, document.referrer));
+      controller.current = createMetricaController(counterId, { load, snapshot: () => {
+        const choice = getAnalyticsConsent();
+        const page = lifecycle.prerendering ? null : metricaPage(location.href, siteUrl, document.referrer);
+        const eligible = choice === 'replay' && available && !blocked.current &&
+          canRecordVisit(location.href, document.referrer, page);
+        const ready = view.current.pathname === location.pathname;
+        const replay = eligible && ready && view.current.state === 'signed-out' &&
+          document.querySelector('main[data-replay-path]')?.getAttribute('data-replay-path') === location.pathname;
+        return {
+          consent: choice === 'granted' || choice === 'replay',
+          page: eligible && (!ready || view.current.state === 'loading') ? null : page,
+          replay, viewKey: location.pathname,
+        };
+      } });
+      const stopBeforeNavigation = (event: Event) => {
+        const target = (event as Event & { destination?: { url: string } }).destination;
+        if (target?.url !== location.href) controller.current?.stopReplay();
+      };
+      const inputs = 'input, textarea, select, [contenteditable]';
+      const stopBeforeInput = (event: Event) => {
+        if (!(event.target instanceof Element) || !event.target.closest(inputs)) return;
+        blocked.current = true;
+        controller.current?.stopReplay();
+      };
+      if (available) {
+        if (document.activeElement?.closest(inputs)) blocked.current = true;
+        navigation.addEventListener('navigate', stopBeforeNavigation);
+        document.addEventListener('focusin', stopBeforeInput, true);
+        document.addEventListener('beforeinput', stopBeforeInput, true);
+        cleanupReplay = () => {
+          navigation.removeEventListener('navigate', stopBeforeNavigation);
+          document.removeEventListener('focusin', stopBeforeInput, true);
+          document.removeEventListener('beforeinput', stopBeforeInput, true);
+        };
+      }
       unsubscribe = subscribeAnalyticsConsent(refresh);
       lifecycle.addEventListener('prerenderingchange', refresh);
       window.addEventListener('hashchange', refresh);
@@ -85,11 +125,14 @@ export function YandexMetrica({ counterId, siteUrl, transport }: {
       refresh();
     });
     return () => {
-      cancelled = true; unsubscribe?.(); controller.current?.dispose(); controller.current = null;
+      cancelled = true; cleanupReplay?.(); unsubscribe?.(); controller.current?.dispose(); controller.current = null;
       document.removeEventListener('prerenderingchange', refresh);
       window.removeEventListener('hashchange', refresh); window.removeEventListener('pageshow', refresh);
     };
   }, [counterId, siteUrl, transport]);
-  useEffect(() => { controller.current?.refresh(); }, [pathname, search]);
+  useLayoutEffect(() => {
+    view.current = { state, pathname };
+    controller.current?.refresh();
+  }, [state, pathname, search]);
   return null;
 }

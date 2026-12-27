@@ -52,15 +52,18 @@ test('footer exposes the consent settings only when analytics is available',()=>
  assert.match(render(SiteFooter,{analyticsAvailable:true}),/Настройки cookie<\/button>/);
 });
 test('the current privacy edition matches new registration acknowledgements and describes voluntary public-page analytics',()=>{
- assert.equal(REGISTRATION_LEGAL_VERSIONS.privacy,'2026-12-22');
+ assert.equal(REGISTRATION_LEGAL_VERSIONS.privacy,'2026-12-27');
  assert.equal(REGISTRATION_LEGAL_VERSIONS.agreement,'2026-12-22');
- assert.equal(legalDocuments.privacy.edition,'Редакция от 22 декабря 2026 г.');
+ assert.equal(legalDocuments.privacy.edition,'Редакция от 27 декабря 2026 г.');
  assert.equal(legalDocuments.agreement.edition,'Редакция от 22 декабря 2026 г.');
  assert.equal(legalDocuments.offer.edition,'Редакция от 22 декабря 2026 г.');
  const text=legalDocuments.privacy.body.join('\n');
  assert.match(text,/Яндекс.Метрика загружается только после отдельного разрешения/);
  assert.match(text,/Отказ не ограничивает вход, кабинет, оплату/);
- assert.match(text,/Вебвизор, запись форм.+отключены/);
+ assert.match(text,/«Только статистика» разрешает подсчёт посещений без записи действий/);
+ assert.match(text,/«Принять все» Яндекс Метрика может дополнительно записывать действия гостей через Вебвизор/);
+ assert.match(text,/Запись содержимого полей и аналитика форм отключены/);
+ assert.match(text,/Аналитика не используется в личном кабинете, администрировании, авторизации, оплате/);
  assert.match(text,/Настройки cookie/);assert.match(text,/ранее переданные сведения не удаляются автоматически/);
 });
 
@@ -85,4 +88,11 @@ test('the company details and contact address both match EGRUL',()=>{
  const html=render(Requisites);
  assert.equal(html.split(registeredAddress).length,3);
  assert.doesNotMatch(html,/оф\. 6/);
+});
+
+test('replay notice offers statistics without recording and cannot collect from SSR',()=>{
+ const html=render(CookieNotice,{initiallyAcknowledged:false,analyticsAvailable:true,replayAvailable:true});
+ for(const text of ['Вебвизор','Принять все','Только статистика','Только необходимые'])assert.ok(html.includes(text));
+ assert.equal((html.match(/<button[^>]*disabled=""/g)??[]).length,3);
+ assert.doesNotMatch(html,/<script|<iframe|<img|mc\.yandex|checked=/);
 });

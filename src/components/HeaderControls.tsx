@@ -163,7 +163,7 @@ export function HeaderControls({ placement = "desktop", searchCity }: { placemen
               ref={citySearchInputRef}
               value={cityQuery}
               onChange={(event) => setCityQuery(event.target.value)}
-              className="min-w-0 flex-1 border-0 bg-transparent px-2 text-sm font-semibold text-slate-900 outline-none placeholder:text-slate-600"
+              className="ym-disable-keys min-w-0 flex-1 border-0 bg-transparent px-2 text-sm font-semibold text-slate-900 outline-none placeholder:text-slate-600"
               placeholder="Введите город"
               autoComplete="off"
             />

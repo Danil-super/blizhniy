@@ -12,7 +12,7 @@ function acknowledged(){
 function remember(){
  try{document.cookie=cookieNoticeAcknowledgement();return acknowledged();}catch{return false;}
 }
-export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false}:{initiallyAcknowledged:boolean;analyticsAvailable?:boolean}){
+export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false,replayAvailable=false}:{initiallyAcknowledged:boolean;analyticsAvailable?:boolean;replayAvailable?:boolean}){
  const [canDismiss,setCanDismiss]=useState(false);
  const [docked,setDocked]=useState(false);
  const [consent,setConsent]=useState<AnalyticsConsent>('unknown'),[message,setMessage]=useState('');
@@ -51,7 +51,7 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false}:{i
  },[analyticsAvailable]);
  useEffect(()=>{if(manual&&visible)panel.current?.focus();},[manual,visible]);
  const close=()=>{dismissed.current=true;openedManually.current=false;setManual(false);setVisible(false);setMessage('');opener.current?.focus();};
- const choose=(choice:'granted'|'denied')=>{
+ const choose=(choice:'granted'|'replay'|'denied')=>{
   // Keep the panel open on a storage failure, even when revocation immediately notifies consumers.
   openedManually.current=true;
   const saved=saveAnalyticsConsent(choice),effective=getAnalyticsConsent();setConsent(effective);
@@ -59,7 +59,7 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false}:{i
    setManual(true);setVisible(true);
    setMessage(choice==='denied'
     ? 'Аналитика отключена в этой вкладке. Браузер не сохранил выбор: при следующем открытии сайта проверьте настройки cookie.'
-    : effective==='granted'?'Не удалось сохранить настройку. Ранее разрешенная аналитика остается включенной.'
+    : effective==='granted'||effective==='replay'?'Не удалось сохранить настройку. Ранее разрешенная аналитика остается включенной.'
     : 'Не удалось сохранить выбор. Аналитика не включена. Проверьте настройки cookie в браузере.');
    return;
   }
@@ -75,14 +75,17 @@ export function CookieNotice({initiallyAcknowledged,analyticsAvailable=false}:{i
    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-brand-blue"><Cookie aria-hidden="true" className="h-5 w-5"/></span>
    <div className="min-w-0 flex-1"><h2 id="cookie-notice-heading" className="text-sm font-bold text-brand-ink">Файлы cookie</h2>
     <p className="mt-1 text-sm leading-5 text-slate-600">{analyticsAvailable
-     ? 'Используем cookie для работы сайта и, с вашего согласия, для анализа посещаемости.'
+     ? replayAvailable
+       ? 'С вашего согласия Яндекс Метрика считает посещения. «Принять все» также разрешает Вебвизору записывать действия, клики и прокрутку на отдельных открытых страницах без содержимого полей.'
+       : 'Используем cookie для работы сайта и, с вашего согласия, для анализа посещаемости.'
      : 'Используем cookie для входа и защиты аккаунта. Настройки сайта сохраняются в вашем браузере.'}{' '}<Link href="/legal/privacy#cookies" prefetch={false} className="font-semibold inline-action">Подробнее</Link></p>
-    {analyticsAvailable&&manual&&<p role="status" className="mt-2 text-sm font-semibold text-slate-700">{consent==='granted'?'Аналитика включена.':consent==='denied'?'Аналитика отключена.':'Аналитика пока не включена.'} Обязательные cookie остаются доступными.</p>}
+    {analyticsAvailable&&manual&&<p role="status" className="mt-2 text-sm font-semibold text-slate-700">{consent==='replay'&&replayAvailable?'Статистика и Вебвизор разрешены.':consent==='granted'||consent==='replay'?'Аналитика включена.':consent==='denied'?'Аналитика отключена.':'Аналитика пока не включена.'} Обязательные cookie остаются доступными.</p>}
     {message&&<p role="alert" className="mt-2 text-sm text-rose-700">{message}</p>}
    </div>
   </div>
   <div className="mt-3 flex flex-wrap justify-end gap-2 [@media(scripting:none)]:hidden">{analyticsAvailable?<>
-   <button type="button" disabled={!canDismiss} onClick={()=>choose('granted')} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue bg-white px-4 py-2 text-sm font-semibold text-brand-blue transition-colors disabled:opacity-60 enabled:hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Принять все</button>
+   <button type="button" disabled={!canDismiss} onClick={()=>choose(replayAvailable?'replay':'granted')} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue bg-white px-4 py-2 text-sm font-semibold text-brand-blue transition-colors disabled:opacity-60 enabled:hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Принять все</button>
+   {replayAvailable&&<button type="button" disabled={!canDismiss} onClick={()=>choose('granted')} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue bg-white px-4 py-2 text-sm font-semibold text-brand-blue transition-colors disabled:opacity-60 enabled:hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Только статистика</button>}
    <button type="button" disabled={!canDismiss} onClick={()=>choose('denied')} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-brand-blue bg-white px-4 py-2 text-sm font-semibold text-brand-blue transition-colors disabled:opacity-60 enabled:hover:bg-blue-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">{manual?'Отключить аналитику':'Только необходимые'}</button>
    {manual&&<button type="button" onClick={close} className="inline-flex min-h-11 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold inline-action focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Закрыть настройки</button>}
   </>:<button type="button" disabled={!canDismiss} onClick={()=>{remember();close();}} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-blue px-5 py-2 text-sm font-semibold text-white transition-[filter] disabled:cursor-wait disabled:opacity-60 enabled:hover:brightness-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-blue">Понятно</button>}</div>

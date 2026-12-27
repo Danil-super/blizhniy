@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createCspNonce, createHtmlCsp, htmlCspMode } from "./lib/html-csp";
 import { getPublicRuntimeSetting } from "./lib/public-runtime-config";
-import { getMetricaCounterId, getMetricaTransport } from "./lib/metrica-config";
+import { getMetricaCounterId, getMetricaTransport, webvisorAvailable } from "./lib/metrica-config";
+import { accountSessionCookieName } from "./lib/account-cookie";
+import { webvisorPath } from "./lib/metrica-page";
 
 /** HTML/Flight security and admission to the static image cache. */
 export function middleware(request: NextRequest) {
@@ -24,9 +26,12 @@ export function middleware(request: NextRequest) {
       throw new Error("Invalid HTML isolation configuration");
     }
     const nonce = createCspNonce();
+    const transport = getMetricaTransport(), counterId = getMetricaCounterId();
     const policy = createHtmlCsp(nonce, { development: process.env.NODE_ENV === "development",
       mapEnabled,
-      metricaEnabled: getMetricaTransport() === "sdk" && getMetricaCounterId() !== null,
+      metricaEnabled: transport === "sdk" && counterId !== null,
+      webvisorEnabled: webvisorAvailable(counterId, transport) && webvisorPath(request.nextUrl.pathname) &&
+        !request.nextUrl.search && !request.headers.has("rsc") && !request.cookies.has(accountSessionCookieName),
       legacyOrigin: legacy ? getPublicRuntimeSetting("legacy-url") : undefined });
     const headers = new Headers(request.headers);
     // Best effort for adapters exposing these headers. Next 15 hides/replays

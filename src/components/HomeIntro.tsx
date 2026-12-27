@@ -17,7 +17,7 @@ export function HomeIntro() {
   const { props: mobile } = getImageProps({ src: mobileHero, alt: "", fill: true, quality: 60, sizes: "(max-width: 359px) 800px, (max-width: 679px) 680px, 100vw" });
   const { props: desktop } = getImageProps({ src: desktopHero, alt: "", sizes: "(min-width: 1524px) 1080px, 72vw" });
   return (
-    <section className="page-container pb-3 pt-3 sm:pb-4 sm:pt-4 lg:pb-5" aria-label="Главный экран">
+    <section className="ym-show-content page-container pb-3 pt-3 sm:pb-4 sm:pt-4 lg:pb-5" aria-label="Главный экран">
       <div className="relative isolate overflow-hidden rounded-[28px] border border-emerald-100/80 bg-[#fbfdf9] shadow-[0_22px_70px_rgba(15,23,42,0.08)] ring-1 ring-white">
         <picture className="pointer-events-none absolute inset-0 z-[1] lg:left-auto lg:w-[72%] lg:[mask-image:linear-gradient(to_right,transparent_0%,black_45%,black_100%)] lg:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_45%,black_100%)]">
           <source media="(min-width: 1024px)" srcSet={desktop.srcSet} sizes={desktop.sizes} />
