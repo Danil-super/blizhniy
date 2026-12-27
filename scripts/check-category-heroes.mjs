@@ -71,8 +71,10 @@ const responsiveImageHeroScenarios = [
     actionsAtBottom: true,
     copyOnTop: true,
     breakpoint: 768,
-    mobileSource: "/images/categories/transport-category-hero-mobile-v5.webp",
-    desktopSource: "/images/categories/transport-category-hero-desktop-v4.webp",
+    desktopBreakpoint: 768,
+    desktopAspect: 1536 / 648,
+    mobileSource: "/images/categories/transport-category-hero-mobile-v6.webp",
+    desktopSource: "/images/categories/transport-category-hero-desktop-v6.webp",
   },
   {
     slug: "biznes",
@@ -212,6 +214,7 @@ try {
 
     const widths = scenario.desktopAspect ? [320, 360, 390, 430, 640, 768, 1024, 1280, 1440, 1920] : [320, 360, 390, 430, 640, 1024];
 
+    if (scenario.slug === "transport") widths.push(280, 319, 359, 767, 769);
     const context = await browser.newContext();
     for (const width of widths) {
       const page = await context.newPage();
@@ -340,6 +343,19 @@ try {
           if (scenario.source) {
             assert.ok(layout.sources.some((src) => decodeURIComponent(src).includes(scenario.source)), `${scenario.slug} ${width}: cleaned hero photo is deployed`);
           }
+        }
+        if (scenario.slug === "transport") {
+          // The same photo is cropped at y=0 and y=148. The lowest tyre ends above row 650.
+          const clearance = await hero.evaluate((section) => {
+            const image = section.querySelector("img");
+            const box = image.getBoundingClientRect();
+            const scale = Math.max(box.width / image.naturalWidth, box.height / image.naturalHeight);
+            const top = box.top + (box.height - image.naturalHeight * scale) / 2;
+            const bottom = top + (image.naturalHeight === 970 ? 650 : 502) * scale;
+            const buttons = [...section.querySelectorAll("[data-hero-actions] a")];
+            return Math.min(...buttons.map((button) => button.getBoundingClientRect().top)) - bottom;
+          });
+          assert.ok(clearance >= 5, `transport ${width}: leave road between tyres and actions, got ${clearance}px`);
         }
         if (scenario.preserveFullPhoto) {
           const expectedSource = width < (scenario.breakpoint ?? 640) ? scenario.mobileSource : scenario.desktopSource;

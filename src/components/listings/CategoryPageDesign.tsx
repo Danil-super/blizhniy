@@ -117,7 +117,7 @@ export function CategoryHeaderBand({ categorySlug, createHref, description, titl
           : isDishesCategory
             ? "aspect-[1089/1444] min-h-[360px] sm:aspect-[3/1] sm:min-h-[220px]"
           : isTransportCategory
-            ? "aspect-[1122/760] min-h-0 md:aspect-[1983/593] md:min-h-0"
+            ? "aspect-[1370/970] min-h-0 md:aspect-[1536/648]"
           : isBusinessCategory
             ? "aspect-[1672/1200] min-h-0 md:aspect-[3/1] md:min-h-0"
           : isRealEstateCategory
@@ -235,15 +235,15 @@ export function CategoryHeaderBand({ categorySlug, createHref, description, titl
       ) : null}
       {isTransportCategory ? (
         <picture className="pointer-events-none absolute inset-0">
-          <source media="(min-width: 768px)" srcSet="/images/categories/transport-category-hero-desktop-v4.webp" />
+          <source media="(min-width: 768px)" srcSet="/images/categories/transport-category-hero-desktop-v6.webp" />
           {/* Each breakpoint receives a composition where every vehicle stays in frame. */}
           <img
             alt=""
             className="h-full w-full object-cover object-center"
             fetchPriority="high"
-            height={760}
-            src="/images/categories/transport-category-hero-mobile-v5.webp"
-            width={1122}
+            height={970}
+            src="/images/categories/transport-category-hero-mobile-v6.webp"
+            width={1370}
           />
         </picture>
       ) : null}
@@ -358,7 +358,17 @@ export function CategoryHeaderBand({ categorySlug, createHref, description, titl
                 isGardenCategory ? "max-w-[49%] sm:max-w-[58%] lg:max-w-xl" : hasCompactHero ? "max-w-full md:max-w-xl" : isBeautyCategory || isTransportCategory || isDishesCategory ? "max-w-[14rem] sm:max-w-[19rem] lg:max-w-xl" : isBusinessCategory ? "max-w-[15rem] sm:max-w-[19rem] lg:max-w-xl" : isRitualCategory ? "max-w-[28rem] lg:max-w-xl" : isAnimalsCategory || isRealEstateCategory || isElectronicsCategory || isHomeAndDachaCategory ? "max-w-[19rem] lg:max-w-xl" : usesRightAlignedHero ? "max-w-[78%] sm:max-w-[62%] lg:max-w-xl" : "max-w-4xl"
               }`}
             >
-              {(isBeautyCategory || isTransportCategory) && description === "Выберите подкатегорию, посмотрите предложения рядом или разместите свое объявление." ? (
+              {isTransportCategory && description === "Выберите подкатегорию, посмотрите предложения рядом или разместите свое объявление." ? (
+                <>
+                  <span className="hidden min-[320px]:inline md:hidden">
+                    Выберите подкатегорию,<br />
+                    посмотрите предложения<br />
+                    рядом или разместите<br />
+                    своё объявление.
+                  </span>
+                  <span className="min-[320px]:hidden md:inline">{description}</span>
+                </>
+              ) : isBeautyCategory && description === "Выберите подкатегорию, посмотрите предложения рядом или разместите свое объявление." ? (
                 <>
                   <span className="sm:hidden">
                     Выберите подкатегорию,
