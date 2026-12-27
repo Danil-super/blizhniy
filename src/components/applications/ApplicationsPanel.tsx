@@ -69,7 +69,15 @@ function Workspace({owner,visible}:{owner:string;visible:boolean}){
    throw error;
   }
  },[owner,mode,selected]);
- useVisibleRefresh(visible&&!!page&&!busy&&!editing&&!unknown&&!checkoutLocked&&!withdrawConfirm&&!removeConfirm,observe,9000,9000,true);
+ useEffect(()=>{
+  if(typeof window==='undefined'||!window.addEventListener)return;
+  if(!visible||busy||editing||unknown||checkoutLocked||withdrawConfirm||removeConfirm)return;
+  const controller=new AbortController();
+  const refresh=()=>{void observe(controller.signal).catch(()=>{/* Normal polling retries. */});};
+  window.addEventListener('blizhniy:payment-updated',refresh);
+  return()=>{controller.abort();window.removeEventListener('blizhniy:payment-updated',refresh);};
+ },[visible,busy,editing,unknown,checkoutLocked,withdrawConfirm,removeConfirm,observe]);
+ useVisibleRefresh(visible&&!!page&&!busy&&!editing&&!unknown&&!checkoutLocked&&!withdrawConfirm&&!removeConfirm,observe,9000,9000,'blizhniy:inbox-change');
  const updateStage=useCallback((id:string,state:NonNullable<ApplicationSnapshot['orderStage']>)=>{
   setSelected(item=>item?.id===id?{...item,orderStage:state}:item);
   setPage(page=>page?{...page,items:page.items.map(item=>item.id===id?{...item,orderStage:state}:item)}:null);

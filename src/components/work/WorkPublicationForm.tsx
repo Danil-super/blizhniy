@@ -67,7 +67,8 @@ export function WorkPublicationForm({owner,kind,initial,onSaved,onDirtyChange,ho
  const actions=<>
   <div className="flex flex-wrap gap-3">
    {paidEdit&&<button type="button" className={draftButton} disabled={save.busy||save.uncertain} onClick={()=>void save.start(true)}>{save.busy?'Сохраняем…':'Сохранить'}</button>}
-   {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white disabled:border-slate-300 disabled:bg-slate-300 disabled:!opacity-100`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||save.lockedAction==='complimentary'||localPayment&&(!canPay||!save.active&&!save.checkoutReady)}>{save.busy?'Сохраняем…':localPayment?'К оплате':'На модерацию'}</button>}
+   {save.direct&&<span className="text-xs text-slate-600">Без списания денег</span>}
+   {!paidEdit&&<button type="submit" className={`${draftButton} bg-brand-blue text-white disabled:border-slate-300 disabled:bg-slate-300 disabled:!opacity-100`} disabled={save.busy||save.uncertain||save.lockedAction==='draft'||save.lockedAction==='complimentary'||localPayment&&(!canPay||!save.active&&!save.checkoutReady)}>{save.busy?'Сохраняем…':localPayment?(save.paymentLabel??'К оплате'):'На модерацию'}</button>}
   </div>
   {localPayment&&(!initial||initial.status==='draft')&&<ComplimentaryPlacement owner={owner} locked={save.active}
    disabled={save.busy||save.uncertain||save.active&&save.lockedAction!=='complimentary'} onPublish={day=>void save.start(false,day)}/>}

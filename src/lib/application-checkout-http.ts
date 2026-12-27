@@ -1,3 +1,4 @@
+import {waitForPayment} from './payment-watch.ts';
 import {checkoutForCustomer} from './checkout-display.ts';
 import {paymentOfferRequired,paymentOfferHeader,paymentOfferHash} from './payment-offer.ts';
 import {authJson,readAuthJson,AuthRequestError,type AuthRateLimiter} from './auth-http';
@@ -20,7 +21,7 @@ export function createApplicationCheckoutHandler(origin:string,provide:Runtime|(
    const keys=['expectedOwnerId','action',...fields[action]];if(Object.keys(row).length!==keys.length||keys.some(key=>!Object.hasOwn(row,key)))throw new AuthRequestError(422,'INVALID_INPUT');
    if(action==='preview'){const id=parseListingDraftId(row.applicationId),revision=parseListingDraftRevision(row.expectedRevision);work=(runtime,token)=>runtime.store.preview(token,owner,id,revision);}
    else if(action==='intent'){const key=parseListingDraftId(row.creationKey);work=(runtime,token)=>runtime.store.readIntent(token,owner,key);}
-   else{const id=parseListingDraftId(row.paymentId);work=(runtime,token)=>action==='order'?runtime.store.readOrder(token,owner,id).then(checkoutForCustomer):runtime.dispatch(token,owner,id);}
+   else{const id=parseListingDraftId(row.paymentId);work=(runtime,token)=>action==='order'?waitForPayment(request,()=>runtime.store.readOrder(token,owner,id)).then(checkoutForCustomer):runtime.dispatch(token,owner,id);}
   }
   if(row.action==='dispatch'&&paymentOfferRequired()&&request.headers.get(paymentOfferHeader)!==paymentOfferHash)throw new AuthRequestError(409,'OFFER_CHANGED');
   const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');const token=readAccountSessionToken(request);if(!token)throw new AuthRequestError(401,'UNAUTHENTICATED');

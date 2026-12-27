@@ -76,7 +76,7 @@ export class PostgresPaymentReconciliationQueue{
   return this.db.transaction(async tx=>(await tx.query(`select q.intent_id from app.payment_reconciliation_jobs q join app.payment_checkout_intents i on i.id=q.intent_id
    where ${this.scoped(5)} and q.intent_id=$3 and q.claim_id=$4 and q.state='processing' and q.lease_until>clock_timestamp()`,this.values(id,token))).rowCount===1);
  }
- async finish(claim:ReconciliationClaim,state:'completed'|'retry'|'blocked'|'waiting_phone',code:Code|null=null,failure?:'network'):Promise<boolean>{
+ async finish(claim:ReconciliationClaim,state:'completed'|'retry'|'blocked'|'waiting_phone',code:Code|null=null,failure?:'network'|'transition'):Promise<boolean>{
   const id=parseListingDraftId(claim.intentId),token=parseListingDraftId(claim.claimId);
   if(!['completed','retry','blocked','waiting_phone'].includes(state)||(state==='completed'?code!==null:!['provider_pending','capture_required','processing_unavailable','publication_blocked','attempts_exhausted','phone_required'].includes(code??'')))throw new Error('Invalid reconciliation outcome');
   const registeredPlacementRetry=state==='retry'&&this.merchant.isTest&&this.merchant.registeredAccounts&&
@@ -92,6 +92,10 @@ export class PostgresPaymentReconciliationQueue{
   // invalid responses and HTTP errors keep the normal backoff.
   const networkRetry=failure==='network'&&code==='processing_unavailable'
    ? "when q.attempts between 4 and 6 and q.last_code='provider_pending' then 10" : '';
+  // One earlier GET at attempt four for a known inconsistent provider state.
+  // Never accelerate unknown statuses or mismatched order/shop/amount bindings.
+  const transitionRetry=failure==='transition'&&code==='processing_unavailable'
+   ? "when q.attempts=4 and q.last_code in ('provider_pending','processing_unavailable','capture_required') then 10" : '';
   const retryDelay=registeredPlacementRetry?
    `case when q.next_attempt_at>q.lease_until-${claimLease}
     and $6 in ('provider_pending','capture_required','processing_unavailable') then 0
@@ -99,6 +103,7 @@ export class PostgresPaymentReconciliationQueue{
     when q.attempts<=3 and ($6='processing_unavailable' or
     ($6='provider_pending' and q.last_code='processing_unavailable')) then 10
     ${networkRetry}
+    ${transitionRetry}
     when q.attempts between 2 and 10 and (
      ($6='provider_pending' and q.last_code='processing_unavailable') or
      ($6 in ('provider_pending','capture_required') and q.last_code in ('provider_pending','capture_required')))

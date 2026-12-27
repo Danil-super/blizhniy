@@ -70,8 +70,8 @@ async function cropSquareImage(src: string, draft: CropDraft, imageSize: ImageSi
   const sourceX = (transform.width / 2 - stageSize / 2 - transform.offsetX) / transform.scale;
   const sourceY = (transform.height / 2 - stageHeight / 2 - transform.offsetY) / transform.scale;
   const sourceSize = stageSize / transform.scale;
-  const outputSize = aspectRatio === 1 ? Math.max(minimumOutputSize, Math.round(sourceSize)) : minimumOutputSize;
-  const outputHeight = Math.round(outputSize / aspectRatio);
+  const outputSize = aspectRatio === 1 ? Math.max(minimumOutputSize, Math.round(sourceSize)) : Math.max(1, Math.min(minimumOutputSize, Math.round(sourceSize)));
+  const outputHeight = Math.max(1, Math.round(outputSize / aspectRatio));
   const canvas = document.createElement("canvas");
   canvas.width = outputSize;
   canvas.height = outputHeight;
@@ -87,7 +87,7 @@ async function cropSquareImage(src: string, draft: CropDraft, imageSize: ImageSi
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
   context.drawImage(image, sourceX, sourceY, sourceSize, sourceSize / aspectRatio, 0, 0, outputSize, outputHeight);
-  return canvas.toDataURL("image/webp", 0.86);
+  return canvas.toDataURL("image/webp", aspectRatio === 1 ? 0.86 : 0.96);
 }
 
 export function SquareImageCropper({ alt, aspectRatio = 1, description = "Перетащите фото внутри кадра и настройте масштаб.", onApply, onCancel, outputSize = 2400, src, title = "Выберите кадр" }: SquareImageCropperProps) {

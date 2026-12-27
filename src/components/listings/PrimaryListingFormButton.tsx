@@ -1,4 +1,5 @@
 "use client";
+import {useCheckoutPrice,checkoutLabel} from '@/components/payments/useCheckoutPrice';
 import {useEffect,useId,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {productionDrafts} from '@/lib/client-listing-drafts';
@@ -20,7 +21,7 @@ import {ListingPaymentClientError} from '@/lib/client-listing-payment';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import {ComplimentaryPlacement,publishComplimentaryPlacement} from './ComplimentaryPlacement';
-import {placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
+import {openPayment,placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 
 const citySelectionRequired = Symbol('city selection required');
 
@@ -42,9 +43,11 @@ function paymentIssue(form:HTMLFormElement,complimentary=false):string|typeof ci
 }
 
 export function PrimaryListingFormButton({draft,label,returnHref,className,existing,expectedOwnerId,placed}:{draft:boolean;label:string;returnHref:string;className?:string;existing?:ListingFormSnapshot;expectedOwnerId?:string;placed?:boolean}){
- const postmoderation=useListingPostmoderation(),submitLabel=postmoderation?'К оплате':'На модерацию';
+ const postmoderation=useListingPostmoderation();
  const auth=usePrimaryAccountAuth(),identity=auth?.state==='signed-in'||auth?.state==='admin'?auth.userId:null;
  const owner=identity&&(!expectedOwnerId||identity===expectedOwnerId)?identity:null;
+ const displayed=useCheckoutPrice('listing',!draft&&postmoderation&&auth?.workPublicationTest===true);
+ const submitLabel=postmoderation?checkoutLabel(displayed):'На модерацию';
  const simulation=useLocalPaymentSimulation();
  const paymentUnavailable=!draft&&postmoderation&&!simulation&&!canStartListingTest(auth,owner);
  const attempt=useRef<ReturnType<typeof createListingFormSave>|null>(null),formRef=useRef<HTMLFormElement|null>(null),pending=useRef(false),epoch=useRef(0);
@@ -86,7 +89,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
  useEffect(()=>{
   if(!done)return;
   formRef.current?.dispatchEvent(new Event(listingFormSaveConfirmed));
-  window.location.assign(paymentId.current?placementPaymentPath(paymentId.current,'listing',checkout.current.completedStatus):returnHref);
+  if(paymentId.current)openPayment(paymentId.current,placementPaymentPath(paymentId.current,'listing',checkout.current.completedStatus),checkout.current.confirmationUrl);else window.location.assign(returnHref);
  },[done,returnHref]);
  async function finish(){
   if(complimentaryDay.current){
@@ -94,7 +97,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
    await publishComplimentaryPlacement(owner,'listing',saved,complimentaryDay.current,controller.current?.signal);
   }else if(!draft&&postmoderation){
    const saved=attempt.current?.completed;if(!saved||!owner)throw Error('Сначала подтвердите сохранение формы.');
-   try{paymentId.current=await startListingPayment(accountTestPayment,owner,saved.id,saved.revision,checkout.current,{signal:controller.current?.signal});}
+   try{paymentId.current=await startListingPayment(accountTestPayment,owner,saved.id,saved.revision,checkout.current,{displayed,signal:controller.current?.signal});}
    finally{if(!controller.current?.signal.aborted)setPaymentUncertain(checkout.current.uncertain);}
   }
   if(!draft&&!postmoderation){
@@ -184,6 +187,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
   <button type="button" data-primary-control={draft?'save':'submit'} className={className??`${draftButton} bg-[#0875d1] text-white`} disabled={busy||!owner||!!complimentaryDay.current&&active||paymentUnavailable||(!draft&&rejectedInput)||(!draft&&postmoderation&&!active&&validation!==null)||!!attempt.current?.uncertain||!!moderation.current?.uncertain||paymentUncertain} onClick={event=>{
    if(event.currentTarget.form)void save(event.currentTarget.form);
   }}>{busy?'Сохраняем…':(draft?label:submitLabel)}</button>
+  {displayed&&<span className="text-xs text-slate-600">Без списания денег</span>}
   {!draft&&!placed&&postmoderation&&<ComplimentaryPlacement owner={owner} locked={active}
    disabled={busy||rejectedInput||!!attempt.current?.uncertain||active&&!complimentaryDay.current}
    onPublish={day=>{const form=controlsRef.current?.form;if(form)void save(form,day);}}/>}

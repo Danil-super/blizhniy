@@ -165,6 +165,22 @@ test("output above 2 MiB is rejected even when the source fits the input and pix
   await rejects(normalizeMediaImage(input, "image/jpeg"), "IMAGE_TOO_LARGE");
 });
 
+test("detailed photos that exceed the high-quality budget are retried from source", async () => {
+  const width = 1600;
+  const raw = Buffer.alloc(width * width * 3);
+  let state = 223;
+  for (let i = 0; i < raw.length; i++) {
+    state ^= state << 13; state ^= state >>> 17; state ^= state << 5;
+    raw[i] = state & 255;
+  }
+  const input = await sharp(raw, {raw: {width, height: width, channels: 3}}).png().toBuffer();
+  const high = await sharp(input).webp({quality: 92, effort: 3, smartSubsample: true}).toBuffer();
+  assert.ok(high.length > 2 * 1024 * 1024);
+  const result = await normalizeMediaImage(input, "image/png");
+  assert.ok(result.size <= 2 * 1024 * 1024);
+  assert.deepEqual(result.bytes, await sharp(input).webp({quality: 80, effort: 3}).toBuffer());
+});
+
 test("browser execution is refused without entering the decoder", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
   Object.defineProperty(globalThis, "window", { value: {}, configurable: true });

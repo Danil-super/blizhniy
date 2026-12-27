@@ -201,3 +201,17 @@ test('slow outgoing navigation and cabinet resume preserve both return checks fo
   }finally{h.stop();}
  }
 });
+
+test('hosted returns move a pending order to its cabinet without issuing a success receipt',async t=>{
+ const old=Object.getOwnPropertyDescriptor(globalThis,'sessionStorage');
+ Object.defineProperty(globalThis,'sessionStorage',{configurable:true,value:{getItem:()=>payment}});
+ t.after(()=>{if(old)Object.defineProperty(globalThis,'sessionStorage',old);else delete globalThis.sessionStorage;});
+ for(const [kind,path] of [['listing','obyavleniya'],['workRequest','zakazy'],['vacancy','vakansii'],['specialist','specialist']]){
+  const h=mount({cabinetOnReturn:true,[kind]:true});
+  h.setResult({testPublication:true,order:{id:payment,status:'pending'},fulfillment:null});
+  await h.settle();
+  assert.deepEqual(h.navigation,['/cabinet/'+path+'?payment='+payment]);
+  assert.deepEqual(h.receipts,[]);
+  assert.equal(h.timerCount,0);
+ }
+});

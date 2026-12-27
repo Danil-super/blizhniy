@@ -59,6 +59,11 @@ test('production-shaped TEST admission: new marked payments publish each placeme
    assert.deepEqual(await worker.tick(),{state:'completed'});const read=await s.readOrder(d.token,d.owner,order.id);assert.equal(read.order.status,'succeeded');assert.ok(read.fulfillment);
    const fulfillment=new(load('postgres-listing-payment-fulfillment').PostgresListingPaymentFulfillmentStore)(db,merchant,{postmoderation:true,publicationTestOwner:current.owner,...(kind==='listing'?{}:{targetType:kind})});assert.equal((await fulfillment.fulfill(order.id)).state,'fulfilled');assert.deepEqual(await s.readOrder(d.token,d.owner,order.id),read);
    assert.equal((await admin.query('select count(*)::int n from app.payment_fulfillments where intent_id=$1',[order.id])).rows[0].n,1);
+   const inbox=new (load('postgres-notification-inbox').PostgresNotificationInbox)(db,load('checkout-notices').syncCheckoutNotices);
+   await inbox.list(current.token,current.owner,null,true,true);
+   await inbox.list(current.token,current.owner,null,true,true);
+   const receipts=(await admin.query('select user_id,action_href from app.notifications where event_key=$1',['checkout_completed:'+order.id])).rows;
+   assert.deepEqual(receipts,[{user_id:current.owner,action_href:kind==='listing'?'/cabinet/obyavleniya':kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy'}]);
    const publicRow=kind==='listing'?await new(load('postgres-public-listings').PostgresPublicListingStore)(db,{postmoderation:true}).read(d.id):await new(load('postgres-public-work').PostgresPublicWorkStore)(db,{vacancyPostmoderation:true}).read(kind,d.id);
    assert.ok(publicRow);assert.equal(publicRow.title,'ТЕСТ: новое размещение');assert.equal(publicRow.testPublication,true);
    assert.deepEqual(await worker.tick(),{state:'idle'});
@@ -194,6 +199,14 @@ test('production-shaped TEST admission: new marked payments publish each placeme
    const queue=new(load('postgres-payment-reconciliation').PostgresPaymentReconciliationQueue)({
     transaction:work=>db.transaction(async tx=>{await tx.query('set local role fixture_reconciler');return work(tx);}),
    },{...merchant,publicationTestOwner:current.owner,registeredAccounts:true});
+   for(const [attempt,seconds] of [[4,10],[5,480]]){
+    await admin.query("update app.payment_reconciliation_jobs set state='queued',claim_id=null,lease_until=null,next_attempt_at=clock_timestamp(),attempts=$2,last_code='processing_unavailable' where intent_id=$1",[order.id,attempt-1]);
+    const claim=await queue.claim();
+    assert.equal(claim.intentId,order.id);
+    assert.equal(await queue.finish(claim,'retry','processing_unavailable','transition'),true);
+    const {remaining}=(await admin.query('select extract(epoch from (next_attempt_at-clock_timestamp()))::float as remaining from app.payment_reconciliation_jobs where intent_id=$1',[order.id])).rows[0];
+    assert.ok(remaining>seconds-3&&remaining<=seconds);
+   }
    for(const [attempt,previous,seconds] of [[4,'provider_pending',10],[5,'processing_unavailable',480],
     [6,'provider_pending',10],[7,'provider_pending',1920]]){
     await admin.query(`update app.payment_reconciliation_jobs set state='queued',claim_id=null,lease_until=null,

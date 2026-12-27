@@ -21,6 +21,8 @@ function headline(snapshot:ApplicationPaymentSnapshot){const {order,deliveredAt,
 }
 function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutClosed}:{owner:string;paymentId:string;visible:boolean;cancellationEnabled:boolean;hosted:boolean;onCheckoutClosed?:()=>void}){
  const router=useRouter();
+ // A changed navigation object must not restart a status read or cancellation.
+ const navigation=useRef(router);navigation.current=router;
  const {rememberReceipt}=usePlacementReturnNotice();
  const [cancellationPending,setCancellationPending]=useState(false);
  const [cancellationFocus,setCancellationFocus]=useState<boolean|null>(null);
@@ -39,29 +41,37 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   const controller=new AbortController();
   let cancelRead:(()=>void)|undefined;
   let checks=0;
-  function scheduleRead(disconnected=false){
-   if(checks>=statusDelaysMs.length)return false;
-   const delay=disconnected?Math.min(2000*2**checks,30000):statusDelaysMs[checks];
+  let returning=false;
+  try{returning=hosted&&sessionStorage.getItem('blizhniy:placement-provider-return')===paymentId;}catch{/* Storage is optional. */}
+  if(returning)performance.mark?.('checkout:return');
+  function scheduleRead(disconnected=false,watch=false){
+   if(checks>=(watch?19:statusDelaysMs.length))return false;
+   const delay=disconnected?Math.min(2000*2**checks,30000):watch?500:statusDelaysMs[checks];
    checks++;
-   cancelRead=schedulePaymentRead(()=>void read(),delay);
+   cancelRead=schedulePaymentRead(()=>void read(watch),delay);
    return true;
   }
   // Reconnection can bring the next read forward. Keep the timer as a fallback
   // when network events are unavailable, and never race it with a second read.
   const reconnect=()=>{cancelRead?.();setRefresh(n=>n+1);};
-  async function read(){
+  async function read(wait=false){
    globalThis.removeEventListener?.('online',reconnect);
    try{
-    const value=await applicationPayment.read(owner,paymentId,{signal:controller.signal});
+    const value=await applicationPayment.read(owner,paymentId,{signal:controller.signal,...(wait?{wait:true}:{})});
     if(controller.signal.aborted)return;
     sessionRechecked.current=null;
+    if(returning&&value&&!value.targetClosed&&
+      (value.order.status==='pending'||value.order.status==='succeeded'&&!value.deliveredAt)){
+     navigation.current.replace(responsesCabinet+'?payment='+encodeURIComponent(paymentId));
+     return;
+    }
     if(value?.order.status==='succeeded'){
      globalThis.window?.reportCheckout?.(paymentId,undefined,'paid');
      if(value.deliveredAt)globalThis.window?.reportCheckout?.(paymentId,undefined,'done');
     }else if(value?.order.status==='failed')globalThis.window?.reportCheckout?.(paymentId,undefined,'error');
     setSnapshot(value);setLoaded(true);setError(null);
     const delivered=value?.order.status==='succeeded'&&!!value.deliveredAt;
-    if(value&&!delivered&&!value.targetClosed&&(['pending','succeeded'].includes(value.order.status)||hosted&&value.order.status==='created'))scheduleRead();
+    if(value&&!delivered&&!value.targetClosed&&(['pending','succeeded'].includes(value.order.status)||hosted&&value.order.status==='created'))scheduleRead(false,hosted&&value.order.status!=='created');
    }catch(cause){
     if(controller.signal.aborted)return;
     if(cause instanceof ApplicationPaymentClientError&&cause.code==='CHECKOUT_DISABLED'&&onCheckoutClosed){onCheckoutClosed();return;}
@@ -85,6 +95,7 @@ function Reader({owner,paymentId,visible,cancellationEnabled,hosted,onCheckoutCl
   try{const result=await applicationPayment.dispatch(owner,paymentId,{signal:controller.signal});if(controller.signal.aborted)return;
    if(result.confirmationUrl){
     if(hosted&&live.current)globalThis.window?.reportCheckout?.(paymentId,'application','redirect');
+    if(hosted&&live.current)try{sessionStorage.setItem('blizhniy:placement-provider-return',paymentId);}catch{/* Continue on the status page. */}
     if(live.current)window.location.assign(hosted?result.confirmationUrl:`/__local/payment?intent=${paymentId}&type=application`);}
    else{setUncertain(false);setLaunchError('Ссылка оплаты больше не требуется или недоступна.');setRefresh(n=>n+1);}
   }catch(cause){

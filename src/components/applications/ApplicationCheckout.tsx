@@ -1,4 +1,7 @@
 "use client";
+import {useCheckoutPrice,checkoutLabel} from '@/components/payments/useCheckoutPrice';
+import {PaymentOfferNotice} from '@/components/payments/PaymentOfferNotice';
+import {directConfirmation,openPayment,type CheckoutPrice} from '@/lib/listing-payment-start';
 import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import {useEffect,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
@@ -8,8 +11,10 @@ import type {ApplicationCheckoutInput,ApplicationPaymentOrder} from '@/lib/appli
 import {applicationButton} from './ApplicationDetail';
 
 type Attempt={input:ApplicationCheckoutInput;phase:'unknown'|'retry'};
-type Props={owner:string;id:string;revision:string;disabled?:boolean;onLockChange?:(locked:boolean)=>void;autoStart?:boolean};
-function CheckoutWorkspace({owner,id,revision,disabled=false,onLockChange,autoStart=false}:Props){
+type Props={owner:string;id:string;revision:string;disabled?:boolean;onLockChange?:(locked:boolean)=>void;displayed?:CheckoutPrice;autoStart?:boolean};
+function CheckoutWorkspace({owner,id,revision,disabled=false,onLockChange,autoStart=false,displayed}:Props){
+ const currentPrice=useCheckoutPrice('application',!autoStart);
+ const price=autoStart?displayed:currentPrice;
  const auth=usePrimaryAccountAuth(),visible=!!auth&&(auth.state==='signed-in'||auth.state==='admin')&&auth.userId===owner;
  const [busy,setBusy]=useState(false),[attempt,setAttempt]=useState<Attempt|null>(null),[saved,setSaved]=useState<ApplicationPaymentOrder|null>(null),[error,setError]=useState<string|null>(null);
  const live=useRef(visible),pending=useRef(false),scope=useRef<AbortController|null>(null),intent=useRef<Attempt|null>(null),notify=useRef(onLockChange);
@@ -21,10 +26,10 @@ function CheckoutWorkspace({owner,id,revision,disabled=false,onLockChange,autoSt
   try{await work(controller.signal);}catch(cause){if(!controller.signal.aborted){setError(cause instanceof Error?cause.message:'Не удалось подтвердить заказ.');if(cause instanceof ApplicationPaymentClientError&&cause.code==='UNAUTHENTICATED')notifyAccountSessionChange(false);}}
   finally{if(!controller.signal.aborted){pending.current=false;setBusy(false);notify.current?.(!!intent.current);}}
  }
- function open(order:ApplicationPaymentOrder,signal:AbortSignal){if(signal.aborted)return;setSaved(order);remember(null);if(live.current)window.location.assign(`/oplata/${order.id}?type=application`);}
+ function open(order:ApplicationPaymentOrder,signal:AbortSignal,url?:string){if(signal.aborted)return;setSaved(order);remember(null);if(live.current)openPayment(order.id,`/oplata/${order.id}?type=application`,url);}
  async function prepare(input:ApplicationCheckoutInput,signal:AbortSignal,repeating=false){
   remember({input,phase:'unknown'});
-  try{const order=await applicationPayment.prepare(owner,input,{signal});if(!signal.aborted)open(order,signal);}
+  try{const order=await applicationPayment.prepare(owner,input,{signal});if(!signal.aborted)open(order,signal,repeating||!live.current?undefined:await directConfirmation(applicationPayment,owner,order,price,signal));}
   catch(cause){if(!signal.aborted&&!repeating&&cause instanceof ApplicationPaymentClientError&&cause.code!=='UNKNOWN')remember(null);throw cause;}
  }
  function start(){if(disabled||intent.current)return;void run(async signal=>{
@@ -46,8 +51,8 @@ function CheckoutWorkspace({owner,id,revision,disabled=false,onLockChange,autoSt
    return()=>clearTimeout(timer);
   },[autoStart,visible,disabled]);
  return <section hidden={!visible} inert={!visible} aria-label="Оплата отклика" aria-busy={busy} className="mt-4 min-w-0 rounded-lg border border-amber-300 bg-amber-50 p-4">
-  <p className="mt-2 text-sm text-slate-800">Без списания денег</p>
-  {!attempt&&<button type="button" className={`${applicationButton} mt-3`} disabled={busy||disabled} onClick={start}>{saved?'Открыть существующий заказ':'Оплатить отклик'}</button>}
+  {currentPrice?<PaymentOfferNotice/>:<p className="mt-2 text-sm text-slate-800">Без списания денег</p>}
+  {!attempt&&<button type="button" className={`${applicationButton} mt-3`} disabled={busy||disabled} onClick={start}>{saved?'Открыть существующий заказ':currentPrice?checkoutLabel(currentPrice):'Оплатить отклик'}</button>}
   {attempt?.phase==='unknown'&&<div className="mt-3"><p className="text-sm text-slate-800">Результат создания заказа неизвестен. Не создавайте новый: сначала проверьте сохранённый.</p><button type="button" className={`${applicationButton} mt-3`} disabled={busy} onClick={recover}>Проверить сохранённый заказ</button></div>}
   {attempt?.phase==='retry'&&<button type="button" className={`${applicationButton} mt-3`} disabled={busy} onClick={()=>{const original=intent.current;if(original?.phase==='retry')void run(signal=>prepare(original.input,signal,true));}}>Повторить тот же заказ</button>}
   {busy&&<p role="status" className="mt-3 text-sm text-slate-700">Проверяем заказ…</p>}

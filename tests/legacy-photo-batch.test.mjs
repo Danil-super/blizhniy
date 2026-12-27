@@ -148,7 +148,7 @@ test('partial Storage HTTP failure rolls back new objects and a retry returns re
   assert.equal(objects.size, 3);
   for (const [index, file] of files.entries()) {
     const stored = objects.get(receipts[index].path);
-    const expected = await sharp(Buffer.from(await file.arrayBuffer())).webp({quality:80,effort:3}).toBuffer();
+    const expected = await sharp(Buffer.from(await file.arrayBuffer())).webp({quality:92,effort:3,smartSubsample:true}).toBuffer();
     assert.deepEqual(stored,expected);
     assert.equal(receipts[index].mimeType,'image/webp');
     assert.match(receipts[index].path,/\.webp$/);

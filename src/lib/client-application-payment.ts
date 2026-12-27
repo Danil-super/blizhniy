@@ -2,7 +2,7 @@
 import {paymentOfferHeaders} from './payment-offer.ts';
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor} from './listing-draft-contract.ts';
 import {parseApplicationCheckout,type ApplicationCheckoutInput,type ApplicationPaymentOrder,type ApplicationPaymentSnapshot,type ApplicationQuote} from './application-checkout-contract.ts';
-type Options={signal?:AbortSignal};
+type Options={signal?:AbortSignal;wait?:boolean};
 export class ApplicationPaymentClientError extends Error{
  readonly code:string;
  constructor(code:string){super(code==='UNAUTHENTICATED'?'Войдите в аккаунт повторно.':code==='RATE_LIMITED'?'Слишком много запросов. Повторите проверку позже.':
@@ -25,7 +25,7 @@ export function createApplicationPaymentClient(transport:typeof fetch){
    if(body.action==='order'&&!options.signal?.aborted)throw new ApplicationPaymentClientError('STATUS_NETWORK_UNAVAILABLE');
    throw cause;
   }
-  const response=await transport('/api/account/application-checkout',{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...paymentOfferHeaders(body)},body:JSON.stringify({expectedOwnerId,...body})}).catch(transportFailure);
+  const response=await transport('/api/account/application-checkout',{method,credentials:'same-origin',redirect:'error',cache:'no-store',signal,headers:{'Content-Type':'application/json','X-Blizhniy-Request':'1',...(options.wait?{'X-Blizhniy-Payment-Wait':'1'}:{}),...paymentOfferHeaders(body)},body:JSON.stringify({expectedOwnerId,...body})}).catch(transportFailure);
   if(body.action==='order'&&(response.status===502||response.status===504)){
    await response.body?.cancel().catch(transportFailure);
    transportFailure(new Error('Payment status gateway unavailable'));

@@ -1,3 +1,4 @@
+import {waitForPayment} from './payment-watch.ts';
 import {checkoutForCustomer} from './checkout-display.ts';
 import {paymentOfferRequired,paymentOfferHeader,paymentOfferHash} from './payment-offer.ts';
 import {randomUUID} from 'node:crypto';
@@ -50,7 +51,7 @@ export function createListingCheckoutHandler(config:{origin:string},runtime:()=>
    }else if(row.action==='order'){
     exact(row,['expectedOwnerId','action','paymentId']);const id=parseListingDraftId(row.paymentId);
     const returning=request.headers.get('x-blizhniy-placement-return')==='1';
-    execute=({store},token)=>(returning?store.readOrder(token,owner,id,true):store.readOrder(token,owner,id)).then(checkoutForCustomer);
+    execute=({store},token)=>waitForPayment(request,first=>(first&&returning?store.readOrder(token,owner,id,true):store.readOrder(token,owner,id))).then(checkoutForCustomer);
    }else throw new AuthRequestError(422,'INVALID_INPUT');
    if(row.action==='dispatch'&&paymentOfferRequired()&&request.headers.get(paymentOfferHeader)!==paymentOfferHash)throw new AuthRequestError(409,'OFFER_CHANGED');
    const ip=getTrustedProxyIp(request.headers);if(!ip)throw new AuthRequestError(403,'UNTRUSTED_INGRESS');

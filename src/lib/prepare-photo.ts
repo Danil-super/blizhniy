@@ -74,10 +74,12 @@ export async function preparePhotoFile(file:File):Promise<File>{
   canvas=document.createElement('canvas');
   canvas.width=width;canvas.height=height;
   const context=canvas.getContext('2d');if(!context)throw Error('Не удалось подготовить фотографию.');
+  context.imageSmoothingEnabled=true;
+  context.imageSmoothingQuality='high';
   context.drawImage(decoded.source,0,0,width,height);
   for(const type of ['image/webp','image/jpeg']){
    // Browsers without WebP encoding may return PNG. Keep it when it fits.
-   for(const quality of [0.86,0.76,0.62,0.48]){
+   for(const quality of [0.96,0.90,0.86,0.76,0.62,0.48]){
     const blob=await encode(canvas,type,quality);
     if(blob&&['image/webp','image/jpeg','image/png'].includes(blob.type)&&blob.size>0&&blob.size<=normalizedImageByteLimit){
      return new File([blob],file.name,{type:blob.type,lastModified:file.lastModified});

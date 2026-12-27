@@ -1,4 +1,5 @@
 "use client";
+import {useCheckoutPrice,checkoutLabel} from '@/components/payments/useCheckoutPrice';
 import {ensurePhoneForPlacement} from '@/lib/phone-placement';
 import {useEffect,useRef,useState,type RefObject} from 'react';
 import {createServicePublicationSave,readServicePublicationFormData} from '@/lib/service-publication-save';
@@ -8,7 +9,7 @@ import {checkServicePublicationForm,type ServicePublicationKind} from '@/lib/ser
 import {useDraftLeaveGuard} from '@/components/listings/useDraftLeaveGuard';
 import {checkSpecialistApplicationForm} from '@/lib/specialist-application-profile';
 import {specialistPayment} from '@/lib/client-specialist-payment';
-import {placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
+import {openPayment,placementPaymentPath,startListingPayment,type ListingCheckoutAttempt} from '@/lib/listing-payment-start';
 import {useCheckoutReady} from '@/components/useCheckoutReady';
 
 function specialistCheckoutReady(element:HTMLFormElement){
@@ -25,14 +26,15 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
  const rejected=useRef<ServicePublicationSnapshot|null>(null);
  const readyFiles=useRef(new WeakMap<Blob,UploadedImage>());
  const reviewed=useRef<ServicePublicationSnapshot|null>(null);
+ const displayed=useCheckoutPrice('specialist',directCheckout);
  const [nextPayment,setNextPayment]=useState<string|null>(null);
  const [busy,setBusy]=useState(false),[active,setActive]=useState(false),[done,setDone]=useState(false),[uncertain,setUncertain]=useState(false),[message,setMessage]=useState<string|null>(null),[remote,setRemote]=useState<ServicePublicationSnapshot|null>(null);
  const checkoutReady=useCheckoutReady(formRef,directCheckout&&!active,specialistCheckoutReady);
  useDraftLeaveGuard((dirty||active)&&!done);useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
- useEffect(()=>{if(nextPayment)window.location.assign(placementPaymentPath(nextPayment,'specialist',checkout.current.completedStatus));},[nextPayment]);
+ useEffect(()=>{if(nextPayment)openPayment(nextPayment,placementPaymentPath(nextPayment,'specialist',checkout.current.completedStatus),checkout.current.confirmationUrl);},[nextPayment]);
  async function openCheckout(value:ServicePublicationSnapshot){
   reviewed.current=value;
-  const id=await startListingPayment(specialistPayment,owner,value.id,value.revision,checkout.current,{signal:scope.current?.signal});
+  const id=await startListingPayment(specialistPayment,owner,value.id,value.revision,checkout.current,{displayed,signal:scope.current?.signal});
   if(!scope.current?.signal.aborted){setDone(true);setNextPayment(id);}
  }
  function finish(value:ServicePublicationSnapshot){if(!scope.current?.signal.aborted){setDone(true);onSaved(value);}}
@@ -108,5 +110,5 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
   else if(value)setMessage('На сервере прежняя версия. Ваши правки остались в форме. Повторите сохранение.');
   else setMessage('Запись не найдена. Можно повторить сохранение с тем же идентификатором.');
  });}
- return{start,readback,busy,active,done,uncertain,checkoutReady,lockedAction:attempt.current?(draft.current?'draft':'submit'):null,paymentUncertain:checkout.current.uncertain,message,remote,acceptRemote:()=>{attempt.current!.acceptRemoteRevision();setRemote(null);setUncertain(false);}};
+ return{paymentLabel:checkoutLabel(displayed),direct:!!displayed,start,readback,busy,active,done,uncertain,checkoutReady,lockedAction:attempt.current?(draft.current?'draft':'submit'):null,paymentUncertain:checkout.current.uncertain,message,remote,acceptRemote:()=>{attempt.current!.acceptRemoteRevision();setRemote(null);setUncertain(false);}};
 }

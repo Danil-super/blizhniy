@@ -3,6 +3,7 @@ import {bootstrapPostgres,getBootstrapPlan} from '../scripts/bootstrap-postgres.
 import {PostgresDatabase} from '../src/lib/postgres.ts';
 import {PostgresPaymentIntentStore} from '../src/lib/postgres-payment-intents.ts';
 import {PostgresPaymentReconciliationQueue} from '../src/lib/postgres-payment-reconciliation.ts';
+import * as paymentContract from '../src/lib/yookassa-payment-contract.ts';
 import * as verification from '../src/lib/postgres-payment-verification.ts';
 import * as intentModule from '../src/lib/postgres-payment-intents.ts';import * as period from '../src/lib/payment-publication-period.ts';
 import {createPrimaryPaymentWebhook} from '../src/lib/primary-payment-webhook.ts';import {formModule} from './listing-form-module.mjs';
@@ -90,6 +91,7 @@ export async function testPaymentReconciliation(suite,admin,config){
   });
   const fulfilled=formModule('postgres-listing-payment-fulfillment',{'./postgres-listing-form':formModule('postgres-listing-form'),'./postgres-payment-intents.ts':intentModule,'./payment-publication-period.ts':period});
   const {createPaymentReconciliationWorker}=formModule('payment-reconciliation-worker',{'./postgres-payment-reconciliation.ts':{PostgresPaymentReconciliationQueue},'./postgres-payment-verification.ts':verification,'./postgres-listing-payment-fulfillment':fulfilled,
+   './yookassa-payment-contract.ts':paymentContract,
    './postgres-service-payment-fulfillment':loadLocalPrimaryModule('postgres-service-payment-fulfillment')});
   const publication=async()=>{
    const owner=randomUUID(),id=randomUUID();await admin.query('insert into app.users(id,email,password_hash,email_verified_at) values($1,$2,$3,clock_timestamp())',[owner,`reconciliation-${owner}@example.invalid`,`scrypt$131072$8$1$${'a'.repeat(32)}$${'b'.repeat(128)}`]);

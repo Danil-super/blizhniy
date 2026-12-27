@@ -1,10 +1,12 @@
 'use client';
+import {PaymentOfferNotice} from '@/components/payments/PaymentOfferNotice';
+import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import Link from 'next/link';
 import {CheckoutAccess} from './CheckoutAccess';
 import {useEffect,useRef,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
 import {notifyAccountSessionChange} from '@/lib/local-account';
-import {placementPaymentPath} from '@/lib/listing-payment-start';
+import {placementPaymentPath,openPayment,directConfirmation} from '@/lib/listing-payment-start';
 import type {ListingPaymentOrder} from '@/lib/postgres-listing-checkout';
 import type {ListingCheckoutInput} from '@/lib/listing-checkout-contract';
 import {accountTestPayment} from '@/lib/client-account-test-payment';
@@ -18,6 +20,7 @@ const button='inline-flex min-h-11 items-center justify-center rounded-lg border
 const cabinet={listing:'/cabinet/obyavleniya',vacancy:'/cabinet/vakansii',workRequest:'/cabinet/zakazy'};
 
 function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revision:string;kind:RenewalKind;visible:boolean}){
+ const simulation=useLocalPaymentSimulation();
  const client=kind==='listing'?accountTestPayment:kind==='vacancy'?vacancyPayment:workRequestPayment;
  const [quote,setQuote]=useState<Awaited<ReturnType<typeof client.preview>>|null>(null),[ready,setReady]=useState(false),[pending,setPending]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[retry,setRetry]=useState(0);
  const expected=useRef<ListingCheckoutInput|undefined>(undefined);
@@ -45,10 +48,7 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
    .finally(()=>{if(!controller.signal.aborted)setBusy(false);});}
   return()=>controller.abort();
  },[client,owner,id,revision,ready,visible,pending,retry]);
- function open(payment:ListingPaymentOrder,signal:AbortSignal){if(live.current&&!signal.aborted){
-  globalThis.window?.reportCheckout?.(payment.id,'renewal','start');
-  window.location.assign(placementPaymentPath(payment.id,kind,payment.status));
- }}
+ function open(payment:ListingPaymentOrder,signal:AbortSignal,url?:string){if(live.current&&!signal.aborted)openPayment(payment.id,placementPaymentPath(payment.id,kind,payment.status),url,"renewal");}
  async function perform(read:boolean){
   const controller=scope.current;if(!visible||working.current||!ready||!controller||controller.signal.aborted)return;
   working.current=true;setBusy(true);setError('');setNotice('');
@@ -68,7 +68,7 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
     setPending(true);
     expected.current={listingId:id,expectedRevision:revision,creationKey:key.current,expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays};
     const order=await client.prepare(owner,expected.current,{signal:controller.signal});
-    open(order,controller.signal);
+    open(order,controller.signal,simulation||!live.current?undefined:await directConfirmation(client,owner,order,quote.tariff,controller.signal));
    }
   }catch(error){
    if(live.current&&!controller.signal.aborted){
@@ -86,7 +86,7 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
  const terms=quote?.activePayment??quote?.tariff;
  return <div data-report-flow="renewal" hidden={!visible} inert={!visible} aria-busy={busy}>
   <p className="text-sm leading-6 text-slate-700">Оставшееся оплаченное время сохранится. Если срок уже истёк, новый начнётся после подтверждения оплаты.</p>
-  {terms&&!pending&&<div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4"><p className="font-bold text-slate-950">Ещё {terms.durationDays} дн. · {new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(terms.amount))}</p><p className="mt-2 text-sm text-slate-700">Без списания денег</p></div>}
+  {terms&&!pending&&<div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4"><p className="font-bold text-slate-950">Ещё {terms.durationDays} дн. · {new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(terms.amount))}</p><PaymentOfferNotice/></div>}
   {pending&&<p role="status" className="mt-4 text-sm text-slate-700">Сначала проверим начатую оплату. Новый заказ не создаётся.</p>}
   {notice&&<p role="status" className="mt-3 text-sm text-slate-700">{notice}</p>}
   {error&&<p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>}
