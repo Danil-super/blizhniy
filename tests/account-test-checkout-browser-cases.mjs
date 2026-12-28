@@ -45,7 +45,7 @@ export async function testAccountCheckoutBrowser({context,page,origin,owner,id,r
   await old.getByRole('link',{name:title,exact:true}).locator('xpath=ancestor::li[1]').getByRole('button',{name:'Статус и оплата'}).click();
   await old.getByRole('button',{name:'Оплатить размещение'}).click();
   const panel=old.getByRole('region',{name:'Оплата объявления'});
-  await panel.getByRole('link',{name:'Открыть существующий заказ'}).waitFor();
+  await panel.getByRole('button',{name:'Продолжить оплату'}).waitFor();
   assert.match(await panel.innerText(),/149,50 ₽ за 14 дн\./);
   assert.doesNotMatch(await panel.innerText(),/399,00|30 дн\./);
  }finally{await old.close();}
@@ -131,7 +131,7 @@ async function checkMissingPayment(context,origin,id,revision,title){
   assert.equal(writes.length,1);
   assert.equal(reads,1);
   await button('Оплатить размещение').click();
-  await panel.getByText(/399,00 ₽ за 30 дн/).waitFor();
+  await panel.getByText(/399 ₽ за 30 дн/).waitFor();
   assert.equal(writes.length,1);
   await button('К оплате').click();
   await button('Проверить сохранённый заказ').waitFor();

@@ -8,10 +8,10 @@ const { AppSessionAccessError } = loadAdminModule("app-session-transaction");
 const origin = "https://app.example.invalid", owner = "11111111-1111-4111-8111-111111111111";
 const id = "22222222-2222-4222-8222-222222222222", token = "a".repeat(64);
 const readBody = { expectedOwnerId: owner, listingId: id };
-const writeBody = { ...readBody, expectedRevision: "9007199254740993", draft: { kind: "prodam", title: "Synthetic private title", price: "12.1" } };
+const writeBody = { ...readBody, expectedRevision: "9007199254740993", draft: { kind: "prodam", title: "Synthetic private title", price: "12" } };
 function fixture(options = {}) {
   const calls = { factories: 0, reads: [], updates: [], events: [], limits: [] };
-  const result = { id, revision: "9007199254740994", draft: { kind: "prodam", title: "Synthetic private title", description: "", categoryId: null, cityId: null, price: "12.10" } };
+  const result = { id, revision: "9007199254740994", draft: { kind: "prodam", title: "Synthetic private title", description: "", categoryId: null, cityId: null, price: "12.00" } };
   const perform = async (name, args) => { calls[name].push(args); if (options.error) throw options.error; return result; };
   const handle = createProductionListingDraftHandler({ origin }, () => {
     calls.factories++; if (options.outage) throw new Error("Synthetic private SQL cause");
@@ -127,7 +127,7 @@ test("the actual Next route stays closed outside PostgreSQL mode and GET cannot 
 });
 test("largest valid escaped core fits the bounded PUT without truncation or coercion", async () => {
   const f = fixture(), description = "\t".repeat(10000), title = "я".repeat(160);
-  const response = await f.handle(f.request({ ...writeBody, draft: { kind: "arenda", title, description, price: "9999999999.99" } }, {}, "PUT"));
+  const response = await f.handle(f.request({ ...writeBody, draft: { kind: "arenda", title, description, price: "9999999999.00" } }, {}, "PUT"));
   assert.equal(response.status, 200);assert.equal(f.calls.updates[0][4].description, description);
-  assert.equal(f.calls.updates[0][4].title, title);assert.equal(f.calls.updates[0][4].price, "9999999999.99");
+  assert.equal(f.calls.updates[0][4].title, title);assert.equal(f.calls.updates[0][4].price, "9999999999.00");
 });

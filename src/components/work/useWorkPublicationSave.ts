@@ -40,7 +40,7 @@ export function useWorkPublicationSave(owner:string,kind:WorkPublicationKind,for
  const ready=useCheckoutReady(formRef,localPayment&&!initial?.paid&&!active,validate);
  useDraftLeaveGuard((dirty||active)&&!done);
  useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
- useEffect(()=>{if(done){if(nextPayment)openPayment(nextPayment,placementPaymentPath(nextPayment,kind,checkout.current.completedStatus),checkout.current.confirmationUrl);else if(!onSaved)window.location.assign(kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy');}},[done,kind,onSaved,nextPayment]);
+ useEffect(()=>{if(done){if(nextPayment)openPayment(nextPayment,placementPaymentPath(nextPayment,kind,checkout.current.completedStatus),checkout.current.confirmationUrl,undefined,true);else if(!onSaved)window.location.assign(kind==='vacancy'?'/cabinet/vakansii':'/cabinet/zakazy');}},[done,kind,onSaved,nextPayment]);
  function finish(value:WorkPublicationSnapshot){
   setDone(true);onSaved?.(value);
  }

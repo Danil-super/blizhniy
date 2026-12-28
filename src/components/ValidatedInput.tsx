@@ -179,6 +179,10 @@ export function ValidatedInput({ validation, defaultValue, value, onChange, onBe
     // deleting the same automatically reinserted ')' forever (including on mobile).
     const deleting = validation === 'phone' && (event.nativeEvent as InputEvent).inputType?.startsWith('delete');
     const raw = event.currentTarget.value;
+    if (validation === "salary" && !/^\d*$/.test(raw)) {
+      event.currentTarget.value = innerValue;
+      return;
+    }
     const nextValue = deleting ? (/^\+?7?\D*$/.test(raw) ? '' : raw.replace(/[^\d]+$/, ''))
       : sanitizeByValidation(raw, validation, capitalizeFirstLetter);
     event.currentTarget.value = nextValue;

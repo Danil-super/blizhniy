@@ -17,7 +17,7 @@ function text(value:unknown,limit:number):string|null{
  if(typeof value!=='string'||value.length>limit||!validPlainText(value))return invalid();
  return value.trim()||null;
 }
-function booking(value:unknown):BookingDetails|null{
+function booking(value:unknown,forWrite:boolean):BookingDetails|null{
  if(value===undefined||value===null)return null;
  const row=plain(value),out:Record<string,unknown>={mode:row.mode};
  if(!['stay','tour'].includes(row.mode as string)||JSON.stringify(row).length>18000)return invalid();
@@ -28,7 +28,7 @@ function booking(value:unknown):BookingDetails|null{
  for(const key of Reflect.ownKeys(row)){
   if(typeof key!=='string')return invalid();const v=row[key];if(key==='mode')continue;
   if(money.includes(key)||integers.includes(key)){
-   if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>9999999999.99||(integers.includes(key)&&(!Number.isSafeInteger(v)||v<1))||
+   if(typeof v!=='number'||!Number.isFinite(v)||forWrite&&!Number.isSafeInteger(v)||v<0||v>9999999999.99||(integers.includes(key)&&(!Number.isSafeInteger(v)||v<1))||
     money.includes(key)&&!/^(0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(String(v)))return invalid();out[key]=v;
   }else if(dates.includes(key)){if(v==='')continue;if(!date(v))return invalid();out[key]=v;}
   else if(times.includes(key)){if(v==='')continue;if(typeof v!=='string'||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))return invalid();out[key]=v;}
@@ -59,5 +59,5 @@ export function parseListingFormDraft(value:unknown,forWrite=false):ListingFormD
  const price=forWrite&&core.kind==='otdam-darom'?null:core.price;
  return{kind:core.kind,title:core.title,description:core.description,price,categorySlug,subcategoryName,cityName:text(row.cityName,160),
   district:text(row.district,160),address,latitude,longitude,showExactAddress,contactPhone,messengerUrl:messengerUrl??null,
-  ...(row.contactMethod==='messenger'?{contactMethod:'messenger' as const}:{}),booking:booking(row.booking),photoIds:parseListingPhotoIds(row.photoIds??[])};
+  ...(row.contactMethod==='messenger'?{contactMethod:'messenger' as const}:{}),booking:booking(row.booking,forWrite),photoIds:parseListingPhotoIds(row.photoIds??[])};
 }

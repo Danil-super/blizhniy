@@ -102,7 +102,7 @@ function formatPrice(value?: number | string | null) {
     return "";
   }
 
-  return `${new Intl.NumberFormat("ru-RU").format(numeric).replace(/\u00a0/g, " ")} ₽`;
+  return `${new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(numeric).replace(/\u00a0/g, " ")} ₽`;
 }
 
 function toNumber(value: SpecialistProfileRow["latitude"]) {

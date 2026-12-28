@@ -88,17 +88,17 @@ test('order professions show Russian category without the technical slug',{timeo
  });
 });
 
-test('work amount accepts only decimal money and explains the optional empty value',{timeout:30000},async()=>{
+test('work amount accepts only whole rubles and explains the optional empty value',{timeout:30000},async()=>{
  await withPage(async(page,origin)=>{
   await page.goto(origin+'/rabota/zakazy/sozdat');const amount=page.locator('input[name=budget]');await amount.waitFor();
   assert.equal(await amount.inputValue(),'');assert.equal(await amount.evaluate(input=>input.checkValidity()),true);
-  for(const value of ['5000','5000,50','5000.50']){await amount.fill(value);assert.equal(await amount.inputValue(),value);assert.equal(await amount.evaluate(input=>input.checkValidity()),true);}
-  for(const value of ['1e3','По договоренности','12,345','12.34.56','-1']){
+  for(const value of ['1','5000','9999999999']){await amount.fill(value);assert.equal(await amount.inputValue(),value);assert.equal(await amount.evaluate(input=>input.checkValidity()),true);}
+  for(const value of ['5000,50','5000.50','1e3','По договоренности','12,345','12.34.56','-1']){
    await amount.fill(value);const actual=await amount.inputValue();assert.notEqual(actual,value);assert.notEqual(actual,'13','Scientific notation must not silently become a different amount');
-   assert.match(actual,/^(?:|\d+(?:[.,]\d{0,2})?)$/);
+   assert.match(actual,/^\d{0,10}$/);
   }
   await amount.fill('');assert.equal(await amount.inputValue(),'');assert.equal(await amount.evaluate(input=>input.checkValidity()),true);
-  assert.equal(await amount.getAttribute('placeholder'),'5000');assert.equal(await amount.getAttribute('inputmode'),'decimal');
+  assert.equal(await amount.getAttribute('placeholder'),'5000');assert.equal(await amount.getAttribute('inputmode'),'numeric');
   await page.getByText('Если сумма не определена, оставьте поле пустым.',{exact:true}).waitFor();
   await amount.locator('..').locator('..').screenshot({path:'/tmp/blizhniy-work-numeric-amount.png'});
  });

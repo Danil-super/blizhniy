@@ -9,6 +9,7 @@ function runtime(overrides={}){
   const code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   new Function('exports','require',code)(out,name=>{
    if(Object.hasOwn(overrides,name))return overrides[name];
+   if(name.endsWith('/ResumePaymentButton'))return {ResumePaymentButton:()=>null};
    if(name==='next/link')return{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)};
    if(name==='next/image')return{__esModule:true,default:({unoptimized,...props})=>{void unoptimized;return React.createElement('img',props);}};
    if(name==='@/lib/client-listing-media')return{productionListingMedia:{read(){throw Error('No private reads during SSR');}}};

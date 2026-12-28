@@ -21,6 +21,7 @@ export function formModule(name,extra={}){
  dependencies['./publication-location-withdrawal']=loadLocalPrimaryModule('publication-location-withdrawal');
  dependencies['./publication-consent-terms.ts']=loadLocalPrimaryModule('publication-consent-terms');
  dependencies['./owner-lifecycle-schema']=loadLocalPrimaryModule('owner-lifecycle-schema');
+ if(name==='public-listings')dependencies['./listing-price.ts']=loadLocalPrimaryModule('listing-price');
  if(name==='postgres-public-listings')dependencies['./public-listing-search-eligibility.ts']=searchEligibility;
  if(name==='postgres-bookings')dependencies['./postgres-booking-expiry.ts']=bookingExpiry;
  if(name==='production-public-service-runtime'){

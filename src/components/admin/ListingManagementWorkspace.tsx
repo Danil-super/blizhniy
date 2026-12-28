@@ -30,7 +30,7 @@ export function ListingManagementWorkspace({actor,visible}:{actor:string;visible
  },[visible,read]);
  if(!visible)return null;
  return <div>
-  <div className="flex flex-wrap items-start justify-between gap-3"><p className="max-w-3xl text-sm text-slate-600">Объявления публикуются после подтверждения оплаты. Откройте «Подробнее», чтобы проверить все поля, фотографии и при необходимости заблокировать нарушение с причиной для автора.</p>
+  <div className="flex flex-wrap items-start justify-between gap-3"><p className="max-w-3xl text-sm text-slate-600">Объявления публикуются после подтверждения оплаты. Откройте «Подробнее», чтобы проверить все поля, фотографии и при необходимости заблокировать нарушение.</p>
    <button type="button" className={draftButton} disabled={busy} onClick={()=>void read(null)}>Обновить список</button></div>
   {busy&&<p className="mt-3 text-sm" role="status">Загружаем данные…</p>}{error&&<p className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">{error}</p>}
   {page&&<ListingManagementList actor={actor} page={page}/>}

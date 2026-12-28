@@ -22,7 +22,7 @@ modules['lucide-react']='exports.Cookie=exports.X=()=>null';
 modules.AccountAuthProvider='exports.usePrimaryAccountAuth=()=>window.auth';
 const css=fs.readdirSync('.next/static/css').filter(name=>name.endsWith('.css')).map(name=>fs.readFileSync('.next/static/css/'+name,'utf8')).join('\n');
 const live={paid:2,refunds:1,gross:398,returned:199,prepared:1,pending:1,failed:1,blocked:0,average:0.31,samples:2};
-const data={users:5,confirmed:3,responses:9,completed:3,serverErrors:2,since:'2026-12-27',publications:{listing:5,vacancy:2},
+const data={checkout:{test:{listing:{created:4,paid:3,done:3},application:{created:1,paid:1,done:1}}},users:5,confirmed:3,responses:9,completed:3,serverErrors:2,since:'2026-12-27',publications:{listing:5,vacancy:2},
  finance:{live,test:{...live,paid:3,gross:597}},journeys:{listing:{open:12,started:5,submit:4,paid:3,done:2}},
  cities:[{label:'Краснодар',views:30}],categories:[{label:'Товары для детей',views:21}]};
 function render({modules,owner}){
@@ -81,7 +81,13 @@ try{
   await page.getByText('Краснодар',{exact:true}).waitFor();
   await page.getByText('Тестовые · 3').click();
   await page.getByText(/Тестовые операции/).waitFor();
+  const paid=page.locator('li').filter({hasText:'Оплата подтверждена'}).locator('b');
+  assert.equal(await paid.innerText(),'3');
+  await page.getByText('Реальные · 2').click();
+  assert.equal(await paid.innerText(),'0');
+  await page.getByText('Тестовые · 3').click();
   await page.getByText('Отклики',{exact:true}).click();
+  assert.equal(await paid.innerText(),'1');
   await page.getByText('Отклик доставлен').waitFor();
   await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-cookie-notice-open')));
   await page.getByRole('switch',{name:'Статистика этапов'}).click();

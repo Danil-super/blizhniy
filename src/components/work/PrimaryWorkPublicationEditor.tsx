@@ -1,4 +1,5 @@
 "use client";
+import {ResumePaymentButton} from '@/components/payments/ResumePaymentButton';
 import Link from 'next/link';
 import {useEffect,useState} from 'react';
 import {usePrimaryAccountAuth} from '@/components/auth/AccountAuthProvider';
@@ -34,9 +35,9 @@ function Editor({owner,kind,id,visible,hostedTest,onClose}:{onClose?:()=>void;ho
     {visible&&<PublicationPrivacyActions owner={owner} kind={kind} publicationId={snapshot.id}/>}
     {snapshot.activeCheckout?<section aria-label="Исходный заказ" className="grid gap-3">
      <p className="text-sm text-slate-700">{snapshot.activeCheckout.status==='created'?'Можно продолжить оплату или отменить подготовку, чтобы изменить размещение.':'Редактирование откроется после завершения или отмены платежа.'}</p>
-     {!cancellationPending&&<div><Link href={`/oplata/${snapshot.activeCheckout.paymentId}?type=${kind}${localVacancy&&snapshot.activeCheckout.status==='pending'?'&resume=1':''}`} prefetch={false} className={draftButton}>
-      {snapshot.activeCheckout.status==='succeeded'?'Проверить статус':localVacancy?'Продолжить оплату':'Продолжить'}
-     </Link></div>}
+     {!cancellationPending&&<div>{snapshot.activeCheckout.status!=='succeeded'?<ResumePaymentButton owner={owner} kind={kind} paymentId={snapshot.activeCheckout.paymentId} className={draftButton}/>:<Link href={`/oplata/${snapshot.activeCheckout.paymentId}?type=${kind}`} prefetch={false} className={draftButton}>
+      Проверить статус
+     </Link>}</div>}
      {snapshot.activeCheckout.status==='created'&&<CheckoutCancellation owner={owner} paymentId={snapshot.activeCheckout.paymentId}
       targetType={kind} visible={visible} editAfter onPendingChange={setCancellationPending}
       onCancelled={hadFocus=>{setCancellationFocus(hadFocus);setSnapshot(null);setRetry(value=>value+1);}}/>}

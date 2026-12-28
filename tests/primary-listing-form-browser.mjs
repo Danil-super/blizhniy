@@ -242,7 +242,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   assert.equal(await page.getByRole('button',{name:'На модерацию',exact:true}).count(),0);
   assert.equal(await page.getByRole('button',{name:'Изменить дополнительные поля',exact:true}).count(),0);
   const firstPhoto=saved.form.photoIds[0];
-  saved={...saved,form:parseListingFormDraft({...saved.form,kind:'arenda',price:'199.99',categorySlug:'otdyh',subcategoryName:'Турбазы',cityName:'Сочи',district:'Мой район',
+  saved={...saved,form:parseListingFormDraft({...saved.form,kind:'arenda',price:'199.00',categorySlug:'otdyh',subcategoryName:'Турбазы',cityName:'Сочи',district:'Мой район',
    address:'Улица 1',latitude:43.6,longitude:39.7,showExactAddress:false,messengerUrl:'https://t.me/example_user',contactMethod:'messenger',booking:{mode:'stay',priceWeekday:1250.5,priceWeekend:1500,minNights:1,includedGuests:1,maxGuests:2,extraGuestPrice:0,
     availableFrom:`${upcomingYear}-01-01`,availableTo:`${upcomingYear}-01-03`,blockedDates:[`${upcomingYear}-01-02`],rules:'Без шума'}})};await persist();
   const editHref=await firstCard.getByRole('link',{name:'Редактировать',exact:true}).getAttribute('href');assert.equal(editHref,`/razmestit/obyavlenie?draft=${id}`);
@@ -256,7 +256,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   assert.equal(await page.title(),'Редактировать объявление | БЛИЖНИЙ');
   assert.equal(await page.getByRole('region',{name:'Оплата объявления',exact:true}).count(),0);assert.equal(await page.getByRole('button',{name:'Оплатить размещение',exact:true}).count(),0);
   assert.equal(await page.locator('input[name="title"]').inputValue(),'Полная форма');
-  assert.equal(await page.locator('input[name="price"]').inputValue(),'199.99');
+  assert.equal(await page.locator('input[name="price"]').inputValue(),'199');
   assert.equal(await page.locator('textarea[name="description"]').inputValue(),'Не потерять описание');
   assert.equal(await page.locator('input[name="contactMethod"]').inputValue(),'messenger');
   assert.equal(await page.locator('input[name="messengerUrl"]').inputValue(),'https://t.me/example_user');
@@ -297,7 +297,7 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   assert.equal(writes.at(-1).draftOnly,undefined);
   assert.equal(saved.form.cityName,'Сочи');assert.equal(saved.form.booking.priceWeekday,1250.5);assert.equal(saved.form.booking.extraGuestPrice,0);
   assert.equal(saved.form.booking.availableFrom,`${upcomingYear}-01-01`);assert.deepEqual(saved.form.booking.blockedDates,[`${upcomingYear}-01-02`]);
-  assert.equal(saved.form.price,'199.99');assert.equal(saved.form.contactMethod,'messenger');assert.equal(saved.form.district,'Мой район');
+  assert.equal(saved.form.price,'199.00');assert.equal(saved.form.contactMethod,'messenger');assert.equal(saved.form.district,'Мой район');
   assert.equal(saved.form.address,'Улица 1');assert.equal(saved.form.latitude,43.6);assert.equal(saved.form.longitude,39.7);assert.equal(saved.form.showExactAddress,false);
   assert.equal(saved.form.title,'Исправленное объявление');assert.equal(saved.form.photoIds.length,2);assert.equal(saved.form.photoIds[0],firstPhoto);
   await t.test('changing a saved photo cover or removing a saved photo arms the guard independently',async()=>{
@@ -338,11 +338,13 @@ test('ordinary placement form saves all existing fields/photos with cookie API a
   await page.getByRole('heading',{name:'Редактировать объявление',exact:true}).waitFor();
   assert.equal(await page.locator('input[name="kind"]').inputValue(),'arenda');
   await page.locator('.listing-kind-field').getByRole('button').click();await page.getByRole('option',{name:'Продам',exact:true}).click();
-  assert.equal(await page.locator('input[name="price"]').inputValue(),'199.99');await page.locator('input[name="price"]').fill('1234.50');
+  assert.equal(await page.locator('input[name="price"]').inputValue(),'199');await page.locator('input[name="price"]').fill('1234.50');
+  assert.equal(await page.locator('input[name="price"]').inputValue(),'199');
+  await page.locator('input[name="price"]').fill('1234');
   await page.locator('input[name="placementRightsAccepted"]').check();loseSubmission=true;
   await page.getByRole('button',{name:'На модерацию',exact:true}).click();
   await page.getByRole('button',{name:'Проверить отправку',exact:true}).waitFor();
-  assert.equal(submissions,4);assert.equal(saved.form.price,'1234.50');assert.equal(await page.getByRole('button',{name:'На модерацию',exact:true}).isDisabled(),true);
+  assert.equal(submissions,4);assert.equal(saved.form.price,'1234.00');assert.equal(await page.getByRole('button',{name:'На модерацию',exact:true}).isDisabled(),true);
   await page.getByRole('button',{name:'Проверить отправку',exact:true}).focus();await page.keyboard.press('Space');await page.waitForURL(origin+'/cabinet/obyavleniya');
   const moderatedCard=page.getByRole('link',{name:'Моя полная правка',exact:true}).locator('xpath=ancestor::li[1]');
   await moderatedCard.getByRole('button',{name:'Статус и оплата',exact:true}).click();

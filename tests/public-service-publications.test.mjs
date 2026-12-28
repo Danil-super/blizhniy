@@ -9,7 +9,7 @@ test('public service DTOs include exact domain fields and local photo routes, ne
  const specialist=mapPublicServicePublication(row('specialist'),now),fair=mapPublicServicePublication(row('fair'),now);
  const {publishedAt,expiresAt,...marquee}=mapPublicServicePublication(row('marquee'),now);
  assert.equal(publishedAt,row('marquee').publishedAt);assert.equal(expiresAt,row('marquee').expiresAt);
- assert.equal(specialist.name,'Публичный синтетический материал');assert.equal(specialist.price,'от 1 250,50 ₽');assert.equal(specialist.skills,'Монтаж');
+ assert.equal(specialist.name,'Публичный синтетический материал');assert.equal(specialist.price,'от 1 251 ₽');assert.equal(specialist.skills,'Монтаж');
  assert.deepEqual(specialist.images,[`/api/service-publications/${id}/photos/${photo}`]);assert.deepEqual(fair.productPhotos,specialist.images);
  assert.equal(fair.category,'Посуда');assert.equal(fair.phone,'');assert.equal(fair.email,'');assert.deepEqual(marquee,{id,text:'Публичный синтетический материал',href:'https://example.invalid/'});
  for(const value of [specialist,fair,marquee])for(const secret of ['+79990000000','private@example.invalid','@private_fixture','Приватная улица','Приватный комментарий','45.123456'])assert.equal(JSON.stringify(value).includes(secret),false);

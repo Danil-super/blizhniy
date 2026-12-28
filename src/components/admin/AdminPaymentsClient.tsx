@@ -209,7 +209,6 @@ function RefundProcessInfo() {
             <AlertTriangle className="h-4 w-4 text-amber-600" />
             Основание
           </div>
-          <p className="mt-2 text-sm leading-6 text-slate-600">Админ фиксирует причину: дубль оплаты, техническая ошибка, отказ до публикации или спорный случай.</p>
         </div>
         <div className="rounded-lg border border-slate-200 bg-white p-3">
           <div className="flex items-center gap-2 font-bold text-[#060b27]">

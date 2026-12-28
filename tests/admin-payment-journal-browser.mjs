@@ -60,7 +60,8 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
   const context=await browser.newContext({viewport:{width:refunds?390:1280,height:844}});
   const page=await context.newPage(), requests=[], foreign=[], legacy=[], errors=[];
   const id=index=>'10000000-0000-4000-8000-'+String(index).padStart(12,'0');
-  const adminId=id(200), createdAt='2026-11-25T14:00:00.123456Z', effectAt='2026-11-25T14:01:00.123456Z';
+  const day=new Date(Date.now()-86400000).toISOString().slice(0,10);
+  const adminId=id(200), createdAt=day+'T14:00:00.123456Z', effectAt=day+'T14:01:00.123456Z';
   const row={
    id:id(1), targetId:id(201), targetType:'listing', amount:'199.30', createdAt, orderStatus:'created',
    providerStatus:'unknown', capturedAt:null, reconciliation:'blocked', reconciliationCode:'attempts_exhausted',
@@ -182,7 +183,7 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    assert.deepEqual(commands,[]);
    const number=region.getByRole('textbox',{name:'Номер заказа'});
    await approve.press('Enter');
-   await form.getByLabel('Причина').fill('Отменённое решение по предыдущему заказу.');
+   assert.equal(await form.getByLabel('Причина').count(),0);
    await form.getByRole('checkbox').check();
    await number.fill('не номер');
    await region.getByRole('button',{name:'Найти заказ'}).click();
@@ -195,7 +196,7 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    assert.deepEqual(commands,[]);
    await approve.press('Enter');
    assert.equal(await form.getByRole('checkbox').isChecked(),false);
-   await form.getByLabel('Причина').fill('Локальная проверка возврата.');
+   assert.equal(await form.getByLabel('Причина').count(),0);
    await form.getByRole('checkbox').check();
    await form.getByRole('button',{name:'Подтвердить возврат'}).click();
    const unknown=region.getByText('Результат операции не подтверждён.',{exact:false});
@@ -229,7 +230,7 @@ for(const refunds of [false,true])test(`the built TEST journal paginates and cle
    const providerNumber=recover.getByLabel('Номер возврата в ЮKassa');
    assert.equal(await focused(providerNumber),true);
    await providerNumber.fill(id(102));
-   await recover.getByLabel('Причина').fill('Проверка исходной операции.');
+   assert.equal(await recover.getByLabel('Причина').count(),0);
    recoveryGate=new Promise(resolve=>{releaseRecovery=resolve;});
    const recoveryStarted=new Promise(resolve=>{receivedRecovery=resolve;});
    await recover.getByRole('button',{name:'Сверить возврат'}).press('Enter');

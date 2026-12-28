@@ -29,7 +29,7 @@ export function ListingPaymentStatus({snapshot,resuming=false,testMode=false,tar
   <h2 ref={heading} tabIndex={focusCompletion?-1:undefined} className="text-xl font-bold text-slate-950">{title}</h2>
   <p className="mt-2 text-sm leading-6 text-slate-700">{message}</p>
   <dl className="mt-5 grid grid-cols-2 gap-3 border-t border-slate-200 pt-4 text-sm">
-   <div><dt className="text-slate-600">Сумма заказа</dt><dd className="mt-1 font-semibold text-slate-950">{order.amount.replace('.',',')} ₽</dd></div>
+   <div><dt className="text-slate-600">Сумма заказа</dt><dd className="mt-1 font-semibold text-slate-950">{order.amount.replace(/\.00$/,'').replace('.',',')} ₽</dd></div>
    <div><dt className="text-slate-600">Срок размещения</dt><dd className="mt-1 font-semibold text-slate-950">{order.durationDays} дн.</dd></div>
   </dl>
  </div>;

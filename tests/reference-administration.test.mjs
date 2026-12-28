@@ -74,7 +74,7 @@ test("tariff edits reject implicit coercion, fractional kopeks and protected fie
   const admin = new TariffAdministration(fixture.db);
   const base = { id: "listing-publication" };
   for (const input of [null, [], {}, base, { ...base, price: undefined },
-    ...["199", NaN, Infinity, -1, 0.001, 1e-7, 10000000000, {}, null].map(price => ({ ...base, price })),
+    ...["199", NaN, Infinity, -1, 0.29, 0.001, 1e-7, 10000000000, {}, null].map(price => ({ ...base, price })),
     ...[0, -1, 1.5, 3651, "30", undefined].map(durationDays => ({ ...base, durationDays })),
     { ...base, active: "false" }, { ...base, name: " " }, { ...base, name: "\ud800" },
     { ...base, action: "job-response", price: 0 }, { ...base, role: "admin", price: 0 },
@@ -84,14 +84,14 @@ test("tariff edits reject implicit coercion, fractional kopeks and protected fie
 
 test("tariff edits bind exact decimal text and explicit nullable duration", async () => {
   const fixture = database();
-  assert.equal(await new TariffAdministration(fixture.db).updateTariff(token, { id: "listing-publication", name: "  Публикация  ", price: 0.29, active: false, durationDays: null }), true);
+  assert.equal(await new TariffAdministration(fixture.db).updateTariff(token, { id: "listing-publication", name: "  Публикация  ", price: 29, active: false, durationDays: null }), true);
   const write = fixture.calls.find(call => call.sql.startsWith("update app.tariffs"));
-  assert.deepEqual(write.values, ["listing-publication", "Публикация", "0.29", false, true, null]);
+  assert.deepEqual(write.values, ["listing-publication", "Публикация", "29.00", false, true, null]);
   assert.ok(!write.sql.includes("action=") && !write.sql.includes("insert"));
 });
 
 test("omitted tariff duration differs from null; zero and maximum prices are valid", async () => {
-  for (const price of [0, 9999999999.99]) {
+  for (const price of [0, 9999999999]) {
     const fixture = database();
     await new TariffAdministration(fixture.db).updateTariff(token, { id: "listing-publication", price });
     const write = fixture.calls.find(call => call.sql.startsWith("update app.tariffs"));

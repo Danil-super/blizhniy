@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useId,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {workModeration,WorkModerationClientError,type WorkReviewDetail,type WorkReviewItem,type WorkReviewQueue} from '@/lib/client-work-moderation';
 import {notifyAccountSessionChange} from '@/lib/local-account';
 import {draftButton} from '@/components/listings/PrivateDraftEditor';
@@ -20,11 +20,10 @@ function ReviewPhoto({actor,id,photo,index,count}:{actor:string;id:string;photo:
   <p role="status">{error?'Не удалось загрузить фотографию. Не одобряйте её без проверки.':'Загружаем фотографию…'}</p>;
 }
 export function WorkModerationWorkspace({actor,visible}:{actor:string;visible:boolean}){
- const [queue,setQueue]=useState<WorkReviewQueue|null>(null),[detail,setDetail]=useState<WorkReviewDetail|null>(null),[note,setNote]=useState('');
+ const [queue,setQueue]=useState<WorkReviewQueue|null>(null),[detail,setDetail]=useState<WorkReviewDetail|null>(null);
  const [message,setMessage]=useState<string|null>(null),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[photo,setPhoto]=useState(0);
  const scope=useRef<AbortController|null>(null),epoch=useRef(0),locked=useRef(false);
- const noteId=useId();
- useDraftLeaveGuard(uncertain||!!note.trim()&&detail?.request.state==='pending');
+ useDraftLeaveGuard(uncertain);
  const run=useCallback(async<T,>(work:(signal:AbortSignal|undefined)=>Promise<T>,apply:(value:T)=>void,write=false)=>{
   if(!visible||locked.current)return;locked.current=true;setBusy(true);setMessage(null);if(write)setUncertain(true);const generation=epoch.current;
   try{const result=await work(scope.current?.signal);if(epoch.current===generation)apply(result);}
@@ -37,11 +36,11 @@ export function WorkModerationWorkspace({actor,visible}:{actor:string;visible:bo
   return()=>{epoch.current=generation+1;controller.abort();};
  },[actor,visible,run]);
  function open(item:WorkReviewItem,readback=false){
-  if(!readback&&(uncertain||note.trim()&&detail?.request.state==='pending')&&!window.confirm('Закрыть текущую проверку? Несохранённая причина отказа будет потеряна; отправленное решение не отменяется.'))return;
+  if(!readback&&uncertain&&!window.confirm('Закрыть проверку? Отправленное решение не отменяется.'))return;
   void run(signal=>workModeration.adminInspect(actor,item,{signal}),value=>{
    setDetail(value);setPhoto(0);setUncertain(false);
    if(value.request.state!=='pending')removeFromQueue(item.id);
-   if(!readback||value.request.state!=='pending')setNote(value.request.note??'');
+
   });
  }
  function removeFromQueue(id:string){
@@ -49,9 +48,9 @@ export function WorkModerationWorkspace({actor,visible}:{actor:string;visible:bo
  }
  function decide(state:'approved'|'rejected'){
   if(!detail?.request.id||detail.request.state!=='pending'||uncertain)return;
-  const reason=state==='rejected'?note.trim():null;if(state==='rejected'&&!reason){setMessage('Укажите причину отказа.');return;}
+  const reason=state==='rejected'?'Публикация отклонена администратором.':null;
   const item={id:detail.request.id,publicationId:detail.snapshot.id,kind:detail.snapshot.kind,revision:detail.snapshot.revision,title:detail.snapshot.form.title,updatedAt:detail.snapshot.updatedAt};
-  void run(signal=>workModeration.adminDecide(actor,item,state,reason,{signal}),value=>{setDetail(current=>current?{...current,request:value}:null);setUncertain(false);setNote(value.note??'');
+  void run(signal=>workModeration.adminDecide(actor,item,state,reason,{signal}),value=>{setDetail(current=>current?{...current,request:value}:null);setUncertain(false);
    removeFromQueue(item.id);},true);
  }
  if(!visible)return null;
@@ -78,10 +77,9 @@ export function WorkModerationWorkspace({actor,visible}:{actor:string;visible:bo
      <button type="button" className={draftButton} disabled={busy||photo>=photos.length-1} onClick={()=>setPhoto(value=>value+1)}>Следующая фотография</button></div>
    </div>}
    <p className="mt-5" role="status">{detail.request.state==='approved'?'Одобрено для оплаты. Публикация ещё не размещена.':detail.request.state==='rejected'?`Отклонено: ${detail.request.note}`:'Решение ещё не принято.'}</p>
-   {detail.request.state==='pending'&&<div className="mt-4"><label htmlFor={noteId} className="block font-semibold">Причина отказа</label>
-    <textarea id={noteId} className="mt-2 min-h-24 w-full rounded-lg border border-slate-500 p-3" maxLength={1000} value={note} disabled={busy} onChange={event=>setNote(event.target.value)}/>
+   {detail.request.state==='pending'&&<div className="mt-4">
     <div className="mt-3 flex flex-wrap gap-3"><button type="button" className={draftButton} disabled={busy||uncertain||!!detail.issues.length} onClick={()=>decide('approved')}>Одобрить для оплаты</button>
-     <button type="button" className={draftButton} disabled={busy||uncertain||!note.trim()} onClick={()=>decide('rejected')}>Отклонить с причиной</button></div>
+     <button type="button" className={draftButton} disabled={busy||uncertain} onClick={()=>decide('rejected')}>Отклонить</button></div>
    </div>}
    <button type="button" className={`${draftButton} mt-4`} disabled={busy} onClick={()=>open({id:detail.request.id!,publicationId:detail.snapshot.id,kind:detail.snapshot.kind,revision:detail.snapshot.revision,title:form.title,updatedAt:detail.snapshot.updatedAt},true)}>Сверить решение</button>
   </section>}

@@ -26,7 +26,7 @@ export function PrivateDraftPublicationCheck({owner,id,revision,disabled}:{owner
    <p className="font-semibold">{report.checksPassed?'Проверка данных пройдена.':'До публикации нужно исправить:'}</p>
    {report.issues.length>0&&<ul className="list-disc space-y-1 pl-5">{report.issues.map((issue,index)=><li key={`${issue.field}-${index}`}>{issue.message}</li>)}</ul>}
    {report.tariff&&<dl className="grid gap-1 sm:grid-cols-[auto_1fr]"><dt>Тариф</dt><dd>{report.tariff.name}</dd>
-    <dt>Стоимость размещения</dt><dd>{report.tariff.amount.replace('.',',')} ₽</dd><dt>Срок</dt><dd>{report.tariff.durationDays} дн.</dd></dl>}
+    <dt>Стоимость размещения</dt><dd>{report.tariff.amount.replace(/\.00$/,'').replace('.',',')} ₽</dd><dt>Срок</dt><dd>{report.tariff.durationDays} дн.</dd></dl>}
    <p className="text-sm text-slate-600">Это проверка данных, а не публикация или платёж.</p>
    <p className="text-sm text-slate-600">Тариф действует на момент проверки; перед оплатой он будет проверен снова. Отправка на публикацию и оплата ещё не подключены.</p>
   </div>}

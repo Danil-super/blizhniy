@@ -130,7 +130,7 @@ function formatBudget(value: WorkRequestRow["budget"]) {
     return "по договоренности";
   }
 
-  return `${new Intl.NumberFormat("ru-RU").format(numeric).replace(/\u00a0/g, " ")} ₽`;
+  return `${new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(numeric).replace(/\u00a0/g, " ")} ₽`;
 }
 
 function mediaUrls(row: WorkRequestRow) {

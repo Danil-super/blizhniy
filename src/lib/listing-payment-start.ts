@@ -47,11 +47,35 @@ export async function directConfirmation(client:Dispatcher,owner:string,order:Pr
  }
 }
 
-export function openPayment(id:string,fallback:string,confirmationUrl?:string,renewal?:'renewal'){
+export function openPayment(id:string,fallback:string,confirmationUrl?:string,renewal?:'renewal',savedForm=false){
  const flow=renewal??(fallback.includes('type=application')?'application':fallback.includes('type=specialist')?'specialist':fallback.includes('type=vacancy')?'vacancy':fallback.includes('type=workRequest')?'workRequest':'listing');
  globalThis.window?.reportCheckout?.(id,flow,confirmationUrl?'redirect':'start');
  if(confirmationUrl){
   try{sessionStorage.setItem('blizhniy:placement-provider-return',id);}catch{/* The status route also works without storage. */}
  }
+ if(savedForm){
+  // Replace only the submitted form. Back must not restore a stale editable copy, even from bfcache.
+  const path={listing:'/cabinet/obyavleniya',workRequest:'/cabinet/zakazy',vacancy:'/cabinet/vakansii',specialist:'/cabinet/specialist',application:'/cabinet/otkliki'}[flow==='renewal'?'listing':flow];
+  try{
+   window.history.replaceState(window.history.state,'',path);
+   window.addEventListener('pageshow',event=>{if(event.persisted)window.location.replace(path);},{once:true});
+  }catch{window.location.replace(confirmationUrl||fallback);return;}
+ }
  window.location.assign(confirmationUrl||fallback);
+}
+
+type PaymentReader={read:(owner:string,id:string,options:{signal:AbortSignal})=>Promise<{order:{id:string;status:string};targetClosed?:boolean}|null>};
+// A resume click can only read or recover the original intent. It never prepares a new order.
+export async function resumeCheckout(reader:PaymentReader,client:Required<Dispatcher>,owner:string,id:string,signal:AbortSignal){
+ signal.throwIfAborted();
+ const snapshot=await reader.read(owner,id,{signal});
+ signal.throwIfAborted();
+ if(!snapshot||snapshot.order.id!==id||snapshot.targetClosed)return {message:'Заказ недоступен.'};
+ const {status}=snapshot.order;
+ if(status==='succeeded')return {message:'Оплата уже подтверждена.'};
+ if(status!=='created'&&status!=='pending')return {message:'Этот платёж закрыт.'};
+ const result=await client.dispatch(owner,id,{signal});
+ signal.throwIfAborted();
+ if(result.isTest&&result.confirmationUrl)return {url:result.confirmationUrl};
+ return {message:'Проверяем результат оплаты. Повторять платёж не нужно.'};
 }

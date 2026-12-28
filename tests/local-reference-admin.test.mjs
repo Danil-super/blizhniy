@@ -4,9 +4,9 @@ import { LocalAdminError, localReferenceAdmin, parseAdminPrice, parseAdminDurati
 
 const category = { id: "11111111-1111-4111-8111-111111111111", parent_id: null, slug: "tools", name: "Tools", sort_order: 10, active: false };
 const tariff = { id: "listing-publication", action: "listing_publication", name: "Publication", price: 0.29, durationDays: null, active: true };
-test("price parser keeps kopeks, zero and comma without rounding or coercing empty/exponent input", () => {
-  for (const [text, value] of [["0", 0], ["0.29", 0.29], [" 199,90 ", 199.9], ["9999999999.99", 9999999999.99]]) assert.equal(parseAdminPrice(text), value);
-  for (const text of ["", " ", "0.001", "1e3", "Infinity", "-1", "10000000000", "1,2.3", "0x10"]) assert.throws(() => parseAdminPrice(text), { code: "INVALID_INPUT" });
+test("price parser keeps whole rubles and zero, rejects kopeks without rounding or coercing empty/exponent input", () => {
+  for (const [text, value] of [["0", 0], [" 199 ", 199], ["9999999999", 9999999999]]) assert.equal(parseAdminPrice(text), value);
+  for (const text of ["", " ", "0.001", "1e3", "Infinity", "-1", "0.29","199,90","9999999999.99","10000000000", "1,2.3", "0x10"]) assert.throws(() => parseAdminPrice(text), { code: "INVALID_INPUT" });
 });
 test("duration parser distinguishes explicit unlimited from valid whole days", () => {
   assert.equal(parseAdminDuration(""), null);

@@ -9,7 +9,7 @@ const row=(kind='prodam')=>({id,ownerId:owner,revision:'9007199254740993',approv
 test('public listing projection preserves all four kinds, exact displayed price, category relation, seller name and ordered local photos',()=>{
  for(const kind of ['prodam','kuplyu','otdam-darom','arenda']){
   const result=mapPublicListing(row(kind),now);assert.ok(result);assert.equal(result.kind,kind);assert.equal(result.author,'Технический продавец');assert.equal(result.ownerKey,owner);assert.equal(result.subcategory,'Саженцы');assert.equal(result.isSubcategory,true);
-  assert.equal(result.price,kind==='arenda'?'от 100 ₽/сутки':'1 234,50 ₽');assert.deepEqual(result.images,[`/api/listings/${id}/photos/${photo}`]);assert.equal(result.phone,'+79990000000');assert.equal(result.messengerUrl,'https://t.me/synthetic_user');
+  assert.equal(result.price,kind==='arenda'?'от 100 ₽/сутки':'1 235 ₽');assert.deepEqual(result.images,[`/api/listings/${id}/photos/${photo}`]);assert.equal(result.phone,'+79990000000');assert.equal(result.messengerUrl,'https://t.me/synthetic_user');
  }
 });
 test('public listing projection does not serialize a hidden address, coordinates, private form, identity credentials or contact fields from the account',()=>{

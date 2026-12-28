@@ -111,7 +111,7 @@ test("admin listing and patches preserve contracts and share one runtime without
   assert.deepEqual(await (await app.handle(app.request(), "tariffs")).json(), { tariffs: app.tariffs });
   const edit = { id: app.categories[0].id, active: false };
   assert.deepEqual(await (await app.handle(app.request(edit, {}, "PATCH"), "categories")).json(), { category: app.categories[0] });
-  assert.deepEqual(await (await app.handle(app.request({ id: "listing-publication", price: 0.29 }, {}, "PATCH"), "tariffs")).json(), { status: "saved" });
+  assert.deepEqual(await (await app.handle(app.request({ id: "listing-publication", price: 29 }, {}, "PATCH"), "tariffs")).json(), { status: "saved" });
   assert.deepEqual(await (await app.handle(app.request({ ids: [edit.id] }, {}, "PATCH"), "category-order")).json(), { status: "saved" });
   assert.equal(app.calls.database, 1);
   assert.equal(app.calls.operations.length, 5);

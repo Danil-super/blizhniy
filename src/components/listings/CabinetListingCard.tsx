@@ -1,5 +1,6 @@
 "use client";
 
+import {ResumePaymentButton} from '@/components/payments/ResumePaymentButton';
 import Image from 'next/image';
 import Link from 'next/link';
 import {ImageIcon} from 'lucide-react';
@@ -68,7 +69,7 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
   const href = editable ? `/razmestit/obyavlenie?draft=${item.id}` : item.card.status === 'published' ? `/obyavlenie/${item.id}` : null;
   const place = [item.card.city, item.card.district].filter(Boolean).join(', ');
   const price = item.kind === 'otdam-darom' ? 'Бесплатно' : item.price === null ? 'Цена не указана' :
-    `${new Intl.NumberFormat('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(Number(item.price))} ₽`;
+    `${new Intl.NumberFormat('ru-RU', {minimumFractionDigits: 0, maximumFractionDigits: 0}).format(Number(item.price))} ₽`;
   const detailsId = `listing-status-${item.id}`;
 
   return <article className="flex h-full min-w-0 flex-col rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -90,7 +91,8 @@ export function CabinetListingCard({owner, item, open, onToggle, children,manage
       {!managePublication&&editable && <Link href={`/razmestit/obyavlenie?draft=${item.id}`} className={action}>Редактировать</Link>}
       {!managePublication&&editable&&draftRemovals&&<ListingOwnerRemoveButton owner={owner} id={item.id} revision={item.revision} target="listing" onChanged={onChanged}/>}
       {!managePublication&&item.card.status === 'published' && <Link href={`/obyavlenie/${item.id}`} className={action}>Посмотреть</Link>}
-      {['draft','pending_payment','paid'].includes(item.card.status)&&<button ref={opener} type="button" className={action} aria-haspopup="dialog" aria-expanded={open} aria-controls={detailsId} onClick={onToggle}>Статус и оплата</button>}
+      {managePublication&&item.card.status==='pending_payment'&&<ResumePaymentButton owner={owner} kind="listing" listingId={item.id} revision={item.revision} className={action}/>}
+      {(['draft','paid'].includes(item.card.status)||(!managePublication&&item.card.status==='pending_payment'))&&<button ref={opener} type="button" className={action} aria-haspopup="dialog" aria-expanded={open} aria-controls={detailsId} onClick={onToggle}>Статус и оплата</button>}
       {managePublication&&(canRenew||item.card.archiveRemoval||['draft','published','archived','blocked'].includes(item.card.status))&&<details data-listing-actions name={`listing-actions-${owner}`} className="relative w-full min-w-0 sm:w-auto sm:flex-1"><summary className={`${action} w-full cursor-pointer list-none`}>Действия</summary>
        <div className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-0.5 sm:absolute sm:bottom-full sm:right-0 sm:z-30 sm:mb-2 sm:mt-0 sm:w-60 sm:max-w-[80vw] sm:rounded-xl sm:p-1 sm:shadow-xl">
         {['draft','published','archived','blocked'].includes(item.card.status)&&<Link href={`/razmestit/obyavlenie?draft=${item.id}`} className={listingMenuAction}>Редактировать</Link>}

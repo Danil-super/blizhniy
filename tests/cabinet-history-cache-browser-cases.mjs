@@ -60,7 +60,7 @@ export async function testCachedCabinetScreen(origin, draftPath) {
     await page.addInitScript(({payment,title,draft})=>{
       window.privateFields=()=>draft?{
         title:document.querySelector('input[name="title"]')?.value===title,
-        price:document.querySelector('input[name="price"]')?.value==='199.99',
+        price:document.querySelector('input[name="price"]')?.value==='199',
         phone:!!sessionStorage.fixturePhone && document.querySelector('input[name="phone"]')?.value===sessionStorage.fixturePhone,
         photo:document.querySelector('figure img[src^="blob:"]')!==null,
       }:{

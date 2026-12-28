@@ -94,7 +94,8 @@ function StatusReader({cabinetOnReturn,resume,owner,paymentId,visible,testChecko
  const result=confirmed?(snapshot.fulfillment?'fulfilled':'verified-test'):null;
  const showCompletion=confirmed&&visible&&!busy&&!error&&!cancellationPending;
  const terminal=confirmed||snapshot?.order.status==='failed'||snapshot?.order.status==='refunded';
- const watch=cabinetOnReturn&&!resume&&snapshot?.testPublication&&['pending','succeeded'].includes(snapshot.order.status)&&!error;
+ // Keep automatic long polling off explicit recovery controls in a fresh tab.
+ const watch=cabinetOnReturn&&!resume&&snapshot?.testPublication&&(snapshot.order.status==='succeeded'||snapshot.order.status==='pending'&&providerReturn==='waiting')&&!error;
  const delays=watch?hostedChecksMs:providerReturn==='waiting'&&snapshot?.testPublication&&!error?returnCheckDelaysMs:statusCheckDelaysMs;
  const waitingForProvider=!resume&&providerReturn==='waiting'&&automaticChecks<delays.length;
  // An old link may be opened without the cabinet query or the provider's tab marker.

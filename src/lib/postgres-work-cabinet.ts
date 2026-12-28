@@ -22,10 +22,10 @@ export class PostgresWorkCabinetStore{
    const original=effectivePublicationStatusSql('w'),effective=this.renewals?`case when w.status='archived' and w.is_paid and w.expires_at<=statement_timestamp() then 'expired' else ${original} end`:original;
    const postmoderation=readPostmoderationEnabled();
    const checkout=postmoderation?`left join lateral(select p.id,p.status from app.payment_orders p
-    where p.target_id=w.id and p.target_type=w.kind and p.owner_id=w.author_id and p.status in ('created','pending','succeeded','failed')
-    order by (p.status in ('created','pending','succeeded')) desc,p.created_at desc,p.id desc limit 1) checkout on w.status='draft' and not w.is_paid`:'';
+    where p.target_id=w.id and p.target_type=w.kind and p.owner_id=w.author_id and p.status in ('created','pending','succeeded')
+    order by p.created_at desc,p.id desc limit 1) checkout on w.status='draft' and not w.is_paid`:'';
    const withPayment=postmoderation?`case when checkout.status='succeeded' then 'paid'
-    when checkout.status in ('created','pending','failed') then 'pending_payment' else ${effective} end`:effective;
+    when checkout.status in ('created','pending') then 'pending_payment' else ${effective} end`:effective;
    const status=postmoderation&&kind==='workRequest'?`case when exists(select 1 from app.applications chosen where chosen.work_publication_id=w.id and chosen.status='selected' and chosen.is_paid and chosen.sent_at is not null) then 'assigned' else ${withPayment} end`:withPayment;
    const orderStage=this.ownerLifecycle&&kind==='workRequest'?'app_owner_lifecycle.order_state(w.id)':null;
    const archived=`((${status}) in ('archived','expired')${orderStage?` or coalesce(${orderStage} in ('completed','cancelled','not_completed'),false)`:''})`;

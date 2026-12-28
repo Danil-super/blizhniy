@@ -19,23 +19,22 @@ export const refundButton='min-h-11 rounded-lg border border-slate-300 bg-white 
 const money=new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:0,maximumFractionDigits:2});
 
 function RefundForm({actor,row,kind,busy,onCancel,onSubmit}:{actor:string;row:RefundPayment;kind:'approve'|'recover';busy:boolean;onCancel:()=>void;onSubmit:(action:Action)=>void}){
+ const reason=kind==='approve'?'Полный возврат по решению администратора':'Сверка ранее созданного возврата';
  const [providerId,setProviderId]=useState(row.providerRefundId??'');
- const [reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false),[error,setError]=useState('');
- const providerNumber=useRef<HTMLInputElement>(null), reasonField=useRef<HTMLTextAreaElement>(null);
- useEffect(()=>{(providerNumber.current??reasonField.current)?.focus();},[]);
+ const [confirmed,setConfirmed]=useState(false),[error,setError]=useState('');
+ const providerNumber=useRef<HTMLInputElement>(null), confirmation=useRef<HTMLInputElement>(null);
+ useEffect(()=>{(providerNumber.current??confirmation.current)?.focus();},[]);
  return <form aria-label={kind==='approve'?'Решение о полном возврате':'Сверка возврата'} className="rounded-lg border border-blue-200 bg-blue-50 p-4" onSubmit={event=>{
   event.preventDefault();setError('');try{
    if(kind==='approve'&&!confirmed)throw Error();
    onSubmit(parseAdminRefundCommand({action:kind,expectedAdminId:actor,input:kind==='approve'?{id:crypto.randomUUID(),paymentIntentId:row.id,reason}:{id:crypto.randomUUID(),operationId:row.operationId,providerRefundId:providerId,reason}}) as Action);
-  }catch{setError(kind==='approve'?'Укажите причину до 500 символов обычным текстом и подтвердите решение.':'Проверьте номер возврата и укажите причину до 500 символов.');}
+  }catch{setError(kind==='approve'?'Подтвердите решение о возврате.':'Проверьте номер возврата.');}
  }}>
   <h3 className="font-bold text-slate-950">{kind==='approve'?'Полный возврат платы за размещение':'Сверка существующего возврата'} · {money.format(Number(row.amount))}</h3>
   <p className="mt-1 break-all text-sm text-slate-800">Заказ {row.id}</p>
   <p className="mt-1 text-sm leading-6 text-slate-700">{kind==='approve'?'Возврат отменит срок этой покупки. Прежний оплаченный остаток сохранится.':'Проверим результат уже созданного возврата без повторной отправки денег.'}</p>
   {kind==='recover'&&!row.providerRefundId&&<label className="mt-3 block text-sm font-bold text-slate-700">Номер возврата в ЮKassa<input ref={providerNumber} value={providerId} onChange={e=>setProviderId(e.target.value)} required maxLength={36} disabled={busy} className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 font-normal"/><span className="mt-1 block text-xs font-normal text-slate-600">Возьмите номер созданного возврата в кабинете ЮKassa.</span></label>}
-  <label className="mt-3 block text-sm font-bold text-slate-700">Причина<textarea ref={reasonField} value={reason} onChange={e=>setReason(e.target.value)} required maxLength={500} rows={3} disabled={busy} className="mt-1 block w-full resize-y rounded-lg border border-slate-300 bg-white p-3 font-normal text-slate-950"/></label>
-  <p className="mt-1 text-right text-xs text-slate-600">{reason.length}/500</p>
-  {kind==='approve'&&<label className="mt-2 flex items-start gap-2 text-sm text-slate-800"><input type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} required disabled={busy} className="mt-1"/>Вернуть полную сумму этой покупки.</label>}
+  {kind==='approve'&&<label className="mt-2 flex items-start gap-2 text-sm text-slate-800"><input ref={confirmation} type="checkbox" checked={confirmed} onChange={e=>setConfirmed(e.target.checked)} required disabled={busy} className="mt-1"/>Вернуть полную сумму этой покупки.</label>}
   {error&&<p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
   <div className="mt-3 flex flex-wrap gap-2"><button type="submit" disabled={busy} className={refundButton}>{kind==='approve'?'Подтвердить возврат':'Сверить возврат'}</button><button type="button" disabled={busy} className={refundButton} onClick={onCancel}>Отмена</button></div>
  </form>;

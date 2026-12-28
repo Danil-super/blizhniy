@@ -32,7 +32,7 @@ export function ApplicationDetail({value,busy,unknown,onDecision,onRefresh,onClo
    <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/50 p-4 sm:p-5">
     <div className="flex items-center gap-3"><span aria-hidden="true" className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-2xl font-bold text-blue-800">{value.snapshot.name.slice(0,1)}</span>
      <div className="min-w-0"><h3 className="break-words text-xl font-bold text-slate-950">{value.snapshot.name}</h3><p className="mt-1 break-words text-sm text-slate-700">{value.snapshot.profession}</p></div></div>
-    <p className="mt-4 font-semibold text-slate-950">Стоимость работ: {new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(value.snapshot.price))} ₽</p>
+    <p className="mt-4 font-semibold text-slate-950">Стоимость работ: {new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(Number(value.snapshot.price))} ₽</p>
     {(value.snapshot.about??value.snapshot.skills)&&<div className="mt-4"><h4 className="text-sm font-semibold text-slate-950">О себе</h4><p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">{value.snapshot.about??value.snapshot.skills}</p></div>}
     {order&&!selected&&value.view==='recipient'&&actionable&&<p className="mt-3 text-sm text-slate-600">Контакты откроются после выбора исполнителя.</p>}
     {(phone||email||messenger)&&<div className="mt-4 grid min-w-0 gap-2 sm:grid-cols-2">

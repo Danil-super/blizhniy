@@ -24,12 +24,17 @@ export async function checkReporting(db){
   await client.query('rollback to savepoint denied');
   await assert.rejects(client.query('select * from app_reporting.steps'),{code:'42501'});
   await client.query('rollback to savepoint denied');
-  await client.query("select app_reporting.mark('server','error'),app_reporting.mark('listing','open')");
+  await assert.rejects(client.query('select * from app_reporting.checkout_days'),{code:'42501'});
+  await client.query('rollback to savepoint denied');
+  await client.query("select app_reporting.mark('server','error'),app_reporting.mark('listing','open'),app_reporting.mark('listing','paid')");
   if(card)await client.query("select app_reporting.view_card('listing',$1,null)",[card.id]);
   const {rows:[{report}]}=await read();
   assert.ok(report.users>0);
   for(const mode of ['live','test']){
    const expected=totals.find(row=>row.is_test===(mode==='test'));
+   const server=Object.values(report.checkout[mode]??{});
+   assert.equal(server.reduce((sum,row)=>sum+(row.paid??0),0),expected?.n??0);
+   assert.equal(report.journeys.listing.paid,1);
    assert.equal(report.finance[mode].gross,Number(expected?.gross??0));
    assert.equal(report.finance[mode].paid,expected?.n??0);
   }

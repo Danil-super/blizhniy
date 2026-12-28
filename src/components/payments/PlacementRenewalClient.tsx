@@ -1,4 +1,5 @@
 'use client';
+import {ResumePaymentButton} from '@/components/payments/ResumePaymentButton';
 import {PaymentOfferNotice} from '@/components/payments/PaymentOfferNotice';
 import {useLocalPaymentSimulation} from '@/components/listings/ListingWorkflowProvider';
 import Link from 'next/link';
@@ -86,11 +87,11 @@ function Renewal({owner,id,revision,kind,visible}:{owner:string;id:string;revisi
  const terms=quote?.activePayment??quote?.tariff;
  return <div data-report-flow="renewal" hidden={!visible} inert={!visible} aria-busy={busy}>
   <p className="text-sm leading-6 text-slate-700">Оставшееся оплаченное время сохранится. Если срок уже истёк, новый начнётся после подтверждения оплаты.</p>
-  {terms&&!pending&&<div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4"><p className="font-bold text-slate-950">Ещё {terms.durationDays} дн. · {new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',maximumFractionDigits:2}).format(Number(terms.amount))}</p><PaymentOfferNotice/></div>}
+  {terms&&!pending&&<div className="mt-4 rounded-lg border border-blue-200 bg-blue-50 p-4"><p className="font-bold text-slate-950">Ещё {terms.durationDays} дн. · {new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB',minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(terms.amount))}</p><PaymentOfferNotice/></div>}
   {pending&&<p role="status" className="mt-4 text-sm text-slate-700">Сначала проверим начатую оплату. Новый заказ не создаётся.</p>}
   {notice&&<p role="status" className="mt-3 text-sm text-slate-700">{notice}</p>}
   {error&&<p role="alert" className="mt-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">{error}</p>}
-  <div className="mt-5 flex flex-wrap gap-2">{pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform(true)}>Проверить начатую оплату</button>:quote?<button data-report-submit="" type="button" className={button} disabled={busy} onClick={()=>void perform(false)}>{quote.activePayment?'Открыть начатую оплату':'Оплатить продление'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(v=>v+1)}>Проверить тариф</button>}<Link className={button} href={cabinet[kind]}>В кабинет</Link></div>
+  <div className="mt-5 flex flex-wrap gap-2">{pending?<button type="button" className={button} disabled={busy} onClick={()=>void perform(true)}>Проверить начатую оплату</button>:quote?.activePayment?<ResumePaymentButton kind={kind} owner={owner} paymentId={quote.activePayment.id} renewal className={button} disabled={busy}/>:quote?<button data-report-submit="" type="button" className={button} disabled={busy} onClick={()=>void perform(false)}>{quote.activePayment?'Открыть начатую оплату':'Оплатить продление'}</button>:<button type="button" className={button} disabled={busy||!ready} onClick={()=>setRetry(v=>v+1)}>Проверить тариф</button>}<Link className={button} href={cabinet[kind]}>В кабинет</Link></div>
  </div>;
 }
 

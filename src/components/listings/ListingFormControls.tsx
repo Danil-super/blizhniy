@@ -1,4 +1,5 @@
 "use client";
+import {rubleInput,rubleValue} from '../ruble-input';
 
 /* eslint-disable @next/next/no-img-element */
 
@@ -292,9 +293,9 @@ function BookingNumberInput({
         name={name}
         type="number"
         min={min}
-        max={9999999999.99}
-        step={/Price/.test(name)?'0.01':'1'}
-        inputMode={/Price/.test(name)?'decimal':'numeric'}
+        max={9999999999}
+        step={1}
+        {...(/Price/.test(name)?rubleInput:{inputMode:"numeric"})}
         defaultValue={defaultValue}
         className="mt-2 h-11 w-full rounded-lg border border-slate-300 bg-white px-4 text-sm outline-none transition focus:border-[#0875d1] focus:ring-2 focus:ring-blue-100 sm:h-12"
         placeholder={placeholder}
@@ -345,7 +346,7 @@ function todayInputValue() {
 
 function ListingPriceField({ defaultValue, gift }: { defaultValue?: string; gift: boolean }) {
   const [amount, setAmount] = useState(() => defaultValue && /^\d+(?:[.,]\d{1,2})?$/.test(defaultValue)
-    ? defaultValue : extractListingPriceDigits(defaultValue));
+    ? rubleValue(defaultValue) : extractListingPriceDigits(defaultValue));
   if (gift) return null;
   return (
     <label className="listing-price-field form-field block min-w-0" data-field-size="sm">
@@ -355,9 +356,7 @@ function ListingPriceField({ defaultValue, gift }: { defaultValue?: string; gift
           name="price"
           value={amount}
           onChange={event => setAmount(event.target.value)}
-          inputMode="decimal"
-          maxLength={13}
-          pattern="[0-9]+([.,][0-9]{1,2})?"
+          {...rubleInput}
           placeholder="12000"
           className="h-10 w-full rounded-lg border border-slate-300 px-3 pr-9 text-sm outline-none focus:border-[#0875d1] sm:h-12 sm:px-4 sm:pr-10 sm:text-base"
         />
@@ -595,7 +594,7 @@ export function ListingKindAndCategoryFields({
         </span>
       </label>
 
-      {isRental ? <input type="hidden" name="price" value={defaultPrice??''}/> :
+      {isRental ? <input type="hidden" name="price" value={rubleValue(defaultPrice)}/> :
         <ListingPriceField gift={kind === "otdam-darom"} defaultValue={defaultKind === "otdam-darom" ? undefined : defaultPrice} />}
 
       {isRental ? (

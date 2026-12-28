@@ -155,9 +155,9 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   // Advancing the scheduled read must not leave the original timer live.
   allowLaunch=false;order.status='pending';
   const beforeSwitch=reads.length;
-  if(kind==='listing')await page.evaluate(id=>sessionStorage.setItem('blizhniy:placement-provider-return',id),order.id);
   await page.goto(url);
-  await page.getByText('Платёж обрабатывается',{exact:true}).waitFor();
+  const pendingTitle=kind==='listing'?'Оплата начата':'Платёж обрабатывается';
+  await page.getByText(pendingTitle,{exact:true}).waitFor();
   const visibility=state=>page.evaluate(value=>{
    Object.defineProperty(document,'visibilityState',{configurable:true,value});
    document.dispatchEvent(new Event('visibilitychange'));
@@ -171,11 +171,22 @@ export async function checkOrderReadback(browser,origin,owner,kind){
   await page.clock.fastForward(30000);
   assert.deepEqual(reads.slice(beforeSwitch),['pending','refunded']);
   assert.equal(launches,1);
+  if(kind==='listing'){
+   // An actual provider return goes directly to the owner's cabinet.
+   order.status='pending';
+   await page.evaluate(id=>sessionStorage.setItem('blizhniy:placement-provider-return',id),order.id);
+   await page.route('**/api/account/listings',route=>route.fulfill({json:{items:[],nextCursor:null}}));
+   await page.route('**/api/account/profile',route=>route.fulfill({status:404,json:{error:{code:'NOT_FOUND'}}}));
+   await page.goto(url);
+   await page.waitForURL(origin+'/cabinet/obyavleniya?payment='+order.id);
+   assert.equal(launches,1);
+   await page.evaluate(()=>sessionStorage.removeItem('blizhniy:placement-provider-return'));
+  }
   // Signing out in another window must retire both the timer and the
   // visibility listener, even if the payment tab is still in the background.
   order.status='pending';
   await page.goto(url);
-  const processing=page.getByText('Платёж обрабатывается',{exact:true});
+  const processing=page.getByText(pendingTitle,{exact:true});
   await processing.waitFor();
   await visibility('hidden');
   const beforeLogout=reads.length;

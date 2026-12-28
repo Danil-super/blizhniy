@@ -11,9 +11,10 @@ export function extractListingPriceDigits(value?: string) {
 }
 
 export function formatListingPrice(value: number | string) {
-  const digits = typeof value === "number" ? String(Math.trunc(value)) : extractListingPriceDigits(value);
+  const digits = typeof value === "number" ? String(value) : value.replace(/[\s₽]/g, "").replace(",", ".");
   const amount = Number(digits);
 
+  if (amount > 0 && amount < 1) return "менее 1 ₽";
   if (!digits || !Number.isFinite(amount)) {
     return "";
   }

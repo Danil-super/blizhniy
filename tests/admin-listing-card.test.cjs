@@ -23,7 +23,7 @@ test('admin catalogue card shows the same useful fields as an owner card and kee
     card:{kind:'prodam',price:'3500.00',city:'Сочи',district:'Центральный',coverPhotoId:'10000000-0000-4000-8000-000000000002'}};
   const html = renderToStaticMarkup(React.createElement(load('ListingManagementCard'), {actor:'admin', item, selected:false, busy:false, onOpen() {}}));
   assert.match(html, /<article/);
-  for (const value of ['Комод', '3 500,00', 'Сочи, Центральный', 'published', 'data-photo="'+item.card.coverPhotoId+'"', 'Открыть объявление: Комод']) assert.ok(html.includes(value));
+  for (const value of ['Комод', '3 500 ₽', 'Сочи, Центральный', 'published', 'data-photo="'+item.card.coverPhotoId+'"', 'Открыть объявление: Комод']) assert.ok(html.includes(value));
   assert.doesNotMatch(html, /razmestit|Снять с публикации|Оплатить/);
 });
 test('admin gallery bounds rendered thumbnails but exposes navigation to every saved photograph', () => {

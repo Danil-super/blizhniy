@@ -1,4 +1,5 @@
 "use client";
+import {ResumePaymentButton} from '@/components/payments/ResumePaymentButton';
 import Link from 'next/link';
 import {formatPublicationDateTime} from '@/lib/publication-time';
 import {BriefcaseBusiness,Building2} from 'lucide-react';
@@ -15,7 +16,7 @@ export function WorkCabinetCard({owner,item,onEdit,onDetails,disabled,showDetail
  const renewals=usePlacementRenewals();
  const title=item.title||'Без названия',vacancy=item.kind==='vacancy';
  const place=[item.city,item.district].filter(Boolean).join(', ');
- const amount=item.amount===null?'По договорённости':`${new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(item.amount))} ₽`;
+ const amount=item.amount===null?'По договорённости':`${new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(Number(item.amount))} ₽`;
  const schedule=[item.schedule,item.workFormat].filter(Boolean).join(' · ');
  const detail=item.status==='assigned'?'Приём новых откликов закрыт.':schedule;
  const href=vacancy?`/vakansiya/${item.id}`:`/rabota/zakazy/${item.id}`;
@@ -26,6 +27,7 @@ export function WorkCabinetCard({owner,item,onEdit,onDetails,disabled,showDetail
  const actions=<>
   {showDetails&&<button type="button" className={actionClass} disabled={disabled} onClick={onDetails} aria-label={`Подробнее: ${title}`}>Подробнее</button>}
   {item.status==='assigned'?<Link href="/cabinet/otkliki?incoming=1" prefetch={false} className={actionClass}>Отклики и выполнение</Link>:
+   item.paymentId&&item.paymentStatus!=='succeeded'?<ResumePaymentButton owner={owner} kind={item.kind} paymentId={item.paymentId} className={actionClass} disabled={disabled}/>:
    paymentHref?<Link href={paymentHref} prefetch={false} className={actionClass}>{item.paymentStatus==='succeeded'?'Проверить публикацию':'Продолжить оплату'}</Link>:
    onEdit?<button type="button" className={actionClass} disabled={disabled} onClick={onEdit}>{editLabel}</button>:
    <Link href={editHref} prefetch={false} className={actionClass}>{editLabel}</Link>}
@@ -40,7 +42,7 @@ export function WorkCabinetCard({owner,item,onEdit,onDetails,disabled,showDetail
   <div className="flex min-w-0 flex-1 flex-col p-2 sm:p-3">
    <div className="flex flex-wrap items-center gap-1"><span className="inline-flex h-7 items-center gap-1 rounded-full border border-slate-200 px-2 text-xs font-semibold text-slate-700"><BriefcaseBusiness className="h-3.5 w-3.5 text-[#0875d1]" aria-hidden="true"/>{vacancy?'Вакансия':'Заказ'}</span>
     {item.status==='assigned'?<span className="inline-flex min-h-7 items-center rounded-full border border-cyan-200 bg-cyan-50 px-2 text-xs font-bold text-cyan-800">{workCompletionLabels[item.orderStage??'in_progress']}</span>:<StatusBadge status={item.status} compact/>}</div>
-   <h3 className="mt-1.5 text-sm font-bold leading-tight text-[#060b27] sm:text-base">{showDetails||(onEdit&&!paymentHref&&item.status!=='assigned'&&item.status!=='published')?<button type="button" disabled={disabled} onClick={showDetails?onDetails:onEdit}
+   <h3 className="mt-1.5 text-sm font-bold leading-tight text-[#060b27] sm:text-base">{item.paymentId&&item.paymentStatus!=='succeeded'?title:showDetails||(onEdit&&!paymentHref&&item.status!=='assigned'&&item.status!=='published')?<button type="button" disabled={disabled} onClick={showDetails?onDetails:onEdit}
     className="line-clamp-2 break-words text-left hover:text-[#0875d1] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700">{title}</button>:<Link href={item.status==='assigned'?'/cabinet/otkliki?incoming=1':item.status==='published'?href:paymentHref??editHref} prefetch={false} className="line-clamp-2 break-words hover:text-[#0875d1]">{title}</Link>}</h3>
    <p className="mt-1 break-words text-sm font-bold text-[#060b27] sm:text-base">{amount}</p>
    <p className="mt-1 flex items-start gap-1 text-xs text-slate-600"><Building2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true"/><span className="truncate">{item.organization||item.profession||'Специализация не указана'}</span></p>

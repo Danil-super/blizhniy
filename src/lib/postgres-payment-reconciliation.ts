@@ -104,6 +104,9 @@ export class PostgresPaymentReconciliationQueue{
     ($6='provider_pending' and q.last_code='processing_unavailable')) then 10
     ${networkRetry}
     ${transitionRetry}
+    -- The first nine delays total 505 seconds. Re-read after the ten-minute
+    -- confirmation window, even without a webhook. Only the provider can cancel.
+    when q.attempts=10 and $6='provider_pending' and q.last_code='provider_pending' then 105
     when q.attempts between 2 and 10 and (
      ($6='provider_pending' and q.last_code='processing_unavailable') or
      ($6 in ('provider_pending','capture_required') and q.last_code in ('provider_pending','capture_required')))

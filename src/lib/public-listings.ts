@@ -1,10 +1,11 @@
+import {formatListingPrice} from './listing-price.ts';
 import {parseListingDraftId,parseListingDraftRevision,parseListingDraftCursor} from './listing-draft-contract.ts';
 import {parseListingFormDraft} from './listing-form-contract.ts';import {checkListingFormContent} from './listing-publication-check';
 import {formatBookingPrice} from './booking-details';import type {Listing} from './types';
 import type {PublicText} from './publication-location-withdrawal';
 import {parsePublicPublicationTerms} from './publication-consent-terms.ts';
 export type PublicListingRow={publicationTerms?:unknown;id:string;ownerId:string;revision:string;approvedRevision:string|null;authorName:string|null;form:unknown;mediaIds:string[];isSubcategory:boolean;status:string;paid:boolean;viewCount:number;createdAt:string;publishedAt:string|null;expiresAt:string|null;testPublication?:boolean;locationWithdrawn?:boolean;publicText?:PublicText;phoneHidden?:boolean;messengerHidden?:boolean};
-const money=(value:string|null)=>!value||value==='0.00'?'по договоренности':`${value.split('.')[0].replace(/\B(?=(\d{3})+(?!\d))/g,' ')}${value.endsWith('.00')?'':','+value.split('.')[1]} ₽`;
+const money=(value:string|null)=>!value||value==='0.00'?'по договоренности':formatListingPrice(value);
 
 /** Public DTO allowlist, not an owner/editor snapshot. SQL must also prove current author/reference/photo eligibility. */
 export function mapPublicListing(row:PublicListingRow,now:number,options:{postmoderation?:boolean}={}):Listing|null{

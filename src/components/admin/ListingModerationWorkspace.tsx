@@ -4,12 +4,11 @@ import {adminListingModeration,AdminModerationClientError,type ModerationQueue,t
 import {notifyAccountSessionChange} from '@/lib/local-account';import {draftButton} from '@/components/listings/PrivateDraftEditor';
 import {useDraftLeaveGuard} from '@/components/listings/useDraftLeaveGuard';import {ModerationPhotoPreview} from './ModerationPhotoPreview';
 import {ListingModerationFields} from './ListingModerationFields';
-const field='mt-2 min-h-24 w-full rounded-lg border border-slate-500 p-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-700';
 export function ListingModerationWorkspace({actor,visible}:{actor:string;visible:boolean}){
- const [queue,setQueue]=useState<ModerationQueue|null>(null),[detail,setDetail]=useState<ModerationDetail|null>(null),[note,setNote]=useState('');
+ const [queue,setQueue]=useState<ModerationQueue|null>(null),[detail,setDetail]=useState<ModerationDetail|null>(null);
  const [busy,setBusy]=useState<string|null>(null),[error,setError]=useState<string|null>(null),[uncertain,setUncertain]=useState(false),[photo,setPhoto]=useState(0);
  const scope=useRef<AbortController|null>(null),epoch=useRef(0),locked=useRef(false);
- useDraftLeaveGuard(uncertain||!!note.trim()&&detail?.request.state==='pending');
+ useDraftLeaveGuard(uncertain);
  const run=useCallback(async<T,>(label:string,work:(signal:AbortSignal|undefined)=>Promise<T>,apply:(result:T)=>void,write=false)=>{
   if(!visible||locked.current)return;locked.current=true;setBusy(label);setError(null);if(write)setUncertain(true);const generation=epoch.current;
   try{const result=await work(scope.current?.signal);if(epoch.current===generation)apply(result);}
@@ -25,17 +24,17 @@ export function ListingModerationWorkspace({actor,visible}:{actor:string;visible
   return()=>{epoch.current=generation+1;controller.abort();};
  },[actor,visible,run]);
  function open(item:ModerationQueueItem,readback=false){
-  if(!readback&&(uncertain||detail?.request.state==='pending'&&note.trim())&&!window.confirm('Закрыть текущую проверку? Несохранённая причина отказа будет потеряна; отправленное решение не отменяется.'))return;
+  if(!readback&&uncertain&&!window.confirm('Закрыть проверку? Отправленное решение не отменяется.'))return;
   void run('Открываем сохранённую версию…',signal=>adminListingModeration.inspect(actor,item.id,item.listingId,{signal}),result=>{
-   setDetail(result);setPhoto(0);setUncertain(false);setNote(result.request.state==='pending'&&readback?note:result.request.note??'');
+   setDetail(result);setPhoto(0);setUncertain(false);
    if(result.request.state!=='pending')setQueue(current=>current?{...current,items:current.items.filter(entry=>entry.id!==result.request.id)}:null);
   });
  }
  function decide(state:'approved'|'rejected'){
   if(!detail?.request.id||detail.request.state!=='pending'||uncertain||locked.current)return;
-  const reason=state==='rejected'?note.trim():null;if(state==='rejected'&&!reason){setError('Укажите причину отказа.');return;}
+  const reason=state==='rejected'?'Публикация отклонена администратором.':null;
   void run('Сохраняем решение…',signal=>adminListingModeration.decide(actor,detail.request.id!,detail.snapshot.revision,state,reason,{signal}),result=>{
-   setDetail(current=>current?{...current,request:result}:null);setUncertain(false);setNote(result.note??'');
+   setDetail(current=>current?{...current,request:result}:null);setUncertain(false);
    setQueue(current=>current?{...current,items:current.items.filter(item=>item.id!==result.id)}:null);
   },true);
  }
@@ -61,10 +60,9 @@ export function ListingModerationWorkspace({actor,visible}:{actor:string;visible
      <button type="button" className={draftButton} disabled={photo>=photos.length-1||!!busy} onClick={()=>setPhoto(value=>value+1)}>Следующая фотография</button></div>
    </div>:<p className="mt-4">Фотографий нет.</p>}
    <div className="mt-5" role="status">{detail.request.state==='approved'?'Одобрено для оплаты. Объявление ещё не опубликовано.':detail.request.state==='rejected'?`Отклонено: ${detail.request.note}`:'Решение ещё не принято.'}</div>
-   {detail.request.state==='pending'&&<div className="mt-4"><label htmlFor="moderation-rejection-note" className="block font-semibold">Причина отказа</label>
-    <textarea id="moderation-rejection-note" className={field} maxLength={1000} value={note} disabled={!!busy} onChange={event=>setNote(event.target.value)}/>
+   {detail.request.state==='pending'&&<div className="mt-4">
     <div className="mt-3 flex flex-wrap gap-3"><button type="button" className={`${draftButton} border-green-700 bg-green-700 text-white hover:bg-green-800`} disabled={!!busy||uncertain||detail.check.issues.some(issue=>issue.field!=='tariff')} onClick={()=>decide('approved')}>Одобрить для оплаты</button>
-     <button type="button" className={`${draftButton} border-rose-300 text-rose-800 hover:bg-rose-50`} disabled={!!busy||uncertain||!note.trim()} onClick={()=>decide('rejected')}>Отклонить с причиной</button></div>
+     <button type="button" className={`${draftButton} border-rose-300 text-rose-800 hover:bg-rose-50`} disabled={!!busy||uncertain} onClick={()=>decide('rejected')}>Отклонить</button></div>
    </div>}
    <button type="button" className={`${draftButton} mt-4`} disabled={!!busy} onClick={()=>open({id:detail.request.id!,listingId:detail.snapshot.id,revision:detail.snapshot.revision,title:form.title},true)}>Сверить решение</button>
   </section>}

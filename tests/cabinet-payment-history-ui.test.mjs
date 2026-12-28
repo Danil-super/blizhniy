@@ -19,6 +19,7 @@ function harness(){
    if(name==='@/lib/local-account')return {notifyAccountSessionChange:()=>changes++};
    if(name==='@/lib/legal-documents')return {supportEmail:'support@example.invalid'};
    if(name==='@/lib/client-payment-history')return {PaymentHistoryClientError:ClientError,paymentHistory:{list(owner,cursor,options){const request={owner,cursor,options,...deferred()};requests.push(request);return request.promise;}}};
+   if(name.endsWith('/ResumePaymentButton'))return {ResumePaymentButton:'resume'};
    throw Error('Unexpected history dependency '+name);
   }});
  return{state,requests,ClientError,changes:()=>changes,setAuth:value=>auth=value,entry:()=>module.exports.PrimaryPaymentHistory(),render(owner='owner-a'){index=0;effectIndex=0;const tree=module.exports.History({owner});scheduled.splice(0).forEach(work=>work());return tree;},stop(){effects.forEach(effect=>effect.cleanup?.());}};
@@ -63,9 +64,11 @@ test('an available TEST order links to its exact payment while other records kee
   {...item('specialist','specialist'),status:'created'},item('completed','vacancy'),
  ],nextCursor:null});
  await flush();
- const links=nodes(h.render()).filter(node=>node.type==='link');
+ const rendered=nodes(h.render());
+ assert.deepEqual(rendered.filter(node=>node.type==='resume').map(node=>[node.props.owner,node.props.kind,node.props.paymentId]),[['owner-a','workRequest','original']]);
+ const links=rendered.filter(node=>node.type==='link');
  assert.deepEqual(links.map(node=>[text(node),node.props.href]),[
-  ['Продолжить','/oplata/original?type=workRequest'],['Перейти в раздел','/cabinet/zakazy'],
+  ['Перейти в раздел','/cabinet/zakazy'],
   ['Перейти в раздел','/cabinet/specialist'],['Перейти в раздел','/cabinet/vakansii'],
  ]);
  h.stop();

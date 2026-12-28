@@ -1,4 +1,5 @@
 "use client";
+import {rubleInput,rubleValue} from '../ruble-input';
 import {useRef,useState} from 'react';import {Field,PhotoField,TextAreaField} from '@/components/FormPanel';
 import {ListingLocationFields} from '@/components/listings/ListingFormControls';import {LegalConsentCheckbox,LegalLink} from '@/components/LegalConsentCheckbox';
 import {useCookieCabinetProfile} from '@/components/cabinet/CookieCabinetProfileProvider';import {fairCategories} from '@/lib/data';
@@ -29,7 +30,7 @@ export function ServicePublicationForm({owner,kind,initial,onSaved,onDirtyChange
    </section>:<Field name="title" label={kind==='fair'?'Название мастерской или ФИО':'Текст рекламы'} defaultValue={form?.title??''} minLength={kind==='marquee'?10:2} maxLength={kind==='marquee'?140:160} required/>}
    {kind==='marquee'?<Field name="href" label="Ссылка (необязательно)" type="url" maxLength={500} defaultValue={form?.kind==='marquee'?form.href??'':''} placeholder="https://..."/>:<>
     {kind==='specialist'?<div className="grid min-w-0 items-start gap-4 md:grid-cols-2"><PrimaryProfessionSelect defaultValue={specialist?.professionName??''} defaultId={initial?.professionId} required/>
-     <Field name="price" label="Стоимость работ, ₽" defaultValue={specialist?.price?.replace(/\.00$/,'').replace('.',',')??''} inputMode="decimal" maxLength={13} pattern="[0-9]+([.,][0-9]{1,2})?" title="Сумма цифрами; допускается до двух знаков после запятой." placeholder="Например, 1500" required/>
+     <Field name="price" label="Стоимость работ, ₽" {...rubleInput} defaultValue={rubleValue(specialist?.price)} placeholder="Например, 1500" required/>
      </div>:
      <PlacementSelect name="category" label="Категория ярмарки" placeholder="Выберите категорию" values={fairCategories} defaultValue={fair?.category} required/>}
     <ListingLocationFields cityFieldName="city" defaultCity={details?.cityName??profile?.city??'Краснодар'} defaultAddress={details?.address??undefined}

@@ -8,7 +8,7 @@ import {ListingManagementPhoto} from './ListingManagementPhoto';
 /** Same photo/content hierarchy as the owner's cards; only administrative actions are exposed. */
 export function ListingManagementCard({actor,item}:{actor:string;item:ListingManagementSummary}){
  const title=item.title||'Без названия',card=item.card;
- const price=card?.kind==='otdam-darom'?'Бесплатно':card?.price==null?'Цена не указана':`${new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(card.price))} ₽`;
+ const price=card?.kind==='otdam-darom'?'Бесплатно':card?.price==null?'Цена не указана':`${new Intl.NumberFormat('ru-RU',{minimumFractionDigits:0,maximumFractionDigits:0}).format(Number(card.price))} ₽`;
  const place=[card?.city,card?.district].filter(Boolean).join(', ');
  return <article className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
   <ListingManagementPhoto actor={actor} listingId={item.id} photoId={card?.coverPhotoId??null} alt={title}/>

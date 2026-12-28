@@ -24,9 +24,8 @@ function edit(input: unknown) {
     if (!name || name.length > 200) throw new TariffEditInputError();
   }
   if (Object.hasOwn(value, "price")) {
-    if (typeof value.price !== "number" || !Number.isFinite(value.price) || value.price < 0 || value.price > 9999999999.99 ||
-        !/^\d{1,10}(?:\.\d{1,2})?$/.test(String(value.price))) throw new TariffEditInputError();
-    // UI number in, exact decimal parameter out; never round fractional kopeks.
+    if (typeof value.price !== "number" || !Number.isSafeInteger(value.price) || value.price < 0 ||
+        value.price > 9999999999) throw new TariffEditInputError();
     price = value.price.toFixed(2);
   }
   const hasDuration = Object.hasOwn(value, "durationDays");

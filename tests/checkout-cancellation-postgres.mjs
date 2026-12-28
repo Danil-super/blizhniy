@@ -27,7 +27,7 @@ test('local checkout cancellation serializes with dispatch and preserves immutab
    await admin.query('insert into app.users(id,email,password_hash,email_verified_at) values($1,$2,$3,clock_timestamp())',[id,id+'@cancel.invalid','scrypt$131072$8$1$'+'a'.repeat(32)+'$'+'b'.repeat(128)]);
    await admin.query("insert into app.sessions(token_hash,user_id,scope,auth_version,expires_at) values($1,$2,'app',0,clock_timestamp()+interval '1 hour')",[hash,id]);return{id,token,hash};}
   const owner=await actor(),other=await actor(),intents=new PostgresPaymentIntentStore(ownerDb);
- async function purchase({actor=owner,targetType='listing',targetId=randomUUID(),shopId='local-fixture-shop',isTest=true,publicationMode,tariffId='local-checkout'}={}){
+ async function purchase({actor=owner,targetType='listing',targetId=randomUUID(),shopId='local-fixture-shop',isTest=true,publicationMode,minutesOld=0,tariffId='local-checkout'}={}){
    const binding={id:randomUUID(),ownerId:actor.id,targetType,targetId,targetRevision:'1',tariffId,amount:'199.00',durationDays:targetType==='application'?null:30,shopId,isTest};
    const amount={value:binding.amount,currency:'RUB'},description='Синтетическое размещение';
    const hosted=shopId!=='local-fixture-shop';
@@ -37,7 +37,7 @@ test('local checkout cancellation serializes with dispatch and preserves immutab
     ...(hosted?{description,receipt:{customer:{email:actor.id+'@cancel.invalid'},internet:true,items:[
      {amount,description,payment_mode:'full_payment',payment_subject:'service',quantity:1,vat_code:1}
     ]}}:{})});
-   await ownerDb.transaction(async tx=>{await intents.persistInTransaction(tx,{...binding,requestBody});await tx.query('insert into app.payment_orders(id,owner_id,creation_key,target_type,target_id,target_revision) values($1,$2,$3,$4,$5,1)',[binding.id,actor.id,randomUUID(),targetType,binding.targetId]);});return binding;
+   await ownerDb.transaction(async tx=>{await intents.persistInTransaction(tx,{...binding,requestBody});await tx.query('insert into app.payment_orders(id,owner_id,creation_key,target_type,target_id,target_revision,created_at) values($1,$2,$3,$4,$5,1,now()-make_interval(mins=>$6))',[binding.id,actor.id,randomUUID(),targetType,binding.targetId,minutesOld]);});return binding;
   }
   const cancel=(actor,binding)=>db.transaction(async tx=>{await tx.query("select set_config('blizhniy.checkout_cancel_session',$1,true)",[actor.hash]);await tx.query('insert into app.payment_checkout_cancellations(payment_id) values($1) on conflict(payment_id) do nothing',[binding.id]);return(await tx.query('select owner_id,target_type,cancelled_at::text from app.payment_checkout_cancellations where payment_id=$1',[binding.id])).rows[0];});
   const status=async id=>(await admin.query('select status from app.payment_orders where id=$1',[id])).rows[0].status;
@@ -264,7 +264,7 @@ test('local checkout cancellation serializes with dispatch and preserves immutab
      const forms=new(load('postgres-work-publications').PostgresWorkPublicationStore)(ownerDb,{[kind]:{ownerId:owner.id,shopId,publicationMode}});
      const form=load('work-publication-contract').parseWorkPublicationForm(kind,{title:'Проверка возврата к оплате'});
      const targetId=(await admin.query('insert into app.work_publications(author_id,kind,creation_key,form) values($1,$2,$3,$4) returning id',[owner.id,kind,randomUUID(),form])).rows[0].id;
-     const order=await purchase({targetType:kind,targetId,shopId,publicationMode});
+     const order=await purchase({targetType:kind,targetId,shopId,publicationMode,minutesOld:11});
      await intents.authorize(order);
      // The first HTTP response was lost. No provider link exists yet.
      assert.equal((await admin.query('select intent_id from app.payment_provider_links where intent_id=$1',[order.id])).rowCount,0);
@@ -279,6 +279,12 @@ test('local checkout cancellation serializes with dispatch and preserves immutab
      const receipt=await history.list(owner.token,owner.id,{id:order.id,targetType:kind});
      assert.equal(receipt.items[0].status,'pending');
      assert.equal((await admin.query('select status from app.payment_orders where id=$1',[order.id])).rows[0].status,'created');
+     // A local timer must not expire a linked order. Only the verified terminal status retires it.
+     assert.equal((await admin.query("select created_at < now()-interval '10 minutes' as overdue from app.payment_orders where id=$1",[order.id])).rows[0].overdue,true);
+     assert.ok((await cabinet.list(owner.token,owner.id,kind,null)).items.some(item=>item.id===targetId));
+     await admin.query("update app.payment_orders set status='failed' where id=$1",[order.id]);
+     assert.equal((await cabinet.list(owner.token,owner.id,kind,null)).items.some(item=>item.id===targetId),false);
+     assert.equal((await history.list(owner.token,owner.id,{id:order.id,targetType:kind})).items[0].status,'failed');
     }
    }finally{
     for(const [key,value] of old)if(value===undefined)delete process.env[key];else process.env[key]=value;

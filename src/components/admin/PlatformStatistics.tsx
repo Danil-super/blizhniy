@@ -26,9 +26,12 @@ function Bars({rows}:{rows:Ranking}){
  </li>)}</ol>:<p className={hint}>За этот период нет просмотров.</p>;
 }
 function Results({data}:{data:Statistics}){
- const [mode,setMode]=useState<'test'|'live'>('live');
+ const [mode,setMode]=useState<'test'|'live'>(data.finance.live.paid===0&&data.finance.test.paid>0?'test':'live');
  const [flow,setFlow]=useState<Flow>('listing');
  const f=data.finance[mode],p=data.publications,events=data.journeys[flow]??{};
+ const paymentFlow=funnelSteps[flow].includes('paid');
+ const server=data.checkout?.[mode]?.[flow];
+ const browserSteps=funnelSteps[flow].filter(key=>!['invalid','error'].includes(key)&&(!paymentFlow||!['paid','done'].includes(key)));
  const covered='Сбор данных с '+data.since.split('-').reverse().join('.')+'.';
  return <div className="grid min-w-0 gap-4">
   <section className={box}>
@@ -56,13 +59,20 @@ function Results({data}:{data:Statistics}){
    <h2 className={title}>Этапы действий</h2>
    <div className="mt-3 flex flex-wrap gap-2">{(Object.keys(flows) as Flow[]).map(key=>
     <button key={key} className={control} aria-pressed={key===flow} onClick={()=>setFlow(key)}>{flows[key]}</button>)}</div>
-   <div className="mt-2 grid gap-4 md:grid-cols-2"><Bars rows={funnelSteps[flow].filter(key=>!['invalid','error'].includes(key)).map(key=>({label:key==='done'?results[flow]:steps[key],views:events[key]??0}))}/>
-    <div className="mt-2">
-     <p className={title}>Ошибки</p>
-     <p className="mt-2 text-sm">При заполнении · {events.invalid??0}</p>
-     <p className="mt-2 text-sm">При отправке · {events.error??0}</p>
-     <p className={hint}>{covered} Показаны события браузеров с согласием на статистику этапов. Один человек может начать несколько раз или продолжить в другой день. Итоговые суммы сверяйте по блоку платежей.</p>
+   <div className="mt-4 grid gap-5 md:grid-cols-2">
+    <div><h3 className="font-bold">В браузере</h3>
+     <Bars rows={browserSteps.map(key=>({label:key==='done'?results[flow]:steps[key],views:events[key]??0}))}/>
+     <p className={hint}>{covered} Только с согласием на статистику этапов. {paymentFlow&&'Включает оба режима оплаты.'}</p>
+     <p className="mt-3 text-sm">Ошибки при заполнении · {events.invalid??0} · При отправке · {events.error??0}</p>
     </div>
+    {paymentFlow&&<div><h3 className="font-bold">По данным сервера · {mode==='test'?'Тестовые':'Реальные'}</h3>
+     {data.checkout?<Bars rows={[
+      {label:'Создан заказ на оплату',views:server?.created??0},
+      {label:'Оплата подтверждена',views:server?.paid??0},
+      {label:results[flow],views:server?.done??0},
+     ]}/>:<p className={hint}>Серверные этапы пока недоступны.</p>}
+     <p className={hint}>Каждая операция учитывается по своей дате. Завершённые продления показаны отдельно.</p>
+    </div>}
    </div>
   </section>
   <div className="grid gap-4 md:grid-cols-2">{(['cities','categories'] as const).map(key=><section key={key} className={box}>

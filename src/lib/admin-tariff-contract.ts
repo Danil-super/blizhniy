@@ -32,6 +32,7 @@ export function parseAdminTariffCommand(value:unknown):AdminTariffCommand{
  if(action==='recover'){const row=object(value,['resource','action','expectedAdminId','tariffId','id']);if(row.resource!=='tariffs')invalid();return {resource:'tariffs',action,expectedAdminId:parseListingDraftId(row.expectedAdminId),tariffId:slug(row.tariffId),id:parseListingDraftId(row.id)};}
  const row=object(value,['resource','action','expectedAdminId','input']);if(row.resource!=='tariffs'||action!=='change')invalid();
  const input=object(row.input,['id','tariffId','expectedRevision','name','price','durationDays','active','reason']);
+ if(!money(input.price).endsWith('.00'))invalid();
  return {resource:'tariffs',action:'change',expectedAdminId:parseListingDraftId(row.expectedAdminId),input:{id:parseListingDraftId(input.id),tariffId:slug(input.tariffId),expectedRevision:revision(input.expectedRevision),name:text(input.name,1,200),price:money(input.price),durationDays:duration(input.durationDays),active:bool(input.active),reason:text(input.reason,3,500)}};
 }
 function receipt(value:unknown):TariffReceipt{

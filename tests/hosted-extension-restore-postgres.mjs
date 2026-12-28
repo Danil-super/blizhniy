@@ -129,6 +129,7 @@ export async function testExtensionRestore({admin,source,sourceDb,docker,contain
   }
   await checkViews(db);
   await db.query(await readFile(new URL('../database/candidates/0116-platform-reporting.sql',import.meta.url),'utf8'));
+  await db.query(await readFile(new URL('../database/candidates/0117-checkout-stages.sql',import.meta.url),'utf8'));
   await checkReporting(db);
   await checks(upgraded);
   await save(upgraded,views);

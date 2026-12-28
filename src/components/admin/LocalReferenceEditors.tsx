@@ -1,4 +1,5 @@
 "use client";
+import {rubleInput,rubleValue} from '../ruble-input';
 
 import { useState } from "react";
 import type { FormEvent } from "react";
@@ -48,7 +49,7 @@ export function LocalTariffEditor({ row, save, invalid }: Actions & { row: Tarif
     <p className="break-all text-sm text-slate-600">{row.id} · {row.active ? "Активен" : "Отключён"}</p>
     <label className="block text-sm font-semibold text-brand-ink">Название тарифа<input name="name" defaultValue={row.name} maxLength={200} required className={inputStyle} /></label>
     <div className="grid gap-4 sm:grid-cols-2">
-      <label className="block text-sm font-semibold text-brand-ink">Цена, ₽<input name="price" inputMode="decimal" maxLength={13} defaultValue={row.price.toFixed(2)} required className={inputStyle} /></label>
+      <label className="block text-sm font-semibold text-brand-ink">Цена, ₽<input name="price" {...rubleInput} defaultValue={rubleValue(String(row.price))} required className={inputStyle} /></label>
       <label className="block text-sm font-semibold text-brand-ink">Срок, дней<input name="duration" inputMode="numeric" maxLength={4} defaultValue={row.durationDays ?? ""} className={inputStyle} /><span className="mt-1 block font-normal text-slate-600">Пусто — без срока</span></label>
     </div>
     <label className="flex min-h-11 items-center gap-3 text-sm text-brand-ink"><input name="active" type="checkbox" defaultChecked={row.active} className="h-5 w-5" />Тариф активен</label>

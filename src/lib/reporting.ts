@@ -34,6 +34,7 @@ export function parseReportRange(raw:unknown,now=new Date()){
 export type Finance={prepared:number;pending:number;failed:number;paid:number;gross:number;refunds:number;returned:number;average:number|null;samples:number;blocked:number};
 export type Ranking={label:string;views:number}[];
 export type Statistics={
+ checkout?:Partial<Record<'test'|'live',Partial<Record<Flow,{created?:number;paid?:number;done?:number}>>>>;
  users:number;confirmed:number;responses:number;completed:number;serverErrors:number;since:string;
  publications:Partial<Record<Flow|"fair"|"marquee",number>>;cities:Ranking;categories:Ranking;
  finance:Record<'test'|'live',Finance>;journeys:Partial<Record<Flow,Record<string,number>>>;

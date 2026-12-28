@@ -94,7 +94,7 @@ function formatPriceFrom(value?: number | string | null) {
     return undefined;
   }
 
-  return `от ${new Intl.NumberFormat("ru-RU").format(numeric).replace(/\u00a0/g, " ")} ₽`;
+  return `от ${new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(numeric).replace(/\u00a0/g, " ")} ₽`;
 }
 
 function skillsText(row: ApplicationRow) {
