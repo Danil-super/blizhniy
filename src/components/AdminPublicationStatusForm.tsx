@@ -50,7 +50,7 @@ export function AdminPublicationStatusForm({ entityType, id, onSaved, status, op
         body: JSON.stringify({
           entityType,
           id,
-          reason: String(formData.get("reason") ?? ""),
+          reason: "Статус изменён администратором.",
           status: String(formData.get("status") ?? ""),
         }),
         headers: {
@@ -92,15 +92,6 @@ export function AdminPublicationStatusForm({ entityType, id, onSaved, status, op
             </option>
           ))}
         </select>
-      </label>
-      <label className="grid gap-1 text-xs font-semibold text-slate-600">
-        Причина для владельца
-        <textarea
-          name="reason"
-          maxLength={1000}
-          className="min-h-20 resize-y rounded-md border border-slate-300 bg-white px-2 py-2 text-xs font-semibold text-slate-800 outline-none focus:border-[#0875d1]"
-          placeholder="Например: нарушены правила публикации, неактуальные контакты или требуется исправить описание."
-        />
       </label>
       {error ? <p className="rounded-md bg-red-50 px-2 py-1 text-xs font-semibold text-red-700">{error}</p> : null}
       <button type="submit" disabled={saving} className="inline-flex h-8 items-center justify-center rounded-md bg-[#0875d1] px-3 text-xs font-bold text-white transition hover:bg-[#0664b3] disabled:cursor-not-allowed disabled:opacity-60">

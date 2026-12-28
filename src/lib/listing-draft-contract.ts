@@ -67,8 +67,9 @@ export function parseListingDraft(value: unknown, forWrite = false): ListingDraf
   let price: string | null = null;
   if (Object.hasOwn(input, "price") && input.price !== null) {
     if (typeof input.price !== "string" || !/^(0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?$/.test(input.price)) throw new ListingDraftInputError();
+    if (forWrite && kind !== "otdam-darom" && !/^[0-9]+(?:\.0{1,2})?$/.test(input.price)) throw new ListingDraftInputError();
     const [whole, fraction = ""] = input.price.split(".");
-    price = `${whole}.${fraction.padEnd(2, "0")}`;
+    price = forWrite && kind === "otdam-darom" ? null : `${whole}.${fraction.padEnd(2, "0")}`;
   }
   return { kind, title: text("title", 160, false), description: text("description", 10000, true),
     categoryId: reference("categoryId"), cityId: reference("cityId"), price };

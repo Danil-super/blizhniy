@@ -40,21 +40,28 @@ export async function testLocalReferenceAdminUi(suite, db, { browser, origin, se
     assert.equal(await page.locator("main input").count(), 0);
     await page.screenshot({ path: "/tmp/blizhniy-reference-admin-denied.png", fullPage: true });
   });
-  await run("browser edits exact kopeks, nullable duration, activity and category name without extra writes", async page => {
+  await run("browser rejects kopeks and edits whole rubles, nullable duration, activity and category name without extra writes", async page => {
     await login(page); await page.goto(`${origin}/auth/local/admin`); await ready(page);
     let writes = 0; const errors = [];
     page.on("request", request => { if (request.url().includes("/api/admin/local/") && request.method() === "PATCH") writes++; });
     page.on("pageerror", () => errors.push("pageerror"));
     page.on("console", message => { if (["error", "warning"].includes(message.type())) errors.push(message.type()); });
-    await editor(page).getByLabel("Цена, ₽", { exact: true }).fill("0.001");
+    const price = editor(page).getByLabel("Цена, ₽", { exact: true });
+    assert.equal(await price.getAttribute("inputmode"), "numeric");
+    await price.fill("");
+    for (const invalid of ["0.001", "0,29", "0.29"]) {
+      await price.fill(invalid);
+      assert.equal(await price.inputValue(), "");
+    }
     await editor(page).getByRole("button", { name: "Сохранить тариф", exact: true }).click();
-    await page.getByRole("alert").filter({ hasText: "двух знаков" }).waitFor(); assert.equal(writes, 0);
-    await editor(page).getByLabel("Цена, ₽", { exact: true }).fill("0,29");
+    assert.equal(await price.evaluate(input => input.validity.valueMissing), true);
+    assert.equal(writes, 0);
+    await price.fill("29");
     await editor(page).getByLabel("Срок, дней").fill("");
     await editor(page).getByLabel("Тариф активен", { exact: true }).check();
     await editor(page).getByRole("button", { name: "Сохранить тариф", exact: true }).click();
     await page.getByRole("status").filter({ hasText: "Изменения сохранены" }).waitFor();
-    assert.deepEqual((await db.query("select price::text,duration_days,active from app.tariffs where id='listing-publication'")).rows[0], { price: "0.29", duration_days: null, active: true });
+    assert.deepEqual((await db.query("select price::text,duration_days,active from app.tariffs where id='listing-publication'")).rows[0], { price: "29.00", duration_days: null, active: true });
     const category = page.getByRole("form", { name: /^Категория / }).filter({ hasText: "web-child" });
     await category.getByLabel("Название категории", { exact: true }).fill("Название из браузера");
     await category.getByLabel("Категория видна", { exact: true }).uncheck();
@@ -84,12 +91,12 @@ export async function testLocalReferenceAdminUi(suite, db, { browser, origin, se
       const response = await fetchLocal("/api/admin/local/tariffs", { method: "PATCH", headers: await request.allHeaders(), body: request.postData() });
       assert.equal(response.status, 200); await route.abort();
     });
-    await editor(page).getByLabel("Цена, ₽", { exact: true }).fill("17.31");
+    await editor(page).getByLabel("Цена, ₽", { exact: true }).fill("17");
     await editor(page).getByRole("button", { name: "Сохранить тариф", exact: true }).click();
     await page.getByRole("alert").filter({ hasText: "результат неизвестен" }).waitFor();
     assert.equal(await page.locator("main form").count(), 0); assert.equal(writes, 1);
     await page.getByRole("button", { name: "Перечитать справочники", exact: true }).click(); await ready(page);
-    assert.equal(await editor(page).getByLabel("Цена, ₽", { exact: true }).inputValue(), "17.31"); assert.equal(writes, 1);
+    assert.equal(await editor(page).getByLabel("Цена, ₽", { exact: true }).inputValue(), "17"); assert.equal(writes, 1);
   });
   await run("logout in another tab clears reference data and rejects a held stale list response", async (page, context) => {
     await login(page); await page.goto(`${origin}/auth/local/admin`); await ready(page);

@@ -1,3 +1,4 @@
+import {formatListingPrice} from './listing-price.ts';
 import {parseServicePublicationForm,checkServicePublicationForm,type ServicePublicationKind} from './service-publication-contract.ts';
 import {parseListingDraftId} from './listing-draft-contract.ts';import type {SpecialistProfile,FairApplication} from './types';
 import {validProfileName} from './cabinet-field-validation.ts';
@@ -30,7 +31,7 @@ export function mapPublicServicePublication(row:PublicServiceRow,now:number):Pub
   const description=row.publicText?.description??form.description;
   if(form.kind==='fair')return{id,...terms,participantName:(row.publicText?.title??form.title)||'Участник Ярмарки',city:form.cityName!,category:form.category!,description,productPhotos:images,
    ...(form.videoUrl&&row.linkHidden!==true?{videoUrl:form.videoUrl}:{}),phone:'',email:'',status:'published',paymentStatus:'succeeded',createdAt:row.createdAt,...location};
-  const price=form.price!,display=`${price.split('.')[0].replace(/\B(?=(\d{3})+(?!\d))/g,' ')}${price.endsWith('.00')?'':','+price.split('.')[1]} ₽`;
+  const price=form.price!,display=formatListingPrice(price);
   let name=(row.publicText?.title??form.title)||'Специалист',specialistImages=images;
   if(Object.hasOwn(row,'profileIdentity')){
    const identity=row.profileIdentity;

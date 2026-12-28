@@ -79,7 +79,7 @@ export function SpecialistProfilePanel({owner,visible}:{owner:string;visible:boo
      <Link href={`/rabota/specialisty/anketa?draft=${snapshot.id}`} prefetch={false} className={`${draftButton} max-sm:w-full max-sm:text-center`}>Редактировать</Link>
     </header>
     <dl className="mt-5 grid min-w-0 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-     {([['Город',form.cityName||'Не указан'],['Стоимость работ',form.price?`${new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(Number(form.price))} ₽`:'Не указана'],
+     {([['Город',form.cityName||'Не указан'],['Стоимость работ',form.price?`${new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(Number(form.price))} ₽`:'Не указана'],
       ['Адрес',form.address],['Телефон',form.contactPhone],['Email',form.email]] as const).map(([label,value])=>value&&<div key={label} className="min-w-0"><dt className="text-slate-600">{label}</dt><dd className="mt-1 break-words font-medium text-slate-950">{value}</dd></div>)}
      {messenger&&<div className="min-w-0"><dt className="text-slate-600">Мессенджер</dt><dd><a href={messenger} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center break-all font-semibold inline-action">Связаться в мессенджере</a></dd></div>}
     </dl>

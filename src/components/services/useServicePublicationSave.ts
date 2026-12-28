@@ -31,7 +31,7 @@ export function useServicePublicationSave(owner:string,kind:ServicePublicationKi
  const [busy,setBusy]=useState(false),[active,setActive]=useState(false),[done,setDone]=useState(false),[uncertain,setUncertain]=useState(false),[message,setMessage]=useState<string|null>(null),[remote,setRemote]=useState<ServicePublicationSnapshot|null>(null);
  const checkoutReady=useCheckoutReady(formRef,directCheckout&&!active,specialistCheckoutReady);
  useDraftLeaveGuard((dirty||active)&&!done);useEffect(()=>{const controller=new AbortController();scope.current=controller;return()=>controller.abort();},[]);
- useEffect(()=>{if(nextPayment)openPayment(nextPayment,placementPaymentPath(nextPayment,'specialist',checkout.current.completedStatus),checkout.current.confirmationUrl);},[nextPayment]);
+ useEffect(()=>{if(nextPayment)openPayment(nextPayment,placementPaymentPath(nextPayment,'specialist',checkout.current.completedStatus),checkout.current.confirmationUrl,undefined,true);},[nextPayment]);
  async function openCheckout(value:ServicePublicationSnapshot){
   reviewed.current=value;
   const id=await startListingPayment(specialistPayment,owner,value.id,value.revision,checkout.current,{displayed,signal:scope.current?.signal});

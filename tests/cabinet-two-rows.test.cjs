@@ -100,6 +100,7 @@ test('vacancy cards in the cabinet only offer Edit and View, with no duplicate D
  function load(filename){filename=path.resolve(filename);if(cache.has(filename))return cache.get(filename);const exports={};cache.set(filename,exports);
   const compiled=ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
   new Function('require','exports',compiled)(name=>{
+   if(name.endsWith('/ResumePaymentButton'))return {ResumePaymentButton:()=>null};
    if(name==='next/link')return {__esModule:true,default:({children,...props})=>{delete props.prefetch;return React.createElement('a',props,children);}};
    if(name.endsWith('/AccountAuthProvider'))return {usePrimaryAccountAuth:()=>({state:'signed-in',userId:owner})};
    if(name.endsWith('/ListingWorkflowProvider'))return {useListingPostmoderation:()=>true,useWorkOwnerActions:()=>false,usePlacementRenewals:()=>false,useLocalPaymentSimulation:()=>true};

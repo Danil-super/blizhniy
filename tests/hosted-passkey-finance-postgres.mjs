@@ -411,6 +411,18 @@ export async function testHostedPasskeyFinance(t,{admin,config,docker,container,
           assert.equal(await queue.claim(),null,'a duplicate callback cannot advance a second retry');
           assert.equal((await client.query('select status from app.payment_orders where id=$1',[payment])).rows[0].status,'created');
           await client.query('rollback to savepoint in_flight_callback');
+          await client.query('savepoint confirmation_window');
+          for(const [index,seconds] of [5,5,10,15,20,30,60,120,240,105].entries()){
+           const claim=await queue.claim();
+           assert.equal(claim.intentId,payment);
+           assert.equal(claim.attempts,index+1);
+           assert.equal(await queue.finish(claim,'retry','provider_pending'),true);
+           const job=(await client.query("select extract(epoch from (next_attempt_at-clock_timestamp()))::float as delay from app.payment_reconciliation_jobs where intent_id=$1",[payment])).rows[0];
+           assert.ok(job.delay<=seconds&&job.delay>seconds-2,`retry ${claim.attempts} in ${job.delay}s`);
+           await client.query("update app.payment_reconciliation_jobs set next_attempt_at=clock_timestamp() where intent_id=$1",[payment]);
+          }
+          assert.equal((await client.query('select status from app.payment_orders where id=$1',[payment])).rows[0].status,'created');
+          await client.query('rollback to savepoint confirmation_window');
           const defer=()=>client.query("update app.payment_reconciliation_jobs set attempts=1,last_code='provider_pending',next_attempt_at=clock_timestamp()+interval '60 seconds' where intent_id=$1",[payment]);
           const ready=async()=>(await client.query("select next_attempt_at<=clock_timestamp() as due from app.payment_reconciliation_jobs where intent_id=$1 and state='queued' and attempts=1",[payment])).rows[0].due;
           // Exercise the return-page fallback independently of a provider callback.

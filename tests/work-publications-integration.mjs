@@ -26,9 +26,10 @@ export async function testWorkPublications(suite,admin,config,credentials){
   await admin.query('grant update(form,city_id,profession_id,revision,updated_at) on app.work_publications to blizhniy_runtime');
   await admin.query('grant insert(publication_id,media_id,position),delete on app.work_publication_photos to blizhniy_runtime');
   await suite.test('cookie-owned work creation is complete, stable-intent idempotent and persists exact fields across reads',async()=>{
-   const key=randomUUID(),form=parseWorkPublicationForm('workRequest',{title:'Заказ мастеру',description:'Нужен ремонт',cityName:'Краснодар',budget:'1250.50',contactPhone:'+79990000000'});
+   const key=randomUUID(),form=parseWorkPublicationForm('workRequest',{title:'Заказ мастеру',description:'Нужен ремонт',cityName:'Краснодар',budget:'1250.00',contactPhone:'+79990000000'});
+   await assert.rejects(store.create(token,owner,'workRequest',key,{...form,budget:'1250.50'}),/Invalid work publication/);
    saved=await store.create(token,owner,'workRequest',key,form);
-   assert.equal(saved.form.budget,'1250.50');assert.equal(saved.revision,'1');assert.equal(saved.status,'draft');assert.equal(saved.paid,false);
+   assert.equal(saved.form.budget,'1250.00');assert.equal(saved.revision,'1');assert.equal(saved.status,'draft');assert.equal(saved.paid,false);
    assert.deepEqual(await store.read(token,owner,'workRequest',saved.id),saved);
    assert.deepEqual(await store.create(token,owner,'workRequest',key,form),saved);
    assert.deepEqual(await store.readIntent(token,owner,'workRequest',key),saved);

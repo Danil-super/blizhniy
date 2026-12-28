@@ -1,10 +1,11 @@
+import {formatListingPrice} from './listing-price.ts';
 import {parseWorkPublicationForm,checkWorkPublicationForm,type WorkPublicationKind} from './work-publication-contract.ts';
 import {parseListingDraftId} from './listing-draft-contract.ts';
 import type {JobVacancy,WorkRequest} from './types';
 import type {PublicText} from './publication-location-withdrawal';
 import {parsePublicPublicationTerms} from './publication-consent-terms.ts';
 export type PublicWorkRow={publicationTerms?:unknown;id:string;kind:WorkPublicationKind;form:unknown;professionId?:string|null;mediaIds:string[];withdrawnPhotos?:string[];status:string;paid:boolean;createdAt:string;publishedAt:string|null;expiresAt:string|null;updatedAt?:string;contentEdited?:boolean;testPublication?:boolean;locationWithdrawn?:boolean;publicText?:PublicText;linkHidden?:boolean};
-const money=(value:string|null)=>!value||value==='0.00'?'по договоренности':`${value.split('.')[0].replace(/\B(?=(\d{3})+(?!\d))/g,' ')}${value.endsWith('.00')?'':','+value.split('.')[1]} ₽`;
+const money=(value:string|null)=>!value||value==='0.00'?'по договоренности':formatListingPrice(value);
 
 /** Final public DTO boundary: no contacts, identifiers of owners or unchecked private form spread. */
 export function mapPublicWorkPublication(row:PublicWorkRow,now:number):JobVacancy|WorkRequest|null{

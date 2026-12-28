@@ -57,6 +57,13 @@ function Workspace({owner,kind,visible}:{owner:string;kind:WorkPublicationKind;v
   }finally{if(!signal.aborted){pending.current=false;setBusy(false);}}
  }
  useEffect(()=>{
+  if(!visible||busy||editing||editor||!page?.items.some(item=>item.status==='pending_payment')||typeof document==='undefined')return;
+  const refresh=()=>{if(!document.hidden)setRevision(n=>n+1);};
+  const timer=window.setInterval(refresh,45000);
+  document.addEventListener('visibilitychange',refresh);
+  return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+ },[visible,busy,page,editing,editor]);
+ useEffect(()=>{
   if(typeof window==='undefined'||!window.addEventListener)return;
   const refresh=()=>setRevision(n=>n+1);
   window.addEventListener('blizhniy:payment-updated',refresh);

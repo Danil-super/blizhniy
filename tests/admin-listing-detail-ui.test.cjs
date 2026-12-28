@@ -54,12 +54,13 @@ test('admin list contains every card inside one labelled bounded keyboard-scroll
   assert.equal((html.match(/href="\/admin\/obyavleniya\//g)||[]).length,20);
   assert.doesNotMatch(html,/Управление объявлением|textarea/);
 });
-test('separate details render saved text, private contacts, gallery and reason-required block controls',()=>{
+test('separate details render saved text, private contacts, gallery and block controls without a manual reason',()=>{
   const detail={listing:item,snapshot:{id,revision:'3',form:{title:'Комод',description:'Полное сохранённое описание',contactPhone:'+79990000000'},photos:[{id:'photo-1'}]}};
   const {ListingManagementDetailWorkspace}=load('src/components/admin/ListingManagementDetailWorkspace.tsx',detail);
   const html=renderToStaticMarkup(React.createElement(ListingManagementDetailWorkspace,{actor:id,listingId:id,visible:true}));
-  for(const text of ['Комод','Полное сохранённое описание','+79990000000','Причина блокировки','Заблокировать объявление','Вернуться к объявлениям','Фотография 1 из 1'])assert.ok(html.includes(text),text);
-  assert.match(html,/maxLength="1000"/i);
+  assert.doesNotMatch(html,/Причина блокировки|<textarea/);
+  for(const text of ['Комод','Полное сохранённое описание','+79990000000','Заблокировать объявление','Вернуться к объявлениям','Фотография 1 из 1'])assert.ok(html.includes(text),text);
+  assert.doesNotMatch(html,/maxLength="1000"/i);
   assert.doesNotMatch(html,/Все объявления|Следующие объявления/);
   const hidden=renderToStaticMarkup(React.createElement(ListingManagementDetailWorkspace,{actor:id,listingId:id,visible:false}));
   assert.equal(hidden,'');

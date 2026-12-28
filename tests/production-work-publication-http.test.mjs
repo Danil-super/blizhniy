@@ -21,7 +21,7 @@ const other='33333333-3333-4333-8333-333333333333',id='22222222-2222-4222-8222-2
 const creationKey='44444444-4444-4444-8444-444444444444',token='a'.repeat(64),revision='9007199254740993';
 const readBody={action:'read',kind:'vacancy',expectedOwnerId:owner,publicationId:id};
 const createBody={action:'create',kind:'vacancy',expectedOwnerId:owner,creationKey,
- form:{kind:'vacancy',title:'Synthetic private vacancy',contactPerson:'Synthetic contact',email:'owner@example.invalid',contactPhone:'+79990000000',salary:'12.1'}};
+ form:{kind:'vacancy',title:'Synthetic private vacancy',contactPerson:'Synthetic contact',email:'owner@example.invalid',contactPhone:'+79990000000',salary:'12'}};
 const updateBody={action:'update',kind:'vacancy',expectedOwnerId:owner,publicationId:id,expectedRevision:revision,form:createBody.form};
 function fixture(options={}){
  const calls={factories:0,operations:[],limits:[],events:[]};
@@ -127,8 +127,8 @@ test('work publication dispatch preserves exact CAS, microsecond cursor, canonic
   [{action:'intent',kind:'workRequest',expectedOwnerId:owner,creationKey},'POST','readIntent',[token,owner,'workRequest',creationKey]],
   [createBody,'PUT','create',[token,owner,'vacancy',creationKey,contract.parseWorkPublicationForm('vacancy',createBody.form)]],
   [updateBody,'PUT','update',[token,owner,'vacancy',id,revision,contract.parseWorkPublicationForm('vacancy',updateBody.form)]],
-  [{...createBody,kind:'workRequest',form:{kind:'workRequest',title:'Synthetic request',budget:'0.1'}},'PUT','create',
-   [token,owner,'workRequest',creationKey,contract.parseWorkPublicationForm('workRequest',{kind:'workRequest',title:'Synthetic request',budget:'0.1'})]],
+  [{...createBody,kind:'workRequest',form:{kind:'workRequest',title:'Synthetic request',budget:'1'}},'PUT','create',
+   [token,owner,'workRequest',creationKey,contract.parseWorkPublicationForm('workRequest',{kind:'workRequest',title:'Synthetic request',budget:'1'})]],
  ]){
   const response=await f.handle(f.request(body,{authorization:'Bearer synthetic-ignored-authority','x-request-id':'synthetic-untrusted-request-id'},method));
   assert.equal(response.status,200);assert.deepEqual(await response.json(),f.result[name]);

@@ -89,7 +89,7 @@ export function PrimaryListingFormButton({draft,label,returnHref,className,exist
  useEffect(()=>{
   if(!done)return;
   formRef.current?.dispatchEvent(new Event(listingFormSaveConfirmed));
-  if(paymentId.current)openPayment(paymentId.current,placementPaymentPath(paymentId.current,'listing',checkout.current.completedStatus),checkout.current.confirmationUrl);else window.location.assign(returnHref);
+  if(paymentId.current)openPayment(paymentId.current,placementPaymentPath(paymentId.current,'listing',checkout.current.completedStatus),checkout.current.confirmationUrl,undefined,true);else window.location.assign(returnHref);
  },[done,returnHref]);
  async function finish(){
   if(complimentaryDay.current){

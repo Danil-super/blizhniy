@@ -23,7 +23,7 @@ function loadCard(renewals = false) {
       if (id === '@/lib/local-account') return {notifyAccountSessionChange() {}};
       if (id.endsWith('/ListingShareButton')) return {ListingShareButton: () => null};
       if (id.endsWith('/ListingViewCounter')) return {ListingViewCounter: () => null};
-      if (id.endsWith('/ListingWorkflowProvider')) return {usePlacementRenewals: () => renewals, useDraftRemovals: () => false};
+      if (id.endsWith('/ListingWorkflowProvider')) return {useLocalPaymentSimulation:()=>false,usePlacementRenewals: () => renewals, useDraftRemovals: () => false};
       if (!id.startsWith('.') && !id.startsWith('@/')) return require(id);
       const base = id.startsWith('@/') ? resolve(__dirname, '../src', id.slice(2)) : resolve(dirname(path), id);
       const filename = [base, `${base}.ts`, `${base}.tsx`].find(candidate => existsSync(candidate));
@@ -44,7 +44,7 @@ for (const [status, label] of Object.entries({draft:'Черновик', pending_
     const markup = html(status);
     assert.ok(markup.includes(label));
     assert.ok(markup.includes('Комод из дерева'));
-    assert.ok(markup.includes('3 500,00'));
+    assert.ok(markup.includes('3 500 ₽'));
     assert.ok(markup.includes('Сочи, Центральный'));
     assert.match(markup, /<article\b/);
     assert.doesNotMatch(markup, /<form\b/);

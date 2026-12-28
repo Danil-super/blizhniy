@@ -3,11 +3,11 @@ const {loadLocalPrimaryModule:load}=createRequire(import.meta.url)('../scripts/l
 const {parseAdminTariffCommand:command,parseAdminTariffResult:result,normalizeAdminTariffPrice:price,tariffCheckoutNotice:notice}=load('admin-tariff-contract');
 const actor='11111111-1111-4111-8111-111111111111',operation='22222222-2222-4222-8222-222222222222';
 const row={id:'listing-publication',action:'listing_publication',name:'Размещение',price:'199.00',durationDays:30,active:true,revision:'a'.repeat(64)};
-const input={resource:'tariffs',action:'change',expectedAdminId:actor,input:{id:operation,tariffId:row.id,expectedRevision:row.revision,name:'Новый тариф',price:'249.50',durationDays:30,active:true,reason:'Новая цена'}};
+const input={resource:'tariffs',action:'change',expectedAdminId:actor,input:{id:operation,tariffId:row.id,expectedRevision:row.revision,name:'Новый тариф',price:'249.00',durationDays:30,active:true,reason:'Новая цена'}};
 test('tariff commands use exact fields, decimal strings and catalog zero/null without coercion',()=>{
  assert.deepEqual(command(input),input);assert.equal(price(' 00012,3 '),'12.30');assert.equal(price('0'),'0.00');
  assert.deepEqual(command({...input,input:{...input.input,price:'0.00',durationDays:null}}).input.durationDays,null);
- for(const patch of [{price:'249.50\n'},{expectedRevision:'a'.repeat(64)+'\n'},{tariffId:row.id+'\n'},{price:249.5},{price:'249.5'},{price:'1e2'},{price:'-1.00'},{price:'10000000000.00'},{price:'001.00'},{durationDays:0},{durationDays:3651},{active:1},{name:'<script>x</script>'},{reason:'  '},{tariffId:'../other'},{expectedRevision:'bad'},{action:'job_response'}])assert.throws(()=>command({...input,input:{...input.input,...patch}}));
+ for(const patch of [{price:'249.00\n'},{price:'249.50'},{expectedRevision:'a'.repeat(64)+'\n'},{tariffId:row.id+'\n'},{price:249.5},{price:'249.5'},{price:'1e2'},{price:'-1.00'},{price:'10000000000.00'},{price:'001.00'},{durationDays:0},{durationDays:3651},{active:1},{name:'<script>x</script>'},{reason:'  '},{tariffId:'../other'},{expectedRevision:'bad'},{action:'job_response'}])assert.throws(()=>command({...input,input:{...input.input,...patch}}));
  assert.throws(()=>command({...input,token:'client-authority'}));
  for(const text of ['1e2','-1','1.001','1 000','Infinity','1,2,3'])assert.throws(()=>price(text));
 });

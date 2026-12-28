@@ -1,4 +1,5 @@
 "use client";
+import {rubleInput,rubleValue} from '../ruble-input';
 import { useEffect, useRef } from "react";
 import type { ListingDraftInput, ListingDraftSnapshot } from "@/lib/listing-draft-contract";
 
@@ -6,7 +7,7 @@ export type DraftFields = Pick<ListingDraftInput, "kind" | "title" | "descriptio
 export type DraftEditorState = { saved: ListingDraftSnapshot; fields: DraftFields; blocked: boolean; remote: ListingDraftSnapshot | null };
 export type DraftEditorAction = "save" | "readback" | "remote" | "local" | "close";
 export function draftFields(draft: ListingDraftInput): DraftFields {
-  return { kind: draft.kind, title: draft.title, description: draft.description, priceText: draft.price?.replace(".", ",") ?? "" };
+  return { kind: draft.kind, title: draft.title, description: draft.description, priceText: rubleValue(draft.price) };
 }
 export function draftIsDirty(editor: DraftEditorState | null): boolean {
   return !!editor && JSON.stringify(editor.fields) !== JSON.stringify(draftFields(editor.saved.draft));
@@ -33,8 +34,8 @@ export function PrivateDraftEditor({ editor, busy, onAction, onChange }: { edito
           onChange={event => onChange({ title: event.currentTarget.value })} /></div>
         <div><label htmlFor="draft-description">Описание</label><textarea id="draft-description" maxLength={10000} rows={6} className={field}
           value={editor.fields.description} onChange={event => onChange({ description: event.currentTarget.value })} /></div>
-        <div><label htmlFor="draft-price">Цена, ₽</label><input id="draft-price" inputMode="decimal" maxLength={13} className={field}
-          placeholder="Например, 1200,00" value={editor.fields.priceText} onChange={event => onChange({ priceText: event.currentTarget.value })} /></div>
+        <div><label htmlFor="draft-price">Цена, ₽</label><input id="draft-price" {...rubleInput} className={field}
+          placeholder="Например, 1200" value={editor.fields.priceText} onChange={event => onChange({ priceText: event.currentTarget.value })} /></div>
         <button type="submit" disabled={!draftIsDirty(editor) || editor.blocked} className={`${draftButton} bg-[#0875d1] text-white`}>Сохранить черновик</button>
       </fieldset>
     </form>
@@ -47,7 +48,7 @@ export function PrivateDraftEditor({ editor, busy, onAction, onChange }: { edito
       <p>Тип: {kinds.find(item => item.value === editor.remote?.draft.kind)?.label}</p>
       <p className="break-words font-semibold">{editor.remote.draft.title || "Без названия"}</p>
       <p className="whitespace-pre-wrap break-words">{editor.remote.draft.description || "Описание не заполнено."}</p>
-      <p>Цена: {editor.remote.draft.price ? `${editor.remote.draft.price} ₽` : "не указана"}</p>
+      <p>Цена: {editor.remote.draft.price ? `${rubleValue(editor.remote.draft.price)} ₽` : "не указана"}</p>
       <div className="flex flex-wrap gap-3">
         <button type="button" disabled={busy} className={draftButton} onClick={() => onAction("remote")}>Принять сохранённую версию</button>
         <button type="button" disabled={busy} className={draftButton} onClick={() => onAction("local")}>Продолжить с моими правками</button>

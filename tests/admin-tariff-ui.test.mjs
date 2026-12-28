@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';import{test}from'node:test';import{readFileSync}from'node:fs';import{createRequire}from'node:module';
 const require=createRequire(import.meta.url),ts=require('typescript'),{loadLocalPrimaryModule:load}=require('../scripts/local-primary-modules.cjs'),contract=load('admin-tariff-contract');
+import * as rubles from '../src/components/ruble-input.ts';
 const actor='11111111-1111-4111-8111-111111111111',row={id:'listing-publication',action:'listing_publication',name:'Размещение',price:'199.00',durationDays:30,active:true,revision:'a'.repeat(64)};
 const jsx=(type,props,key)=>({type,props,key}),nodes=root=>!root||typeof root!=='object'?[]:[root,...[root.props?.children].flat(Infinity).flatMap(nodes)],text=root=>typeof root==='string'?root:root&&typeof root==='object'?[root.props?.children].flat(Infinity).map(text).join(' '):'';
 const flush=async()=>{for(let i=0;i<15;i++)await Promise.resolve();};
@@ -13,6 +14,7 @@ function harness(document){
   if(name==='@/lib/admin-tariff-contract')return contract;
   if(name==='@/lib/local-account')return{notifyAccountSessionChange:()=>authChanges++};
   if(name==='@/lib/client-admin-tariffs')return{adminTariffs:{execute(command,options){let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});requests.push({command,options,resolve,reject});return promise;}}};
+  if(name==='../ruble-input')return rubles;
   throw Error('Unexpected tariff UI dependency: '+name);
  },exports,{randomUUID:()=>`33333333-3333-4333-8333-${String(++ids).padStart(12,'0')}`},document);
  return{requests,changed:()=>changed,authChanges:()=>authChanges,render(overrides={}){index=0;effectIndex=0;const tree=exports.TariffEditor({actor,initial:row,...overrides,onClose(){},onRefresh(){},onChanged(){changed++;}});scheduled.splice(0).forEach(work=>work());return tree;},list(props,onCommit){index=0;effectIndex=0;const tree=exports.TariffList(props);onCommit?.(tree);scheduled.splice(0).forEach(work=>work());return tree;},wrapper(value){index=0;effectIndex=0;auth=value;return exports.PrimaryAdminTariffsClient();},stop(){effects.forEach(effect=>effect.cleanup?.());}};
@@ -26,7 +28,7 @@ test('the read-only list shows a saved tariff without edit controls',async()=>{
  h.requests[0].resolve({tariffs:[row],receipt:null,history:[]});
  await flush();
  const tree=h.list(props);
- assert.ok(text(tree).includes('199.00'));
+ assert.ok(text(tree).includes('199')&&!text(tree).includes('199.00'));
  assert.ok(text(tree).includes('Активен'));
  assert.equal(nodes(tree).some(node=>node.type==='button'),false);
  h.stop();
@@ -43,7 +45,7 @@ test('hosted tariff editing shows only supported actions and keeps the tariff na
  assert.equal(find(editor.render({hosted:true}),'name').props.readOnly,true);
  h.stop();editor.stop();
 });
-function decision(h){let tree=h.render();find(tree,'price').props.onChange({target:{value:'249,51'}});find(tree,'reason').props.onChange({target:{value:'  Изменение стоимости  '}});tree=h.render();find(tree,'confirmed').props.onChange({target:{checked:true}});return h.render();}
+function decision(h){let tree=h.render();find(tree,'price').props.onChange({target:{value:'249'}});assert.ok(!find(tree,'reason'));tree=h.render();find(tree,'confirmed').props.onChange({target:{checked:true}});return h.render();}
 function applied(request){const input=request.command.input,next={...row,name:input.name,price:input.price,durationDays:input.durationDays,active:input.active,revision:'b'.repeat(64)},receipt={id:input.id,actorId:actor,tariffId:row.id,expectedRevision:row.revision,previous:row,next,reason:input.reason,changed:true,createdAt:'2026-11-17T12:00:00.123456Z'};return{tariffs:[next],receipt,history:[receipt]};}
 test('closing the editor returns focus after its launch button is enabled', async () => {
  const props = {actor, visible: true, editable: true};
@@ -68,10 +70,10 @@ test('closing the editor returns focus after its launch button is enabled', asyn
  h.stop();
 });
 
-test('tariff editor validates values/reason/confirmation and fences duplicate submits',async()=>{
+test('tariff editor validates whole rubles and confirmation and fences duplicate submits',async()=>{
  const h=harness();let tree=h.render();submit(tree);assert.equal(h.requests.length,0);tree=decision(h);submit(tree);submit(tree);assert.equal(h.requests.length,1);
- const request=h.requests[0];assert.equal(request.command.input.price,'249.51');assert.equal(request.command.input.reason,'Изменение стоимости');assert.equal(request.command.input.expectedRevision,row.revision);
- request.resolve(applied(request));await flush();tree=h.render();assert.equal(h.changed(),1);assert.ok(text(tree).includes('Сохранение подтверждено'));assert.ok(text(tree).includes('249.51'));h.stop();
+ const request=h.requests[0];assert.equal(request.command.input.price,'249.00');assert.equal(request.command.input.reason,'Изменение тарифа администратором');assert.equal(request.command.input.expectedRevision,row.revision);
+ request.resolve(applied(request));await flush();tree=h.render();assert.equal(h.changed(),1);assert.ok(text(tree).includes('Сохранение подтверждено'));assert.ok(text(tree).includes('249')&&!text(tree).includes('249.00'));h.stop();
 });
 test('the tariff result live region exists before submission and stays outside the busy form', () => {
  const h = harness();
@@ -84,8 +86,8 @@ test('the tariff result live region exists before submission and stays outside t
  h.stop();
 });
 
-test('changed tariff requires explicit confirmation and a valid reason before dispatch',()=>{
- for(const missing of['confirmed','reason']){const h=harness();let tree=decision(h);find(tree,missing).props.onChange({target:missing==='confirmed'?{checked:false}:{value:''}});tree=h.render();submit(tree);assert.equal(h.requests.length,0);h.stop();}
+test('changed tariff requires explicit confirmation without a manual reason before dispatch',()=>{
+ for(const missing of['confirmed']){const h=harness();let tree=decision(h);find(tree,missing).props.onChange({target:missing==='confirmed'?{checked:false}:{value:''}});tree=h.render();submit(tree);assert.equal(h.requests.length,0);h.stop();}
 });
 test('invalid zero duration is rejected before dispatch, never coerced to a one-day term',()=>{
  const h=harness();let tree=decision(h);find(tree,'days').props.onChange({target:{value:'0'}});tree=h.render();submit(tree);assert.equal(h.requests.length,0);assert.ok(text(h.render()).includes('Проверьте название'));h.stop();
@@ -165,7 +167,7 @@ test('a read fallback in editable mode shows real prices but cannot submit chang
  h.requests[0].resolve({tariffs:[row],receipt:null,history:[],viewOnly:true});
  await flush();
  const tree=h.list(props);
- assert.ok(text(tree).includes('199.00'));
+ assert.ok(text(tree).includes('199')&&!text(tree).includes('199.00'));
  assert.ok(text(tree).includes('Редактирование временно недоступно'));
  assert.equal(nodes(tree).some(node=>node.props?.id?.startsWith('tariff-')),false);
  h.stop();
@@ -176,21 +178,21 @@ test('hosted response price is one-time and a publication needs a positive term 
  const h=harness(),render=()=>h.render({initial:response,hosted:true});
  assert.equal(find(render(),'days'),undefined);
  assert.ok(text(render()).includes('Разовая оплата'));
- find(render(),'price').props.onChange({target:{value:'125,50'}});
- find(render(),'reason').props.onChange({target:{value:'Пересмотр цены'}});
+ find(render(),'price').props.onChange({target:{value:'125'}});
+ assert.ok(!find(render(),'reason'));
  find(render(),'confirmed').props.onChange({target:{checked:true}});
  submit(render());
  assert.equal(h.requests.length,1);
  assert.equal(h.requests[0].command.input.durationDays,null);
- assert.equal(h.requests[0].command.input.price,'125.50');
+ assert.equal(h.requests[0].command.input.price,'125.00');
  h.stop();
  for(const [name,value,warning] of [
   ['days','','от 1 до 3650'],['days','0','от 1 до 3650'],['days','3651','от 1 до 3650'],
-  ['price','0,00','больше нуля'],['price','12,345','до двух знаков'],
+  ['price','0','больше нуля'],['price','12,34','целых рублях'],['price','12.50','целых рублях'],
  ]){
   const f=harness(),view=()=>f.render({hosted:true});
   find(view(),name).props.onChange({target:{value}});
-  find(view(),'reason').props.onChange({target:{value:'Пересмотр тарифа'}});
+  assert.ok(!find(view(),'reason'));
   find(view(),'confirmed').props.onChange({target:{checked:true}});
   const tree=view();
   assert.ok(text(tree).includes(warning),name+'='+value);
@@ -204,7 +206,7 @@ test('hosted response price is one-time and a publication needs a positive term 
 test('hosted tariff confirmation covers the exact terms and only a disabled tariff may cost zero',()=>{
  for(const [name,target] of [['price',{value:'219'}],['days',{value:'31'}],['active',{checked:false}]]){
   const h=harness(),view=()=>h.render({hosted:true});
-  find(view(),'reason').props.onChange({target:{value:'Изменение тарифа'}});
+  assert.ok(!find(view(),'reason'));
   find(view(),'price').props.onChange({target:{value:'220'}});
   find(view(),'confirmed').props.onChange({target:{checked:true}});
   assert.equal(find(view(),'confirmed').props.checked,true);

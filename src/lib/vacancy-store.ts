@@ -134,7 +134,7 @@ function formatSalary(value: VacancyRow["salary"]) {
     return "по договоренности";
   }
 
-  return `от ${new Intl.NumberFormat("ru-RU").format(numeric).replace(/\u00a0/g, " ")} ₽`;
+  return `от ${new Intl.NumberFormat("ru-RU",{maximumFractionDigits:0}).format(numeric).replace(/\u00a0/g, " ")} ₽`;
 }
 
 function isoDate(value?: string | null) {

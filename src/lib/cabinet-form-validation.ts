@@ -26,7 +26,7 @@ export function cabinetFieldIssue(name:string,value:string,multiline=false):stri
  if(name==='messengerUrl'&&!normalizeMessengerHref(value))return 'Введите @username или ссылку на мессенджер.';
  if(name==='emailOrMessenger'&&!validEmail(value)&&!normalizeMessengerHref(value))return 'Введите email, @username или ссылку на мессенджер.';
  if(['price','salary','budget'].includes(name)||/^booking(?:Price|ExtraGuestPrice)/.test(name)){
-  if(!validMoneyInput(value))return 'Введите сумму до 9 999 999 999,99: только цифры и до двух знаков после запятой.';
+  if(!validMoneyInput(value))return 'Введите сумму в целых рублях до 9 999 999 999 ₽.';
  }
  if(['inn','ogrn','ogrnip','organizationInn','organizationOgrn'].includes(name)){
   const lengths=name.toLowerCase().includes('inn')?[10,12]:name==='ogrn'?[13]:name==='ogrnip'?[15]:[13,15];

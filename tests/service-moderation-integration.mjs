@@ -16,7 +16,7 @@ export async function testServiceModeration(suite,admin,config,credentials){
    await admin.query("insert into app.sessions(token_hash,user_id,scope,auth_version,expires_at) values($1,$2,'app',0,clock_timestamp()+interval '1 hour')",[hashSessionToken(token),id]);}
   const [owner,reviewer,otherAdmin]=users;
   const common={title:'Технический мастер',description:'Синтетическое подробное описание услуги и условий.',cityName:'Краснодар',contactPhone:'+79990000000',email:'synthetic@example.invalid',placementRightConfirmed:true};
-  const ready={specialist:{...common,professionName:'Сантехник',price:'1250.50',skills:'Ремонт'},fair:{...common,category:'Посуда'},marquee:{title:'Синтетический рекламный текст',placementRightConfirmed:true}};
+  const ready={specialist:{...common,professionName:'Сантехник',price:'1250.00',skills:'Ремонт'},fair:{...common,category:'Посуда'},marquee:{title:'Синтетический рекламный текст',placementRightConfirmed:true}};
   await suite.test('three service kinds require complete current owner forms and share one stable request per revision, without publishing or paying',async()=>{
    const incomplete=await forms.create(owner.token,owner.id,'fair',randomUUID(),{});await assert.rejects(store.submit(owner.token,owner.id,'fair',incomplete.id,incomplete.revision),decisions.WorkModerationInputError);
    for(const kind of ['specialist','fair','marquee']){

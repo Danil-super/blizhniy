@@ -6,7 +6,7 @@ test('gift writes discard a former sale amount without changing old snapshots or
  const legacy={kind:'otdam-darom',price:'12.30'};
  assert.equal(parseListingFormDraft(legacy,true).price,null);
  assert.equal(parseListingFormDraft(legacy).price,'12.30');
- for(const kind of ['prodam','kuplyu','arenda'])assert.equal(parseListingFormDraft({...legacy,kind},true).price,'12.30');
+ for(const kind of ['prodam','kuplyu','arenda']){assert.throws(()=>parseListingFormDraft({...legacy,kind},true));assert.equal(parseListingFormDraft({...legacy,kind,price:'12'},true).price,'12.00');}
 });
 test('full listing draft keeps existing form fields and exact money; empty drafts remain valid',()=>{
  const form=parseListingFormDraft({kind:'prodam',title:'  Стол  ',description:'Описание\n',price:'12.3',categorySlug:'dlya-doma-i-dachi',subcategoryName:'Мебель',cityName:'Краснодар',

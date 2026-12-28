@@ -18,7 +18,7 @@ function ListingCard({owner,item,open,onToggle,checkout,onChanged}:{owner:string
  const draftRemovals=useDraftRemovals();
  return <li className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
   <Link href={`/razmestit/obyavlenie?draft=${item.id}`} className="break-words text-lg font-bold text-[#060b27] hover:text-[#0875d1]">{item.title||'Без названия'}</Link>
-  {item.price&&<p className="mt-2 font-semibold">{item.price.replace('.',',')} ₽</p>}
+  {item.price&&<p className="mt-2 font-semibold">{Math.round(Number(item.price)).toLocaleString('ru-RU')} ₽</p>}
   <div className="mt-4 flex flex-wrap gap-3">
    <Link href={`/razmestit/obyavlenie?draft=${item.id}`} className={`${draftButton} inline-flex items-center`}>Редактировать</Link>
    <button type="button" className={draftButton} aria-expanded={open} onClick={onToggle}>Статус и оплата</button>
@@ -35,6 +35,13 @@ export function ListingCabinetList({owner,visible,enriched=false}:{owner:string;
  const [selected,setSelected]=useState<string|null>(null),checkouts=useRef(new Map<string,ListingCheckoutAttempt>());
  const openedPayment=useRef(false);
  const failedStage=useRef<'initial'|'next'>('initial');
+ useEffect(()=>{
+  if(!visible||busy||!enriched||selected||!(page as ListingCabinetPage|null)?.items.some(item=>item.card?.status==='pending_payment')||typeof document==='undefined')return;
+  const refresh=()=>{if(!document.hidden)setRefresh(n=>n+1);};
+  const timer=window.setInterval(refresh,45000);
+  document.addEventListener('visibilitychange',refresh);
+  return()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
+ },[visible,busy,page,enriched,selected]);
  useEffect(()=>{
   if(typeof window==='undefined'||!window.addEventListener)return;
   const refresh=()=>setRefresh(n=>n+1);

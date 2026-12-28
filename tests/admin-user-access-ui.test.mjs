@@ -30,17 +30,17 @@ function harness(){
 }
 const find=(tree,name)=>nodes(tree).find(node=>node.props?.name===name);
 async function ready(){const h=harness();h.render();h.requests[0].resolve(initial);await flush();return h;}
-function decision(h){let tree=h.render();find(tree,'blocked').props.onChange({target:{checked:true}});find(tree,'reason').props.onChange({target:{value:'Нарушение правил'}});tree=h.render();return tree;}
+function decision(h){let tree=h.render();find(tree,'blocked').props.onChange({target:{checked:true}});assert.ok(!find(tree,'reason'));tree=h.render();return tree;}
 const submit=tree=>nodes(tree).find(node=>node.type==='form').props.onSubmit({preventDefault(){}});
 function applied(request){const input=request.command.input;const receipt={...input,actorId:actor,previousRole:'user',previousBlocked:false,resultingVersion:'1',changed:true,createdAt:'2026-11-17T12:00:00.123456Z'};return{user:{...initial.user,isBlocked:true,authVersion:'1'},receipt,history:[receipt]};}
 test('unchanged access is never submitted from the form',async()=>{
-  const h=await ready();let tree=h.render();find(tree,'reason').props.onChange({target:{value:'Основание решения'}});find(tree,'confirmed').props.onChange({target:{checked:true}});tree=h.render();submit(tree);assert.equal(h.requests.length,1);h.stop();
+  const h=await ready();let tree=h.render();assert.ok(!find(tree,'reason'));find(tree,'confirmed').props.onChange({target:{checked:true}});tree=h.render();submit(tree);assert.equal(h.requests.length,1);h.stop();
 });
-test('access form requires a reason and explicit confirmation, sends one intent and updates the journal',async()=>{
+test('access form requires explicit confirmation without a reason field, sends one intent and updates the journal',async()=>{
   const h=await ready();let tree=decision(h);submit(tree);assert.equal(h.requests.length,1);
   find(tree,'confirmed').props.onChange({target:{checked:true}});tree=h.render();submit(tree);submit(tree);assert.equal(h.requests.length,2);
-  const request=h.requests[1];assert.equal(request.command.input.expectedVersion,'0');assert.equal(request.command.input.isBlocked,true);assert.equal(request.command.input.reason,'Нарушение правил');
-  request.resolve(applied(request));await flush();tree=h.render();assert.equal(h.changed(),1);assert.ok(text(tree).includes('Доступ обновлён'));assert.ok(text(tree).includes('Нарушение правил'));h.stop();
+  const request=h.requests[1];assert.equal(request.command.input.expectedVersion,'0');assert.equal(request.command.input.isBlocked,true);assert.equal(request.command.input.reason,'Блокировка аккаунта');
+  request.resolve(applied(request));await flush();tree=h.render();assert.equal(h.changed(),1);assert.ok(text(tree).includes('Доступ обновлён'));assert.ok(text(tree).includes('Блокировка аккаунта'));h.stop();
 });
 test('unknown outcome never automatically resends; read-only recovery keeps the original operation ID',async()=>{
   const h=await ready();let tree=decision(h);find(tree,'confirmed').props.onChange({target:{checked:true}});tree=h.render();submit(tree);
@@ -61,7 +61,7 @@ test('the operator passkey requirement confirms the frozen intent before resubmi
 test('cancelling the first passkey confirmation keeps the draft and does not resend',async()=>{
   const h=await ready();let tree=decision(h);find(tree,'confirmed').props.onChange({target:{checked:true}});tree=h.render();submit(tree);
   h.requests[1].reject(new contract.AdminUserAccessError('PASSKEY_REQUIRED'));await flush();h.proofs[0].reject(Error('Ключ не подтверждён.'));await flush();
-  tree=h.render();assert.equal(h.requests.length,2);assert.equal(find(tree,'reason').props.value,'Нарушение правил');
+  tree=h.render();assert.equal(h.requests.length,2);assert.ok(!find(tree,'reason'));
   assert.equal(find(tree,'confirmed').props.checked,true);h.stop();
 });
 test('the enrollment form never serializes its operator code in native HTML submission',()=>{

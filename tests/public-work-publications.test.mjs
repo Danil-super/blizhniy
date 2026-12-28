@@ -8,7 +8,7 @@ const form=kind=>parseWorkPublicationForm(kind,{title:'Техническая п
 const row=kind=>({id,kind,form:form(kind),mediaIds:[photo],status:'published',paid:true,createdAt,publishedAt:createdAt,expiresAt});
 test('public work cards map only complete eligible metadata and exact decimal display values',()=>{
  const vacancy=mapPublicWorkPublication(row('vacancy'),now),order=mapPublicWorkPublication(row('workRequest'),now);
- assert.equal(vacancy.salary,'от 80 000,50 ₽');assert.equal(order.budget,'1 200,50 ₽');assert.equal(vacancy.organization,'Технический работодатель');assert.equal(order.city,'Краснодар');
+ assert.equal(vacancy.salary,'от 80 001 ₽');assert.equal(order.budget,'1 201 ₽');assert.equal(vacancy.organization,'Технический работодатель');assert.equal(order.city,'Краснодар');
  assert.deepEqual(vacancy.images,[`/api/work-publications/${id}/photos/${photo}`]);
  for(const item of [vacancy,order])for(const key of ['phone','messengerUrl','email','contactPerson','inn','ogrn','ogrnip','address','lat','lng'])assert.equal(Object.hasOwn(item,key),false);
  for(const item of [vacancy,order]){const json=JSON.stringify(item);for(const value of ['+79990000000','synthetic@example.invalid','Скрытый адрес','Приватное имя'])assert.equal(json.includes(value),false);}

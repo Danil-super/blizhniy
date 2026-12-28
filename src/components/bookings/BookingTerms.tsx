@@ -1,6 +1,6 @@
 "use client";
 import type {BookingDetails} from '@/lib/types';import {bookingPeriod} from './BookingDetail';
-const money=(value:number|undefined)=>value===undefined?undefined:new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(value)+' ₽';
+const money=(value:number|undefined)=>value===undefined?undefined:new Intl.NumberFormat('ru-RU',{maximumFractionDigits:0}).format(value)+' ₽';
 const date=(value:string|undefined)=>value?bookingPeriod({startDate:value,endDate:null}):undefined;
 /** Public conditions from the approved ad or refreshed anonymous inventory, never an account profile. */
 export function BookingTerms({booking}:{booking:BookingDetails}){

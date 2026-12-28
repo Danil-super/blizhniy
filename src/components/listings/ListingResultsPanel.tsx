@@ -1,4 +1,5 @@
 "use client";
+import {rubleInput} from '../ruble-input';
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { ChevronRight, Filter, Search } from "lucide-react";
@@ -183,8 +184,7 @@ export function ListingResultsPanel({ serverFilters, categorySlug, city, emptyTe
                 <span className="text-xs font-bold text-slate-700 sm:text-sm">Цена от</span>
                 <input
                   className="ym-disable-keys mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-[#0875d1] sm:h-11"
-                  inputMode="decimal"
-                  maxLength={16}
+                  {...rubleInput}
                   value={draftFilters.priceFrom}
                   onChange={(event) => setDraftFilters((current) => ({ ...current, priceFrom: event.target.value }))}
                   placeholder="0 ₽"
@@ -194,8 +194,7 @@ export function ListingResultsPanel({ serverFilters, categorySlug, city, emptyTe
                 <span className="text-xs font-bold text-slate-700 sm:text-sm">Цена до</span>
                 <input
                   className="ym-disable-keys mt-1.5 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-[#0875d1] sm:h-11"
-                  inputMode="decimal"
-                  maxLength={16}
+                  {...rubleInput}
                   value={draftFilters.priceTo}
                   onChange={(event) => setDraftFilters((current) => ({ ...current, priceTo: event.target.value }))}
                   placeholder="50 000 ₽"

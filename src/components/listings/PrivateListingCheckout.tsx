@@ -1,4 +1,5 @@
 "use client";
+import {ResumePaymentButton} from '@/components/payments/ResumePaymentButton';
 import {ensurePhoneForPlacement} from '@/lib/phone-placement';
 import {PhoneClientError} from '@/lib/client-phone-verification';
 import Link from 'next/link';
@@ -43,8 +44,8 @@ export function PrivateListingCheckout({owner,id,revision,attempt,postmoderation
    else{const value=await payment.preview(owner,id,revision,options);if(live.current&&!options.signal?.aborted)setQuote(value);}
   })}>{repeatSpecialist?'Разместить повторно':displayed?checkoutLabel(displayed):'Оплатить размещение'}</button>}
   {!paymentUnavailable&&quote&&terms&&<>
-   <p className="mt-2 text-sm">{terms.amount.replace('.',',')} ₽ за {terms.durationDays} дн. · Без списания денег{!specialist&&'. Публикация не выполняется.'}</p>
-   {quote.activePayment?<Link href={placementPaymentPath(quote.activePayment.id,specialist?'specialist':'listing',quote.activePayment.status)} className={`${draftButton} mt-3`}>Открыть существующий заказ</Link>:<>
+   <p className="mt-2 text-sm">{terms.amount.replace(/\.00$/,'').replace('.',',')} ₽ за {terms.durationDays} дн. · Без списания денег{!specialist&&'. Публикация не выполняется.'}</p>
+   {quote.activePayment?<ResumePaymentButton owner={owner} kind={specialist?'specialist':'listing'} paymentId={quote.activePayment.id} className={`${draftButton} mt-3`}/>:<>
     {specialist&&!localSimulation&&<PaymentOfferNotice/>}
     <button type="button" className={`${draftButton} mt-3 bg-blue-700 text-white`} disabled={busy||uncertain} onClick={()=>void run(async options=>{
      attempt.input={listingId:id,expectedRevision:revision,creationKey:attempt.input?.creationKey??crypto.randomUUID(),expectedTariffId:quote.tariff.id,expectedAmount:quote.tariff.amount,expectedDurationDays:quote.tariff.durationDays};

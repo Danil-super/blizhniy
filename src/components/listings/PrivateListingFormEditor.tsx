@@ -1,4 +1,5 @@
 "use client";
+import {rubleInput} from '../ruble-input';
 import {useEffect,useRef} from 'react';
 import {categories,cities} from '@/lib/data';
 import {bookingEditFields} from '@/lib/listing-form-edit';
@@ -35,7 +36,7 @@ export function PrivateListingFormEditor({edit,onClose}:{edit:ReturnType<typeof 
     }}><option value="">Без бронирования</option><option value="stay">Проживание</option><option value="tour">Поход</option></select></div>
     {fields.bookingMode&&bookingEditFields.map(([key,label,kind])=><label key={key} className={kind==='text'||kind==='dates'?'min-w-0 sm:col-span-2':'min-w-0'}>{label}
      {kind==='text'||kind==='dates'?<textarea className={field} maxLength={kind==='dates'?8030:500} rows={2} value={fields.booking[key]}
-      onChange={event=>edit.change({booking:{...fields.booking,[key]:event.currentTarget.value}})}/>:<input className={field} type={kind==='date'||kind==='time'?kind:'text'} inputMode={kind==='integer'?'numeric':kind==='number'?'decimal':undefined}
+      onChange={event=>edit.change({booking:{...fields.booking,[key]:event.currentTarget.value}})}/>:<input className={field} type={kind==='date'||kind==='time'?kind:'text'} {...(kind==='number'?rubleInput:{})} inputMode={kind==='integer'||kind==='number'?'numeric':undefined}
       maxLength={30} value={fields.booking[key]} onChange={event=>edit.change({booking:{...fields.booking,[key]:event.currentTarget.value}})}/>}</label>)}
     <button type="submit" disabled={!edit.dirty} className={`${draftButton} bg-[#0875d1] text-white sm:col-span-2`}>Сохранить дополнительные поля</button>
    </fieldset>

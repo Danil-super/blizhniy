@@ -75,12 +75,12 @@ export async function testReferenceAdministration(suite, db, operator, fixture) 
     const original = initialTariffs.find(row => row.id === "listing-publication");
     const read = async () => (await tariffRows()).find(row => row.id === original.id);
     try {
-      assert.equal(await tariffs.updateTariff(fixture.adminToken, { id: original.id, price: 0.29 }), true);
-      assert.deepEqual(await read(), { ...original, price: "0.29" });
+      assert.equal(await tariffs.updateTariff(fixture.adminToken, { id: original.id, price: 29 }), true);
+      assert.deepEqual(await read(), { ...original, price: "29.00" });
       await tariffs.updateTariff(fixture.adminToken, { id: original.id, name: "  Тариф  ", active: false, durationDays: null });
-      assert.deepEqual(await read(), { ...original, price: "0.29", name: "Тариф", active: false, duration_days: null });
-      await tariffs.updateTariff(fixture.adminToken, { id: original.id, price: 9999999999.99, durationDays: 3650 });
-      assert.equal((await read()).price, "9999999999.99");
+      assert.deepEqual(await read(), { ...original, price: "29.00", name: "Тариф", active: false, duration_days: null });
+      await tariffs.updateTariff(fixture.adminToken, { id: original.id, price: 9999999999, durationDays: 3650 });
+      assert.equal((await read()).price, "9999999999.00");
       assert.equal((await read()).duration_days, 3650);
       assert.equal(await tariffs.updateTariff(fixture.adminToken, { id: "unknown", price: 0 }), false);
       assert.equal((await tariffRows()).length, 7);

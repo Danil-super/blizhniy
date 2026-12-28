@@ -13,6 +13,7 @@ function load(file) {
       if (["react", "react/jsx-runtime", "next/link"].includes(name)) return require(name);
       if (name === "@/lib/local-reference-admin") return adapter;
       if (name === "./LocalReferenceEditors") return load("LocalReferenceEditors").exports;
+      if(name==="../ruble-input")return require("../src/components/ruble-input.ts");
       throw new Error("Unexpected editor import");
     },
   });

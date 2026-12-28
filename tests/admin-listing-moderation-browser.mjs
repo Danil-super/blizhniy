@@ -37,13 +37,13 @@ test('moderator reviews private photos, preserves a rejection reason through ses
   await useSyntheticAdmin(context,origin);
   await page.goto(origin+'/admin/obyavleniya',{waitUntil:'domcontentloaded'});await page.getByRole('heading',{name:'Объявления на модерации',exact:true}).waitFor();
   await page.getByRole('button',{name:form.title,exact:true}).click();await page.getByRole('img',{name:'Фотография 1 из 1',exact:true}).waitFor();
-  await page.getByLabel('Причина отказа',{exact:true}).fill('Исправьте фотографию');
+  assert.equal(await page.getByLabel('Причина отказа',{exact:true}).count(),0);
   let release;gate=new Promise(resolve=>{release=resolve;});await page.evaluate(()=>window.dispatchEvent(new Event('blizhniy-account-changed')));
   await page.getByText('Проверяем права. Данные модерации временно скрыты.',{exact:true}).waitFor();assert.equal(await page.getByLabel('Причина отказа',{exact:true}).count(),0);
-  release();gate=null;await page.getByLabel('Причина отказа',{exact:true}).waitFor();assert.equal(await page.getByLabel('Причина отказа',{exact:true}).inputValue(),'Исправьте фотографию');
-  await page.getByRole('button',{name:'Отклонить с причиной',exact:true}).click();await page.getByText('Результат не подтверждён. Перечитайте запрос перед повторным решением.',{exact:true}).waitFor();
+  release();gate=null;await page.getByRole('button',{name:'Отклонить',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'Отклонить',exact:true}).isEnabled(),true);
+  await page.getByRole('button',{name:'Отклонить',exact:true}).click();await page.getByText('Результат не подтверждён. Перечитайте запрос перед повторным решением.',{exact:true}).waitFor();
   assert.equal(writes.length,1);assert.equal(await page.getByRole('button',{name:'Одобрить для оплаты',exact:true}).isDisabled(),true);
-  await page.getByRole('button',{name:'Сверить решение',exact:true}).click();await page.getByText('Отклонено: Исправьте фотографию',{exact:true}).waitFor();assert.equal(writes.length,1);
+  await page.getByRole('button',{name:'Сверить решение',exact:true}).click();await page.getByText('Отклонено: Публикация отклонена администратором.',{exact:true}).waitFor();assert.equal(writes.length,1);
   assert.equal(await page.getByRole('region',{name:'Очередь модерации'}).getByRole('button',{name:form.title,exact:true}).count(),0,'a read-back decided request must leave the pending queue');
   await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});
   for(const width of [320,768,1024,1440]){await page.setViewportSize({width,height:900});assert.equal(await page.locator('body').evaluate(node=>node.scrollWidth>innerWidth),false);

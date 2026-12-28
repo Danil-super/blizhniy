@@ -114,6 +114,15 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     form:{...rows[0].form,title:'Чайник номер '+(i+1),price:i===25?'999.99':'1000.00'}}));
    try{
     await writeFile(fixture,JSON.stringify(data));
+    // A shared link can still carry legacy decimal bounds and grouped amounts.
+    await page.goto(origin+'/katalog/posuda?min=999.99&max=999.99#listings');
+    assert.equal(await page.getByText('Чайник номер 26',{exact:true}).count(),1);
+    assert.equal(await page.getByText('Чайник номер 1',{exact:true}).count(),0);
+    await page.goto(origin+'/katalog/posuda?min=999.99&max=1%20000&page=2#listings');
+    await page.getByText('Страница 2',{exact:true}).waitFor();
+    await page.getByText('Чайник номер 26',{exact:true}).waitFor();
+    data[25].form.price='999.00';
+    await writeFile(fixture,JSON.stringify(data));
     await page.goto(origin+'/katalog/posuda#listings');
     const panel=page.locator('#listings'),summary=panel.locator('summary');
     const apply=panel.getByRole('button',{name:'Применить',exact:true});
@@ -121,10 +130,13 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     await summary.click();
     await panel.getByLabel('Цена от').fill('1000');
     await panel.getByLabel('Цена до').fill('999,99');
+    assert.equal(await panel.getByLabel('Цена до').inputValue(),'');
+    await panel.getByLabel('Цена до').fill('999');
     await apply.click();
     await panel.getByRole('alert').waitFor({timeout:3000});
     assert.equal(new URL(page.url()).search,'');
-    await panel.getByLabel('Цена от').fill('999,99');
+    await panel.getByLabel('Цена от').fill('999');
+    assert.equal(await panel.getByLabel('Цена от').inputValue(),'999');
     await panel.getByPlaceholder('Название или описание').fill('чайник номер 26');
     await apply.click();
     await last.waitFor({timeout:5500});
@@ -133,7 +145,7 @@ test('ordinary Russian public pages render the primary DTO without hidden/privat
     await last.waitFor({timeout:4000});
     await summary.click();
     await panel.getByPlaceholder('Название или описание').fill('Чайник');
-    await panel.getByLabel('Цена до').fill('1 000');
+    await panel.getByLabel('Цена до').fill('1000');
     await apply.click();
     await panel.getByRole('link',{name:'Далее',exact:true}).click();
     await panel.getByText('Страница 2',{exact:true}).waitFor();

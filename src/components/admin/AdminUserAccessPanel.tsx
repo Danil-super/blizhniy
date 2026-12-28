@@ -9,7 +9,7 @@ const button='min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 tex
 const field='mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600';
 function AccessDetails({actor,targetId,targetLabel,unblock=false,onClose,onChanged}:Props){
   const [data,setData]=useState<AdminUserAccessResult|null>(null),[role,setRole]=useState<'user'|'admin'>('user'),[blocked,setBlocked]=useState(false);
-  const [reason,setReason]=useState(''),[confirmed,setConfirmed]=useState(false),[pending,setPending]=useState<UserAccessChange|null>(null);
+  const [confirmed,setConfirmed]=useState(false),[pending,setPending]=useState<UserAccessChange|null>(null);
   const [phase,setPhase]=useState<'loading'|'ready'|'unknown'|'error'>('loading'),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[reload,setReload]=useState(0);
   const alive=useRef(false),working=useRef(false),flight=useRef<AbortController|null>(null),section=useRef<HTMLElement|null>(null);
   const self=actor===targetId;
@@ -17,12 +17,12 @@ function AccessDetails({actor,targetId,targetLabel,unblock=false,onClose,onChang
   useEffect(()=>{alive.current=true;section.current?.focus();return()=>{alive.current=false;flight.current?.abort();};},[]);
   const deny=(cause:unknown)=>{
     if(cause instanceof AdminUserAccessError&&cause.code==='ADMIN_REQUIRED'){
-      setData(null);setPending(null);setReason('');setConfirmed(false);notifyAccountSessionChange(false);return true;
+      setData(null);setPending(null);setConfirmed(false);notifyAccountSessionChange(false);return true;
     }return false;
   };
   useEffect(()=>{
     let active=true;const controller=new AbortController();flight.current=controller;
-    setData(null);setPhase('loading');setError('');setConfirmed(false);setPending(null);setReason('');
+    setData(null);setPhase('loading');setError('');setConfirmed(false);setPending(null);
     adminUserAccess.execute({action:'inspect',expectedAdminId:actor,targetId},{signal:controller.signal}).then(result=>{
       if(!active)return;setData(result);setRole(result.user.role);setBlocked(unblock?false:result.user.isBlocked);setPhase('ready');
     }).catch(cause=>{
@@ -50,7 +50,7 @@ function AccessDetails({actor,targetId,targetLabel,unblock=false,onClose,onChang
       }
       if(!alive.current)return;
       if(command.action==='recover'&&!result.receipt){setData(result);setPhase('unknown');setNotice('Запись об операции пока не найдена. Новое решение не отправлено.');return;}
-      setData(result);setRole(result.user.role);setBlocked(result.user.isBlocked);setReason('');setConfirmed(false);setPending(null);setPhase('ready');
+      setData(result);setRole(result.user.role);setBlocked(result.user.isBlocked);setConfirmed(false);setPending(null);setPhase('ready');
       setNotice(command.action==='recover'?'Результат операции подтверждён.':result.receipt?.changed?'Доступ обновлён. Прежние сессии пользователя отозваны.':'Решение записано без изменения доступа.');onChanged();
     }catch(cause){
       if(!alive.current)return;
@@ -70,9 +70,9 @@ function AccessDetails({actor,targetId,targetLabel,unblock=false,onClose,onChang
   function submit(){
     if(working.current||pending||!data||phase!=='ready'||!confirmed||self||unchanged)return;
     try{
-      const command=parseAdminUserAccessCommand({action:'change',expectedAdminId:actor,input:{id:crypto.randomUUID(),targetId,expectedVersion:data.user.authVersion,role,isBlocked:blocked,reason}});
+      const command=parseAdminUserAccessCommand({action:'change',expectedAdminId:actor,input:{id:crypto.randomUUID(),targetId,expectedVersion:data.user.authVersion,role,isBlocked:blocked,reason:blocked!==data.user.isBlocked?(blocked?'Блокировка аккаунта':'Снятие блокировки аккаунта'):'Изменение роли пользователя'}});
       if(command.action!=='change')return;setPending(command.input);setNotice('');void run(command);
-    }catch{setError('Укажите причину от 3 до 500 символов обычным текстом.');}
+    }catch{setError('Проверьте выбранные права пользователя.');}
   }
   return <section ref={section} tabIndex={-1} aria-label="Управление доступом" aria-busy={busy||phase==='loading'} className="my-5 max-w-3xl rounded-xl border border-blue-200 bg-white p-4 shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><h2 className="break-words text-lg font-bold text-slate-950">Доступ: {targetLabel}</h2><p className="mt-1 break-all text-xs text-slate-500">ID: {targetId}</p></div><button type="button" className={button} onClick={onClose}>Закрыть</button></div>
@@ -87,7 +87,6 @@ function AccessDetails({actor,targetId,targetLabel,unblock=false,onClose,onChang
         <label className="text-sm font-bold text-slate-700">Роль<select name="role" value={role} onChange={event=>setRole(event.target.value as 'user'|'admin')} className={field}>
           <option value="user">Пользователь</option><option value="admin" disabled={!data.user.emailVerified}>Администратор</option></select></label>
         <label className="flex min-h-11 items-center gap-3 self-end text-sm font-bold text-slate-700"><input name="blocked" type="checkbox" checked={blocked} onChange={event=>setBlocked(event.target.checked)} className="h-4 w-4"/>Заблокировать аккаунт</label>
-        <label className="text-sm font-bold text-slate-700 sm:col-span-2">Причина<textarea name="reason" required minLength={3} maxLength={500} rows={3} value={reason} onChange={event=>setReason(event.target.value)} className={field}/><span className="mt-1 block text-xs font-normal text-slate-500">Кратко опишите основание. Не добавляйте пароли, контакты и другие личные данные.</span></label>
         <label className="flex items-start gap-3 text-sm leading-6 text-slate-700 sm:col-span-2"><input name="confirmed" required type="checkbox" checked={confirmed} onChange={event=>setConfirmed(event.target.checked)} className="mt-1 h-4 w-4"/>Я проверил пользователя и выбранные права. Изменение доступа отзовёт его прежние сессии.</label>
         <button type="submit" disabled={self||busy||!!pending||!confirmed||unchanged} className={`${button} justify-self-start`}>{busy?'Сохраняем…':data.user.isBlocked&&!blocked&&role===data.user.role?'Разблокировать аккаунт':'Сохранить решение'}</button>
       </fieldset>

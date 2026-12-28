@@ -14,6 +14,7 @@ function load(file,renewals=false){
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true},
  }).outputText;
  new Function('require','exports',code)(name=>{
+  if(name.endsWith('/ResumePaymentButton'))return {ResumePaymentButton:({kind,paymentId})=>React.createElement('button',{'data-kind':kind,'data-payment':paymentId},'Продолжить оплату')};
   if(name==='next/link')return {__esModule:true,default:({children,...props})=>{delete props.prefetch;return React.createElement('a',props,children);}};
   if(name==='./WorkCabinetPhoto')return {WorkCabinetPhoto:()=>React.createElement('span',{'data-photo-frame':true,className:'aspect-[4/3]'})};
   if(name==='./WorkCabinetCard')return load('WorkCabinetCard');
@@ -101,7 +102,7 @@ test('pending orders reopen only their own checkout, failed orders allow correct
  }));
  const original='22222222-2222-4222-8222-222222222222';
  const pending=render('pending',original);
- assert.ok(pending.includes('/oplata/'+original+'?type=workRequest&amp;resume=1'));
+ assert.ok(pending.includes('data-kind="workRequest" data-payment="'+original+'"'));assert.doesNotMatch(pending,/\/oplata\//);
  assert.match(pending,/Продолжить оплату/);
  assert.doesNotMatch(pending,/Редактировать|Удалить|Отменить подготовку|\/edit/);
  assert.match(render('created',original),/Отменить подготовку оплаты/);

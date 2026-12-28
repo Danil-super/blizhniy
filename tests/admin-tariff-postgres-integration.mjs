@@ -49,17 +49,20 @@ test('admin tariffs use atomic exact-price CAS and receipts through EXECUTE-only
    load('admin-tariff-contract').parseAdminTariffResult(command,rows[0].result);
   });
   let original,first;
-  await suite.test('exact kopeks, one receipt, payload binding and current version conflict',async()=>{
-   original=await find();const id=randomUUID();first=await change(original,{price:'249.51'},id);assert.equal(first.tariffs[0].price,'249.51');assert.equal(first.receipt.previous.price,original.price);assert.equal(first.receipt.changed,true);
-   const again=await change(original,{price:'249.51'},id);assert.deepEqual(again.receipt,first.receipt);assert.equal(again.history.length,1);
-   await assert.rejects(change(original,{price:'249.52'},id),error=>error.code==='OPERATION_CONFLICT');await assert.rejects(change(original,{price:'249.52'}),error=>error.code==='STALE_TARIFF');
-   assert.equal((await owner.query("select price::text from app.tariffs where id='listing-publication'")).rows[0].price,'249.51');
+  await suite.test('whole rubles, one receipt, payload binding and current version conflict',async()=>{
+   original=await find();const id=randomUUID();
+   await assert.rejects(change(original,{price:'249.51'},id),/Invalid listing draft input/);
+   assert.deepEqual(await find(),original);
+   first=await change(original,{price:'249.00'},id);assert.equal(first.tariffs[0].price,'249.00');assert.equal(first.receipt.previous.price,original.price);assert.equal(first.receipt.changed,true);
+   const again=await change(original,{price:'249.00'},id);assert.deepEqual(again.receipt,first.receipt);assert.equal(again.history.length,1);
+   await assert.rejects(change(original,{price:'250.00'},id),error=>error.code==='OPERATION_CONFLICT');await assert.rejects(change(original,{price:'250.00'}),error=>error.code==='STALE_TARIFF');
+   assert.equal((await owner.query("select price::text from app.tariffs where id='listing-publication'")).rows[0].price,'249.00');
   });
   await suite.test('A-B-A is a new revision; no-op does not bump; old recovery/replay never reapplies',async()=>{
    const reset=await change(first.tariffs[0],{price:original.price});assert.notEqual(reset.tariffs[0].revision,original.revision);await assert.rejects(change(original,{name:'Устаревший редактор'}),error=>error.code==='STALE_TARIFF');
    const noop=await change(reset.tariffs[0]);assert.equal(noop.receipt.changed,false);assert.equal(noop.tariffs[0].revision,reset.tariffs[0].revision);
    const recovered=await store.execute(token,{resource:'tariffs',action:'recover',expectedAdminId:actor,tariffId:original.id,id:first.receipt.id});assert.deepEqual(recovered.receipt,first.receipt);assert.equal(recovered.tariffs[0].price,original.price);
-   const replay=await change(original,{price:'249.51'},first.receipt.id);assert.deepEqual(replay.receipt,first.receipt);assert.equal(replay.tariffs[0].price,original.price);
+   const replay=await change(original,{price:'249.00'},first.receipt.id);assert.deepEqual(replay.receipt,first.receipt);assert.equal(replay.tariffs[0].price,original.price);
    await assert.rejects(store.execute(peerToken,{resource:'tariffs',action:'recover',expectedAdminId:peer,tariffId:original.id,id:first.receipt.id}),error=>error.code==='OPERATION_CONFLICT');
   });
   await suite.test('catalog zero/null remain values, not a free-payment implementation; journal is immutable',async()=>{
@@ -69,7 +72,7 @@ test('admin tariffs use atomic exact-price CAS and receipts through EXECUTE-only
   });
   await suite.test('actual tariff lock is NOWAIT and leaves no receipt',async()=>{
    const current=await find(),id=randomUUID();await owner.query("begin;select id from app.tariffs where id='listing-publication' for update");
-   try{await assert.rejects(change(current,{price:'299.99'},id),error=>error.code==='ACCESS_BUSY');}finally{await owner.query('rollback');}
+   try{await assert.rejects(change(current,{price:'299.00'},id),error=>error.code==='ACCESS_BUSY');}finally{await owner.query('rollback');}
    assert.equal((await owner.query('select count(*)::int n from app_admin.tariff_changes where id=$1',[id])).rows[0].n,0);
   });
   await suite.test('final clock expiry after audit insert rolls back both row and receipt',async()=>{
@@ -87,7 +90,7 @@ test('admin tariffs use atomic exact-price CAS and receipts through EXECUTE-only
    await change(current,{name:original.name});
   });
   await suite.test('old financial rows and app schema are not touched by administrative price changes',async()=>{
-   const current=await find();await change(current,{price:'397.13',durationDays:41,active:false});
+   const current=await find();await change(current,{price:'397.00',durationDays:41,active:false});
    assert.deepEqual((await owner.query('select to_jsonb(i) intent,to_jsonb(o) purchase from app.payment_checkout_intents i join app.payment_orders o using(id) where i.id=$1',[frozen.id])).rows[0],financialBefore);
    assert.deepEqual(await intents.authorize(frozen),{decision:'recover',providerId});
    const saved=await ownerDb.transaction(tx=>intents.lockKnownInTransaction(tx,frozen.id));assert.equal(saved.requestBody,requestBody);assert.equal(saved.amount,'199.00');assert.equal(saved.durationDays,30);assert.equal(hash(saved.requestBody),financialBefore.intent.request_sha256);

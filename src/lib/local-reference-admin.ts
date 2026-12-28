@@ -12,7 +12,7 @@ export class LocalAdminError extends Error {
 }
 export function parseAdminPrice(text: string): number {
   const value = text.trim().replace(",", ".");
-  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(value) || Number(value) > 9999999999.99) throw new LocalAdminError("INVALID_INPUT");
+  if (!/^\d{1,10}(?:\.00)?$/.test(value)) throw new LocalAdminError("INVALID_INPUT");
   return Number(value);
 }
 export function parseAdminDuration(text: string): number | null {

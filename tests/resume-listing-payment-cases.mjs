@@ -44,22 +44,37 @@ export async function checkListingResume({browser,origin,owner,id,other,stamp}) 
    assert.equal(body.paymentId,id);
    return route.fulfill({json:{order,fulfillment:null,testPublication:true}});
   });
-  await page.goto(origin+'/cabinet/obyavleniya');
-  await page.getByRole('button',{name:'Статус и оплата'}).click();
-  await page.evaluate(payment=>sessionStorage.setItem('blizhniy:placement-provider-return',payment),id);
-  await page.getByRole('button',{name:'Оплатить размещение',exact:true}).click();
-  await page.waitForURL(url=>url.pathname==='/oplata/'+id);
-  await page.getByRole('heading',{name:/Оплата начата|Платёж обрабатывается/}).waitFor();
-  assert.equal(await page.getByRole('button',{name:'Восстановить переход к оплате'}).count(),1,
-   'An explicit return from the cabinet should not wait for the full provider polling window');
-  assert.equal(new URL(page.url()).searchParams.get('resume'),'1');
-  assert.deepEqual(calls.slice(0,2),['testPreview','order']);
+  // A local timer must not hide a payment whose outcome is still unknown.
+  const waiting=await context.newPage();
+  waiting.setDefaultTimeout(5000);
+  await waiting.clock.install();
+  await waiting.goto(origin+'/cabinet/obyavleniya');
+  const pending=waiting.getByRole('button',{name:'Продолжить оплату'});
+  await pending.waitFor();
+  await waiting.clock.fastForward(601000);
+  await pending.waitFor();
+  assert.equal(await waiting.getByText('Стул',{exact:true}).count(),1);
+  // After provider cancellation the next list read omits the unpaid placement.
+  await waiting.route('**/api/account/listings',route=>route.fulfill({json:{items:[],nextCursor:null,workflow:'postmoderation'}}));
+  await waiting.clock.runFor(46000);
+  await pending.waitFor({state:'detached'});
+  assert.equal(await waiting.getByText('Стул',{exact:true}).count(),0);
   assert.deepEqual(writes,[]);
-  await page.getByRole('button',{name:'Восстановить переход к оплате'}).click();
-  const login=page.getByRole('link',{name:'Войти и проверить оплату'});
-  await login.waitFor();
-  assert.equal(new URL(await login.getAttribute('href'),origin).searchParams.get('returnTo'),'/oplata/'+id+'?resume=1');
-  assert.equal(await page.getByRole('button',{name:'Восстановить переход к оплате'}).count(),0);
+  await waiting.close();
+  await page.goto(origin+'/cabinet/obyavleniya');
+  await page.evaluate(payment=>sessionStorage.setItem('blizhniy:placement-provider-return',payment),id);
+  const resume=page.getByRole('button',{name:'Продолжить оплату'});
+  await resume.waitFor();
+  assert.deepEqual(calls,[]);
+  assert.deepEqual(writes,[]);
+  const visited=[];
+  page.on('framenavigated',frame=>{if(frame===page.mainFrame())visited.push(new URL(frame.url()).pathname);});
+  await resume.evaluate(button=>{button.click();button.click();});
+  await page.waitForURL(url=>url.pathname==='/auth');
+  assert.equal(new URL(page.url()).searchParams.get('returnTo'),'/cabinet/obyavleniya');
+  assert.ok(!visited.some(path=>path.startsWith('/oplata/')));
+  assert.deepEqual(calls,['testPreview','order']);
+  assert.equal(await resume.count(),0);
   assert.deepEqual(writes,['dispatch']);
  }finally{await context.close();}
 }

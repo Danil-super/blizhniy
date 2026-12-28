@@ -171,15 +171,15 @@ test('service moderator pages use current cookie rights and recover lost decisio
     await page.getByRole('button',{name:form.title,exact:true}).click();
     if(kind!=='marquee'){await page.getByRole('img',{name:'Фотография 1 из 1',exact:true}).waitFor();assert.equal(state.photos,1);await page.getByText('+79990000000',{exact:true}).waitFor();}
     if(kind==='fair')await page.getByText('Приватный комментарий организатору',{exact:true}).waitFor();
-    await page.getByLabel('Причина отказа',{exact:true}).fill('Уточните синтетические условия');await page.getByRole('button',{name:'Отклонить с причиной',exact:true}).click();
+    assert.equal(await page.getByLabel('Причина отказа',{exact:true}).count(),0);await page.getByRole('button',{name:'Отклонить',exact:true}).click();
     await page.getByRole('alert').filter({hasText:'Не удалось подтвердить результат'}).waitFor();assert.equal(state.writes,1);
     assert.equal(await page.getByRole('button',{name:'Одобрить для оплаты',exact:true}).isDisabled(),true);
-    await page.getByRole('button',{name:'Сверить решение',exact:true}).click();await page.getByText('Отклонено: Уточните синтетические условия',{exact:true}).waitFor();assert.equal(state.writes,1);
+    await page.getByRole('button',{name:'Сверить решение',exact:true}).click();await page.getByText('Отклонено: Публикация отклонена администратором.',{exact:true}).waitFor();assert.equal(state.writes,1);
     assert.equal(await page.getByRole('button',{name:form.title,exact:true}).count(),0,'Resolved decision must leave the pending queue after readback');
     await page.addScriptTag({path:createRequire(import.meta.url).resolve('axe-core/axe.min.js')});
     for(const width of [320,768,1440]){await page.setViewportSize({width,height:1000});assert.equal(await page.locator('body').evaluate(node=>node.scrollWidth>innerWidth),false);
      const violations=await page.locator('main').evaluate(async node=>(await window.axe.run(node,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}})).violations.filter(item=>['serious','critical'].includes(item.impact)).map(item=>item.id));assert.deepEqual(violations,[]);}
-    state.actor=other;await page.evaluate(()=>window.dispatchEvent(new Event('online')));await page.getByText('Отклонено: Уточните синтетические условия',{exact:true}).waitFor({state:'detached'});
+    state.actor=other;await page.evaluate(()=>window.dispatchEvent(new Event('online')));await page.getByText('Отклонено: Публикация отклонена администратором.',{exact:true}).waitFor({state:'detached'});
     assert.equal((await page.locator('main').textContent()).includes('Приватное описание'),false);assert.equal(state.writes,1);
     state.role='user';await page.evaluate(()=>window.dispatchEvent(new Event('online')));await page.getByText('Доступ администратора не подтверждён.',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Сверить решение',exact:true}).count(),0);assert.equal(state.writes,1);

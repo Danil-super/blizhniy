@@ -77,7 +77,7 @@ export function AdminAdMarqueeClient({ initialPlacements }: { initialPlacements:
   }, []);
 
   async function update(placement: AdMarqueePlacement, status: "pending_payment" | "rejected" | "archived") {
-    const comment = window.prompt(status === "rejected" ? "Причина отклонения" : "Комментарий администратора", placement.adminComment ?? "") ?? "";
+    const comment = status === "rejected" ? "Заявка отклонена администратором." : "";
     setSavingId(placement.id);
     setMessage("Сохраняем статус...");
 

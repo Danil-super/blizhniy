@@ -1,5 +1,5 @@
 "use client";
-import {useCallback,useEffect,useId,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {EditorialMarquee} from '../admin/EditorialMarquee';
 import {serviceModeration,ServiceClientError,type ServiceReviewDetail,type ServiceReviewItem,type ServiceReviewQueue} from '@/lib/client-service-publications';
 import type {ServicePublicationKind} from '@/lib/service-publication-contract';import {notifyAccountSessionChange} from '@/lib/local-account';
@@ -17,10 +17,10 @@ function ReviewPhoto({actor,kind,id,file,index,count}:{actor:string;kind:Service
   <div role="status"><p>{error?'Не удалось загрузить фотографию. Не одобряйте её без проверки.':'Загружаем фотографию…'}</p>{error&&<button type="button" className={draftButton} onClick={()=>setRetry(value=>value+1)}>Повторить загрузку фото</button>}</div>;
 }
 export function ServiceModerationWorkspace({actor,kind,visible}:{actor:string;kind:ServicePublicationKind;visible:boolean}){
- const [queue,setQueue]=useState<ServiceReviewQueue|null>(null),[detail,setDetail]=useState<ServiceReviewDetail|null>(null),[note,setNote]=useState('');
+ const [queue,setQueue]=useState<ServiceReviewQueue|null>(null),[detail,setDetail]=useState<ServiceReviewDetail|null>(null);
  const [message,setMessage]=useState<string|null>(null),[busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[photo,setPhoto]=useState(0);
- const scope=useRef<AbortController|null>(null),epoch=useRef(0),locked=useRef(false),noteId=useId();
- useDraftLeaveGuard(uncertain||!!note.trim()&&detail?.request.state==='pending');
+ const scope=useRef<AbortController|null>(null),epoch=useRef(0),locked=useRef(false);
+ useDraftLeaveGuard(uncertain);
  const run=useCallback(async<T,>(work:(signal:AbortSignal|undefined)=>Promise<T>,apply:(value:T)=>void,write=false)=>{
   if(!visible||locked.current)return;locked.current=true;setBusy(true);setMessage(null);if(write)setUncertain(true);const generation=epoch.current;
   try{const result=await work(scope.current?.signal);if(epoch.current===generation)apply(result);}
@@ -33,11 +33,11 @@ export function ServiceModerationWorkspace({actor,kind,visible}:{actor:string;ki
   return()=>{epoch.current=generation+1;controller.abort();};
  },[actor,kind,visible,run]);
  function open(item:ServiceReviewItem,readback=false){
-  if(!readback&&(uncertain||note.trim()&&detail?.request.state==='pending')&&!window.confirm('Закрыть проверку? Несохранённая причина отказа будет потеряна; отправленное решение не отменяется.'))return;
+  if(!readback&&uncertain&&!window.confirm('Закрыть проверку? Отправленное решение не отменяется.'))return;
   void run(signal=>serviceModeration.adminInspect(actor,kind,item,{signal}),value=>{
    setDetail(value);setPhoto(0);setUncertain(false);
    if(value.request.state!=='pending')removeFromQueue(item.id);
-   if(!readback||value.request.state!=='pending')setNote(value.request.note??'');
+
   });
  }
  function removeFromQueue(id:string){
@@ -45,10 +45,10 @@ export function ServiceModerationWorkspace({actor,kind,visible}:{actor:string;ki
  }
  const item=():ServiceReviewItem=>({id:detail!.request.id!,publicationId:detail!.snapshot.id,kind,revision:detail!.snapshot.revision,title:detail!.snapshot.form.title,updatedAt:detail!.snapshot.updatedAt});
  function decide(state:'approved'|'rejected'){
-  if(!detail?.request.id||detail.request.state!=='pending'||uncertain)return;const reason=state==='rejected'?note.trim():null;
-  if(state==='rejected'&&!reason){setMessage('Укажите причину отказа.');return;}const selected=item();
+  if(!detail?.request.id||detail.request.state!=='pending'||uncertain)return;const reason=state==='rejected'?'Публикация отклонена администратором.':null;
+  const selected=item();
   void run(signal=>serviceModeration.adminDecide(actor,kind,selected,state,reason,{signal}),value=>{
-   setDetail(current=>current?{...current,request:value}:null);setUncertain(false);setNote(value.note??'');removeFromQueue(selected.id);
+   setDetail(current=>current?{...current,request:value}:null);setUncertain(false);removeFromQueue(selected.id);
   },true);
  }
  const form=detail?.snapshot.form,photos=detail?.snapshot.photos??[];
@@ -79,10 +79,9 @@ export function ServiceModerationWorkspace({actor,kind,visible}:{actor:string;ki
     <div className="mt-3 flex flex-wrap gap-3"><button type="button" className={draftButton} disabled={busy||photo===0} onClick={()=>setPhoto(value=>value-1)}>Предыдущая фотография</button>
      <button type="button" className={draftButton} disabled={busy||photo>=photos.length-1} onClick={()=>setPhoto(value=>value+1)}>Следующая фотография</button></div></div>}
    <p className="mt-5" role="status">{detail.request.state==='approved'?'Редакция одобрена.':detail.request.state==='rejected'?`Отклонено: ${detail.request.note}`:'Решение ещё не принято.'}</p>
-   {detail.request.state==='pending'&&<div className="mt-4"><label htmlFor={noteId} className="block font-semibold">Причина отказа</label>
-    <textarea id={noteId} className="mt-2 min-h-24 w-full rounded-lg border border-slate-500 p-3" maxLength={1000} value={note} disabled={busy} onChange={event=>setNote(event.target.value)}/>
+   {detail.request.state==='pending'&&<div className="mt-4">
     <div className="mt-3 flex flex-wrap gap-3"><button type="button" className={draftButton} disabled={busy||uncertain||!!detail.issues.length} onClick={()=>decide('approved')}>{detail.snapshot.paid?'Одобрить изменения':'Одобрить для оплаты'}</button>
-     <button type="button" className={draftButton} disabled={busy||uncertain||!note.trim()} onClick={()=>decide('rejected')}>Отклонить с причиной</button></div></div>}
+     <button type="button" className={draftButton} disabled={busy||uncertain} onClick={()=>decide('rejected')}>Отклонить</button></div></div>}
    <button type="button" className={`${draftButton} mt-4`} disabled={busy} onClick={()=>open(item(),true)}>Сверить решение</button>
   </section>}
  </>}</div>;

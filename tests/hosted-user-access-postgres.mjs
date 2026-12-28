@@ -148,10 +148,12 @@ export async function testHostedUserAccess(t,{admin,config,load,verifyFinance}){
  const refused=await tariffRequest(actor.token,{action:'change',input:terms});
  assert.equal(refused.status,422);
  assert.deepEqual(await refused.json(),{error:{code:'TARIFF_TERMS_INVALID'}});
- const saved=await tariffRequest(actor.token,{action:'change',input:{...terms,id:randomUUID(),price:'249.51'}});
+ const fractional=await tariffRequest(actor.token,{action:'change',input:{...terms,id:randomUUID(),price:'249.51'}});
+ assert.equal(fractional.status,422);
+ const saved=await tariffRequest(actor.token,{action:'change',input:{...terms,id:randomUUID(),price:'249.00'}});
  assert.equal(saved.status,200);
  const price=(await saved.json()).receipt;
- assert.deepEqual([price.next.price,price.next.durationDays],['249.51',31]);
+ assert.deepEqual([price.next.price,price.next.durationDays],['249.00',31]);
  const readback=await tariffRequest(actor.token,{action:'recover',id:price.id,tariffId:tariff.id});
  assert.equal(readback.status,200);
  assert.deepEqual((await readback.json()).receipt,price);

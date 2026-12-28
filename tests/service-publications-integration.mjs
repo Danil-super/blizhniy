@@ -15,10 +15,11 @@ export async function testServicePublications(suite,admin,config,credentials){
    await admin.query("insert into app.sessions(token_hash,user_id,scope,auth_version,expires_at) values($1,$2,'app',0,clock_timestamp()+interval '1 hour')",[hashSessionToken(session),id]);
   }
   await suite.test('three cookie-owned service forms persist complete distinct fields and stable intents without publishing or paying',async()=>{
-   const forms={specialist:{title:'Технический мастер',cityName:'Краснодар',professionName:'Сантехник',price:'1250.50',skills:'Ремонт',experience:'5 лет',videoUrl:'https://example.invalid/video'},
+   const forms={specialist:{title:'Технический мастер',cityName:'Краснодар',professionName:'Сантехник',price:'1250.00',skills:'Ремонт',experience:'5 лет',videoUrl:'https://example.invalid/video'},
     fair:{title:'Мастерская',category:'Посуда',comment:'Синтетические пожелания',cityName:'Краснодар'},marquee:{title:'Синтетический рекламный текст',href:'https://example.invalid/'}};
    for(const kind of ['specialist','fair','marquee']){
     const key=randomUUID(),form=contract.parseServicePublicationForm(kind,forms[kind]),row=await store.create(token,owner,kind,key,form);saved.set(kind,{key,row});
+    if(kind==='specialist')await assert.rejects(store.update(token,owner,kind,row.id,row.revision,{...form,price:'1250.50'}),/Invalid service publication/);
     assert.deepEqual(row.form,form);assert.equal(row.revision,'1');assert.equal(row.paid,false);assert.equal(row.status,'draft');
     assert.deepEqual(await store.read(token,owner,kind,row.id),row);assert.deepEqual(await store.readIntent(token,owner,kind,key),row);
     assert.deepEqual(await store.create(token,owner,kind,key,form),row);assert.equal((await store.list(token,owner,kind,null)).items.length,1);

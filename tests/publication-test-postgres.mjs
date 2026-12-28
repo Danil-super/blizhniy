@@ -150,7 +150,7 @@ test('production-shaped TEST admission: new marked payments publish each placeme
    const queue=new PostgresPaymentReconciliationQueue({
     transaction:work=>db.transaction(async tx=>{await tx.query('set local role fixture_reconciler');return work(tx);}),
    },{...merchant,publicationTestOwner:current.owner,registeredAccounts:true});
-   for(const [attempt,seconds] of [[1,5],[2,5],[5,20],[10,900],[11,3600],[12,3600]]){
+   for(const [attempt,seconds] of [[1,5],[2,5],[5,20],[6,30],[7,60],[8,120],[9,240],[10,105],[11,3600],[12,3600]]){
     await admin.query(`update app.payment_reconciliation_jobs set state='queued',claim_id=null,lease_until=null,
      next_attempt_at=clock_timestamp(),attempts=$2 where intent_id=$1`,[order.id,attempt-1]);
     const claim=await queue.claim();
