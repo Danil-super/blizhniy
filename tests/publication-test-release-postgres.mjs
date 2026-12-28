@@ -1088,11 +1088,12 @@ for(const {name:layout,specialistTerms,inbox,account} of layouts)test((account?'
    const tariff=(await listTariffs()).tariffs.find(row=>row.id===quote.tariff.id);
    assert.equal(tariff.price,quote.tariff.amount);
    assert.equal(tariff.durationDays,quote.tariff.durationDays);
-   const changed=await reviseTariff(tariff,'199.01',31);
+   await assert.rejects(reviseTariff(tariff,'199.01',31),{name:'ListingDraftInputError'});
+   const changed=await reviseTariff(tariff,'201.00',31);
    try{
     const fresh=await draft(kind);
     const newQuote=await s.preview(fresh.token,fresh.owner,fresh.id,fresh.revision);
-    assert.deepEqual({amount:newQuote.tariff.amount,durationDays:newQuote.tariff.durationDays},{amount:'199.01',durationDays:31});
+    assert.deepEqual({amount:newQuote.tariff.amount,durationDays:newQuote.tariff.durationDays},{amount:'201.00',durationDays:31});
     await assert.rejects(payment.dispatch(d.token,d.owner,order.id),{name:'ListingCheckoutConflictError'});
     assert.equal(posts,previousPosts);
     assert.equal((await admin.query('select count(*)::int n from app.payment_dispatch_anchors where intent_id=$1',[order.id])).rows[0].n,0);
