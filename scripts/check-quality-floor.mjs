@@ -169,6 +169,9 @@ const reviewedReplacement = (file, text) => reviewedAssertionPairs.some(([path, 
 // Exact browser-test replacements reviewed individually by the owner; see docs/review/.
 // Content-addressed artifacts, not a blanket permission to remove assertions.
 const reviewedListingArtifacts = [
+  {"file":"tests/admin-tariff-postgres-integration.mjs","before":"e305025691c2b5277a9528b1dd791dae84dde5450be383d6fdea8020f064ca91","after":"4a1667d0c156215ba9d5bbc815e4670d08527e23c361921f63c798df8fdff320"},
+  {"file":"tests/local-admin-web-integration.mjs","before":"9113edf084a33fb49e8aba48596dd9ff8692826f9b302458f8a9bcbc18ed3176","after":"47ff05355fd3f5e9607c84239af9f5776a70395d3317f95f1dcfd2ee0e1ead09"},
+  {"file":"tests/local-reference-admin-ui-web.mjs","before":"44a44e8f81631308cb164189f0c557ea464f12f92ccbfa9bae6358b49c98fcb8","after":"2c0e69ce91bac7151db39e733027204fe271690b0d2e5060b9e94a254b968258"},
   {"file":"tests/admin-listing-card.test.cjs","before":"302510eb27be0679eee19f4bafbc3980144f18eceb2eb0ec1cd37f17076cd481","after":"996b6d43f839f56a38cf431cfcee462fb0b9772573a0a5ef1bf030365835a0a4"},
   {"file":"tests/admin-listing-detail-ui.test.cjs","before":"2e615fec32ba38ad836b6c78731529c446503e40f80d20e38e91c658a17ffa30","after":"688ff054bf63dc60f66dcbf0cb4f1f211472dd8f1080cc5c6718b3a30c5e6d02"},
   {"file":"tests/admin-listing-moderation-browser.mjs","before":"7b3571e9bad01e9f7f04c493b9a9ab5e8205c1c905b136991c104b10726c6ee0","after":"e6618e29d0d576e1ef0bb21f018a4bddb800d05ada1f02b717ecb057c83e843f"},

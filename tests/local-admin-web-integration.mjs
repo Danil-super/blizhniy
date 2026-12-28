@@ -47,10 +47,12 @@ export async function testLocalAdminWeb(suite, db, { post, fetchLocal, origin, s
   });
   await run("HTTPS patches persist exact price and nullable duration and a complete root order", async () => {
     const before = await listing();
-    assert.equal((await call("tariffs", { id: before.id, price: 0.29 }, "PATCH")).status, 200);
-    assert.deepEqual(await listing(), { ...before, price: "0.29" });
+    assert.equal((await call("tariffs", { id: before.id, price: 0.29 }, "PATCH")).status, 422);
+    assert.deepEqual(await listing(), before);
+    assert.equal((await call("tariffs", { id: before.id, price: 29 }, "PATCH")).status, 200);
+    assert.deepEqual(await listing(), { ...before, price: "29.00" });
     assert.equal((await call("tariffs", { id: before.id, durationDays: null, active: false }, "PATCH")).status, 200);
-    assert.deepEqual(await listing(), { ...before, price: "0.29", duration_days: null, active: false });
+    assert.deepEqual(await listing(), { ...before, price: "29.00", duration_days: null, active: false });
     const category = (await categoryRows()).find(row => row.parent_id !== null);
     const saved = await call("categories", { id: category.id, name: "  Ручное название  ", active: true }, "PATCH");
     assert.deepEqual(saved.body.category, { ...category, name: "Ручное название", active: true });

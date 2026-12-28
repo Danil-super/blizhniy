@@ -43,7 +43,7 @@ export function LocalTariffEditor({ row, save, invalid }: Actions & { row: Tarif
       const durationDays = parseAdminDuration(String(data.get("duration") ?? ""));
       if (!name || name.length > 200) throw new Error("Invalid name");
       save(() => localReferenceAdmin.updateTariff({ id: row.id, name, price, durationDays, active: data.get("active") === "on" }));
-    } catch { invalid("Проверьте название, неотрицательную цену (до двух знаков после запятой) и срок от 1 до 3650 дней или пустой срок."); }
+    } catch { invalid("Проверьте название, цену в целых рублях и срок от 1 до 3650 дней или пустой срок."); }
   }
   return <form onSubmit={submit} aria-label={`Тариф ${row.name}`} className="space-y-4 rounded-xl border border-slate-200 bg-white p-4">
     <p className="break-all text-sm text-slate-600">{row.id} · {row.active ? "Активен" : "Отключён"}</p>
