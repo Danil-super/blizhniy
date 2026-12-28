@@ -64,9 +64,11 @@ export async function testListingDrafts(suite, operator, config, credentials) {
       await operator.query("update app.listings set contact_phone='synthetic-private',address='Synthetic private address',latitude=0,longitude=0 where id=$1", [draft.id]);
       const category = (await operator.query("select id from app.categories where active limit 1")).rows[0].id;
       const city = (await operator.query("select id from app.cities limit 1")).rows[0].id;
+      await assert.rejects(store.update(ownerToken, owner.id, draft.id, draft.revision, { kind: "arenda", price: "12.1" }), /Invalid listing draft input/);
+      assert.deepEqual(await store.read(ownerToken, owner.id, draft.id), draft);
       draft = await store.update(ownerToken, owner.id, draft.id, draft.revision,
-        { kind: "arenda", title: "Updated draft", description: "Line 1\nLine 2", categoryId: category, cityId: city, price: "12.1" });
-      assert.equal(draft.revision, "2");assert.equal(draft.draft.price, "12.10");assert.equal(draft.draft.categoryId, category);
+        { kind: "arenda", title: "Updated draft", description: "Line 1\nLine 2", categoryId: category, cityId: city, price: "12" });
+      assert.equal(draft.revision, "2");assert.equal(draft.draft.price, "12.00");assert.equal(draft.draft.categoryId, category);
       assert.deepEqual((await operator.query("select contact_phone,address,latitude::text,longitude::text,status,is_paid from app.listings where id=$1", [draft.id])).rows[0],
         { contact_phone: "synthetic-private", address: "Synthetic private address", latitude: "0", longitude: "0", status: "draft", is_paid: false });
       assert.equal(JSON.stringify(draft).includes("synthetic-private"), false);
@@ -215,7 +217,7 @@ export async function testListingDrafts(suite, operator, config, credentials) {
       assert.deepEqual(results[0], results[1]);
       const first = results[0];assert.match(first.id, /^[a-f0-9]{8}-[a-f0-9]{4}-8[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
       assert.equal(first.revision, "1");assert.equal(first.draft.title, "");
-      const saved = await store.update(ownerToken, owner.id, first.id, first.revision, { kind: "arenda", title: "Keep my edited text", price: "12.34" });
+      const saved = await store.update(ownerToken, owner.id, first.id, first.revision, { kind: "arenda", title: "Keep my edited text", price: "34" });
       assert.deepEqual(await store.createEmpty(ownerToken, owner.id, key), saved);
       assert.equal((await operator.query("select count(*)::integer as n from app.listings where id=$1", [first.id])).rows[0].n, 1);
       const lostKey = randomUUID(), unknown = new Error("Synthetic post-commit loss");let attempts = 0;

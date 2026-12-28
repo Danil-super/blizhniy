@@ -6,7 +6,7 @@ import {ListingDraftInputError} from '../src/lib/listing-draft-contract.ts';
 export async function testListingForm(suite,operator,db,{owner,other,token,otherToken,a,foreign,pending}){
  const {PostgresListingFormStore}=formModule('postgres-listing-form'),store=new PostgresListingFormStore(db);
  const draft=await new PostgresListingDraftStore(db).createEmpty(token,owner.id,randomUUID());let saved;
- const form={kind:'prodam',title:'Форма целиком',description:'Описание\n',price:'1234.50',categorySlug:'dlya-doma-i-dachi',subcategoryName:'Мебель для дома и дачи',cityName:'Краснодар',
+ const form={kind:'prodam',title:'Форма целиком',description:'Описание\n',price:'1234.00',categorySlug:'dlya-doma-i-dachi',subcategoryName:'Мебель для дома и дачи',cityName:'Краснодар',
   district:'Центр',address:'Улица 1',latitude:45,longitude:39,showExactAddress:true,contactPhone:'+79990000000',messengerUrl:'https://t.me/example_user',booking:null,photoIds:[a]};
  await suite.test('full listing form requires explicit extra column grants, never billing or owner privileges',async()=>{
   await assert.rejects(store.read(token,owner.id,draft.id),{code:'42501'});
@@ -15,9 +15,10 @@ export async function testListingForm(suite,operator,db,{owner,other,token,other
   for(const sql of ["update app.listings set status='published' where false",'update app.listings set author_id=author_id where false','delete from app.listings where false'])await assert.rejects(db.query(sql),{code:'42501'});
  });
  await suite.test('full form atomically saves references, exact money, private location/contact and ordered photos, then reads durably',async()=>{
+  await assert.rejects(store.update(token,owner.id,draft.id,'1',{...form,price:'1234.50'}),/Invalid listing draft input/);
   saved=await store.update(token,owner.id,draft.id,'1',form);assert.equal(saved.revision,'2');assert.deepEqual(saved.form,form);assert.equal(saved.photos[0].id,a);
   assert.deepEqual(await store.read(token,owner.id,draft.id),saved);
-  const core=await new PostgresListingDraftStore(db).read(token,owner.id,draft.id);assert.ok(core.draft.cityId);assert.ok(core.draft.categoryId);assert.equal(core.draft.price,'1234.50');
+  const core=await new PostgresListingDraftStore(db).read(token,owner.id,draft.id);assert.ok(core.draft.cityId);assert.ok(core.draft.categoryId);assert.equal(core.draft.price,'1234.00');
   assert.deepEqual(Object.keys(saved).sort(),['form','id','photos','revision']);
  });
  await suite.test('foreign account, stale owner, non-draft, foreign/pending media and invalid references cannot change full draft',async()=>{

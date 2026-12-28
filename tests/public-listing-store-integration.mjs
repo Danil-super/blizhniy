@@ -37,7 +37,7 @@ export async function testPublicListingStore(suite,admin,config,credentials){
     for(const value of ['PRIVATE_ACCOUNT_PHONE','PRIVATE_ORGANIZATION_ADDRESS','PRIVATE_HIDDEN_ADDRESS',`public-listing-${owner}@example.invalid`])assert.equal(JSON.stringify(item).includes(value),false);
    }
    assert.deepEqual((await store.list({ownerId:owner})).map(item=>item.kind).sort(),['arenda','kuplyu','otdam-darom','prodam']);assert.equal((await store.read(ids[0])).isSubcategory,false);assert.equal((await store.read(ids[1])).isSubcategory,true);
-   assert.equal((await store.read(ids[0])).price,'1 234,50 ₽');assert.equal((await store.read(ids[3])).price,'от 100 ₽/сутки');
+   assert.equal((await store.read(ids[0])).price,'1 235 ₽');assert.equal((await store.read(ids[3])).price,'от 100 ₽/сутки');
   });
   await suite.test('visitor acknowledgements reveal no totals and the listing owner sees deduplicated views only',async t=>{
    const {loadLocalPrimaryModule:load}=await import('../scripts/local-primary-modules.cjs');
